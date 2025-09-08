@@ -1,0 +1,145 @@
+import { useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext.jsx'
+
+const Header = () => {
+  const { user, logout } = useAuth()
+  const location = useLocation()
+  const [showActivityDropdown, setShowActivityDropdown] = useState(false)
+
+  const isActive = (path) => location.pathname === path
+
+  const recentActivities = [
+    {
+      id: 1,
+      type: 'create',
+      message: 'New employee added: Alice Thompson',
+      time: '2 hours ago',
+      icon: '✓',
+      bgColor: 'bg-emerald-100',
+      textColor: 'text-emerald-600'
+    },
+    {
+      id: 2,
+      type: 'update',
+      message: 'Employee updated: John Smith',
+      time: '5 hours ago',
+      icon: '✏',
+      bgColor: 'bg-blue-100',
+      textColor: 'text-blue-600'
+    },
+    {
+      id: 3,
+      type: 'import',
+      message: 'Bulk import: 15 employees',
+      time: 'Yesterday',
+      icon: '☁',
+      bgColor: 'bg-amber-100',
+      textColor: 'text-amber-600'
+    }
+  ]
+
+  return (
+    <header className="bg-white backdrop-blur-sm border-b border-slate-200 sticky top-0 z-40">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex justify-between items-center h-16">
+          {/* Logo and Brand */}
+          <div className="flex items-center space-x-4">
+            <span className="text-xl font-bold text-slate-800">Employee System</span>
+          </div>
+          
+          {/* Navigation */}
+          <nav className="flex gap-8">
+            <Link 
+              to="/dashboard" 
+              className={`font-medium transition-colors ${
+                isActive('/dashboard') 
+                  ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Dashboard
+            </Link>
+            <Link 
+              to="/directory" 
+              className={`font-medium transition-colors ${
+                isActive('/directory') || location.pathname.includes('/employee')
+                  ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Directory
+            </Link>
+          </nav>
+          
+          {/* Right side - Activity Bell and User Menu */}
+          <div className="flex items-center gap-6">
+            {/* Activity Bell */}
+            <div className="relative">
+              <button 
+                onClick={() => setShowActivityDropdown(!showActivityDropdown)}
+                className="text-slate-500 hover:text-slate-700 relative p-2 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-lg"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                </svg>
+                <span className="absolute -top-1 -right-1 h-2 w-2 bg-blue-500 rounded-full"></span>
+              </button>
+              
+              {/* Activity Dropdown */}
+              {showActivityDropdown && (
+                <div className="absolute right-0 mt-2 w-80 bg-white backdrop-blur-sm border border-slate-200 rounded-xl shadow-xl z-50 animate-fade-in">
+                  <div className="p-4">
+                    <h3 className="text-lg font-semibold text-slate-900 mb-4">Recent Activity</h3>
+                    <div className="space-y-3 max-h-64 overflow-y-auto">
+                      {recentActivities.map((activity) => (
+                        <div key={activity.id} className="flex items-start gap-3 pb-3 border-b border-slate-100 last:border-b-0">
+                          <div className={`w-6 h-6 ${activity.bgColor} rounded-full flex items-center justify-center flex-shrink-0`}>
+                            <span className={`text-xs ${activity.textColor} font-semibold`}>
+                              {activity.icon}
+                            </span>
+                          </div>
+                          <div className="flex-1">
+                            <p className="text-sm text-slate-900 font-medium">{activity.message}</p>
+                            <p className="text-xs text-slate-500">{activity.time}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+            
+            {/* User Menu */}
+            <div className="flex items-center gap-3">
+              <div className={`avatar avatar-sm bg-blue-600`}>
+                <span>{user?.avatar || 'A'}</span>
+              </div>
+              <span className="text-slate-700 text-sm font-semibold">{user?.name || 'Admin User'}</span>
+              <button
+                onClick={logout}
+                className="text-slate-500 hover:text-slate-700 p-1 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                title="Logout"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      {/* Click outside to close dropdown */}
+      {showActivityDropdown && (
+        <div 
+          className="fixed inset-0 z-30" 
+          onClick={() => setShowActivityDropdown(false)}
+        ></div>
+      )}
+    </header>
+  )
+}
+
+export default Header
