@@ -112,27 +112,21 @@ const BulkImport = ({ onClose, onImportComplete }) => {
     const validationErrors = []
     const processedData = []
 
-    // Required fields mapping
+    // Required fields mapping according to epic requirements
     const fieldMapping = {
-      'firstName': ['firstName', 'first_name', 'first name', 'fname'],
-      'lastName': ['lastName', 'last_name', 'last name', 'lname'],
-      'email': ['email', 'email_address', 'email address'],
-      'title': ['title', 'position', 'job_title', 'job title'],
+      'firstName': ['first name', 'firstname', 'fname', 'first_name', 'name'],
+      'lastName': ['last name', 'lastname', 'lname', 'last_name'],
+      'employeeId': ['employee id', 'employeeid', 'employee_id', 'emp_id', 'id'],
+      'title': ['title', 'designation', 'position', 'job_title', 'job title'],
       'department': ['department', 'dept'],
-      'location': ['location', 'office', 'city'],
-      'phone': ['phone', 'phone_number', 'phone number', 'mobile'],
-      'manager': ['manager', 'manager_name', 'supervisor'],
-      'hireDate': ['hireDate', 'hire_date', 'hire date', 'start_date', 'start date'],
-      'salary': ['salary', 'annual_salary', 'compensation'],
-      'employmentType': ['employmentType', 'employment_type', 'employment type', 'type'],
-      'address': ['address', 'home_address', 'street_address'],
-      'dateOfBirth': ['dateOfBirth', 'date_of_birth', 'date of birth', 'dob']
+      'email': ['email', 'email address', 'email_address'],
+      'experience': ['experience', 'current experience', 'current_experience', 'years of experience', 'years_experience']
     }
 
     data.forEach((row, index) => {
       const employee = {}
       
-      // Map fields using flexible column names
+      // Map all fields using flexible column names
       Object.keys(fieldMapping).forEach(field => {
         const possibleNames = fieldMapping[field]
         const matchedKey = Object.keys(row).find(key => 
@@ -158,13 +152,11 @@ const BulkImport = ({ onClose, onImportComplete }) => {
         employee.skills = []
         employee.certifications = []
         employee.directReports = []
+        employee.location = employee.location || 'Singapore' // Default location
         
-        // Clean up salary field
-        if (employee.salary) {
-          employee.salary = employee.salary.replace(/[^0-9.]/g, '')
-          if (employee.salary && !isNaN(employee.salary)) {
-            employee.salary = `$${parseFloat(employee.salary).toLocaleString()}`
-          }
+        // Generate employee ID if not provided
+        if (!employee.employeeId) {
+          employee.employeeId = `EMP${String(Date.now()).slice(-6)}${index}`
         }
         
         processedData.push(employee)
@@ -301,25 +293,28 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                     <ul className="text-slate-600 mt-1 space-y-1">
                       <li>• First Name</li>
                       <li>• Last Name</li>
-                      <li>• Email</li>
+                      <li>• Employee ID</li>
+                      <li>• Email Address</li>
                     </ul>
                   </div>
                   <div>
                     <span className="font-medium text-slate-900">Optional:</span>
                     <ul className="text-slate-600 mt-1 space-y-1">
-                      <li>• Title/Position</li>
+                      <li>• Designation</li>
                       <li>• Department</li>
-                      <li>• Location</li>
-                      <li>• Phone</li>
+                      <li>• Current Experience</li>
                     </ul>
                   </div>
                   <div>
-                    <span className="font-medium text-slate-900">Additional:</span>
+                    <span className="font-medium text-slate-900">Expected Columns:</span>
                     <ul className="text-slate-600 mt-1 space-y-1">
-                      <li>• Manager</li>
-                      <li>• Hire Date</li>
-                      <li>• Salary</li>
-                      <li>• Employment Type</li>
+                      <li>• First Name</li>
+                      <li>• Last Name</li>
+                      <li>• Employee ID</li>
+                      <li>• Designation</li>
+                      <li>• Department</li>
+                      <li>• Email Address</li>
+                      <li>• Current Experience</li>
                     </ul>
                   </div>
                 </div>
@@ -374,10 +369,11 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                     <thead className="bg-slate-50 border-b border-slate-200">
                       <tr>
                         <th className="text-left py-3 px-4 font-semibold text-slate-600">Name</th>
+                        <th className="text-left py-3 px-4 font-semibold text-slate-600">Employee ID</th>
                         <th className="text-left py-3 px-4 font-semibold text-slate-600">Email</th>
                         <th className="text-left py-3 px-4 font-semibold text-slate-600">Title</th>
                         <th className="text-left py-3 px-4 font-semibold text-slate-600">Department</th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-600">Location</th>
+                        <th className="text-left py-3 px-4 font-semibold text-slate-600">Experience</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -386,10 +382,13 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                           <td className="py-3 px-4 font-medium text-slate-900">
                             {employee.firstName} {employee.lastName}
                           </td>
+                          <td className="py-3 px-4 text-slate-600 font-mono text-sm">
+                            {employee.employeeId || 'N/A'}
+                          </td>
                           <td className="py-3 px-4 text-slate-600">{employee.email}</td>
                           <td className="py-3 px-4 text-slate-600">{employee.title || 'N/A'}</td>
                           <td className="py-3 px-4 text-slate-600">{employee.department || 'N/A'}</td>
-                          <td className="py-3 px-4 text-slate-600">{employee.location || 'N/A'}</td>
+                          <td className="py-3 px-4 text-slate-600">{employee.experience || 'N/A'}</td>
                         </tr>
                       ))}
                     </tbody>

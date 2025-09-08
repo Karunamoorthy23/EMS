@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import Header from '../components/Header.jsx'
 
-const EmployeeDirectory = () => {
+const EmployeeDirectory = ({ embedded = false }) => {
   const { searchEmployees, getAllEmployees } = useEmployees()
   const [searchTerm, setSearchTerm] = useState('')
   const [filters, setFilters] = useState({
@@ -88,15 +88,16 @@ const EmployeeDirectory = () => {
   )
 
   return (
-    <div className="min-h-screen bg-slate-100 font-sans">
-      <Header />
+    <div className={embedded ? "" : "min-h-screen bg-slate-100 font-sans"}>
+      {!embedded && <Header />}
       
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Header Section */}
-        <div className="mb-8 animate-fade-in">
-          <h1 className="page-title">Employee Directory</h1>
-          <p className="page-subtitle">Manage and search your organization's workforce</p>
-        </div>
+      <main className={embedded ? "" : "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8"}>
+        {!embedded && (
+          <div className="mb-8 animate-fade-in">
+            <h1 className="page-title">Employee Directory</h1>
+            <p className="page-subtitle">Manage and search your organization's workforce</p>
+          </div>
+        )}
 
         <div className="card p-6 animate-slide-in">
           {/* Enhanced Search Bar */}
@@ -111,7 +112,7 @@ const EmployeeDirectory = () => {
                 type="text" 
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search employees by name, ID, email, or department..." 
+                placeholder="Search employees by name, employee ID, email, or department..." 
                 className="input-field pl-12 text-lg py-4 shadow-sm"
               />
               {searchTerm && (
@@ -183,7 +184,17 @@ const EmployeeDirectory = () => {
                         : 'text-slate-600 hover:bg-slate-100'
                     }`}
                   >
-                    Title
+                    Designation
+                  </button>
+                  <button
+                    onClick={() => handleSort('experience')}
+                    className={`px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-200 ${
+                      sortConfig.key === 'experience' 
+                        ? 'bg-blue-100 text-blue-700 border border-blue-200' 
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    Experience
                   </button>
                 </div>
               </div>
@@ -199,12 +210,6 @@ const EmployeeDirectory = () => {
                   </svg>
                   Add Employee
                 </Link>
-                <button className="bg-emerald-600 text-white px-6 py-2.5 rounded-xl font-semibold hover:bg-emerald-700 transition-all duration-300 flex items-center gap-2 shadow-lg hover:shadow-xl transform hover:scale-[1.02]">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6"/>
-                  </svg>
-                  Import
-                </button>
               </div>
             </div>
 
@@ -364,7 +369,7 @@ const EmployeeDirectory = () => {
                     onClick={() => handleSort('title')}
                   >
                     <div className="flex items-center gap-2">
-                      Title
+                      Designation
                       <SortIcon column="title" />
                     </div>
                   </th>
@@ -377,8 +382,16 @@ const EmployeeDirectory = () => {
                       <SortIcon column="department" />
                     </div>
                   </th>
-                  <th className="text-left py-4 px-6 font-semibold text-slate-700">Email</th>
-                  <th className="text-left py-4 px-6 font-semibold text-slate-700">Location</th>
+                  <th className="text-left py-4 px-6 font-semibold text-slate-700">Email Address</th>
+                  <th 
+                    className="text-left py-4 px-6 font-semibold text-slate-700 cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                    onClick={() => handleSort('experience')}
+                  >
+                    <div className="flex items-center gap-2">
+                      Current Experience
+                      <SortIcon column="experience" />
+                    </div>
+                  </th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-slate-200">
@@ -396,19 +409,19 @@ const EmployeeDirectory = () => {
                     </td>
                     <td className="py-4 px-6">
                       <span className="font-mono text-sm bg-slate-100 px-2 py-1 rounded text-slate-700">
-                        {employee.id}
+                        {employee.employeeId || employee.id}
                       </span>
                     </td>
-                    <td className="py-4 px-6 text-slate-700 font-medium">{employee.title}</td>
+                    <td className="py-4 px-6 text-slate-700 font-medium">{employee.title || 'N/A'}</td>
                     <td className="py-4 px-6">
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                        {employee.department}
+                        {employee.department || 'N/A'}
                       </span>
                     </td>
-                    <td className="py-4 px-6 text-slate-600 font-medium">{employee.email}</td>
+                    <td className="py-4 px-6 text-slate-600 font-medium">{employee.email || 'N/A'}</td>
                     <td className="py-4 px-6">
                       <span className="inline-flex items-center gap-1 text-slate-600 font-medium">
-                        {employee.location}
+                        {employee.experience || 'N/A'}
                       </span>
                     </td>
                   </tr>
@@ -423,7 +436,12 @@ const EmployeeDirectory = () => {
               <div className="text-sm text-slate-600 font-medium">
                 Showing <span className="font-bold text-slate-900">{filteredAndSortedEmployees.length}</span> of <span className="font-bold text-slate-900">{allEmployees.length}</span> employees
               </div>
-              {filteredAndSortedEmployees.length !== allEmployees.length && (
+              {searchTerm && (
+                <div className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded-full font-medium">
+                  Search: "{searchTerm}"
+                </div>
+              )}
+              {filteredAndSortedEmployees.length !== allEmployees.length && !searchTerm && (
                 <div className="text-xs text-amber-600 bg-amber-50 px-2 py-1 rounded-full font-medium">
                   Filtered results
                 </div>

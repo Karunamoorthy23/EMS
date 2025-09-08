@@ -27,11 +27,11 @@ function App() {
               {/* Protected Routes */}
               <Route path="/" element={
                 <ProtectedRoute>
-                  <Navigate to="/dashboard" replace />
+                  <Navigate to="/employee" replace />
                 </ProtectedRoute>
               } />
               
-              <Route path="/dashboard" element={
+              <Route path="/employee" element={
                 <ProtectedRoute>
                   <Dashboard />
                 </ProtectedRoute>
@@ -61,8 +61,26 @@ function App() {
                 </ProtectedRoute>
               } />
               
-              {/* Catch all - redirect to dashboard */}
-              <Route path="*" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/projects" element={
+                <ProtectedRoute>
+                  <div className="p-8">
+                    <h1 className="text-2xl font-bold text-slate-900 mb-4">Projects</h1>
+                    <p className="text-slate-600">Projects page coming soon...</p>
+                  </div>
+                </ProtectedRoute>
+              } />
+              
+              <Route path="/project-allocations" element={
+                <ProtectedRoute>
+                  <div className="p-8">
+                    <h1 className="text-2xl font-bold text-slate-900 mb-4">Project Allocations</h1>
+                    <p className="text-slate-600">Project Allocations page coming soon...</p>
+                  </div>
+                </ProtectedRoute>
+              } />
+              
+              {/* Catch all - redirect to employee */}
+              <Route path="*" element={<Navigate to="/employee" replace />} />
             </Routes>
           </div>
         </Router>

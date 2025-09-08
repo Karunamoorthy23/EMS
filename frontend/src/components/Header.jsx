@@ -51,14 +51,14 @@ const Header = () => {
           {/* Navigation */}
           <nav className="flex gap-8">
             <Link 
-              to="/dashboard" 
+              to="/employee" 
               className={`font-medium transition-colors ${
-                isActive('/dashboard') 
+                isActive('/employee') 
                   ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Dashboard
+              Employee
             </Link>
             <Link 
               to="/directory" 
@@ -69,6 +69,26 @@ const Header = () => {
               }`}
             >
               Directory
+            </Link>
+            <Link 
+              to="/projects" 
+              className={`font-medium transition-colors ${
+                isActive('/projects') 
+                  ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Projects
+            </Link>
+            <Link 
+              to="/project-allocations" 
+              className={`font-medium transition-colors ${
+                isActive('/project-allocations') 
+                  ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Project Allocations
             </Link>
           </nav>
           

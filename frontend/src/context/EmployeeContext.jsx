@@ -14,6 +14,7 @@ export const useEmployees = () => {
 const mockEmployees = [
   {
     id: 'EMP001',
+    employeeId: 'EMP001',
     firstName: 'Jane',
     lastName: 'Doe',
     email: 'jane.doe@company.com',
@@ -21,6 +22,7 @@ const mockEmployees = [
     title: 'Senior Engineer',
     department: 'Engineering',
     location: 'New York',
+    experience: '5 years',
     manager: 'John Smith',
     hireDate: '2021-03-15',
     salary: '$120,000',
@@ -54,6 +56,7 @@ const mockEmployees = [
   },
   {
     id: 'EMP002',
+    employeeId: 'EMP002',
     firstName: 'John',
     lastName: 'Smith',
     email: 'john.smith@company.com',
@@ -61,6 +64,7 @@ const mockEmployees = [
     title: 'Product Manager',
     department: 'Product',
     location: 'San Francisco',
+    experience: '4 years',
     manager: 'Sarah Johnson',
     hireDate: '2020-01-10',
     salary: '$130,000',
@@ -74,6 +78,7 @@ const mockEmployees = [
   },
   {
     id: 'EMP003',
+    employeeId: 'EMP003',
     firstName: 'Sarah',
     lastName: 'Johnson',
     email: 'sarah.johnson@company.com',
@@ -81,6 +86,7 @@ const mockEmployees = [
     title: 'Marketing Director',
     department: 'Marketing',
     location: 'San Francisco',
+    experience: '6 years',
     manager: 'Michael Brown',
     hireDate: '2019-05-15',
     salary: '$140,000',
@@ -94,6 +100,7 @@ const mockEmployees = [
   },
   {
     id: 'EMP004',
+    employeeId: 'EMP004',
     firstName: 'Michael',
     lastName: 'Brown',
     email: 'michael.brown@company.com',
@@ -101,6 +108,7 @@ const mockEmployees = [
     title: 'Sales Representative',
     department: 'Sales',
     location: 'London',
+    experience: '2 years',
     manager: 'Kevin Lee',
     hireDate: '2022-08-01',
     salary: '$90,000',
@@ -114,6 +122,7 @@ const mockEmployees = [
   },
   {
     id: 'EMP005',
+    employeeId: 'EMP005',
     firstName: 'Emily',
     lastName: 'Davis',
     email: 'emily.davis@company.com',
@@ -121,6 +130,7 @@ const mockEmployees = [
     title: 'HR Manager',
     department: 'Human Resources',
     location: 'New York',
+    experience: '3 years',
     manager: 'Lisa Anderson',
     hireDate: '2020-11-20',
     salary: '$115,000',
@@ -134,6 +144,7 @@ const mockEmployees = [
   },
   {
     id: 'EMP006',
+    employeeId: 'EMP006',
     firstName: 'Robert',
     lastName: 'Wilson',
     email: 'robert.wilson@company.com',
@@ -141,6 +152,7 @@ const mockEmployees = [
     title: 'Junior Developer',
     department: 'Engineering',
     location: 'New York',
+    experience: '1 year',
     manager: 'Jane Doe',
     hireDate: '2023-02-15',
     salary: '$85,000',
@@ -154,6 +166,7 @@ const mockEmployees = [
   },
   {
     id: 'EMP007',
+    employeeId: 'EMP007',
     firstName: 'Lisa',
     lastName: 'Anderson',
     email: 'lisa.anderson@company.com',
@@ -161,6 +174,7 @@ const mockEmployees = [
     title: 'Finance Analyst',
     department: 'Finance',
     location: 'New York',
+    experience: '2 years',
     manager: 'David Martinez',
     hireDate: '2021-09-30',
     salary: '$95,000',
@@ -174,6 +188,7 @@ const mockEmployees = [
   },
   {
     id: 'EMP010',
+    employeeId: 'EMP010',
     firstName: 'Kevin',
     lastName: 'Lee',
     email: 'kevin.lee@company.com',
@@ -181,6 +196,7 @@ const mockEmployees = [
     title: 'Sales Manager',
     department: 'Sales',
     location: 'London',
+    experience: '6 years',
     manager: 'Sarah Johnson',
     hireDate: '2018-04-12',
     salary: '$125,000',
@@ -208,11 +224,12 @@ export const EmployeeProvider = ({ children }) => {
   const addEmployee = async (employeeData) => {
     setLoading(true)
     try {
-      // Generate new employee ID
-      const newId = `EMP${String(employees.length + 1).padStart(3, '0')}`
+      // Generate new employee ID if not provided
+      const newId = employeeData.employeeId || `EMP${String(employees.length + 1).padStart(3, '0')}`
       const newEmployee = {
         ...employeeData,
         id: newId,
+        employeeId: newId, // Ensure employeeId is set
         avatar: `${employeeData.firstName[0]}${employeeData.lastName[0]}`,
         skills: employeeData.skills || [],
         certifications: employeeData.certifications || [],
@@ -220,6 +237,7 @@ export const EmployeeProvider = ({ children }) => {
       }
       
       setEmployees(prev => [...prev, newEmployee])
+      console.log('Added employee:', newEmployee)
       return { success: true, employee: newEmployee }
     } catch (error) {
       console.error('Error adding employee:', error)
@@ -268,27 +286,43 @@ export const EmployeeProvider = ({ children }) => {
     let filtered = employees
 
     // Apply text search
-    if (query) {
-      const searchLower = query.toLowerCase()
-      filtered = filtered.filter(emp => 
-        emp.firstName.toLowerCase().includes(searchLower) ||
-        emp.lastName.toLowerCase().includes(searchLower) ||
-        emp.email.toLowerCase().includes(searchLower) ||
-        emp.id.toLowerCase().includes(searchLower) ||
-        emp.department.toLowerCase().includes(searchLower) ||
-        emp.title.toLowerCase().includes(searchLower)
-      )
+    if (query && query.trim()) {
+      const searchLower = query.toLowerCase().trim()
+      filtered = filtered.filter(emp => {
+        const matches = (emp.firstName && emp.firstName.toLowerCase().includes(searchLower)) ||
+          (emp.lastName && emp.lastName.toLowerCase().includes(searchLower)) ||
+          (emp.email && emp.email.toLowerCase().includes(searchLower)) ||
+          (emp.id && emp.id.toLowerCase().includes(searchLower)) ||
+          (emp.employeeId && emp.employeeId.toLowerCase().includes(searchLower)) ||
+          (emp.department && emp.department.toLowerCase().includes(searchLower)) ||
+          (emp.title && emp.title.toLowerCase().includes(searchLower)) ||
+          (emp.experience && emp.experience.toLowerCase().includes(searchLower))
+        
+        // Debug logging for imported employees
+        if (emp.id && emp.id.startsWith('EMP') && emp.id.length > 6) {
+          console.log('Imported employee search:', {
+            id: emp.id,
+            employeeId: emp.employeeId,
+            firstName: emp.firstName,
+            lastName: emp.lastName,
+            searchTerm: searchLower,
+            matches: matches
+          })
+        }
+        
+        return matches
+      })
     }
 
     // Apply filters
     if (filters.department) {
-      filtered = filtered.filter(emp => emp.department === filters.department)
+      filtered = filtered.filter(emp => emp.department && emp.department === filters.department)
     }
     if (filters.location) {
-      filtered = filtered.filter(emp => emp.location === filters.location)
+      filtered = filtered.filter(emp => emp.location && emp.location === filters.location)
     }
     if (filters.role) {
-      filtered = filtered.filter(emp => emp.title.includes(filters.role))
+      filtered = filtered.filter(emp => emp.title && emp.title.includes(filters.role))
     }
 
     return filtered
