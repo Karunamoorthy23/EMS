@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import Header from '../components/Header.jsx'
+import BulkImport from '../components/BulkImport.jsx'
 
 const EmployeeDirectory = ({ embedded = false }) => {
   const { searchEmployees, getAllEmployees } = useEmployees()
@@ -13,6 +14,7 @@ const EmployeeDirectory = ({ embedded = false }) => {
   })
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
   const [showFilters, setShowFilters] = useState(false)
+  const [showBulkImportModal, setShowBulkImportModal] = useState(false)
 
   const allEmployees = getAllEmployees()
   
@@ -210,6 +212,15 @@ const EmployeeDirectory = ({ embedded = false }) => {
                   </svg>
                   Add Employee
                 </Link>
+                <button
+                  onClick={() => setShowBulkImportModal(true)}
+                  className="btn-secondary"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6"/>
+                  </svg>
+                  Bulk Import
+                </button>
               </div>
             </div>
 
@@ -388,7 +399,7 @@ const EmployeeDirectory = ({ embedded = false }) => {
                     onClick={() => handleSort('experience')}
                   >
                     <div className="flex items-center gap-2">
-                      Current Experience
+                      Total Experience
                       <SortIcon column="experience" />
                     </div>
                   </th>
@@ -461,6 +472,17 @@ const EmployeeDirectory = ({ embedded = false }) => {
           </div>
         </div>
       </main>
+
+      {/* Bulk Import Modal */}
+      {showBulkImportModal && (
+        <BulkImport 
+          onClose={() => setShowBulkImportModal(false)}
+          onImportComplete={(result) => {
+            console.log('Import completed:', result)
+            setShowBulkImportModal(false)
+          }}
+        />
+      )}
     </div>
   )
 }

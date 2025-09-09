@@ -61,16 +61,6 @@ const Header = () => {
               Employee
             </Link>
             <Link 
-              to="/directory" 
-              className={`font-medium transition-colors ${
-                isActive('/directory') || location.pathname.includes('/employee')
-                  ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Directory
-            </Link>
-            <Link 
               to="/projects" 
               className={`font-medium transition-colors ${
                 isActive('/projects') 

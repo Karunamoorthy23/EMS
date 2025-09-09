@@ -159,3 +159,5 @@ playwright/.cache/
 
 # Local development
 .local/
+
+requirement_documents/

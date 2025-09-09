@@ -120,7 +120,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
       'title': ['title', 'designation', 'position', 'job_title', 'job title'],
       'department': ['department', 'dept'],
       'email': ['email', 'email address', 'email_address'],
-      'experience': ['experience', 'current experience', 'current_experience', 'years of experience', 'years_experience']
+      'experience': ['total experience']
     }
 
     data.forEach((row, index) => {
@@ -302,7 +302,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                     <ul className="text-slate-600 mt-1 space-y-1">
                       <li>• Designation</li>
                       <li>• Department</li>
-                      <li>• Current Experience</li>
+                      <li>• Experience</li>
                     </ul>
                   </div>
                   <div>
@@ -314,7 +314,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                       <li>• Designation</li>
                       <li>• Department</li>
                       <li>• Email Address</li>
-                      <li>• Current Experience</li>
+                      <li>• Total Experience</li>
                     </ul>
                   </div>
                 </div>
