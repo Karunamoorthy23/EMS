@@ -1,0 +1,353 @@
+from flask_sqlalchemy import SQLAlchemy
+from datetime import datetime
+from werkzeug.security import generate_password_hash, check_password_hash
+
+db = SQLAlchemy()
+
+class User(db.Model):
+    __tablename__ = 'users'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(120), unique=True, nullable=False, index=True)
+    password_hash = db.Column(db.String(255), nullable=True)  # Nullable for SSO users
+    name = db.Column(db.String(100), nullable=False)
+    role = db.Column(db.String(50), nullable=False, default='user')
+    google_id = db.Column(db.String(100), unique=True, nullable=True)
+    is_active = db.Column(db.Boolean, default=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def set_password(self, password):
+        """Hash and set password"""
+        self.password_hash = generate_password_hash(password)
+    
+    def check_password(self, password):
+        """Check if provided password matches hash"""
+        if not self.password_hash:
+            return False
+        return check_password_hash(self.password_hash, password)
+    
+    def to_dict(self):
+        """Convert user to dictionary for JSON serialization"""
+        return {
+            'id': self.id,
+            'email': self.email,
+            'name': self.name,
+            'role': self.role,
+            'is_active': self.is_active,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
+class Employee(db.Model):
+    __tablename__ = 'employees'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    
+    # Core Identity Fields
+    zoho_link_id = db.Column(db.String(100), nullable=True, index=True)
+    employee_id = db.Column(db.String(50), unique=True, nullable=False, index=True)
+    first_name = db.Column(db.String(100), nullable=False)
+    last_name = db.Column(db.String(100), nullable=False)
+    
+    # Contact Information
+    email = db.Column(db.String(120), unique=True, nullable=False, index=True)  # Work email
+    personal_email = db.Column(db.String(120), nullable=True)
+    mobile_number = db.Column(db.String(20), nullable=True)
+    
+    # Personal Information
+    date_of_birth = db.Column(db.Date, nullable=True)
+    father_name = db.Column(db.String(100), nullable=True)
+    gender = db.Column(db.String(20), nullable=True)
+    marital_status = db.Column(db.String(20), nullable=True)
+    blood_group = db.Column(db.String(10), nullable=True)
+    age = db.Column(db.Integer, nullable=True)
+    
+    # Work Information
+    department = db.Column(db.String(100), nullable=True)
+    designation = db.Column(db.String(100), nullable=True)
+    zoho_role = db.Column(db.String(100), nullable=True)
+    work_location_state = db.Column(db.String(50), nullable=True)
+    employee_status = db.Column(db.String(50), nullable=True)
+    employment_type = db.Column(db.String(50), nullable=True)
+    onboarding_status = db.Column(db.String(50), nullable=True)
+    
+    # Dates
+    date_of_joining = db.Column(db.Date, nullable=True)
+    date_of_exit = db.Column(db.Date, nullable=True)
+    
+    # Experience and Skills
+    current_experience = db.Column(db.Numeric(6, 0), nullable=True)  # Months (e.g., 24 for 2 years)
+    total_experience = db.Column(db.Numeric(6, 0), nullable=True)  # Months (e.g., 60 for 5 years)
+    expertise = db.Column(db.Text, nullable=True)  # Ask me about / Expertise field
+    
+    # NEW COLUMNS FROM HTML SCHEMA
+    billing_rate_per_hour = db.Column(db.Numeric(8, 2), nullable=True, default=0.00)  # Hourly billing rate
+    # Note: location column removed - using work_location_state instead
+    
+    # Relationships (Foreign Keys)
+    reporting_manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
+    project_manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
+    
+    # Documents and Files
+    photo = db.Column(db.String(255), nullable=True)  # URL or file path
+    passport = db.Column(db.String(50), nullable=True)
+    aadhaar = db.Column(db.String(20), nullable=True)
+    pan = db.Column(db.String(20), nullable=True)
+    
+    # System fields
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    reporting_manager = db.relationship(
+        'Employee', 
+        remote_side=[id], 
+        foreign_keys=[reporting_manager_id],
+        backref='subordinates'
+    )
+    project_manager = db.relationship(
+        'Employee', 
+        remote_side=[id], 
+        foreign_keys=[project_manager_id],
+        backref='team_members'
+    )
+    
+    def to_dict(self):
+        """Convert employee to dictionary for JSON serialization"""
+        return {
+            'id': self.id,
+            'zoho_link_id': self.zoho_link_id,
+            'employee_id': self.employee_id,
+            'first_name': self.first_name,
+            'last_name': self.last_name,
+            'email': self.email,
+            'personal_email': self.personal_email,
+            'mobile_number': self.mobile_number,
+            'date_of_birth': self.date_of_birth.isoformat() if self.date_of_birth else None,
+            'father_name': self.father_name,
+            'gender': self.gender,
+            'marital_status': self.marital_status,
+            'blood_group': self.blood_group,
+            'age': self.age,
+            'department': self.department,
+            'designation': self.designation,
+            'zoho_role': self.zoho_role,
+            'work_location_state': self.work_location_state,
+            'employee_status': self.employee_status,
+            'employment_type': self.employment_type,
+            'onboarding_status': self.onboarding_status,
+            'date_of_joining': self.date_of_joining.isoformat() if self.date_of_joining else None,
+            'date_of_exit': self.date_of_exit.isoformat() if self.date_of_exit else None,
+            'current_experience': float(self.current_experience) if self.current_experience else None,
+            'total_experience': float(self.total_experience) if self.total_experience else None,
+            'expertise': self.expertise,
+            'billing_rate_per_hour': float(self.billing_rate_per_hour) if self.billing_rate_per_hour else 0.00,
+            'reporting_manager_id': self.reporting_manager_id,
+            'project_manager_id': self.project_manager_id,
+            'photo': self.photo,
+            'passport': self.passport,
+            'aadhaar': self.aadhaar,
+            'pan': self.pan,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
+class Project(db.Model):
+    __tablename__ = 'projects'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(255), nullable=False)
+    description = db.Column(db.Text, nullable=True)
+    status = db.Column(db.String(50), nullable=False, default='Planning')
+    start_date = db.Column(db.Date, nullable=False)
+    end_date = db.Column(db.Date, nullable=True)
+    estimated_team_size = db.Column(db.Integer, default=1)
+    progress_percentage = db.Column(db.Integer, default=0)
+    budget = db.Column(db.Numeric(12, 2), nullable=True)
+    priority = db.Column(db.String(20), default='Medium')
+    project_manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
+    
+    # NEW COLUMNS FROM HTML SCHEMA
+    client = db.Column(db.String(100), nullable=True)  # Client/customer name
+    spent_budget = db.Column(db.Numeric(12, 2), nullable=True)  # Amount already spent
+    project_type = db.Column(db.String(50), nullable=True)  # Type of project
+    
+    # System fields
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    project_manager = db.relationship('Employee', foreign_keys=[project_manager_id], backref='managed_projects')
+    allocations = db.relationship('ProjectAllocation', backref='project', cascade='all, delete-orphan')
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'name': self.name,
+            'description': self.description,
+            'status': self.status,
+            'start_date': self.start_date.isoformat() if self.start_date else None,
+            'end_date': self.end_date.isoformat() if self.end_date else None,
+            'estimated_team_size': self.estimated_team_size,
+            'progress_percentage': self.progress_percentage,
+            'budget': float(self.budget) if self.budget else None,
+            'priority': self.priority,
+            'project_manager_id': self.project_manager_id,
+            'client': self.client,
+            'spent_budget': float(self.spent_budget) if self.spent_budget else None,
+            'project_type': self.project_type,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
+class ProjectAllocation(db.Model):
+    __tablename__ = 'project_allocations'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id'), nullable=False)
+    
+    # Allocation details
+    role = db.Column(db.String(100), nullable=False)
+    allocation_percentage = db.Column(db.Integer, nullable=False, default=100)
+    status = db.Column(db.String(50), nullable=False, default='Active')
+    start_date = db.Column(db.Date, nullable=False)
+    end_date = db.Column(db.Date, nullable=True)
+    
+    # Additional tracking
+    billable = db.Column(db.Boolean, default=True)
+    # Note: notes, allocated_by, and role_in_project columns removed as per requirements
+    
+    # System fields
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    employee = db.relationship('Employee', foreign_keys=[employee_id], backref='project_allocations')
+    # Note: allocated_by_employee relationship removed as allocated_by column was removed
+    
+    # Constraints
+    __table_args__ = (
+        db.UniqueConstraint('employee_id', 'project_id', name='unique_employee_project'),
+        db.CheckConstraint('allocation_percentage > 0 AND allocation_percentage <= 100', name='chk_allocation_percentage'),
+        db.CheckConstraint("status IN ('Planning', 'Active', 'Completed', 'On Hold')", name='chk_allocation_status'),
+        db.CheckConstraint("end_date IS NULL OR end_date >= start_date", name='chk_allocation_dates')
+    )
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'employee_id': self.employee_id,
+            'project_id': self.project_id,
+            'role': self.role,
+            'allocation_percentage': self.allocation_percentage,
+            'status': self.status,
+            'start_date': self.start_date.isoformat() if self.start_date else None,
+            'end_date': self.end_date.isoformat() if self.end_date else None,
+            'billable': self.billable,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            # Related data will be loaded separately when needed
+        }
+
+# =============================================
+# NEW MODELS FROM HTML SCHEMA
+# =============================================
+
+class Department(db.Model):
+    __tablename__ = 'departments'
+    
+    department_id = db.Column(db.Integer, primary_key=True)
+    department_name = db.Column(db.String(100), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            'department_id': self.department_id,
+            'department_name': self.department_name,
+            'created_at': self.created_at.isoformat() if self.created_at else None
+        }
+
+class Skill(db.Model):
+    __tablename__ = 'skills'
+    
+    skill_id = db.Column(db.Integer, primary_key=True)
+    skill_name = db.Column(db.String(100), nullable=False)
+    skill_category = db.Column(db.String(50), nullable=False)
+    
+    def to_dict(self):
+        return {
+            'skill_id': self.skill_id,
+            'skill_name': self.skill_name,
+            'skill_category': self.skill_category
+        }
+
+class EmployeeSkill(db.Model):
+    __tablename__ = 'employee_skills'
+    
+    employee_skill_id = db.Column(db.Integer, primary_key=True)
+    emp_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    skill_id = db.Column(db.Integer, db.ForeignKey('skills.skill_id'), nullable=False)
+    proficiency_level = db.Column(db.String(20), nullable=False)
+    certified = db.Column(db.Boolean, default=False)
+    certification_name = db.Column(db.String(200), nullable=True)
+    certification_date = db.Column(db.Date, nullable=True)
+    expiry_date = db.Column(db.Date, nullable=True)
+    last_assessed = db.Column(db.Date, nullable=True)
+    
+    # Relationships
+    employee = db.relationship('Employee', foreign_keys=[emp_id], backref='employee_skills')
+    skill = db.relationship('Skill', foreign_keys=[skill_id], backref='employee_skills')
+    
+    # Constraints
+    __table_args__ = (
+        db.UniqueConstraint('emp_id', 'skill_id', name='unique_employee_skill'),
+        db.CheckConstraint("proficiency_level IN ('Beginner', 'Intermediate', 'Advanced', 'Expert')", name='chk_proficiency_level'),
+        db.CheckConstraint("skill_category IN ('Hard Skill', 'Soft Skill')", name='chk_skill_category')
+    )
+    
+    def to_dict(self):
+        return {
+            'employee_skill_id': self.employee_skill_id,
+            'emp_id': self.emp_id,
+            'skill_id': self.skill_id,
+            'proficiency_level': self.proficiency_level,
+            'certified': self.certified,
+            'certification_name': self.certification_name,
+            'certification_date': self.certification_date.isoformat() if self.certification_date else None,
+            'expiry_date': self.expiry_date.isoformat() if self.expiry_date else None,
+            'last_assessed': self.last_assessed.isoformat() if self.last_assessed else None
+        }
+
+class ProjectBudgetBreakdown(db.Model):
+    __tablename__ = 'project_budget_breakdown'
+    
+    breakdown_id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id'), nullable=False)
+    department_or_role = db.Column(db.String(100), nullable=False)
+    allocated_budget = db.Column(db.Numeric(12, 2), nullable=False)
+    spent_budget = db.Column(db.Numeric(12, 2), default=0)
+    percentage_of_total = db.Column(db.Numeric(5, 2), nullable=False)
+    
+    # Relationships
+    project = db.relationship('Project', foreign_keys=[project_id], backref='budget_breakdowns')
+    
+    # Constraints
+    __table_args__ = (
+        db.CheckConstraint('allocated_budget >= 0', name='chk_allocated_budget_positive'),
+        db.CheckConstraint('spent_budget >= 0', name='chk_spent_budget_positive'),
+        db.CheckConstraint('percentage_of_total >= 0 AND percentage_of_total <= 100', name='chk_percentage_valid'),
+        db.CheckConstraint('spent_budget <= allocated_budget', name='chk_spent_not_exceed_allocated')
+    )
+    
+    def to_dict(self):
+        return {
+            'breakdown_id': self.breakdown_id,
+            'project_id': self.project_id,
+            'department_or_role': self.department_or_role,
+            'allocated_budget': float(self.allocated_budget) if self.allocated_budget else None,
+            'spent_budget': float(self.spent_budget) if self.spent_budget else None,
+            'percentage_of_total': float(self.percentage_of_total) if self.percentage_of_total else None
+        }
+

@@ -10,12 +10,11 @@ const Login = () => {
   const location = useLocation()
   const [isLoggingIn, setIsLoggingIn] = useState(false)
 
-  const from = location.state?.from?.pathname || '/employee'
+  const from = location.state?.from?.pathname || '/workforce'
 
   // Redirect if already logged in
   useEffect(() => {
     if (user) {
-      console.log('Login: User detected, redirecting to:', from)
       navigate(from, { replace: true })
     }
   }, [user, navigate, from])
@@ -24,7 +23,6 @@ const Login = () => {
   useEffect(() => {
     const checkAuth = () => {
       if (user && !loading) {
-        console.log('Login: Force redirect - user authenticated')
         navigate(from, { replace: true })
       }
     }
@@ -43,18 +41,13 @@ const Login = () => {
     clearError()
     
     try {
-      console.log('Google SSO Success - Starting login process...')
       const result = await handleSSOLogin(googleResponse)
-      console.log('SSO Login result:', result)
       
       if (result.success) {
-        console.log('SSO Login successful, navigating to:', from)
         // Force navigation after a small delay to ensure state is updated
         setTimeout(() => {
           navigate(from, { replace: true })
         }, 100)
-      } else {
-        console.log('SSO Login failed:', result.error)
       }
     } catch (error) {
       console.error('SSO login error:', error)
@@ -66,7 +59,6 @@ const Login = () => {
   const handleGoogleSSOError = (error) => {
     console.error('Google SSO failed:', error)
     setIsLoggingIn(false)
-    setError('Google SSO authentication failed. Please try again.')
   }
 
   return (

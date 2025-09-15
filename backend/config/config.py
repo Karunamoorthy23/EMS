@@ -2,6 +2,7 @@
 Configuration module for Flask application
 """
 import os
+import urllib.parse
 from datetime import timedelta
 from dotenv import load_dotenv
 
@@ -29,10 +30,15 @@ class Config:
     ALLOWED_DOMAIN = os.getenv('ALLOWED_DOMAIN', '@squareshift.co')
     
     # CORS settings
-    FRONTEND_ORIGINS = os.getenv('FRONTEND_ORIGINS', 'http://localhost:3000,http://localhost:5173').split(',')
+    FRONTEND_ORIGINS = os.getenv('FRONTEND_ORIGINS', 'http://localhost:3000,http://localhost:5173,https://employee-app-475124303668.us-central1.run.app').split(',')
     
-    # Database settings (for future use)
-    SQLALCHEMY_DATABASE_URI = os.getenv('DATABASE_URL', 'sqlite:///app.db')
+    # Database settings
+    SQLALCHEMY_DATABASE_URI = os.getenv('DATABASE_URL') or (
+        f"{os.getenv('DB_DRIVER', 'postgresql')}://{os.getenv('DB_USER')}:"
+        f"{urllib.parse.quote_plus(os.getenv('DB_PASSWORD', ''))}@{os.getenv('DB_HOST')}/{os.getenv('DB_NAME')}"
+        if all([os.getenv('DB_USER'), os.getenv('DB_PASSWORD'), os.getenv('DB_HOST'), os.getenv('DB_NAME')])
+        else 'sqlite:///app.db'
+    )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     
     # File upload settings

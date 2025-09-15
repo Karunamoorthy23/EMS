@@ -1,0 +1,158 @@
+"""
+Department management routes
+"""
+from flask import Blueprint, request, jsonify
+from flask_jwt_extended import jwt_required
+import logging
+from database.models import db, Department
+
+logger = logging.getLogger(__name__)
+department_bp = Blueprint('departments', __name__)
+
+@department_bp.route('', methods=['GET'])
+@jwt_required()
+def get_departments():
+    """Get all departments"""
+    try:
+        departments = Department.query.all()
+        return jsonify({
+            'departments': [department.to_dict() for department in departments],
+            'total': len(departments)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching departments: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching departments',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@department_bp.route('', methods=['POST'])
+@jwt_required()
+def create_department():
+    """Create a new department"""
+    try:
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({
+                'error': 'No data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Validate required fields
+        if not data.get('department_name'):
+            return jsonify({
+                'error': 'department_name is required',
+                'code': 'MISSING_FIELD'
+            }), 400
+        
+        # Check if department already exists
+        existing_department = Department.query.filter_by(
+            department_name=data['department_name']
+        ).first()
+        
+        if existing_department:
+            return jsonify({
+                'error': 'Department with this name already exists',
+                'code': 'DUPLICATE_DEPARTMENT'
+            }), 400
+        
+        # Create new department
+        department = Department(department_name=data['department_name'])
+        db.session.add(department)
+        db.session.commit()
+        
+        logger.info(f'Department {department.department_name} created successfully')
+        
+        return jsonify({
+            'message': 'Department created successfully',
+            'department': department.to_dict()
+        }), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error creating department: {str(e)}')
+        return jsonify({
+            'error': 'Error creating department',
+            'code': 'CREATE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@department_bp.route('/<int:department_id>', methods=['PUT'])
+@jwt_required()
+def update_department(department_id):
+    """Update a department"""
+    try:
+        department = Department.query.get_or_404(department_id)
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({
+                'error': 'No data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Update department fields
+        if 'department_name' in data:
+            # Check if new name already exists
+            existing_department = Department.query.filter(
+                Department.department_name == data['department_name'],
+                Department.department_id != department_id
+            ).first()
+            
+            if existing_department:
+                return jsonify({
+                    'error': 'Department with this name already exists',
+                    'code': 'DUPLICATE_DEPARTMENT'
+                }), 400
+            
+            department.department_name = data['department_name']
+        
+        db.session.commit()
+        logger.info(f'Department {department_id} updated successfully')
+        
+        return jsonify({
+            'message': 'Department updated successfully',
+            'department': department.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error updating department {department_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error updating department',
+            'code': 'UPDATE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@department_bp.route('/<int:department_id>', methods=['DELETE'])
+@jwt_required()
+def delete_department(department_id):
+    """Delete a department"""
+    try:
+        department = Department.query.get_or_404(department_id)
+        
+        # Store department info for logging
+        department_name = department.department_name
+        
+        db.session.delete(department)
+        db.session.commit()
+        
+        logger.info(f'Department {department_id} ({department_name}) deleted successfully')
+        
+        return jsonify({
+            'message': 'Department deleted successfully',
+            'deleted_department_id': department_id
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error deleting department {department_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error deleting department',
+            'code': 'DELETE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+

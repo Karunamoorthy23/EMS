@@ -1,25 +1,27 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import Header from '../components/Header.jsx'
 
 const CreateEmployee = () => {
   const navigate = useNavigate()
-  const { addEmployee, loading, getAllEmployees } = useEmployees()
+  const { addEmployee, loading, getAllEmployees, getWorkLocations, getAllEmployeesForManager } = useEmployees()
   
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
     email: '',
     phone: '',
-    address: '',
     title: '',
     department: '',
     location: '',
     manager: '',
+    managerId: '',
     employmentType: 'Full-time',
     hireDate: '',
-    salary: '',
+    employeeId: '',
+    billingRate: '',
+    rateEffectiveDate: '',
     skills: [],
     certifications: [],
     emergencyContactName: '',
@@ -29,6 +31,8 @@ const CreateEmployee = () => {
   })
 
   const [errors, setErrors] = useState({})
+  const [locations, setLocations] = useState([])
+  const [managers, setManagers] = useState([])
   
   // Skills and Certifications state
   const [newSkill, setNewSkill] = useState('')
@@ -47,13 +51,27 @@ const CreateEmployee = () => {
     'Sales', 'Customer Service', 'Finance', 'Accounting', 'HR Management'
   ]
 
+  // Load locations and managers on component mount
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const [locationsData, managersData] = await Promise.all([
+          getWorkLocations(),
+          Promise.resolve(getAllEmployeesForManager())
+        ])
+        setLocations(locationsData)
+        setManagers(managersData)
+      } catch (error) {
+        console.error('Error loading dropdown data:', error)
+      }
+    }
+    
+    loadData()
+  }, [getWorkLocations, getAllEmployeesForManager])
+
   // Get unique values for dropdowns from existing employees
   const allEmployees = getAllEmployees()
-  const departments = [...new Set(allEmployees.map(emp => emp.department))]
-  const locations = [...new Set(allEmployees.map(emp => emp.location))]
-  const managers = allEmployees.filter(emp => 
-    emp.title.includes('Manager') || emp.title.includes('Director') || emp.title.includes('VP')
-  )
+  const departments = [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort((a, b) => a.localeCompare(b))
 
   const handleInputChange = (e) => {
     const { name, value } = e.target
@@ -135,6 +153,7 @@ const CreateEmployee = () => {
     if (!formData.department) newErrors.department = 'Department is required'
     if (!formData.location) newErrors.location = 'Location is required'
     if (!formData.hireDate) newErrors.hireDate = 'Hire date is required'
+    if (!formData.employeeId.trim()) newErrors.employeeId = 'Employee ID is required'
     
     // Email validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -145,6 +164,11 @@ const CreateEmployee = () => {
     // Check for duplicate email
     if (formData.email && allEmployees.some(emp => emp.email === formData.email)) {
       newErrors.email = 'An employee with this email already exists'
+    }
+
+    // Check for duplicate employee ID
+    if (formData.employeeId && allEmployees.some(emp => emp.employee_id === formData.employeeId || emp.employeeId === formData.employeeId)) {
+      newErrors.employeeId = 'An employee with this ID already exists'
     }
 
     setErrors(newErrors)
@@ -161,8 +185,12 @@ const CreateEmployee = () => {
     const result = await addEmployee(formData)
     
     if (result.success) {
-      navigate(`/employee/${result.employee.id}`, {
-        state: { message: 'Employee created successfully!' }
+      // Navigate to directory with success message
+      navigate('/directory', {
+        state: { 
+          message: 'Employee created successfully!',
+          type: 'success'
+        }
       })
     } else {
       alert('Error creating employee: ' + result.error)
@@ -254,17 +282,6 @@ const CreateEmployee = () => {
               />
               {errors.phone && <p className="text-red-500 text-xs mt-1">{errors.phone}</p>}
             </div>
-            <div className="md:col-span-2">
-              <label className="block text-sm font-semibold text-slate-700 mb-2">Address</label>
-              <input 
-                type="text" 
-                name="address"
-                value={formData.address}
-                onChange={handleInputChange}
-                className="input-field"
-                placeholder="123 Main St, City, State 12345"
-              />
-            </div>
           </div>
 
           {/* Job Information Section */}
@@ -333,14 +350,21 @@ const CreateEmployee = () => {
               <label className="block text-sm font-semibold text-slate-700 mb-2">Manager</label>
               <select 
                 name="manager"
-                value={formData.manager}
-                onChange={handleInputChange}
+                value={formData.managerId}
+                onChange={(e) => {
+                  const selectedManager = managers.find(m => m.id === e.target.value)
+                  setFormData(prev => ({
+                    ...prev,
+                    manager: selectedManager ? selectedManager.name : '',
+                    managerId: e.target.value
+                  }))
+                }}
                 className="select-field"
               >
                 <option value="">Select Manager</option>
                 {managers.map(manager => (
-                  <option key={manager.id} value={`${manager.firstName} ${manager.lastName}`}>
-                    {manager.firstName} {manager.lastName} - {manager.title}
+                  <option key={manager.id} value={manager.id}>
+                    {manager.name} - {manager.title}
                   </option>
                 ))}
               </select>
@@ -373,14 +397,54 @@ const CreateEmployee = () => {
               {errors.hireDate && <p className="text-red-500 text-xs mt-1">{errors.hireDate}</p>}
             </div>
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">Salary</label>
+              <label className="block text-sm font-semibold text-slate-700 mb-2">
+                Employee ID <span className="text-red-500">*</span>
+              </label>
               <input 
                 type="text" 
-                name="salary"
-                value={formData.salary}
+                name="employeeId"
+                value={formData.employeeId}
+                onChange={handleInputChange}
+                className={`input-field ${errors.employeeId ? 'border-red-300 focus:ring-red-500' : ''}`}
+                placeholder="EMP001"
+              />
+              {errors.employeeId && <p className="text-red-500 text-xs mt-1">{errors.employeeId}</p>}
+            </div>
+          </div>
+
+          {/* Billing Information Section */}
+          <div className="card-header border-t">
+            <h3 className="section-title">
+              <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
+                <svg className="w-4 h-4 text-green-600" fill="currentColor" viewBox="0 0 24 24">
+                  <path fillRule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zM9.75 6.75a.75.75 0 000 1.5h4.5a.75.75 0 000-1.5h-4.5zm0 3a.75.75 0 000 1.5h4.5a.75.75 0 000-1.5h-4.5zm0 3a.75.75 0 000 1.5h4.5a.75.75 0 000-1.5h-4.5z" clipRule="evenodd"/>
+                </svg>
+              </div>
+              Billing Information
+            </h3>
+          </div>
+          <div className="px-6 py-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-2">Billing Rate ($/hr)</label>
+              <input 
+                type="number" 
+                name="billingRate"
+                value={formData.billingRate}
                 onChange={handleInputChange}
                 className="input-field"
-                placeholder="$0.00"
+                placeholder="0.00"
+                step="0.01"
+                min="0"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-2">Rate Effective Date</label>
+              <input 
+                type="date" 
+                name="rateEffectiveDate"
+                value={formData.rateEffectiveDate}
+                onChange={handleInputChange}
+                className="input-field"
               />
             </div>
           </div>

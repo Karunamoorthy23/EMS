@@ -76,9 +76,7 @@ export const AuthProvider = ({ children }) => {
     setError(null)
     
     try {
-      console.log('AuthContext: Starting SSO login process...')
       const result = await SSOAuthService.handleGoogleSSOSuccess(googleResponse)
-      console.log('AuthContext: SSO service result:', result)
       
       if (result.success) {
         const enhancedUser = {
@@ -86,13 +84,7 @@ export const AuthProvider = ({ children }) => {
           displayName: formatUserDisplayName(result.user),
           initials: getUserInitials(result.user),
         }
-        console.log('AuthContext: Setting user:', enhancedUser)
         setUser(enhancedUser)
-        
-        // Force a re-render to ensure state is updated
-        setTimeout(() => {
-          console.log('AuthContext: User state should be updated now')
-        }, 50)
         
         return { success: true, user: enhancedUser }
       }

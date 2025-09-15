@@ -10,8 +10,13 @@ export default defineConfig({
     cors: true,
     headers: {
       'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
-      'Cross-Origin-Embedder-Policy': 'unsafe-none'
-    }
+      'Cross-Origin-Embedder-Policy': 'unsafe-none',
+      'Cross-Origin-Resource-Policy': 'cross-origin'
+    },
+    allowedHosts: [
+      'localhost',
+      'https://employee-app-475124303668.us-central1.run.app'
+    ]
   },
   build: {
     outDir: 'dist',

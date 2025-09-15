@@ -45,20 +45,20 @@ const Header = () => {
         <div className="flex justify-between items-center h-16">
           {/* Logo and Brand */}
           <div className="flex items-center space-x-4">
-            <span className="text-xl font-bold text-slate-800">Employee System</span>
+            <span className="text-xl font-bold text-slate-800">Squareshift</span>
           </div>
           
           {/* Navigation */}
           <nav className="flex gap-8">
             <Link 
-              to="/employee" 
+              to="/workforce" 
               className={`font-medium transition-colors ${
-                isActive('/employee') 
+                isActive('/workforce') 
                   ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Employee
+              Workforce
             </Link>
             <Link 
               to="/projects" 

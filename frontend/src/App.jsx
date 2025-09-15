@@ -18,11 +18,7 @@ import ProjectAllocations from './pages/ProjectAllocations.jsx'
 import './styles/index.css'
 
 function App() {
-  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || '876289777625-4aaln03q0eq6ujhebc2eekl1shb1etg8.apps.googleusercontent.com'
-  
-  // Debug logging
-  console.log('Environment VITE_GOOGLE_CLIENT_ID:', import.meta.env.VITE_GOOGLE_CLIENT_ID)
-  console.log('Final googleClientId:', googleClientId)
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID 
 
   return (
     <GoogleOAuthProvider clientId={googleClientId}>
@@ -37,11 +33,11 @@ function App() {
                 {/* Protected Routes */}
                 <Route path="/" element={
                   <ProtectedRoute>
-                    <Navigate to="/employee" replace />
+                    <Navigate to="/workforce" replace />
                   </ProtectedRoute>
                 } />
                 
-                <Route path="/employee" element={
+                <Route path="/workforce" element={
                   <ProtectedRoute>
                     <Dashboard />
                   </ProtectedRoute>
@@ -83,8 +79,8 @@ function App() {
                   </ProtectedRoute>
                 } />
                 
-                {/* Catch all - redirect to employee */}
-                <Route path="*" element={<Navigate to="/employee" replace />} />
+                {/* Catch all - redirect to workforce */}
+                <Route path="*" element={<Navigate to="/workforce" replace />} />
               </Routes>
             </div>
           </Router>

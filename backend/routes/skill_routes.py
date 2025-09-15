@@ -1,0 +1,213 @@
+"""
+Skill management routes
+"""
+from flask import Blueprint, request, jsonify
+from flask_jwt_extended import jwt_required
+import logging
+from database.models import db, Skill, EmployeeSkill, Employee
+
+logger = logging.getLogger(__name__)
+skill_bp = Blueprint('skills', __name__)
+
+@skill_bp.route('', methods=['GET'])
+@jwt_required()
+def get_skills():
+    """Get all skills with optional filtering"""
+    try:
+        # Query parameters for filtering
+        category = request.args.get('category')
+        
+        query = Skill.query
+        
+        if category:
+            query = query.filter(Skill.skill_category == category)
+        
+        skills = query.order_by(Skill.skill_name).all()
+        
+        return jsonify({
+            'skills': [skill.to_dict() for skill in skills],
+            'total': len(skills)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching skills: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching skills',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@skill_bp.route('', methods=['POST'])
+@jwt_required()
+def create_skill():
+    """Create a new skill"""
+    try:
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({
+                'error': 'No data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Validate required fields
+        required_fields = ['skill_name', 'skill_category']
+        for field in required_fields:
+            if not data.get(field):
+                return jsonify({
+                    'error': f'{field} is required',
+                    'code': 'MISSING_FIELD'
+                }), 400
+        
+        # Validate skill category
+        valid_categories = ['Hard Skill', 'Soft Skill']
+        if data['skill_category'] not in valid_categories:
+            return jsonify({
+                'error': f'skill_category must be one of: {", ".join(valid_categories)}',
+                'code': 'INVALID_CATEGORY'
+            }), 400
+        
+        # Check if skill already exists
+        existing_skill = Skill.query.filter_by(
+            skill_name=data['skill_name'],
+            skill_category=data['skill_category']
+        ).first()
+        
+        if existing_skill:
+            return jsonify({
+                'error': 'Skill with this name and category already exists',
+                'code': 'DUPLICATE_SKILL'
+            }), 400
+        
+        # Create new skill
+        skill = Skill(
+            skill_name=data['skill_name'],
+            skill_category=data['skill_category']
+        )
+        db.session.add(skill)
+        db.session.commit()
+        
+        logger.info(f'Skill {skill.skill_name} created successfully')
+        
+        return jsonify({
+            'message': 'Skill created successfully',
+            'skill': skill.to_dict()
+        }), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error creating skill: {str(e)}')
+        return jsonify({
+            'error': 'Error creating skill',
+            'code': 'CREATE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@skill_bp.route('/<int:skill_id>', methods=['PUT'])
+@jwt_required()
+def update_skill(skill_id):
+    """Update a skill"""
+    try:
+        skill = Skill.query.get_or_404(skill_id)
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({
+                'error': 'No data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Validate skill category if provided
+        if 'skill_category' in data:
+            valid_categories = ['Hard Skill', 'Soft Skill']
+            if data['skill_category'] not in valid_categories:
+                return jsonify({
+                    'error': f'skill_category must be one of: {", ".join(valid_categories)}',
+                    'code': 'INVALID_CATEGORY'
+                }), 400
+        
+        # Check for duplicate if name or category is being changed
+        if 'skill_name' in data or 'skill_category' in data:
+            existing_skill = Skill.query.filter(
+                Skill.skill_name == data.get('skill_name', skill.skill_name),
+                Skill.skill_category == data.get('skill_category', skill.skill_category),
+                Skill.skill_id != skill_id
+            ).first()
+            
+            if existing_skill:
+                return jsonify({
+                    'error': 'Skill with this name and category already exists',
+                    'code': 'DUPLICATE_SKILL'
+                }), 400
+        
+        # Update skill fields
+        for field, value in data.items():
+            if hasattr(skill, field) and field != 'skill_id':
+                setattr(skill, field, value)
+        
+        db.session.commit()
+        logger.info(f'Skill {skill_id} updated successfully')
+        
+        return jsonify({
+            'message': 'Skill updated successfully',
+            'skill': skill.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error updating skill {skill_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error updating skill',
+            'code': 'UPDATE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@skill_bp.route('/<int:skill_id>', methods=['DELETE'])
+@jwt_required()
+def delete_skill(skill_id):
+    """Delete a skill"""
+    try:
+        skill = Skill.query.get_or_404(skill_id)
+        
+        # Store skill info for logging
+        skill_name = skill.skill_name
+        
+        db.session.delete(skill)
+        db.session.commit()
+        
+        logger.info(f'Skill {skill_id} ({skill_name}) deleted successfully')
+        
+        return jsonify({
+            'message': 'Skill deleted successfully',
+            'deleted_skill_id': skill_id
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error deleting skill {skill_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error deleting skill',
+            'code': 'DELETE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@skill_bp.route('/categories', methods=['GET'])
+@jwt_required()
+def get_skill_categories():
+    """Get unique skill categories"""
+    try:
+        categories = db.session.query(Skill.skill_category).distinct().all()
+        category_list = [category[0] for category in categories]
+        
+        return jsonify({
+            'categories': category_list,
+            'total': len(category_list)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching skill categories: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching skill categories',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+

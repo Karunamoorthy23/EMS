@@ -1,0 +1,1149 @@
+import React, { useState, useEffect, memo } from 'react'
+import { getCookie } from '../../utils/helpers.js'
+import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
+
+// CSS for animations
+const animationStyles = `
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  
+  .animate-fade-in {
+    animation: fade-in 0.2s ease-out;
+  }
+`
+
+const ProjectsTab = memo(({ 
+  projects, 
+  loading, 
+  error, 
+  searchTerm, 
+  statusFilter, 
+  expandedProjects, 
+  setExpandedProjects, 
+  showFilters, 
+  filters, 
+  showCreateModal, 
+  setShowCreateModal, 
+  editingProject, 
+  setEditingProject, 
+  selectedProject, 
+  setSelectedProject, 
+  newProject, 
+  setNewProject, 
+  projectTeamMembers, 
+  setProjectTeamMembers, 
+  isAuthenticated,
+  fetchProjects
+}) => {
+
+  // Fetch project team members with comprehensive validation and error handling
+  const fetchProjectTeam = async (projectId) => {
+    // Validate project ID
+    if (!projectId || typeof projectId !== 'number') {
+      console.warn(`⚠️ Invalid project ID provided: ${projectId}`)
+      return []
+    }
+
+    const token = getCookie(TOKEN)
+    if (!token) {
+      console.warn('⚠️ No authentication token available for team fetch')
+      return []
+    }
+
+    try {
+      
+      const response = await fetch(`${getApiBaseUrl()}/api/projects/${projectId}/team`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      
+      if (!response.ok) {
+        // Handle different error types more specifically
+        if (response.status === 404) {
+          console.warn(`⚠️ Project ${projectId} not found - skipping team fetch`)
+          return []
+        }
+        if (response.status === 500) {
+          console.warn(`⚠️ Server error for project ${projectId} team - returning empty team`)
+          return []
+        }
+        if (response.status === 403) {
+          console.warn(`⚠️ Access denied for project ${projectId} team`)
+          return []
+        }
+        
+        // Try to get error details from response
+        try {
+          const errorData = await response.json()
+          console.error(`❌ Team fetch failed for project ${projectId}:`, {
+            status: response.status,
+            statusText: response.statusText,
+            error: errorData.error,
+            message: errorData.message,
+            code: errorData.code
+          })
+        } catch (jsonError) {
+          console.error(`❌ Team fetch failed for project ${projectId}: ${response.status} ${response.statusText}`)
+        }
+        
+        return []
+      }
+      
+      const data = await response.json()
+      const teamMembers = data.team_members || []
+      return teamMembers
+      
+    } catch (err) {
+      console.error(`💥 Network error fetching team for project ${projectId}:`, err.message)
+      return []
+    }
+  }
+
+  // Validate if a project actually exists by checking its basic properties
+  const isValidExistingProject = (project) => {
+    // Basic validation
+    if (!project || !project.id || typeof project.id !== 'number') {
+      return false
+    }
+    
+    // Check if project has essential properties that indicate it's real
+    // Real projects should have at least a name and status
+    if (!project.name || !project.status) {
+      console.warn(`⚠️ Project ${project.id} missing essential properties (name: "${project.name}", status: "${project.status}") - likely phantom project`)
+      return false
+    }
+    
+    // Additional validation - real projects typically have creation dates, descriptions, etc.
+    // This helps filter out phantom/corrupted project entries
+    const hasRealProjectData = project.name.trim().length > 0 && 
+                              ['Planning', 'Active', 'Completed', 'On Hold'].includes(project.status)
+    
+    if (!hasRealProjectData) {
+      console.warn(`⚠️ Project ${project.id} has invalid data - skipping team fetch`)
+      return false
+    }
+    
+    return true
+  }
+
+  // Pre-validate project existence before attempting team fetch
+  const validateProjectExists = async (projectId) => {
+    const token = getCookie(TOKEN)
+    if (!token) return false
+
+    try {
+      
+      const response = await fetch(`${getApiBaseUrl()}/api/projects/${projectId}`, {
+        method: 'HEAD', // Use HEAD request to check existence without downloading data
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      const exists = response.ok
+      
+      if (!exists && response.status === 404) {
+        console.warn(`⚠️ Skipping project ${projectId} - does not exist on backend`)
+      }
+      
+      return exists
+    } catch (error) {
+      console.warn(`⚠️ Could not validate project ${projectId} existence:`, error.message)
+      return false // Assume doesn't exist if we can't validate
+    }
+  }
+
+  // Fetch team members for all projects when projects are loaded
+  useEffect(() => {
+    if (projects.length > 0 && isAuthenticated()) {
+      const fetchAllProjectTeams = async () => {
+        
+        // Step 1: Filter out obviously invalid projects
+        const basicValidProjects = projects.filter(project => {
+          const isValid = isValidExistingProject(project)
+          if (!isValid) {
+            console.warn(`⚠️ Filtering out invalid project:`, { id: project?.id, name: project?.name, status: project?.status })
+          }
+          return isValid
+        })
+        
+        
+        // Step 2: Validate existence on backend for remaining projects
+        const existenceChecks = await Promise.all(
+          basicValidProjects.map(async (project) => {
+            const exists = await validateProjectExists(project.id)
+            return { project, exists }
+          })
+        )
+        
+        // Step 3: Filter to only projects that actually exist
+        const existingProjects = existenceChecks
+          .filter(({ exists }) => exists)
+          .map(({ project }) => project)
+        
+        const skippedProjects = existenceChecks
+          .filter(({ exists }) => !exists)
+          .map(({ project }) => project)
+        
+        if (skippedProjects.length > 0) {
+          console.warn(`⚠️ Skipping ${skippedProjects.length} non-existent projects:`, 
+            skippedProjects.map(p => ({ id: p.id, name: p.name })))
+        }
+        
+        
+        // Initialize with empty teams to prevent flickering
+        const teamData = {}
+        existingProjects.forEach(project => {
+          teamData[project.id] = []
+        })
+        setProjectTeamMembers(teamData)
+        
+        // Only fetch team data for projects that actually exist
+        if (existingProjects.length === 0) {
+          return
+        }
+        
+        // Fetch team data for existing projects only
+        const teamFetchPromises = existingProjects.map(async (project) => {
+          try {
+            const teamMembers = await fetchProjectTeam(project.id)
+            return { projectId: project.id, teamMembers, success: true }
+          } catch (error) {
+            console.warn(`Failed to fetch team for project ${project.id}:`, error)
+            return { projectId: project.id, teamMembers: [], success: false, error: error.message }
+          }
+        })
+        
+        // Wait for all team fetches to complete
+        const results = await Promise.allSettled(teamFetchPromises)
+        
+        // Process results and update state
+        const finalTeamData = { ...teamData }
+        let successCount = 0
+        let errorCount = 0
+        
+        results.forEach((result, index) => {
+          if (result.status === 'fulfilled') {
+            const { projectId, teamMembers, success } = result.value
+            finalTeamData[projectId] = teamMembers
+            if (success) {
+              successCount++
+            } else {
+              errorCount++
+            }
+          } else {
+            console.error(`Team fetch promise rejected for project ${existingProjects[index]?.id}:`, result.reason)
+            errorCount++
+          }
+        })
+        
+        // Update state with all team data at once to prevent multiple re-renders
+        setProjectTeamMembers(finalTeamData)
+        
+        
+        if (skippedProjects.length > 0) {
+          console.log(`🚫 Skipped ${skippedProjects.length} non-existent projects: ${skippedProjects.map(p => p.id).join(', ')}`)
+        }
+      }
+      
+      fetchAllProjectTeams()
+    } else if (projects.length === 0) {
+      // Clear team data if no projects
+      setProjectTeamMembers({})
+    }
+  }, [projects, isAuthenticated])
+
+  const getStatusColor = (status) => {
+    switch (status) {
+      case 'Active':
+        return 'bg-green-100 text-green-800'
+      case 'Planning':
+        return 'bg-yellow-100 text-yellow-800'
+      case 'Completed':
+        return 'bg-blue-100 text-blue-800'
+      default:
+        return 'bg-gray-100 text-gray-800'
+    }
+  }
+
+  // Helper function to format dates in "DD MMM" format
+  const formatDate = (dateString) => {
+    if (!dateString) return 'N/A'
+    
+    const date = new Date(dateString)
+    if (isNaN(date.getTime())) return 'Invalid Date'
+    
+    const day = date.getDate()
+    const month = date.toLocaleDateString('en-US', { month: 'short' })
+    return `${day} ${month}`
+  }
+
+  // Helper function to format date range
+  const formatDateRange = (startDate, endDate) => {
+    const start = formatDate(startDate)
+    const end = formatDate(endDate)
+    return `${start} - ${end}`
+  }
+
+  const handleCreateProject = async () => {
+    const token = getCookie(TOKEN)
+    if (!token) {
+      console.error('Authentication token not found')
+      return
+    }
+
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/projects`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(newProject)
+      })
+      
+      if (!response.ok) {
+        throw new Error('Failed to create project')
+      }
+      
+      setNewProject({
+        name: '',
+        description: '',
+        status: 'Planning',
+        start_date: '',
+        end_date: '',
+        estimated_team_size: 1,
+        progress_percentage: 0,
+        budget: '',
+        spent_budget: 0
+      })
+      setShowCreateModal(false)
+      
+      // Refresh all data from parent
+      if (fetchProjects) {
+        await fetchProjects()
+      }
+    } catch (err) {
+      console.error('Error creating project:', err)
+    }
+  }
+
+  const handleEditProject = (project) => {
+    setEditingProject(project.id)
+  }
+
+  const handleUpdateProject = async (id, updatedData) => {
+    const token = getCookie(TOKEN)
+    if (!token) {
+      console.error('Authentication token not found')
+      return
+    }
+
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/projects/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(updatedData)
+      })
+      
+      if (!response.ok) {
+        throw new Error('Failed to update project')
+      }
+      
+      setEditingProject(null)
+      
+      // Refresh all data from parent
+      if (fetchProjects) {
+        await fetchProjects()
+      }
+    } catch (err) {
+      console.error('Error updating project:', err)
+    }
+  }
+
+  const handleDeleteProject = async (id) => {
+    if (window.confirm('Are you sure you want to delete this project?')) {
+      const token = getCookie(TOKEN)
+      if (!token) {
+        console.error('Authentication token not found')
+        return
+      }
+
+      try {
+        const response = await fetch(`${getApiBaseUrl()}/api/projects/${id}`, {
+          method: 'DELETE',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+        
+        if (!response.ok) {
+          throw new Error('Failed to delete project')
+        }
+        
+        // Refresh all data from parent
+        if (fetchProjects) {
+          await fetchProjects()
+        }
+      } catch (err) {
+        console.error('Error deleting project:', err)
+      }
+    }
+  }
+
+  const handleProjectClick = async (project) => {
+    // Validate project before processing
+    if (!project || !project.id) {
+      console.warn('⚠️ Invalid project clicked:', project)
+      return
+    }
+    
+    // Additional validation for project existence
+    if (!isValidExistingProject(project)) {
+      console.warn('⚠️ Clicked project appears to be invalid:', project)
+      return
+    }
+    
+    setSelectedProject(project)
+    
+    // Check if we already have team data for this project
+    if (projectTeamMembers[project.id] !== undefined) {
+      return
+    }
+    
+    // Validate project exists on backend before fetching team
+    const exists = await validateProjectExists(project.id)
+    if (!exists) {
+      console.warn(`⚠️ Clicked project ${project.id} does not exist on backend - skipping team fetch`)
+      setProjectTeamMembers(prev => ({
+        ...prev,
+        [project.id]: []
+      }))
+      return
+    }
+    
+    // Fetch team members for this specific project
+    try {
+      const teamMembers = await fetchProjectTeam(project.id)
+      setProjectTeamMembers(prev => ({
+        ...prev,
+        [project.id]: teamMembers
+      }))
+    } catch (error) {
+      console.error(`Failed to fetch team for clicked project ${project.id}:`, error)
+      // Set empty array as fallback
+      setProjectTeamMembers(prev => ({
+        ...prev,
+        [project.id]: []
+      }))
+    }
+  }
+
+
+  // Filter projects based on search term, status, and additional filters
+  const filteredProjects = projects.filter(project => {
+    const matchesSearch = project.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         project.description.toLowerCase().includes(searchTerm.toLowerCase())
+    const matchesStatus = statusFilter === 'All' || project.status === statusFilter
+    
+    // Additional filters
+    const matchesDepartment = !filters.department || project.department === filters.department
+    const matchesProjectManager = !filters.project_manager || 
+      (project.project_manager && project.project_manager.toLowerCase().includes(filters.project_manager.toLowerCase()))
+    
+    return matchesSearch && matchesStatus && matchesDepartment && matchesProjectManager
+  })
+
+  // Get project statistics
+  const totalProjects = projects.length
+  const activeProjects = projects.filter(p => p.status === 'Active').length
+  const planningProjects = projects.filter(p => p.status === 'Planning').length
+  const completedProjects = projects.filter(p => p.status === 'Completed').length
+
+  // Calculate budget statistics
+  const totalBudget = projects.reduce((sum, project) => {
+    return sum + (project.budget || 0)
+  }, 0)
+
+  const totalSpent = projects.reduce((sum, project) => {
+    // For now, we'll estimate spent as 60% of budget for active projects, 100% for completed
+    if (project.status === 'Completed') {
+      return sum + (project.budget || 0)
+    } else if (project.status === 'Active') {
+      return sum + ((project.budget || 0) * 0.6)
+    }
+    return sum
+  }, 0)
+
+  // Toggle project accordion
+  const toggleProjectAccordion = (projectId) => {
+    const newExpanded = new Set(expandedProjects)
+    if (newExpanded.has(projectId)) {
+      newExpanded.delete(projectId)
+    } else {
+      newExpanded.add(projectId)
+    }
+    setExpandedProjects(newExpanded)
+  }
+
+  // Format currency
+  const formatCurrency = (amount) => {
+    if (!amount) return '$0'
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0
+    }).format(amount)
+  }
+
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center h-64">
+        <div className="text-lg text-slate-600">Loading projects...</div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+        <div className="text-red-800">Error: {error}</div>
+        <button 
+          onClick={() => fetchProjects && fetchProjects()}
+          className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+        >
+          Retry
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <>
+      <style>{animationStyles}</style>
+      
+      {/* View-specific Header */}
+      <div className="px-6 py-4 border-b border-slate-200">
+        <div className="flex justify-between items-center">
+          <h2 className="text-xl font-semibold text-slate-900">Active Projects ({filteredProjects.length} projects)</h2>
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2"
+          >
+            <span>+</span>
+            Add Project
+          </button>
+        </div>
+      </div>
+
+      {/* Projects Content */}
+      <div className="overflow-x-auto">
+        {filteredProjects.length > 0 ? (
+          <table className="w-full">
+            <thead className="bg-slate-50">
+              <tr>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  Project
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  Status
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  Timeline
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  Budget
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  Team
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  Utilization
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  Actions
+                </th>
+              </tr>
+            </thead>
+            <tbody className="bg-white divide-y divide-slate-200">
+              {filteredProjects.map((project) => (
+                <>
+                  <tr key={project.id} className="hover:bg-slate-50">
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="flex items-center">
+                        <button
+                          onClick={() => toggleProjectAccordion(project.id)}
+                          className="mr-3 text-slate-400 hover:text-slate-600"
+                        >
+                          <svg 
+                            className={`w-4 h-4 transform transition-transform ${expandedProjects.has(project.id) ? 'rotate-90' : ''}`} 
+                            fill="none" 
+                            stroke="currentColor" 
+                            viewBox="0 0 24 24"
+                          >
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                          </svg>
+                        </button>
+                        <div>
+                          <div className="text-sm font-medium text-blue-600 hover:text-blue-800 cursor-pointer">
+                            {project.name}
+                          </div>
+                          <div className="text-sm text-slate-500">
+                            {project.description || 'N/A'}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(project.status)}`}>
+                        {project.status}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div>
+                        <div className="text-sm text-slate-900">
+                          {formatDateRange(project.start_date, project.end_date)}
+                        </div>
+                        <div className="w-full bg-slate-200 rounded-full h-2 mt-1">
+                          <div 
+                            className="bg-green-500 h-2 rounded-full" 
+                            style={{ width: `${project.progress_percentage}%` }}
+                          ></div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div>
+                        <div className="text-sm text-slate-900">
+                          {project.budget ? formatCurrency(project.budget) : 'N/A'}
+                        </div>
+                        <div className="text-sm text-slate-500">
+                          {project.spent_budget !== undefined && project.spent_budget !== null 
+                            ? formatCurrency(project.spent_budget) 
+                            : 'N/A'} spent
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="flex items-center">
+                        <span className="text-sm text-slate-900">
+                          {(projectTeamMembers[project.id] && Array.isArray(projectTeamMembers[project.id])) 
+                            ? projectTeamMembers[project.id].length 
+                            : 0} members
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div>
+                        <div className="text-sm text-slate-900">Avg: 0%</div>
+                        <div className="w-full bg-slate-200 rounded-full h-2 mt-1">
+                          <div className="bg-gray-400 h-2 rounded-full" style={{ width: '0%' }}></div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => handleEditProject(project)}
+                          className="text-blue-600 hover:text-blue-900"
+                          title="Edit Project"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                          </svg>
+                        </button>
+                        <button
+                          onClick={() => handleDeleteProject(project.id)}
+                          className="text-red-600 hover:text-red-900"
+                          title="Delete Project"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                          </svg>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                  {/* Team Composition Accordion */}
+                  {expandedProjects.has(project.id) && (
+                    <tr>
+                      <td colSpan="7" className="px-6 py-4 bg-slate-50">
+                        <div className="bg-white rounded-lg p-4 border border-slate-200">
+                          <h4 className="text-lg font-medium text-slate-900 mb-4">Team Composition</h4>
+                          {(projectTeamMembers[project.id] && Array.isArray(projectTeamMembers[project.id]) && projectTeamMembers[project.id].length > 0) ? (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                              {projectTeamMembers[project.id].map((member) => (
+                                <div key={member.allocation_id} className="bg-slate-50 rounded-lg p-3 border border-slate-200">
+                                  <div className="text-sm font-medium text-slate-900">{member.employee_name}</div>
+                                  <div className="text-sm text-slate-600">{member.role}</div>
+                                  <div className={`text-sm font-medium ${
+                                    member.allocation_percentage > 100 ? 'text-red-600' : 'text-slate-900'
+                                  }`}>
+                                    {member.allocation_percentage}%
+                                  </div>
+                                </div>
+                              ))}
+                              {projectTeamMembers[project.id].length > 8 && (
+                                <div className="bg-slate-50 rounded-lg p-3 border border-slate-200 flex items-center justify-center">
+                                  <span className="text-sm text-blue-600 hover:text-blue-800 cursor-pointer">
+                                    + {projectTeamMembers[project.id].length - 8} more team members
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="text-center py-4">
+                              <p className="text-slate-500">No team members assigned to this project.</p>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <div className="text-center py-12">
+            <svg className="mx-auto h-12 w-12 text-slate-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
+            </svg>
+            <h3 className="text-lg font-medium text-slate-900 mb-2">No projects found</h3>
+            <p className="text-slate-500 mb-4">
+              {searchTerm || statusFilter !== 'All' 
+                ? 'Try adjusting your search or filter criteria.' 
+                : 'Get started by creating your first project.'}
+            </p>
+            {!searchTerm && statusFilter === 'All' && (
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
+              >
+                Create Project
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Create Project Modal */}
+      {showCreateModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+            <h3 className="text-lg font-semibold mb-4">Create New Project</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Project Name</label>
+                <input
+                  type="text"
+                  value={newProject.name}
+                  onChange={(e) => setNewProject({...newProject, name: e.target.value})}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
+                <textarea
+                  value={newProject.description}
+                  onChange={(e) => setNewProject({...newProject, description: e.target.value})}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  rows="3"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Status</label>
+                <select
+                  value={newProject.status}
+                  onChange={(e) => setNewProject({...newProject, status: e.target.value})}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="Planning">Planning</option>
+                  <option value="Active">Active</option>
+                  <option value="Completed">Completed</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
+                  <input
+                    type="date"
+                    value={newProject.start_date}
+                    onChange={(e) => setNewProject({...newProject, start_date: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">End Date</label>
+                  <input
+                    type="date"
+                    value={newProject.end_date}
+                    onChange={(e) => setNewProject({...newProject, end_date: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Team Size</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={newProject.estimated_team_size}
+                    onChange={(e) => setNewProject({...newProject, estimated_team_size: parseInt(e.target.value)})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Progress (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={newProject.progress_percentage}
+                    onChange={(e) => setNewProject({...newProject, progress_percentage: parseInt(e.target.value)})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Total Budget ($)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={newProject.budget}
+                    onChange={(e) => setNewProject({...newProject, budget: parseFloat(e.target.value) || ''})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    placeholder="Enter total budget"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Spent Budget ($)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={newProject.spent_budget || ''}
+                    onChange={(e) => setNewProject({...newProject, spent_budget: parseFloat(e.target.value) || 0})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    placeholder="Enter spent amount"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end space-x-3 mt-6">
+              <button
+                onClick={() => setShowCreateModal(false)}
+                className="px-4 py-2 text-slate-600 hover:text-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleCreateProject}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+              >
+                Create Project
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Project Modal */}
+      {editingProject && (
+        <EditProjectModal
+          project={projects.find(p => p.id === editingProject)}
+          onUpdate={handleUpdateProject}
+          onCancel={() => setEditingProject(null)}
+          projectTeamMembers={projectTeamMembers}
+        />
+      )}
+
+      {/* Project Employees Modal */}
+      {selectedProject && (
+        <ProjectEmployeesModal
+          project={selectedProject}
+          employees={projectTeamMembers[selectedProject.id] || []}
+          onClose={() => setSelectedProject(null)}
+        />
+      )}
+    </>
+  )
+})
+
+// Edit Project Modal Component
+const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers }) => {
+  const [editData, setEditData] = useState({ 
+    ...project,
+    spent_budget: project.spent_budget || 0
+  })
+
+  const handleSave = () => {
+    onUpdate(project.id, editData)
+  }
+
+  // Calculate actual team size from allocated employees
+  const actualTeamSize = projectTeamMembers[project.id]?.length || 0
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-lg p-6 w-full max-w-md">
+        <h3 className="text-lg font-semibold mb-4">Edit Project</h3>
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Project Name</label>
+            <input
+              type="text"
+              value={editData.name}
+              onChange={(e) => setEditData({...editData, name: e.target.value})}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
+            <textarea
+              value={editData.description}
+              onChange={(e) => setEditData({...editData, description: e.target.value})}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              rows="3"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Status</label>
+            <select
+              value={editData.status}
+              onChange={(e) => setEditData({...editData, status: e.target.value})}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="Planning">Planning</option>
+              <option value="Active">Active</option>
+              <option value="Completed">Completed</option>
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
+              <input
+                type="date"
+                value={editData.start_date}
+                onChange={(e) => setEditData({...editData, start_date: e.target.value})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">End Date</label>
+              <input
+                type="date"
+                value={editData.end_date}
+                onChange={(e) => setEditData({...editData, end_date: e.target.value})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Team Size (Auto-calculated)</label>
+              <input
+                type="number"
+                value={actualTeamSize}
+                disabled
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-100 text-slate-600"
+              />
+              <p className="text-xs text-slate-500 mt-1">Based on allocated employees</p>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Progress (%)</label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                value={editData.progress_percentage}
+                onChange={(e) => setEditData({...editData, progress_percentage: parseInt(e.target.value)})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Total Budget ($)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={editData.budget || ''}
+                onChange={(e) => setEditData({...editData, budget: parseFloat(e.target.value) || ''})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Enter total budget"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Spent Budget ($)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={editData.spent_budget || ''}
+                onChange={(e) => setEditData({...editData, spent_budget: parseFloat(e.target.value) || 0})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Enter spent amount"
+              />
+            </div>
+          </div>
+        </div>
+        <div className="flex justify-end space-x-3 mt-6">
+          <button
+            onClick={onCancel}
+            className="px-4 py-2 text-slate-600 hover:text-slate-800"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleSave}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+          >
+            Save Changes
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Project Employees Modal Component
+const ProjectEmployeesModal = ({ project, employees, onClose }) => {
+  const getStatusColor = (status) => {
+    switch (status) {
+      case 'Active':
+        return 'bg-green-100 text-green-800'
+      case 'Planning':
+        return 'bg-yellow-100 text-yellow-800'
+      case 'Completed':
+        return 'bg-blue-100 text-blue-800'
+      default:
+        return 'bg-gray-100 text-gray-800'
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-lg p-6 w-full max-w-4xl max-h-[80vh] overflow-y-auto">
+        <div className="flex justify-between items-center mb-6">
+          <div>
+            <h3 className="text-xl font-semibold text-slate-900">{project.name}</h3>
+            <p className="text-slate-600 mt-1">{project.description}</p>
+          </div>
+          <button
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-600 transition-colors"
+          >
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+
+        <div className="mb-4">
+          <h4 className="text-lg font-medium text-slate-900 mb-2">Team Members ({employees.length})</h4>
+        </div>
+
+        {employees.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-slate-50">
+                <tr>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                    Employee
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                    Role
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                    Allocation
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                    Status
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="bg-white divide-y divide-slate-200">
+                {employees.map((employee) => (
+                  <tr key={employee.id} className="hover:bg-slate-50">
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div>
+                        <div className="text-sm font-medium text-slate-900">
+                          {employee.employee_name}
+                        </div>
+                        <div className="text-sm text-slate-500">
+                          {employee.employee_employee_id}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">
+                      {employee.role}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="flex items-center">
+                        <div className="w-16 bg-slate-200 rounded-full h-2 mr-2">
+                          <div 
+                            className="bg-blue-600 h-2 rounded-full" 
+                            style={{ width: `${employee.allocation_percentage}%` }}
+                          ></div>
+                        </div>
+                        <span className="text-sm text-slate-600">{employee.allocation_percentage}%</span>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(employee.status)}`}>
+                        {employee.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="text-center py-8">
+            <svg className="mx-auto h-12 w-12 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+            </svg>
+            <h3 className="mt-2 text-sm font-medium text-slate-900">No team members</h3>
+            <p className="mt-1 text-sm text-slate-500">This project doesn't have any assigned team members yet.</p>
+          </div>
+        )}
+
+        <div className="flex justify-end mt-6">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+ProjectsTab.displayName = 'ProjectsTab'
+
+export default ProjectsTab

@@ -29,33 +29,54 @@ const EditEmployee = () => {
 
   // Get unique values for dropdowns from existing employees
   const allEmployees = getAllEmployees()
-  const departments = [...new Set(allEmployees.map(emp => emp.department))]
-  const locations = [...new Set(allEmployees.map(emp => emp.location))]
-  const managers = allEmployees.filter(emp => 
-    emp.title.includes('Manager') || emp.title.includes('Director') || emp.title.includes('VP')
-  )
+  const departments = [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))]
+  const locations = [...new Set(allEmployees.map(emp => emp.location || emp.work_location_state).filter(Boolean))]
+  const managers = allEmployees.filter(emp => {
+    const title = emp.title || emp.designation || ''
+    return title.includes('Manager') || title.includes('Director') || title.includes('VP')
+  })
 
   useEffect(() => {
+    console.log('EditEmployee: Looking for employee with ID:', id)
     const emp = getEmployeeById(id)
+    console.log('EditEmployee: Found employee:', emp)
     if (emp) {
       setEmployee(emp)
       setFormData({
-        firstName: emp.firstName || '',
-        lastName: emp.lastName || '',
+        firstName: emp.firstName || emp.first_name || '',
+        lastName: emp.lastName || emp.last_name || '',
         email: emp.email || '',
-        phone: emp.phone || '',
+        phone: emp.phone || emp.mobile_number || '',
         address: emp.address || '',
-        dateOfBirth: emp.dateOfBirth || '',
-        title: emp.title || '',
+        dateOfBirth: emp.dateOfBirth || emp.date_of_birth || '',
+        title: emp.title || emp.designation || '',
         department: emp.department || '',
-        location: emp.location || '',
+        location: emp.location || emp.work_location_state || '',
         manager: emp.manager || '',
-        employmentType: emp.employmentType || 'Full-time',
-        hireDate: emp.hireDate || '',
+        employmentType: emp.employmentType || emp.employment_type || 'Full-time',
+        hireDate: emp.hireDate || emp.date_of_joining || '',
         salary: emp.salary || ''
       })
+    } else {
+      console.error('EditEmployee: No employee found with ID:', id)
+      console.log('EditEmployee: Available employees:', allEmployees.map(emp => ({ id: emp.id, employee_id: emp.employee_id, employeeId: emp.employeeId, name: `${emp.first_name || emp.firstName} ${emp.last_name || emp.lastName}` })))
     }
-  }, [id, getEmployeeById])
+  }, [id, getEmployeeById, allEmployees])
+
+  // Show loading state while employees are being fetched
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-100 font-sans">
+        <Header />
+        <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="card p-8 text-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+            <p className="text-slate-600">Loading employee data...</p>
+          </div>
+        </main>
+      </div>
+    )
+  }
 
   if (!employee) {
     return (
@@ -65,8 +86,9 @@ const EditEmployee = () => {
           <div className="card p-8 text-center">
             <h1 className="text-2xl font-semibold text-slate-900 mb-4">Employee Not Found</h1>
             <p className="text-slate-600 mb-6">The employee you're trying to edit doesn't exist.</p>
-            <Link to="/directory" className="btn-primary">
-              Back to Directory
+            <p className="text-sm text-slate-500 mb-6">Employee ID: {id}</p>
+            <Link to="/workforce" className="btn-primary">
+              Back to Workforce
             </Link>
           </div>
         </main>
@@ -125,10 +147,26 @@ const EditEmployee = () => {
       return
     }
 
-    const result = await updateEmployee(id, formData)
+    // Map form data to backend field names
+    const backendData = {
+      first_name: formData.firstName,
+      last_name: formData.lastName,
+      email: formData.email,
+      mobile_number: formData.phone,
+      date_of_birth: formData.dateOfBirth,
+      designation: formData.title,
+      department: formData.department,
+      work_location_state: formData.location,
+      employment_type: formData.employmentType,
+      date_of_joining: formData.hireDate
+    }
+
+    console.log('Updating employee with data:', backendData)
+    const result = await updateEmployee(id, backendData)
+    console.log('Update result:', result)
     
     if (result.success) {
-      navigate(`/employee/${id}`, {
+      navigate('/workforce', {
         state: { message: 'Employee updated successfully!' }
       })
     } else {
@@ -137,7 +175,7 @@ const EditEmployee = () => {
   }
 
   const handleCancel = () => {
-    navigate(`/employee/${id}`)
+    navigate('/workforce')
   }
 
   return (
@@ -148,13 +186,13 @@ const EditEmployee = () => {
         {/* Breadcrumb */}
         <div className="mb-6 animate-fade-in">
           <Link 
-            to={`/employee/${id}`}
+            to="/workforce"
             className="text-slate-500 hover:text-slate-700 flex items-center gap-2 text-sm transition-colors font-medium"
           >
             <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
               <path fillRule="evenodd" d="M7.72 12.53a.75.75 0 010-1.06l7.5-7.5a.75.75 0 111.06 1.06L9.31 12l6.97 6.97a.75.75 0 11-1.06 1.06l-7.5-7.5z" clipRule="evenodd"/>
             </svg>
-            Back to Employee Detail
+            Back to Workforce
           </Link>
         </div>
 
@@ -325,11 +363,16 @@ const EditEmployee = () => {
                     className="select-field"
                   >
                     <option value="">Select Manager</option>
-                    {managers.map(manager => (
-                      <option key={manager.id} value={`${manager.firstName} ${manager.lastName}`}>
-                        {manager.firstName} {manager.lastName}
-                      </option>
-                    ))}
+                    {managers.map(manager => {
+                      const firstName = manager.firstName || manager.first_name || ''
+                      const lastName = manager.lastName || manager.last_name || ''
+                      const fullName = `${firstName} ${lastName}`.trim()
+                      return (
+                        <option key={manager.id} value={fullName}>
+                          {fullName}
+                        </option>
+                      )
+                    })}
                   </select>
                 </div>
                 <div>

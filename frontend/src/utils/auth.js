@@ -3,9 +3,33 @@ import { API_ENDPOINTS, ERROR_MESSAGES, TOKEN } from './constants.js';
 import { parseJwt, getCookie, setCookie, handleApiError } from './helpers.js';
 
 // Create axios instance with default config
-const baseURL = 'http://localhost:5000'; // Temporarily hardcoded since env vars not loading
-console.log('API Client Base URL:', baseURL);
-console.log('Environment VITE_BACKEND_BASE_URL:', import.meta.env.VITE_BACKEND_BASE_URL);
+const getBaseURL = () => {
+  // Check if we have the production environment variable set
+  if (import.meta.env.VITE_BACKEND_BASE_URL) {
+    return import.meta.env.VITE_BACKEND_BASE_URL;
+  }
+  
+  // Check if we're in production mode
+  if (import.meta.env.VITE_APP_ENV === 'production') {
+    return 'https://employee-app-475124303668.us-central1.run.app';
+  }
+  
+  if (typeof window !== 'undefined') {
+    const hostname = window.location.hostname;
+    const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0';
+    
+    if (isLocalhost) {
+      return 'http://localhost:5000';  // local dev backend
+    }
+    
+    // If not localhost, assume production
+    return 'https://employee-app-475124303668.us-central1.run.app';
+  }
+  
+  return 'https://employee-app-475124303668.us-central1.run.app'; // fallback for SSR
+};
+
+const baseURL = getBaseURL();  
 
 const apiClient = axios.create({
   baseURL: baseURL,
@@ -32,9 +56,36 @@ apiClient.interceptors.request.use(
 // Response interceptor to handle errors
 apiClient.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
     const errorMessage = handleApiError(error);
     console.error('API Error:', errorMessage);
+    
+    // Handle token expiration
+    if (error.response?.status === 401) {
+      const loginMethod = localStorage.getItem('login_method');
+      
+      // For Google SSO, redirect to login since we can't refresh Google tokens
+      if (loginMethod === 'google_sso') {
+        console.warn('Service token expired, redirecting to login');
+        SSOAuthService.clearAuthData();
+        window.location.href = '/login';
+        return Promise.reject(error);
+      }
+      
+      // For email/password, try to refresh token
+      if (loginMethod === 'email_password') {
+        try {
+          await SSOAuthService.refreshToken();
+          // Retry the original request
+          return apiClient.request(error.config);
+        } catch (refreshError) {
+          console.error('Token refresh failed:', refreshError);
+          SSOAuthService.clearAuthData();
+          window.location.href = '/login';
+        }
+      }
+    }
+    
     return Promise.reject(error);
   }
 );
@@ -50,9 +101,7 @@ export class SSOAuthService {
    */
   static async handleGoogleSSOSuccess(googleResponse) {
     try {
-      console.log('SSO Service: Processing Google response...')
       const payload = parseJwt(googleResponse.credential);
-      console.log('SSO Service: Parsed payload:', payload)
       
       if (!payload) {
         throw new Error('Invalid token payload');
@@ -60,15 +109,11 @@ export class SSOAuthService {
 
       // Validate domain if required
       const allowedDomain = import.meta.env.VITE_ALLOWED_DOMAIN || 'squareshift.co';
-      console.log('SSO Service: Allowed domain:', allowedDomain)
       if (allowedDomain && !payload.email.endsWith(`@${allowedDomain}`)) {
         throw new Error(ERROR_MESSAGES.UNAUTHORIZED_DOMAIN);
       }
 
       // Send credential to backend for validation
-      console.log('SSO Service: Sending request to backend...')
-      console.log('SSO Service: Request URL:', apiClient.defaults.baseURL + API_ENDPOINTS.SSO_SUCCESS)
-      console.log('SSO Service: Request payload:', { email: payload.email })
       
       const response = await apiClient.post(API_ENDPOINTS.SSO_SUCCESS, {
         email: payload.email,
@@ -77,8 +122,6 @@ export class SSOAuthService {
           Authorization: `Bearer ${googleResponse.credential}`,
         },
       });
-      console.log('SSO Service: Backend response status:', response.status)
-      console.log('SSO Service: Backend response data:', response.data)
 
       const { token: serviceToken } = response.data;
 
@@ -86,8 +129,8 @@ export class SSOAuthService {
         throw new Error('No service token returned from backend');
       }
 
-      // Store token in secure cookie
-      setCookie(TOKEN, googleResponse.credential, 7); // 7 days expiry
+      // Store service token in secure cookie (not the Google credential)
+      setCookie(TOKEN, serviceToken, 7); // 7 days expiry
 
       // Store user data in localStorage for quick access
       const userData = {
@@ -108,8 +151,8 @@ export class SSOAuthService {
       return {
         success: true,
         user: userData,
-        token: googleResponse.credential,
-        serviceToken,
+        token: serviceToken,
+        googleCredential: googleResponse.credential,
       };
     } catch (error) {
       console.error('SSO Login Error:', error);
@@ -262,14 +305,23 @@ export class SSOAuthService {
       return false;
     }
 
-    // Check token expiration
-    const payload = parseJwt(token);
-    if (payload && payload.exp) {
-      const now = Date.now() / 1000;
-      return payload.exp > now;
+    // For service tokens, we'll validate with the backend
+    // For Google credentials, check expiration
+    const loginMethod = localStorage.getItem('login_method');
+    
+    if (loginMethod === 'google_sso') {
+      // For Google SSO, the token is now a service token, not a Google credential
+      // We'll let the backend handle validation
+      return true;
+    } else {
+      // For email/password login, check JWT expiration
+      const payload = parseJwt(token);
+      if (payload && payload.exp) {
+        const now = Date.now() / 1000;
+        return payload.exp > now;
+      }
+      return true;
     }
-
-    return true;
   }
 }
 

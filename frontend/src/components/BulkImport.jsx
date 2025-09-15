@@ -1,17 +1,20 @@
 import { useState } from 'react'
-import Papa from 'papaparse'
-import * as XLSX from 'xlsx'
+import { useAuth } from '../context/AuthContext.jsx'
 import { useEmployees } from '../context/EmployeeContext.jsx'
+import { getCookie } from '../utils/helpers.js'
+import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 
 const BulkImport = ({ onClose, onImportComplete }) => {
   const [dragActive, setDragActive] = useState(false)
   const [file, setFile] = useState(null)
-  const [parsedData, setParsedData] = useState(null)
   const [errors, setErrors] = useState([])
   const [loading, setLoading] = useState(false)
-  const [currentStep, setCurrentStep] = useState('upload') // 'upload', 'preview', 'importing'
+  const [currentStep, setCurrentStep] = useState('upload') // 'upload', 'analyzing', 'analysis', 'confirm', 'importing', 'complete'
+  const [importResult, setImportResult] = useState(null)
+  const [analysisResult, setAnalysisResult] = useState(null)
   
-  const { addEmployee } = useEmployees()
+  const { isAuthenticated } = useAuth()
+  const { refreshEmployees } = useEmployees()
 
   const handleDrag = (e) => {
     e.preventDefault()
@@ -42,181 +45,148 @@ const BulkImport = ({ onClose, onImportComplete }) => {
   const handleFileSelection = (selectedFile) => {
     const fileType = selectedFile.name.split('.').pop().toLowerCase()
     
-    if (!['csv', 'xlsx', 'xls'].includes(fileType)) {
-      setErrors(['Please select a CSV or Excel file'])
+    if (!['xlsx', 'xls'].includes(fileType)) {
+      setErrors(['Please select an Excel file (.xlsx or .xls)'])
       return
     }
     
     setFile(selectedFile)
     setErrors([])
-    parseFile(selectedFile)
+    setCurrentStep('analyzing')
+    analyzeFile(selectedFile)
   }
 
-  const parseFile = (file) => {
+  const analyzeFile = async (file) => {
     setLoading(true)
-    const fileType = file.name.split('.').pop().toLowerCase()
-    
-    if (fileType === 'csv') {
-      parseCSV(file)
-    } else if (fileType === 'xlsx' || fileType === 'xls') {
-      parseExcel(file)
-    }
-  }
-
-  const parseCSV = (file) => {
-    Papa.parse(file, {
-      header: true,
-      skipEmptyLines: true,
-      complete: (results) => {
-        processData(results.data, results.errors)
-        setLoading(false)
-      },
-      error: (error) => {
-        setErrors([`CSV parsing error: ${error.message}`])
-        setLoading(false)
-      }
-    })
-  }
-
-  const parseExcel = (file) => {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      try {
-        const data = new Uint8Array(e.target.result)
-        const workbook = XLSX.read(data, { type: 'array' })
-        const sheetName = workbook.SheetNames[0]
-        const worksheet = workbook.Sheets[sheetName]
-        const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 })
-        
-        // Convert to objects with headers
-        const headers = jsonData[0]
-        const rows = jsonData.slice(1).map(row => {
-          const obj = {}
-          headers.forEach((header, index) => {
-            obj[header] = row[index] || ''
-          })
-          return obj
-        })
-        
-        processData(rows, [])
-        setLoading(false)
-      } catch (error) {
-        setErrors([`Excel parsing error: ${error.message}`])
-        setLoading(false)
-      }
-    }
-    reader.readAsArrayBuffer(file)
-  }
-
-  const processData = (data, parseErrors) => {
-    const validationErrors = []
-    const processedData = []
-
-    // Required fields mapping according to epic requirements
-    const fieldMapping = {
-      'firstName': ['first name', 'firstname', 'fname', 'first_name', 'name'],
-      'lastName': ['last name', 'lastname', 'lname', 'last_name'],
-      'employeeId': ['employee id', 'employeeid', 'employee_id', 'emp_id', 'id'],
-      'title': ['title', 'designation', 'position', 'job_title', 'job title'],
-      'department': ['department', 'dept'],
-      'email': ['email', 'email address', 'email_address'],
-      'experience': ['total experience']
-    }
-
-    data.forEach((row, index) => {
-      const employee = {}
-      
-      // Map all fields using flexible column names
-      Object.keys(fieldMapping).forEach(field => {
-        const possibleNames = fieldMapping[field]
-        const matchedKey = Object.keys(row).find(key => 
-          possibleNames.some(name => 
-            key.toLowerCase().replace(/[^a-z0-9]/g, '') === name.toLowerCase().replace(/[^a-z0-9]/g, '')
-          )
-        )
-        
-        if (matchedKey && row[matchedKey]) {
-          employee[field] = String(row[matchedKey]).trim()
-        }
-      })
-
-      // Validate required fields
-      const requiredFields = ['firstName', 'lastName', 'email']
-      const missingFields = requiredFields.filter(field => !employee[field])
-      
-      if (missingFields.length > 0) {
-        validationErrors.push(`Row ${index + 2}: Missing required fields: ${missingFields.join(', ')}`)
-      } else {
-        // Set defaults for optional fields
-        employee.status = 'Active'
-        employee.skills = []
-        employee.certifications = []
-        employee.directReports = []
-        employee.location = employee.location || 'Singapore' // Default location
-        
-        // Generate employee ID if not provided
-        if (!employee.employeeId) {
-          employee.employeeId = `EMP${String(Date.now()).slice(-6)}${index}`
-        }
-        
-        processedData.push(employee)
-      }
-    })
-
-    if (parseErrors && parseErrors.length > 0) {
-      validationErrors.push(...parseErrors.map(err => err.message))
-    }
-
-    setErrors(validationErrors)
-    setParsedData(processedData)
-    setCurrentStep('preview')
-  }
-
-  const handleImport = async () => {
-    if (!parsedData || parsedData.length === 0) return
-    
-    setLoading(true)
-    setCurrentStep('importing')
     
     try {
-      let successCount = 0
-      let errorCount = 0
-      const importErrors = []
-
-      for (const employee of parsedData) {
-        const result = await addEmployee(employee)
-        if (result.success) {
-          successCount++
-        } else {
-          errorCount++
-          importErrors.push(`Failed to import ${employee.firstName} ${employee.lastName}: ${result.error}`)
-        }
+      // Check if user is authenticated
+      if (!isAuthenticated()) {
+        setErrors(['You must be logged in to analyze files'])
+        setCurrentStep('upload')
+        setLoading(false)
+        return
       }
-
-      setLoading(false)
       
-      if (errorCount === 0) {
-        onImportComplete({
-          success: true,
-          message: `Successfully imported ${successCount} employees`,
-          count: successCount
-        })
-        onClose()
+      // Get token from cookie
+      const token = getCookie(TOKEN)
+      if (!token) {
+        setErrors(['Authentication token not found. Please log in again.'])
+        setCurrentStep('upload')
+        setLoading(false)
+        return
+      }
+      
+      const formData = new FormData()
+      formData.append('file', file)
+      
+      // Call analysis endpoint (analyze-only mode)
+      const response = await fetch(`${getApiBaseUrl()}/api/employees/bulk-import?analyze=true`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        },
+        body: formData
+      })
+      
+      let result
+      try {
+        result = await response.json()
+      } catch (jsonError) {
+        console.error('JSON parsing error:', jsonError)
+        console.error('Response text:', await response.text())
+        throw new Error(`Server returned invalid response: ${response.status} ${response.statusText}`)
+      }
+      
+      if (response.ok) {
+        setAnalysisResult(result)
+        setCurrentStep('analysis')
       } else {
-        setErrors(importErrors)
-        setCurrentStep('preview')
+        setErrors(result.details || [result.error || 'Failed to analyze file'])
+        setCurrentStep('upload')
       }
     } catch (error) {
+      console.error('Error analyzing file:', error)
+      setErrors([error.message || 'Failed to analyze file'])
+      setCurrentStep('upload')
+    } finally {
       setLoading(false)
+    }
+  }
+
+  const handleConfirmImport = () => {
+    if (file) {
+      setCurrentStep('importing')
+      handleImport(file)
+    }
+  }
+
+  const handleImport = async (file) => {
+    setLoading(true)
+    
+    try {
+      // Check if user is authenticated
+      if (!isAuthenticated()) {
+        setErrors(['You must be logged in to import employees'])
+        setCurrentStep('upload')
+        setLoading(false)
+        return
+      }
+      
+      // Get token from cookie
+      const token = getCookie(TOKEN)
+      if (!token) {
+        setErrors(['Authentication token not found. Please log in again.'])
+        setCurrentStep('upload')
+        setLoading(false)
+        return
+      }
+      
+      const formData = new FormData()
+      formData.append('file', file)
+      
+      const response = await fetch(`${getApiBaseUrl()}/api/employees/bulk-import`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        },
+        body: formData
+      })
+      
+      let result
+      try {
+        result = await response.json()
+      } catch (jsonError) {
+        console.error('JSON parsing error:', jsonError)
+        console.error('Response text:', await response.text())
+        throw new Error(`Server returned invalid response: ${response.status} ${response.statusText}`)
+      }
+      
+      if (response.ok) {
+        setImportResult(result)
+        setCurrentStep('complete')
+        // Refresh the g uplist
+        if (refreshEmployees) {
+          refreshEmployees()
+        }
+      } else {
+        setErrors(result.details || [result.error || 'Unknown error occurred'])
+        setCurrentStep('upload')
+      }
+    } catch (error) {
+      console.error('Import error:', error)
       setErrors([`Import failed: ${error.message}`])
-      setCurrentStep('preview')
+      setCurrentStep('upload')
+    } finally {
+      setLoading(false)
     }
   }
 
   const resetForm = () => {
     setFile(null)
-    setParsedData(null)
     setErrors([])
+    setImportResult(null)
+    setAnalysisResult(null)
     setCurrentStep('upload')
   }
 
@@ -259,16 +229,16 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                   </div>
                   <div>
                     <p className="text-lg font-medium text-slate-900 mb-2">
-                      Drop your CSV or Excel file here
+                      Drop your Excel file here
                     </p>
                     <p className="text-slate-500 mb-4">
-                      Supported formats: .csv, .xlsx, .xls
+                      Supported formats: .xlsx, .xls
                     </p>
                     <input
                       type="file"
                       id="file-upload"
                       className="hidden"
-                      accept=".csv,.xlsx,.xls"
+                      accept=".xlsx,.xls"
                       onChange={handleFileInput}
                     />
                     <label
@@ -281,44 +251,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                 </div>
               </div>
 
-              {/* Template Information */}
-              <div className="mt-8 bg-slate-50 rounded-xl p-6">
-                <h3 className="font-semibold text-slate-900 mb-3">Expected File Format</h3>
-                <p className="text-sm text-slate-600 mb-4">
-                  Your file should contain the following columns (column names are flexible):
-                </p>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
-                  <div>
-                    <span className="font-medium text-slate-900">Required:</span>
-                    <ul className="text-slate-600 mt-1 space-y-1">
-                      <li>• First Name</li>
-                      <li>• Last Name</li>
-                      <li>• Employee ID</li>
-                      <li>• Email Address</li>
-                    </ul>
-                  </div>
-                  <div>
-                    <span className="font-medium text-slate-900">Optional:</span>
-                    <ul className="text-slate-600 mt-1 space-y-1">
-                      <li>• Designation</li>
-                      <li>• Department</li>
-                      <li>• Experience</li>
-                    </ul>
-                  </div>
-                  <div>
-                    <span className="font-medium text-slate-900">Expected Columns:</span>
-                    <ul className="text-slate-600 mt-1 space-y-1">
-                      <li>• First Name</li>
-                      <li>• Last Name</li>
-                      <li>• Employee ID</li>
-                      <li>• Designation</li>
-                      <li>• Department</li>
-                      <li>• Email Address</li>
-                      <li>• Total Experience</li>
-                    </ul>
-                  </div>
-                </div>
-              </div>
+              
 
               {errors.length > 0 && (
                 <div className="mt-6 bg-red-50 border border-red-200 rounded-xl p-4">
@@ -333,82 +266,162 @@ const BulkImport = ({ onClose, onImportComplete }) => {
             </div>
           )}
 
-          {currentStep === 'preview' && parsedData && (
-            <div>
-              <div className="flex items-center justify-between mb-6">
-                <div>
-                  <h3 className="text-lg font-semibold text-slate-900">
-                    Preview Import Data
-                  </h3>
-                  <p className="text-slate-600">
-                    Found {parsedData.length} employees ready to import
-                  </p>
+          {currentStep === 'analyzing' && (
+            <div className="text-center py-12">
+              <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-600 mx-auto mb-4"></div>
+              <h3 className="text-lg font-semibold text-slate-900 mb-2">Analyzing File</h3>
+              <p className="text-slate-600">
+                Please wait while we analyze <strong>{file?.name}</strong>...
+              </p>
+            </div>
+          )}
+
+          {currentStep === 'analysis' && analysisResult && (
+            <div className="text-center py-12">
+              <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                </svg>
+              </div>
+              <h3 className="text-lg font-semibold text-slate-900 mb-2">File Analysis Complete</h3>
+              <p className="text-slate-600 mb-6">
+                Analysis of <strong>{file?.name}</strong> shows the following:
+              </p>
+              
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-6 mb-6 text-left max-w-md mx-auto">
+                <div className="space-y-3">
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-600">Total rows:</span>
+                    <span className="font-semibold text-slate-900">{analysisResult.total_processed || 0}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-600">New employees:</span>
+                    <span className="font-semibold text-green-600">{analysisResult.imported_count || 0}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-600">Already exist:</span>
+                    <span className="font-semibold text-amber-600">{analysisResult.skipped_count || 0}</span>
+                  </div>
                 </div>
-                <button
-                  onClick={resetForm}
-                  className="text-slate-500 hover:text-slate-700 transition-colors"
-                >
-                  Upload Different File
-                </button>
               </div>
 
-              {errors.length > 0 && (
-                <div className="mb-6 bg-amber-50 border border-amber-200 rounded-xl p-4">
-                  <h4 className="font-medium text-amber-800 mb-2">Validation Warnings</h4>
+              {analysisResult.errors && analysisResult.errors.length > 0 && (
+                <div className="mb-6 bg-amber-50 border border-amber-200 rounded-xl p-4 text-left max-w-md mx-auto">
+                  <h4 className="font-medium text-amber-800 mb-2">Warnings</h4>
                   <ul className="text-sm text-amber-700 space-y-1 max-h-32 overflow-y-auto">
-                    {errors.map((error, index) => (
+                    {analysisResult.errors.map((error, index) => (
                       <li key={index}>• {error}</li>
                     ))}
                   </ul>
                 </div>
               )}
-
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <div className="overflow-x-auto max-h-96">
-                  <table className="w-full">
-                    <thead className="bg-slate-50 border-b border-slate-200">
-                      <tr>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-600">Name</th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-600">Employee ID</th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-600">Email</th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-600">Title</th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-600">Department</th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-600">Experience</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {parsedData.map((employee, index) => (
-                        <tr key={index} className="border-b border-slate-100 hover:bg-slate-50">
-                          <td className="py-3 px-4 font-medium text-slate-900">
-                            {employee.firstName} {employee.lastName}
-                          </td>
-                          <td className="py-3 px-4 text-slate-600 font-mono text-sm">
-                            {employee.employeeId || 'N/A'}
-                          </td>
-                          <td className="py-3 px-4 text-slate-600">{employee.email}</td>
-                          <td className="py-3 px-4 text-slate-600">{employee.title || 'N/A'}</td>
-                          <td className="py-3 px-4 text-slate-600">{employee.department || 'N/A'}</td>
-                          <td className="py-3 px-4 text-slate-600">{employee.experience || 'N/A'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end space-x-4 mt-6">
+              
+              <div className="flex items-center justify-center space-x-4">
                 <button
-                  onClick={resetForm}
+                  onClick={() => setCurrentStep('upload')}
                   className="px-6 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
                 >
                   Cancel
                 </button>
                 <button
-                  onClick={handleImport}
-                  disabled={parsedData.length === 0}
-                  className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
+                  onClick={() => setCurrentStep('confirm')}
+                  className="btn-primary"
                 >
-                  Import {parsedData.length} Employees
+                  Proceed with Import
+                </button>
+              </div>
+            </div>
+          )}
+
+          {currentStep === 'confirm' && analysisResult && (
+            <div className="text-center py-12">
+              <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+              </div>
+              <h3 className="text-lg font-semibold text-slate-900 mb-2">Confirm Import</h3>
+              <p className="text-slate-600 mb-6">
+                Ready to import employees from <strong>{file?.name}</strong>?
+              </p>
+              
+              <div className="bg-blue-50 border border-blue-200 rounded-xl p-6 mb-6 text-left max-w-md mx-auto">
+                <h4 className="font-medium text-blue-800 mb-3">Import Summary</h4>
+                <div className="space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-blue-700">New employees to add:</span>
+                    <span className="font-semibold text-blue-900">{analysisResult.imported_count || 0}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-blue-700">Existing employees (skipped):</span>
+                    <span className="font-semibold text-blue-900">{analysisResult.skipped_count || 0}</span>
+                  </div>
+                  <div className="flex justify-between items-center border-t border-blue-200 pt-2">
+                    <span className="text-blue-700 font-medium">Total processed:</span>
+                    <span className="font-semibold text-blue-900">{analysisResult.total_processed || 0}</span>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="flex items-center justify-center space-x-4">
+                <button
+                  onClick={() => setCurrentStep('analysis')}
+                  className="px-6 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
+                >
+                  Back to Analysis
+                </button>
+                <button
+                  onClick={handleConfirmImport}
+                  className="btn-primary"
+                >
+                  Confirm Import
+                </button>
+              </div>
+            </div>
+          )}
+
+          {currentStep === 'complete' && importResult && (
+            <div className="text-center py-12">
+              <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
+                </svg>
+              </div>
+              <h3 className="text-lg font-semibold text-slate-900 mb-2">Import Completed Successfully!</h3>
+              <div className="text-slate-600 mb-6 space-y-2">
+                <p><strong>{importResult.imported_count}</strong> employees imported</p>
+                {importResult.skipped_count > 0 && (
+                  <p><strong>{importResult.skipped_count}</strong> employees skipped (already exist)</p>
+                )}
+                <p><strong>{importResult.total_processed}</strong> total rows processed</p>
+              </div>
+              
+              {importResult.errors && importResult.errors.length > 0 && (
+                <div className="mb-6 bg-amber-50 border border-amber-200 rounded-xl p-4 text-left">
+                  <h4 className="font-medium text-amber-800 mb-2">Import Warnings</h4>
+                  <ul className="text-sm text-amber-700 space-y-1 max-h-32 overflow-y-auto">
+                    {importResult.errors.map((error, index) => (
+                      <li key={index}>• {error}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              
+              <div className="flex items-center justify-center space-x-4">
+                <button
+                  onClick={resetForm}
+                  className="px-6 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
+                >
+                  Import Another File
+                </button>
+                <button
+                  onClick={() => {
+                    onImportComplete(importResult)
+                    onClose()
+                  }}
+                  className="btn-primary"
+                >
+                  Done
                 </button>
               </div>
             </div>

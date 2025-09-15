@@ -1,4 +1,7 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useState, useEffect } from 'react'
+import { useAuth } from './AuthContext.jsx'
+import { getCookie } from '../utils/helpers.js'
+import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 
 const EmployeeContext = createContext()
 
@@ -211,34 +214,133 @@ const mockEmployees = [
 ]
 
 export const EmployeeProvider = ({ children }) => {
-  const [employees, setEmployees] = useState(mockEmployees)
+  const [employees, setEmployees] = useState([])
   const [loading, setLoading] = useState(false)
+  const { isAuthenticated } = useAuth()
+
+  // Refresh employees from backend
+  const refreshEmployees = async () => {
+    if (!isAuthenticated()) return
+    
+    const token = getCookie(TOKEN)
+    if (!token) return
+    
+    setLoading(true)
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/employees`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        setEmployees(data.employees || [])
+      }
+    } catch (error) {
+      console.error('Error refreshing employees:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Load employees from backend when component mounts
+  useEffect(() => {
+    if (isAuthenticated()) {
+      refreshEmployees()
+    } else {
+      // Use mock data when not authenticated
+      setEmployees(mockEmployees)
+    }
+  }, [isAuthenticated])
 
   // Get all employees
   const getAllEmployees = () => employees
 
   // Get employee by ID
-  const getEmployeeById = (id) => employees.find(emp => emp.id === id)
+  const getEmployeeById = (id) => {
+    if (!id) return null
+    return employees.find(emp => 
+      emp.id === id || 
+      emp.employee_id === id || 
+      emp.employeeId === id ||
+      emp.id === parseInt(id) ||
+      emp.employee_id === parseInt(id) ||
+      emp.employeeId === parseInt(id)
+    )
+  }
 
   // Add new employee
   const addEmployee = async (employeeData) => {
     setLoading(true)
     try {
-      // Generate new employee ID if not provided
-      const newId = employeeData.employeeId || `EMP${String(employees.length + 1).padStart(3, '0')}`
-      const newEmployee = {
-        ...employeeData,
-        id: newId,
-        employeeId: newId, // Ensure employeeId is set
-        avatar: `${employeeData.firstName[0]}${employeeData.lastName[0]}`,
-        skills: employeeData.skills || [],
-        certifications: employeeData.certifications || [],
-        directReports: []
+      // Frontend validation: Check if email already exists
+      if (employeeData.email) {
+        const existingEmployee = employees.find(emp => emp.email === employeeData.email)
+        if (existingEmployee) {
+          throw new Error('Email ID already exists')
+        }
       }
-      
-      setEmployees(prev => [...prev, newEmployee])
-      console.log('Added employee:', newEmployee)
-      return { success: true, employee: newEmployee }
+
+      if (isAuthenticated()) {
+        // Backend API call
+        const token = getCookie(TOKEN)
+        if (!token) {
+          throw new Error('No authentication token found')
+        }
+
+        // Transform frontend field names to backend field names
+        const backendData = {
+          first_name: employeeData.firstName,
+          last_name: employeeData.lastName,
+          email: employeeData.email,
+          mobile_number: employeeData.phone,
+          designation: employeeData.title,
+          department: employeeData.department,
+          work_location_state: employeeData.location,
+          employment_type: employeeData.employmentType,
+          date_of_joining: employeeData.hireDate,
+          employee_id: employeeData.employeeId,
+          reporting_manager_id: employeeData.managerId
+        }
+
+        const response = await fetch(`${getApiBaseUrl()}/api/employees`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(backendData)
+        })
+
+        if (!response.ok) {
+          const errorData = await response.json()
+          throw new Error(errorData.error || 'Failed to create employee')
+        }
+
+        const data = await response.json()
+        
+        // Refresh employees list
+        await refreshEmployees()
+        
+        return { success: true, employee: data.employee }
+      } else {
+        // Mock data creation
+        const newId = employeeData.employeeId || `EMP${String(employees.length + 1).padStart(3, '0')}`
+        const newEmployee = {
+          ...employeeData,
+          id: newId,
+          employeeId: newId,
+          avatar: `${employeeData.firstName[0]}${employeeData.lastName[0]}`,
+          skills: employeeData.skills || [],
+          certifications: employeeData.certifications || [],
+          directReports: []
+        }
+        
+        setEmployees(prev => [...prev, newEmployee])
+        return { success: true, employee: newEmployee }
+      }
     } catch (error) {
       console.error('Error adding employee:', error)
       return { success: false, error: error.message }
@@ -251,14 +353,68 @@ export const EmployeeProvider = ({ children }) => {
   const updateEmployee = async (id, updates) => {
     setLoading(true)
     try {
-      setEmployees(prev => 
-        prev.map(emp => 
-          emp.id === id 
-            ? { ...emp, ...updates, avatar: `${updates.firstName?.[0] || emp.firstName[0]}${updates.lastName?.[0] || emp.lastName[0]}` }
-            : emp
+      // Frontend validation: Check if email already exists for other employees
+      if (updates.email) {
+        const existingEmployee = employees.find(emp => 
+          emp.email === updates.email && 
+          emp.id !== id && 
+          emp.employee_id !== id && 
+          emp.employeeId !== id
         )
-      )
-      return { success: true }
+        if (existingEmployee) {
+          throw new Error('Email ID already exists for another employee')
+        }
+      }
+
+      if (isAuthenticated()) {
+        // Backend API call
+        const token = getCookie(TOKEN)
+        if (!token) {
+          throw new Error('No authentication token found')
+        }
+
+        const response = await fetch(`${getApiBaseUrl()}/api/employees/${id}`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(updates)
+        })
+
+        if (!response.ok) {
+          const errorData = await response.json()
+          throw new Error(errorData.error || 'Failed to update employee')
+        }
+
+        const data = await response.json()
+        
+        // Update local state
+        setEmployees(prev => 
+          prev.map(emp => 
+            emp.id === id 
+              ? { 
+                  ...emp, 
+                  ...data.employee, 
+                  // Ensure avatar is updated with correct field names
+                  avatar: `${updates.first_name?.[0] || updates.firstName?.[0] || emp.first_name?.[0] || emp.firstName?.[0] || ''}${updates.last_name?.[0] || updates.lastName?.[0] || emp.last_name?.[0] || emp.lastName?.[0] || ''}`
+                }
+              : emp
+          )
+        )
+        
+        return { success: true, employee: data.employee }
+      } else {
+        // Mock data update
+        setEmployees(prev => 
+          prev.map(emp => 
+            emp.id === id 
+              ? { ...emp, ...updates, avatar: `${updates.firstName?.[0] || emp.firstName[0]}${updates.lastName?.[0] || emp.lastName[0]}` }
+              : emp
+          )
+        )
+        return { success: true }
+      }
     } catch (error) {
       console.error('Error updating employee:', error)
       return { success: false, error: error.message }
@@ -271,8 +427,35 @@ export const EmployeeProvider = ({ children }) => {
   const deleteEmployee = async (id) => {
     setLoading(true)
     try {
-      setEmployees(prev => prev.filter(emp => emp.id !== id))
-      return { success: true }
+      if (isAuthenticated()) {
+        // Backend API call
+        const token = getCookie(TOKEN)
+        if (!token) {
+          throw new Error('No authentication token found')
+        }
+
+        const response = await fetch(`${getApiBaseUrl()}/api/employees/${id}`, {
+          method: 'DELETE',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+
+        if (!response.ok) {
+          const errorData = await response.json()
+          throw new Error(errorData.error || 'Failed to delete employee')
+        }
+
+        // Update local state
+        setEmployees(prev => prev.filter(emp => emp.id !== id))
+        
+        return { success: true }
+      } else {
+        // Mock data deletion
+        setEmployees(prev => prev.filter(emp => emp.id !== id))
+        return { success: true }
+      }
     } catch (error) {
       console.error('Error deleting employee:', error)
       return { success: false, error: error.message }
@@ -283,49 +466,81 @@ export const EmployeeProvider = ({ children }) => {
 
   // Search and filter employees
   const searchEmployees = (query, filters = {}) => {
-    let filtered = employees
+    try {
+      let filtered = employees || []
 
-    // Apply text search
-    if (query && query.trim()) {
-      const searchLower = query.toLowerCase().trim()
-      filtered = filtered.filter(emp => {
-        const matches = (emp.firstName && emp.firstName.toLowerCase().includes(searchLower)) ||
-          (emp.lastName && emp.lastName.toLowerCase().includes(searchLower)) ||
-          (emp.email && emp.email.toLowerCase().includes(searchLower)) ||
-          (emp.id && emp.id.toLowerCase().includes(searchLower)) ||
-          (emp.employeeId && emp.employeeId.toLowerCase().includes(searchLower)) ||
-          (emp.department && emp.department.toLowerCase().includes(searchLower)) ||
-          (emp.title && emp.title.toLowerCase().includes(searchLower)) ||
-          (emp.experience && emp.experience.toLowerCase().includes(searchLower))
-        
-        // Debug logging for imported employees
-        if (emp.id && emp.id.startsWith('EMP') && emp.id.length > 6) {
-          console.log('Imported employee search:', {
-            id: emp.id,
-            employeeId: emp.employeeId,
-            firstName: emp.firstName,
-            lastName: emp.lastName,
-            searchTerm: searchLower,
-            matches: matches
-          })
-        }
-        
-        return matches
-      })
-    }
+      // Apply text search
+      if (query && query.trim()) {
+        const searchLower = query.toLowerCase().trim()
+        filtered = filtered.filter(emp => {
+          try {
+            // Handle both mock data field names and backend field names
+            const firstName = (emp.first_name || emp.firstName || '').toString()
+            const lastName = (emp.last_name || emp.lastName || '').toString()
+            const email = (emp.email || '').toString()
+            const employeeId = (emp.employee_id || emp.employeeId || emp.id || '').toString()
+            const department = (emp.department || '').toString()
+            const designation = (emp.designation || emp.title || '').toString()
+            const location = (emp.work_location_state || emp.location || '').toString()
+            
+            const matches = 
+              firstName.toLowerCase().includes(searchLower) ||
+              lastName.toLowerCase().includes(searchLower) ||
+              email.toLowerCase().includes(searchLower) ||
+              employeeId.toLowerCase().includes(searchLower) ||
+              department.toLowerCase().includes(searchLower) ||
+              designation.toLowerCase().includes(searchLower) ||
+              location.toLowerCase().includes(searchLower) ||
+              // Search in full name
+              `${firstName} ${lastName}`.toLowerCase().includes(searchLower)
+            
+            return matches
+          } catch (error) {
+            console.warn('Error filtering employee:', emp, error)
+            return false
+          }
+        })
+      }
 
-    // Apply filters
-    if (filters.department) {
-      filtered = filtered.filter(emp => emp.department && emp.department === filters.department)
-    }
-    if (filters.location) {
-      filtered = filtered.filter(emp => emp.location && emp.location === filters.location)
-    }
-    if (filters.role) {
-      filtered = filtered.filter(emp => emp.title && emp.title.includes(filters.role))
-    }
+      // Apply filters
+      if (filters.department) {
+        filtered = filtered.filter(emp => {
+          try {
+            return emp.department && emp.department === filters.department
+          } catch (error) {
+            console.warn('Error filtering by department:', emp, error)
+            return false
+          }
+        })
+      }
+      if (filters.location) {
+        filtered = filtered.filter(emp => {
+          try {
+            const location = emp.work_location_state || emp.location
+            return location && location === filters.location
+          } catch (error) {
+            console.warn('Error filtering by location:', emp, error)
+            return false
+          }
+        })
+      }
+      if (filters.role) {
+        filtered = filtered.filter(emp => {
+          try {
+            const designation = emp.designation || emp.title
+            return designation && designation.includes(filters.role)
+          } catch (error) {
+            console.warn('Error filtering by role:', emp, error)
+            return false
+          }
+        })
+      }
 
-    return filtered
+      return filtered
+    } catch (error) {
+      console.error('Error in searchEmployees:', error)
+      return []
+    }
   }
 
   // Get statistics
@@ -366,6 +581,47 @@ export const EmployeeProvider = ({ children }) => {
     }))
   }
 
+  // Get work locations from backend
+  const getWorkLocations = async () => {
+    if (!isAuthenticated()) {
+      // Return mock locations when not authenticated
+      return [...new Set(employees.map(emp => emp.work_location_state || emp.location).filter(Boolean))]
+    }
+    
+    const token = getCookie(TOKEN)
+    if (!token) return []
+    
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/employees/locations`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        return data.locations || []
+      }
+    } catch (error) {
+      console.error('Error fetching work locations:', error)
+    }
+    
+    return []
+  }
+
+  // Get all employees for manager dropdown
+  const getAllEmployeesForManager = () => {
+    return employees
+      .map(emp => ({
+        id: emp.id,
+        name: `${emp.first_name || emp.firstName} ${emp.last_name || emp.lastName}`,
+        title: emp.designation || emp.title,
+        department: emp.department
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }
+
   const value = {
     employees,
     loading,
@@ -376,7 +632,10 @@ export const EmployeeProvider = ({ children }) => {
     deleteEmployee,
     searchEmployees,
     getStats,
-    getDepartmentOverview
+    getDepartmentOverview,
+    refreshEmployees,
+    getWorkLocations,
+    getAllEmployeesForManager
   }
 
   return (
