@@ -88,10 +88,10 @@ const Projects = () => {
     status: 'Planning',
     start_date: '',
     end_date: '',
-    estimated_team_size: 1,
     progress_percentage: 0,
     budget: '',
-    spent_budget: 0
+    spent_budget: 0,
+    project_manager_id: null
   })
 
   // Fetch individual API with detailed error handling
@@ -262,13 +262,8 @@ const Projects = () => {
     }, 0)
 
     const totalSpent = projects.reduce((sum, project) => {
-      // For now, we'll estimate spent as 60% of budget for active projects, 100% for completed
-      if (project.status === 'Completed') {
-        return sum + (project.budget || 0)
-      } else if (project.status === 'Active') {
-        return sum + ((project.budget || 0) * 0.6)
-      }
-      return sum
+      // Use actual spent_budget from database, default to 0 if not set
+      return sum + (project.spent_budget || 0)
     }, 0)
 
     return { totalBudget, totalSpent }
@@ -449,8 +444,8 @@ const Projects = () => {
         <PartialLoadingWarning />
         {/* Header Section */}
         <div className="mb-8">    
-          <h1 className="text-3xl font-bold text-slate-900 mb-2">Projects & Allocations</h1>
-          <p className="text-slate-600 text-lg">Manage and track all company projects with enhanced visibility and control</p>
+          <h1 className="text-2xl font-bold text-slate-900 mb-2">Projects & Allocations</h1>
+          <p className="text-slate-600 text-md">Manage and track all company projects with enhanced visibility and control</p>
         </div>
 
         {/* Navigation Tabs */}
@@ -554,11 +549,11 @@ const Projects = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
                   </svg>
                   Filters
-                  {Object.values(filters).filter(filter => filter !== '').length > 0 && (
+                  {/* {Object.values(filters).filter(filter => filter !== '').length > 0 && (
                     <span className="bg-white text-blue-600 px-2 py-0.5 rounded-full text-xs font-bold">
                       {Object.values(filters).filter(filter => filter !== '').length}
                     </span>
-                  )}
+                  )} */}
                   <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
                   </svg>
@@ -595,11 +590,29 @@ const Projects = () => {
                   <>
                     <div className="bg-yellow-50 rounded-lg px-4 py-2 border border-yellow-200">
                       <div className="text-sm font-medium text-yellow-600">Resource Utilization</div>
-                      <div className="text-lg font-bold text-yellow-900">85%</div>
+                      <div className="text-lg font-bold text-yellow-900">
+                        {(() => {
+                          const totalUtilization = employees.reduce((sum, emp) => {
+                            const empAllocations = weeklyAllocations.filter(alloc => alloc.employee_id === emp.id && alloc.status === 'Active')
+                            const empTotal = empAllocations.reduce((total, alloc) => total + (alloc.allocation_percentage || 0), 0)
+                            return sum + empTotal
+                          }, 0)
+                          return employees.length > 0 ? Math.round(totalUtilization / employees.length) : 0
+                        })()}%
+                      </div>
                     </div>
                     <div className="bg-orange-50 rounded-lg px-4 py-2 border border-orange-200">
                       <div className="text-sm font-medium text-orange-600">Available Capacity</div>
-                      <div className="text-lg font-bold text-orange-900">15%</div>
+                      <div className="text-lg font-bold text-orange-900">
+                        {(() => {
+                          const totalAvailableCapacity = employees.reduce((sum, emp) => {
+                            const empAllocations = weeklyAllocations.filter(alloc => alloc.employee_id === emp.id && alloc.status === 'Active')
+                            const empTotal = empAllocations.reduce((total, alloc) => total + (alloc.allocation_percentage || 0), 0)
+                            return sum + Math.max(0, 100 - empTotal)
+                          }, 0)
+                          return employees.length > 0 ? Math.round(totalAvailableCapacity / employees.length) : 0
+                        })()}%
+                      </div>
                     </div>
                   </>
                 )}
@@ -654,22 +667,6 @@ const Projects = () => {
                       </select>
                     </div>
 
-                    {/* Department Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Department</label>
-                      <select 
-                        value={filters.department}
-                        onChange={(e) => setFilters({...filters, department: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All Departments</option>
-                        <option value="Engineering">Engineering</option>
-                        <option value="Design">Design</option>
-                        <option value="Marketing">Marketing</option>
-                        <option value="Sales">Sales</option>
-                        <option value="Operations">Operations</option>
-                      </select>
-                    </div>
 
                     {/* Project Manager Filter */}
                     <div>
@@ -680,10 +677,13 @@ const Projects = () => {
                         className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                       >
                         <option value="">All Managers</option>
-                        <option value="John Doe">John Doe</option>
-                        <option value="Jane Smith">Jane Smith</option>
-                        <option value="Mike Johnson">Mike Johnson</option>
-                        <option value="Sarah Wilson">Sarah Wilson</option>
+                        {employees
+                          .filter(emp => projects.some(project => project.project_manager_id === emp.id))
+                          .map(employee => (
+                            <option key={employee.id} value={employee.id}>
+                              {employee.first_name} {employee.last_name}
+                            </option>
+                          ))}
                       </select>
                     </div>
                   </>
@@ -700,11 +700,11 @@ const Projects = () => {
                         className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                       >
                         <option value="">All Departments</option>
-                        <option value="Engineering">Engineering</option>
-                        <option value="Design">Design</option>
-                        <option value="Marketing">Marketing</option>
-                        <option value="Sales">Sales</option>
-                        <option value="Operations">Operations</option>
+                        {Array.from(new Set(employees.map(emp => emp.department).filter(Boolean)))
+                          .sort()
+                          .map(dept => (
+                            <option key={dept} value={dept}>{dept}</option>
+                          ))}
                       </select>
                     </div>
 
@@ -717,11 +717,11 @@ const Projects = () => {
                         className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                       >
                         <option value="">All Roles</option>
-                        <option value="Developer">Developer</option>
-                        <option value="Designer">Designer</option>
-                        <option value="Manager">Manager</option>
-                        <option value="Analyst">Analyst</option>
-                        <option value="Consultant">Consultant</option>
+                        {Array.from(new Set(employees.map(emp => emp.designation).filter(Boolean)))
+                          .sort()
+                          .map(role => (
+                            <option key={role} value={role}>{role}</option>
+                          ))}
                       </select>
                     </div>
 
@@ -736,7 +736,6 @@ const Projects = () => {
                         <option value="">All Statuses</option>
                         <option value="Available">Available</option>
                         <option value="Allocated">Allocated</option>
-                        <option value="Over-allocated">Over-allocated</option>
                       </select>
                     </div>
 
@@ -759,22 +758,6 @@ const Projects = () => {
 
                 {currentView === 'matrix' && (
                   <>
-                    {/* Resource Type Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Resource Type</label>
-                      <select 
-                        value={filters.resource_type}
-                        onChange={(e) => setFilters({...filters, resource_type: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All Types</option>
-                        <option value="Human">Human Resources</option>
-                        <option value="Equipment">Equipment</option>
-                        <option value="Software">Software</option>
-                        <option value="Infrastructure">Infrastructure</option>
-                      </select>
-                    </div>
-
                     {/* Utilization Filter */}
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-2">Utilization</label>
@@ -788,37 +771,6 @@ const Projects = () => {
                         <option value="medium">Medium (26-75%)</option>
                         <option value="high">High (76-100%)</option>
                         <option value="over">Over-allocated (100%+)</option>
-                      </select>
-                    </div>
-
-                    {/* Availability Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Availability</label>
-                      <select 
-                        value={filters.availability}
-                        onChange={(e) => setFilters({...filters, availability: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All</option>
-                        <option value="available">Available</option>
-                        <option value="busy">Busy</option>
-                        <option value="unavailable">Unavailable</option>
-                      </select>
-                    </div>
-
-                    {/* Skill Level Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Skill Level</label>
-                      <select 
-                        value={filters.skill_level}
-                        onChange={(e) => setFilters({...filters, skill_level: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All Levels</option>
-                        <option value="junior">Junior</option>
-                        <option value="mid">Mid-level</option>
-                        <option value="senior">Senior</option>
-                        <option value="lead">Lead</option>
                       </select>
                     </div>
                   </>

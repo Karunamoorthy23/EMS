@@ -143,7 +143,7 @@ CREATE TABLE public.employees (
     current_experience numeric(6,0),
     total_experience numeric(6,0),
     expertise text,
-    reporting_manager_id integer,
+    reporting_manager_name character varying(100),
     photo character varying(255),
     passport character varying(50),
     aadhaar character varying(20),
@@ -560,11 +560,14 @@ ALTER TABLE ONLY public.skills
 
 
 --
--- Name: project_allocations unique_employee_project; Type: CONSTRAINT; Schema: public; Owner: postgres
+-- Name: project_allocations unique_employee_project_period; Type: CONSTRAINT; Schema: public; Owner: postgres
+-- NOTE: This constraint allows the same project to be allocated to the same employee in different weeks
+-- by including start_date and end_date in the unique constraint. This replaces the previous
+-- unique_employee_project constraint that was too restrictive.
 --
 
 ALTER TABLE ONLY public.project_allocations
-    ADD CONSTRAINT unique_employee_project UNIQUE (employee_id, project_id);
+    ADD CONSTRAINT unique_employee_project_period UNIQUE (employee_id, project_id, start_date, end_date);
 
 
 --
@@ -682,6 +685,15 @@ CREATE UNIQUE INDEX ix_users_email ON public.users USING btree (email);
 
 
 --
+-- Name: idx_project_allocations_employee_project_dates; Type: INDEX; Schema: public; Owner: postgres
+-- NOTE: Performance index for the unique constraint to improve query performance
+-- when searching for allocations by employee, project, and date ranges.
+--
+
+CREATE INDEX idx_project_allocations_employee_project_dates ON public.project_allocations USING btree (employee_id, project_id, start_date, end_date);
+
+
+--
 -- Name: employee_skills employee_skills_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -707,10 +719,11 @@ ALTER TABLE ONLY public.employees
 
 --
 -- Name: employees employees_reporting_manager_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+-- NOTE: This constraint was removed because reporting_manager_id was changed to reporting_manager_name (string)
 --
 
-ALTER TABLE ONLY public.employees
-    ADD CONSTRAINT employees_reporting_manager_id_fkey FOREIGN KEY (reporting_manager_id) REFERENCES public.employees(id);
+-- ALTER TABLE ONLY public.employees
+--     ADD CONSTRAINT employees_reporting_manager_id_fkey FOREIGN KEY (reporting_manager_id) REFERENCES public.employees(id);
 
 
 --

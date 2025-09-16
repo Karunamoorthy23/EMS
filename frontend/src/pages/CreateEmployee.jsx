@@ -16,7 +16,7 @@ const CreateEmployee = () => {
     department: '',
     location: '',
     manager: '',
-    managerId: '',
+    managerName: '',
     employmentType: 'Full-time',
     hireDate: '',
     employeeId: '',
@@ -152,13 +152,22 @@ const CreateEmployee = () => {
     if (!formData.title.trim()) newErrors.title = 'Job title is required'
     if (!formData.department) newErrors.department = 'Department is required'
     if (!formData.location) newErrors.location = 'Location is required'
-    if (!formData.hireDate) newErrors.hireDate = 'Hire date is required'
+    // Hire date is now optional
+    // if (!formData.hireDate) newErrors.hireDate = 'Hire date is required'
     if (!formData.employeeId.trim()) newErrors.employeeId = 'Employee ID is required'
     
     // Email validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
     if (formData.email && !emailRegex.test(formData.email)) {
       newErrors.email = 'Please enter a valid email address'
+    }
+
+    // Billing rate validation
+    if (formData.billingRate && formData.billingRate.trim()) {
+      const billingRate = parseFloat(formData.billingRate)
+      if (isNaN(billingRate) || billingRate < 0) {
+        newErrors.billingRate = 'Billing rate must be a valid positive number'
+      }
     }
     
     // Check for duplicate email
@@ -193,7 +202,12 @@ const CreateEmployee = () => {
         }
       })
     } else {
-      alert('Error creating employee: ' + result.error)
+      // Show user-friendly error message
+      const errorMessage = result.error || 'An unexpected error occurred while creating the employee'
+      setErrors({ general: errorMessage })
+      
+      // Scroll to top to show error
+      window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   }
 
@@ -211,6 +225,20 @@ const CreateEmployee = () => {
           <h2 className="page-title">Add New Employee</h2>
           <p className="page-subtitle">Fill in the information below to create a new employee record</p>
         </div>
+
+        {/* General Error Message */}
+        {errors.general && (
+          <div className="mb-6 bg-red-50 border border-red-200 rounded-lg p-4">
+            <div className="flex items-center">
+              <div className="w-5 h-5 bg-red-100 rounded-full flex items-center justify-center mr-3">
+                <svg className="w-3 h-3 text-red-600" fill="currentColor" viewBox="0 0 24 24">
+                  <path fillRule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zm-1.72 6.97a.75.75 0 10-1.06 1.06L10.94 12l-1.72 1.72a.75.75 0 101.06 1.06L12 13.06l1.72 1.72a.75.75 0 101.06-1.06L13.06 12l1.72-1.72a.75.75 0 10-1.06-1.06L12 10.94l-1.72-1.72z" clipRule="evenodd"/>
+                </svg>
+              </div>
+              <p className="text-red-800 font-medium">{errors.general}</p>
+            </div>
+          </div>
+        )}
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="card animate-slide-in">
@@ -350,20 +378,20 @@ const CreateEmployee = () => {
               <label className="block text-sm font-semibold text-slate-700 mb-2">Manager</label>
               <select 
                 name="manager"
-                value={formData.managerId}
+                value={formData.managerName}
                 onChange={(e) => {
-                  const selectedManager = managers.find(m => m.id === e.target.value)
+                  const selectedManager = managers.find(m => m.name === e.target.value)
                   setFormData(prev => ({
                     ...prev,
-                    manager: selectedManager ? selectedManager.name : '',
-                    managerId: e.target.value
+                    manager: e.target.value,
+                    managerName: e.target.value
                   }))
                 }}
                 className="select-field"
               >
                 <option value="">Select Manager</option>
                 {managers.map(manager => (
-                  <option key={manager.id} value={manager.id}>
+                  <option key={manager.id} value={manager.name}>
                     {manager.name} - {manager.title}
                   </option>
                 ))}
@@ -385,16 +413,15 @@ const CreateEmployee = () => {
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">
-                Hire Date <span className="text-red-500">*</span>
+                Hire Date
               </label>
               <input 
                 type="date" 
                 name="hireDate"
                 value={formData.hireDate}
                 onChange={handleInputChange}
-                className={`input-field ${errors.hireDate ? 'border-red-300 focus:ring-red-500' : ''}`}
+                className="input-field"
               />
-              {errors.hireDate && <p className="text-red-500 text-xs mt-1">{errors.hireDate}</p>}
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">

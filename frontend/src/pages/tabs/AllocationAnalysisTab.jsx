@@ -51,14 +51,14 @@ const AllocationAnalysisTab = memo(({
             <h2 className="text-xl font-semibold text-slate-900">Allocation Analytics</h2>
             <p className="text-sm text-slate-600 mt-1">Analyze allocation patterns and efficiency metrics</p>
           </div>
-          <div className="flex gap-2">
+          {/* <div className="flex gap-2">
             <button className="bg-white text-slate-700 border border-slate-300 px-4 py-2 text-sm font-medium rounded-lg hover:bg-slate-50">
               Export Analytics
             </button>
             <button className="bg-blue-600 text-white px-4 py-2 text-sm font-medium rounded-lg hover:bg-blue-700">
               Generate Insights
             </button>
-          </div>
+          </div> */}
         </div>
       </div>
 

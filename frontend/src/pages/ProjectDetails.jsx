@@ -1,0 +1,720 @@
+import React, { useState, useEffect } from 'react'
+import { useParams, useNavigate } from 'react-router-dom'
+import { getCookie } from '../utils/helpers.js'
+import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+
+const ProjectDetails = () => {
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const [project, setProject] = useState(null)
+  const [teamMembers, setTeamMembers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [activeTab, setActiveTab] = useState('summary')
+  const [showEditModal, setShowEditModal] = useState(false)
+  const [editingProject, setEditingProject] = useState(null)
+  const [updatingProject, setUpdatingProject] = useState(false)
+  const [employees, setEmployees] = useState([])
+
+  // Fetch project details
+  const fetchProject = async () => {
+    const token = getCookie(TOKEN)
+    if (!token) {
+      setError('Authentication required')
+      return
+    }
+
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/projects/${id}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch project')
+      }
+
+      const data = await response.json()
+      setProject(data.project)
+    } catch (err) {
+      console.error('Error fetching project:', err)
+      setError('Failed to load project details')
+    }
+  }
+
+  // Fetch project team members
+  const fetchTeamMembers = async () => {
+    const token = getCookie(TOKEN)
+    if (!token) return
+
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/projects/${id}/team`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        setTeamMembers(data.team_members || [])
+      }
+    } catch (err) {
+      console.error('Error fetching team members:', err)
+    }
+  }
+
+  // Fetch employees for project manager dropdown
+  const fetchEmployees = async () => {
+    const token = getCookie(TOKEN)
+    if (!token) return
+
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/employees`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        setEmployees(data.employees || [])
+      }
+    } catch (error) {
+      console.error('Error fetching employees:', error)
+    }
+  }
+
+  useEffect(() => {
+    const loadData = async () => {
+      setLoading(true)
+      await Promise.all([fetchProject(), fetchTeamMembers(), fetchEmployees()])
+      setLoading(false)
+    }
+
+    if (id) {
+      loadData()
+    }
+  }, [id])
+
+  const getStatusColor = (status) => {
+    switch (status) {
+      case 'Active':
+        return 'bg-green-100 text-green-800'
+      case 'Planning':
+        return 'bg-yellow-100 text-yellow-800'
+      case 'Completed':
+        return 'bg-blue-100 text-blue-800'
+      case 'On Hold':
+        return 'bg-red-100 text-red-800'
+      default:
+        return 'bg-gray-100 text-gray-800'
+    }
+  }
+
+  const formatCurrency = (amount) => {
+    if (!amount) return '$0'
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0
+    }).format(amount)
+  }
+
+  const formatDate = (dateString) => {
+    if (!dateString) return 'N/A'
+    const date = new Date(dateString)
+    return date.toLocaleDateString('en-US', { 
+      year: 'numeric', 
+      month: 'long', 
+      day: 'numeric' 
+    })
+  }
+
+  const calculateDaysRemaining = (endDate) => {
+    if (!endDate) return null
+    const today = new Date()
+    const end = new Date(endDate)
+    const diffTime = end - today
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+    return diffDays
+  }
+
+  const handleEditProject = () => {
+    setEditingProject({ ...project })
+    setShowEditModal(true)
+  }
+
+  const handleUpdateProject = async (updatedData) => {
+    const token = getCookie(TOKEN)
+    if (!token) {
+      setError('Authentication required')
+      return
+    }
+
+    setUpdatingProject(true)
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/projects/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(updatedData)
+      })
+
+      if (!response.ok) {
+        throw new Error('Failed to update project')
+      }
+
+      const data = await response.json()
+      setProject(data.project)
+      setShowEditModal(false)
+      setEditingProject(null)
+    } catch (err) {
+      console.error('Error updating project:', err)
+      setError('Failed to update project')
+    } finally {
+      setUpdatingProject(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center h-64">
+        <div className="text-lg text-slate-600">Loading project details...</div>
+      </div>
+    )
+  }
+
+  if (error || !project) {
+    return (
+      <div className="bg-red-50 border border-red-200 rounded-lg p-4 m-6">
+        <div className="text-red-800">Error: {error || 'Project not found'}</div>
+        <button 
+          onClick={() => navigate('/projects')}
+          className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+        >
+          Back to Projects
+        </button>
+      </div>
+    )
+  }
+
+  const daysRemaining = calculateDaysRemaining(project.end_date)
+  const budgetUtilization = project.budget && project.spent_budget 
+    ? ((project.spent_budget / project.budget) * 100).toFixed(1)
+    : 0
+
+  return (
+    <div className="min-h-screen bg-slate-100">
+      {/* Simple Header with Back Button */}
+      <div className="bg-white border-b border-slate-200 px-6 py-4">
+        <button
+          onClick={() => navigate('/projects')}
+          className="text-slate-600 hover:text-slate-800 flex items-center gap-2"
+        >
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+          </svg>
+          Back to Projects
+        </button>
+      </div>
+
+      <div className="max-w-7xl mx-auto px-6 py-6">
+        {/* Project Header */}
+        <div className="bg-white border border-slate-200 rounded-lg p-6 mb-6">
+          <div className="flex justify-between items-start">
+            <div className="flex items-center gap-4">
+              <h1 className="text-2xl font-semibold text-slate-900">{project.name}</h1>
+              <span className={`px-3 py-1 text-sm font-semibold rounded-full ${getStatusColor(project.status)}`}>
+                {project.status}
+              </span>
+            </div>
+            
+            <div>
+              <button 
+                onClick={handleEditProject}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+              >
+                Edit Project
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Detail Tabs */}
+        <div className="bg-white border border-slate-200 rounded-lg mb-6">
+          <div className="flex border-b border-slate-200">
+            {['Summary', 'Team', 'Timeline', 'Budget', 'Risks', 'Documents'].map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab.toLowerCase())}
+                className={`px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
+                  activeTab === tab.toLowerCase()
+                    ? 'border-blue-600 text-blue-600 bg-blue-50'
+                    : 'border-transparent text-slate-600 hover:text-slate-800 hover:bg-slate-50'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Tab Content */}
+        {activeTab === 'summary' && (
+          <div className="space-y-6">
+            {/* Project Overview */}
+            <div className="bg-white border border-slate-200 rounded-lg">
+              <div className="bg-slate-50 border-b border-slate-200 px-6 py-4">
+                <h2 className="text-lg font-semibold text-slate-900">Project Overview</h2>
+              </div>
+              <div className="p-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-4">
+                    <div className="flex">
+                      <div className="w-32 text-sm font-medium text-slate-600">Client</div>
+                      <div className="text-sm text-slate-900">{project.client || 'N/A'}</div>
+                    </div>
+                    <div className="flex">
+                      <div className="w-32 text-sm font-medium text-slate-600">Timeline</div>
+                      <div className="text-sm text-slate-900">
+                        {formatDate(project.start_date)} - {formatDate(project.end_date)}
+                        {daysRemaining !== null && (
+                          <span className={`ml-2 text-xs px-2 py-1 rounded-full ${
+                            daysRemaining < 0 ? 'bg-red-100 text-red-800' :
+                            daysRemaining < 30 ? 'bg-yellow-100 text-yellow-800' :
+                            'bg-green-100 text-green-800'
+                          }`}>
+                            {daysRemaining < 0 ? `${Math.abs(daysRemaining)} days overdue` :
+                             daysRemaining === 0 ? 'Due today' :
+                             `${daysRemaining} days remaining`}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex">
+                      <div className="w-32 text-sm font-medium text-slate-600">Budget</div>
+                      <div className="text-sm text-slate-900">
+                        {formatCurrency(project.budget)} 
+                        {project.spent_budget && (
+                          <span className="text-slate-600 ml-2">
+                            ({formatCurrency(project.spent_budget)} spent - {budgetUtilization}%)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex">
+                      <div className="w-32 text-sm font-medium text-slate-600">Priority</div>
+                      <div className="text-sm text-slate-900">{project.priority || 'Medium'}</div>
+                    </div>
+                    <div className="flex">
+                      <div className="w-32 text-sm font-medium text-slate-600">Type</div>
+                      <div className="text-sm text-slate-900">{project.project_type || 'N/A'}</div>
+                    </div>
+                  </div>
+                  <div className="space-y-4">
+                    <div className="flex">
+                      <div className="w-32 text-sm font-medium text-slate-600">Progress</div>
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 bg-slate-200 rounded-full h-2">
+                            <div 
+                              className="bg-green-500 h-2 rounded-full transition-all duration-300" 
+                              style={{ width: `${project.progress_percentage}%` }}
+                            ></div>
+                          </div>
+                          <span className="text-sm text-slate-600">{project.progress_percentage}%</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex">
+                      <div className="w-32 text-sm font-medium text-slate-600">Team Size</div>
+                      <div className="text-sm text-slate-900">
+                        {teamMembers.length} members
+                        {project.estimated_team_size && (
+                          <span className="text-slate-600 ml-2">
+                            (estimated: {project.estimated_team_size})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex">
+                      <div className="w-32 text-sm font-medium text-slate-600">Created</div>
+                      <div className="text-sm text-slate-900">{formatDate(project.created_at)}</div>
+                    </div>
+                    <div className="flex">
+                      <div className="w-32 text-sm font-medium text-slate-600">Last Updated</div>
+                      <div className="text-sm text-slate-900">{formatDate(project.updated_at)}</div>
+                    </div>
+                  </div>
+                </div>
+                {project.description && (
+                  <div className="mt-6 pt-6 border-t border-slate-200">
+                    <div className="text-sm font-medium text-slate-600 mb-2">Description</div>
+                    <div className="text-sm text-slate-900 leading-relaxed">{project.description}</div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Team Allocation */}
+            <div className="bg-white border border-slate-200 rounded-lg">
+              <div className="bg-slate-50 border-b border-slate-200 px-6 py-4">
+                <h2 className="text-lg font-semibold text-slate-900">Team Allocation</h2>
+              </div>
+              <div className="p-6">
+                {teamMembers.length > 0 ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {teamMembers.map((member) => (
+                      <div key={member.allocation_id} className="bg-slate-50 rounded-lg p-4 border border-slate-200">
+                        <div className="text-sm font-medium text-slate-900">{member.employee_name}</div>
+                        <div className="text-sm text-slate-600 mb-2">{member.role}</div>
+                        <div className="flex items-center justify-between">
+                          <span className={`text-sm font-medium ${
+                            member.allocation_percentage > 100 ? 'text-red-600' : 'text-slate-900'
+                          }`}>
+                            {member.allocation_percentage}%
+                          </span>
+                          <span className={`px-2 py-1 text-xs rounded-full ${
+                            member.status === 'Active' ? 'bg-green-100 text-green-800' :
+                            member.status === 'Planning' ? 'bg-yellow-100 text-yellow-800' :
+                            'bg-gray-100 text-gray-800'
+                          }`}>
+                            {member.status}
+                          </span>
+                        </div>
+                        {member.start_date && (
+                          <div className="text-xs text-slate-500 mt-2">
+                            {formatDate(member.start_date)} - {member.end_date ? formatDate(member.end_date) : 'Ongoing'}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-8">
+                    <svg className="mx-auto h-12 w-12 text-slate-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+                    </svg>
+                    <h3 className="text-sm font-medium text-slate-900 mb-1">No team members assigned</h3>
+                    <p className="text-sm text-slate-500">This project doesn't have any assigned team members yet.</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Timeline and Milestones */}
+            {/* <div className="bg-white border border-slate-200 rounded-lg">
+              <div className="bg-slate-50 border-b border-slate-200 px-6 py-4">
+                <h2 className="text-lg font-semibold text-slate-900">Timeline & Milestones</h2>
+              </div>
+              <div className="p-6">
+                <div className="bg-slate-50 border border-dashed border-slate-300 rounded-lg p-8 text-center">
+                  <div className="text-lg font-semibold text-slate-700 mb-3">Project Timeline</div>
+                  <div className="text-sm text-slate-600 leading-relaxed">
+                    This section will display a visual timeline of project milestones:
+                    <ul className="text-left mt-3 space-y-1">
+                      <li>• Milestone name, deadline, and current status</li>
+                      <li>• Owner and dependencies</li>
+                      <li>• Completion percentage and indicators</li>
+                      <li>• Critical path visualization</li>
+                    </ul>
+                    The timeline will provide a visual representation of project progress and upcoming deadlines.
+                  </div>
+                </div>
+              </div>
+            </div> */}
+          </div>
+        )}
+
+        {activeTab === 'team' && (
+          <div className="bg-white border border-slate-200 rounded-lg p-6">
+            <div className="text-center py-8">
+              <div className="text-lg font-semibold text-slate-700 mb-3">Team Management</div>
+              <div className="text-sm text-slate-600">
+                This section will provide detailed team management capabilities including member allocation, role assignments, and utilization tracking.
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'timeline' && (
+          <div className="bg-white border border-slate-200 rounded-lg p-6">
+            <div className="text-center py-8">
+              <div className="text-lg font-semibold text-slate-700 mb-3">Project Timeline</div>
+              <div className="text-sm text-slate-600">
+                This section will display a comprehensive project timeline with milestones, dependencies, and progress tracking.
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'budget' && (
+          <div className="bg-white border border-slate-200 rounded-lg p-6">
+            <div className="text-center py-8">
+              <div className="text-lg font-semibold text-slate-700 mb-3">Budget Management</div>
+              <div className="text-sm text-slate-600">
+                This section will provide detailed budget breakdown, expense tracking, and financial reporting.
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'risks' && (
+          <div className="bg-white border border-slate-200 rounded-lg p-6">
+            <div className="text-center py-8">
+              <div className="text-lg font-semibold text-slate-700 mb-3">Risk Management</div>
+              <div className="text-sm text-slate-600">
+                This section will track project risks, mitigation strategies, and risk assessment reports.
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'documents' && (
+          <div className="bg-white border border-slate-200 rounded-lg p-6">
+            <div className="text-center py-8">
+              <div className="text-lg font-semibold text-slate-700 mb-3">Project Documents</div>
+              <div className="text-sm text-slate-600">
+                This section will manage project documents, files, and documentation with version control.
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Edit Project Modal */}
+      {showEditModal && editingProject && (
+        <EditProjectModal
+          project={editingProject}
+          onUpdate={handleUpdateProject}
+          onCancel={() => {
+            setShowEditModal(false)
+            setEditingProject(null)
+          }}
+          updatingProject={updatingProject}
+          employees={employees}
+        />
+      )}
+    </div>
+  )
+}
+
+// Edit Project Modal Component
+const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employees }) => {
+  const [editData, setEditData] = useState({ 
+    ...project,
+    spent_budget: project.spent_budget || 0
+  })
+
+  const handleSave = () => {
+    onUpdate(editData)
+  }
+
+  const formatCurrency = (amount) => {
+    if (!amount) return '$0'
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0
+    }).format(amount)
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+        <h3 className="text-lg font-semibold mb-4">Edit Project</h3>
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Project Name</label>
+            <input
+              type="text"
+              value={editData.name}
+              onChange={(e) => setEditData({...editData, name: e.target.value})}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
+            <textarea
+              value={editData.description || ''}
+              onChange={(e) => setEditData({...editData, description: e.target.value})}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              rows="3"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Status</label>
+              <select
+                value={editData.status}
+                onChange={(e) => setEditData({...editData, status: e.target.value})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="Planning">Planning</option>
+                <option value="Active">Active</option>
+                <option value="Completed">Completed</option>
+                <option value="On Hold">On Hold</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Priority</label>
+              <select
+                value={editData.priority || 'Medium'}
+                onChange={(e) => setEditData({...editData, priority: e.target.value})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="Low">Low</option>
+                <option value="Medium">Medium</option>
+                <option value="High">High</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
+              <input
+                type="date"
+                value={editData.start_date}
+                onChange={(e) => setEditData({...editData, start_date: e.target.value})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">End Date</label>
+              <input
+                type="date"
+                value={editData.end_date || ''}
+                onChange={(e) => setEditData({...editData, end_date: e.target.value})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Progress (%)</label>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              value={editData.progress_percentage}
+              onChange={(e) => setEditData({...editData, progress_percentage: parseInt(e.target.value)})}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Total Budget ($)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={editData.budget || ''}
+                onChange={(e) => setEditData({...editData, budget: parseFloat(e.target.value) || ''})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Enter total budget"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Spent Budget ($)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={editData.spent_budget || ''}
+                onChange={(e) => setEditData({...editData, spent_budget: parseFloat(e.target.value) || 0})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Enter spent amount"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Client</label>
+              <input
+                type="text"
+                value={editData.client || ''}
+                onChange={(e) => setEditData({...editData, client: e.target.value})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Enter client name"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Project Type</label>
+              <select
+                value={editData.project_type || ''}
+                onChange={(e) => setEditData({...editData, project_type: e.target.value})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">Select Project Type</option>
+                <option value="Customer Projects">Customer Projects</option>
+                <option value="POC">POC</option>
+                <option value="Demo">Demo</option>
+                <option value="Capability">Capability</option>
+                <option value="Internal">Internal</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Project Manager</label>
+              <select
+                value={editData.project_manager_id || ''}
+                onChange={(e) => setEditData({...editData, project_manager_id: e.target.value ? parseInt(e.target.value) : null})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">Select Project Manager</option>
+                {employees.map(employee => (
+                  <option key={employee.id} value={employee.id}>
+                    {employee.first_name} {employee.last_name} - {employee.designation}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Estimated Team Size</label>
+              <input
+                type="number"
+                min="1"
+                value={editData.estimated_team_size || 1}
+                onChange={(e) => setEditData({...editData, estimated_team_size: parseInt(e.target.value)})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
+        </div>
+        <div className="flex justify-end space-x-3 mt-6">
+          <button
+            onClick={onCancel}
+            disabled={updatingProject}
+            className="px-4 py-2 text-slate-600 hover:text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={updatingProject}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+          >
+            {updatingProject ? (
+              <>
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                Saving...
+              </>
+            ) : (
+              'Save Changes'
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default ProjectDetails

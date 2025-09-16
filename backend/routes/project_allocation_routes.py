@@ -67,6 +67,86 @@ def get_allocation(allocation_id):
             'code': 'ALLOCATION_NOT_FOUND'
         }), 404
 
+@allocation_bp.route('/migrate-constraint', methods=['POST'])
+@jwt_required()
+def migrate_allocation_constraint():
+    """Run migration to fix allocation constraint to allow same project in different weeks"""
+    try:
+        from sqlalchemy import text
+        from config.config import Config
+        
+        # Detect database type
+        db_url = Config.SQLALCHEMY_DATABASE_URI
+        is_postgresql = 'postgresql' in db_url.lower()
+        is_sqlite = 'sqlite' in db_url.lower()
+        
+        logger.info(f'Running migration on {db_url}')
+        logger.info(f'Database type: {"PostgreSQL" if is_postgresql else "SQLite" if is_sqlite else "Unknown"}')
+        
+        # Drop the existing constraint that prevents duplicate employee-project pairs
+        try:
+            if is_postgresql:
+                # PostgreSQL syntax
+                db.session.execute(text("""
+                    ALTER TABLE project_allocations 
+                    DROP CONSTRAINT unique_employee_project
+                """))
+            else:
+                # SQLite syntax
+                db.session.execute(text("""
+                    DROP INDEX IF EXISTS unique_employee_project
+                """))
+            logger.info('Dropped existing unique_employee_project constraint')
+        except Exception as e:
+            logger.warning(f'Constraint may not exist or already dropped: {e}')
+        
+        # Add a new constraint that allows the same project for the same employee
+        # but prevents exact duplicates (same employee, project, start_date, end_date)
+        try:
+            if is_postgresql:
+                # PostgreSQL syntax
+                db.session.execute(text("""
+                    ALTER TABLE project_allocations 
+                    ADD CONSTRAINT unique_employee_project_period 
+                    UNIQUE (employee_id, project_id, start_date, end_date)
+                """))
+            else:
+                # SQLite syntax - create unique index instead of constraint
+                db.session.execute(text("""
+                    CREATE UNIQUE INDEX unique_employee_project_period 
+                    ON project_allocations (employee_id, project_id, start_date, end_date)
+                """))
+            logger.info('Added new unique_employee_project_period constraint')
+        except Exception as e:
+            logger.warning(f'Constraint may already exist: {e}')
+        
+        # Add an index for better performance on allocation queries
+        try:
+            db.session.execute(text("""
+                CREATE INDEX IF NOT EXISTS idx_project_allocations_employee_project_dates 
+                ON project_allocations (employee_id, project_id, start_date, end_date)
+            """))
+            logger.info('Added performance index')
+        except Exception as e:
+            logger.warning(f'Index may already exist: {e}')
+        
+        db.session.commit()
+        
+        logger.info('Allocation constraint migration completed successfully')
+        
+        return jsonify({
+            'message': 'Migration completed successfully. Same project can now be allocated to same employee in different weeks.',
+            'success': True
+        }), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error running allocation constraint migration: {str(e)}')
+        return jsonify({
+            'error': 'Migration failed',
+            'code': 'MIGRATION_ERROR'
+        }), 500
+
 @allocation_bp.route('', methods=['POST'])
 @jwt_required()
 def create_allocation():
@@ -104,17 +184,27 @@ def create_allocation():
                 'code': 'PROJECT_NOT_FOUND'
             }), 404
         
-        # Check for duplicate allocation
+        # Parse dates
+        start_date = datetime.strptime(data['start_date'], '%Y-%m-%d').date()
+        end_date = datetime.strptime(data['end_date'], '%Y-%m-%d').date() if data.get('end_date') and data['end_date'].strip() else None
+        
+        # Check for exact duplicate allocation (same employee, project, start_date, end_date)
+        # This allows the same project to be allocated to the same employee in different weeks
         existing_allocation = ProjectAllocation.query.filter_by(
             employee_id=data['employee_id'],
-            project_id=data['project_id']
+            project_id=data['project_id'],
+            start_date=start_date,
+            end_date=end_date
         ).first()
         
         if existing_allocation:
             return jsonify({
-                'error': 'Employee is already allocated to this project',
+                'error': 'Employee already has an allocation for this project with the exact same date range',
                 'code': 'DUPLICATE_ALLOCATION'
             }), 400
+        
+        # Log the allocation being created for debugging
+        logger.info(f'Creating allocation: employee_id={data["employee_id"]}, project_id={data["project_id"]}, start_date={start_date}, end_date={end_date}')
         
         # Create allocation
         allocation = ProjectAllocation(
@@ -123,8 +213,8 @@ def create_allocation():
             role=data['role'],
             allocation_percentage=data.get('allocation_percentage', 100),
             status=data.get('status', 'Active'),
-            start_date=datetime.strptime(data['start_date'], '%Y-%m-%d').date(),
-            end_date=datetime.strptime(data['end_date'], '%Y-%m-%d').date() if data.get('end_date') and data['end_date'].strip() else None,
+            start_date=start_date,
+            end_date=end_date,
             billable=data.get('billable', True)
         )
         

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, memo } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { getCookie } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
 
@@ -43,6 +44,43 @@ const ProjectsTab = memo(({
   isAuthenticated,
   fetchProjects
 }) => {
+  const navigate = useNavigate()
+  // Local loading states for project operations
+  const [creatingProject, setCreatingProject] = useState(false)
+  const [updatingProject, setUpdatingProject] = useState(false)
+  const [deletingProject, setDeletingProject] = useState(false)
+  
+  // State for employees (for project manager dropdown)
+  const [employees, setEmployees] = useState([])
+
+  // Fetch employees for project manager dropdown
+  const fetchEmployees = async () => {
+    const token = getCookie(TOKEN)
+    if (!token) return
+
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/employees`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        setEmployees(data.employees || [])
+      }
+    } catch (error) {
+      console.error('Error fetching employees:', error)
+    }
+  }
+
+  // Fetch employees on component mount
+  useEffect(() => {
+    if (isAuthenticated()) {
+      fetchEmployees()
+    }
+  }, [isAuthenticated])
 
   // Fetch project team members with comprehensive validation and error handling
   const fetchProjectTeam = async (projectId) => {
@@ -304,6 +342,7 @@ const ProjectsTab = memo(({
       return
     }
 
+    setCreatingProject(true)
     try {
       const response = await fetch(`${getApiBaseUrl()}/api/projects`, {
         method: 'POST',
@@ -318,25 +357,29 @@ const ProjectsTab = memo(({
         throw new Error('Failed to create project')
       }
       
+      // Reset form
       setNewProject({
         name: '',
         description: '',
         status: 'Planning',
         start_date: '',
         end_date: '',
-        estimated_team_size: 1,
         progress_percentage: 0,
         budget: '',
-        spent_budget: 0
+        spent_budget: 0,
+        project_manager_id: null
       })
       setShowCreateModal(false)
       
-      // Refresh all data from parent
+      // Refresh projects data without page refresh
       if (fetchProjects) {
         await fetchProjects()
       }
     } catch (err) {
       console.error('Error creating project:', err)
+      // You could add a toast notification here
+    } finally {
+      setCreatingProject(false)
     }
   }
 
@@ -351,6 +394,7 @@ const ProjectsTab = memo(({
       return
     }
 
+    setUpdatingProject(true)
     try {
       const response = await fetch(`${getApiBaseUrl()}/api/projects/${id}`, {
         method: 'PUT',
@@ -367,12 +411,15 @@ const ProjectsTab = memo(({
       
       setEditingProject(null)
       
-      // Refresh all data from parent
+      // Refresh projects data without page refresh
       if (fetchProjects) {
         await fetchProjects()
       }
     } catch (err) {
       console.error('Error updating project:', err)
+      // You could add a toast notification here
+    } finally {
+      setUpdatingProject(false)
     }
   }
 
@@ -384,6 +431,7 @@ const ProjectsTab = memo(({
         return
       }
 
+      setDeletingProject(true)
       try {
         const response = await fetch(`${getApiBaseUrl()}/api/projects/${id}`, {
           method: 'DELETE',
@@ -397,12 +445,15 @@ const ProjectsTab = memo(({
           throw new Error('Failed to delete project')
         }
         
-        // Refresh all data from parent
+        // Refresh projects data without page refresh
         if (fetchProjects) {
           await fetchProjects()
         }
       } catch (err) {
         console.error('Error deleting project:', err)
+        // You could add a toast notification here
+      } finally {
+        setDeletingProject(false)
       }
     }
   }
@@ -455,19 +506,30 @@ const ProjectsTab = memo(({
     }
   }
 
+  const handleProjectNameClick = (project) => {
+    // Navigate to project details page
+    navigate(`/project/${project.id}`)
+  }
+
 
   // Filter projects based on search term, status, and additional filters
   const filteredProjects = projects.filter(project => {
     const matchesSearch = project.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         project.description.toLowerCase().includes(searchTerm.toLowerCase())
+                         (project.description && project.description.toLowerCase().includes(searchTerm.toLowerCase()))
     const matchesStatus = statusFilter === 'All' || project.status === statusFilter
     
-    // Additional filters
+    // Additional filters - fix the filter logic
     const matchesDepartment = !filters.department || project.department === filters.department
     const matchesProjectManager = !filters.project_manager || 
-      (project.project_manager && project.project_manager.toLowerCase().includes(filters.project_manager.toLowerCase()))
+      (project.project_manager_id && project.project_manager_id === parseInt(filters.project_manager))
     
-    return matchesSearch && matchesStatus && matchesDepartment && matchesProjectManager
+    // Status filter from filters object (different from statusFilter)
+    const matchesFilterStatus = !filters.status || project.status === filters.status
+    
+    // Date range filters
+    const matchesDateRange = true // Will implement date range filtering if needed
+    
+    return matchesSearch && matchesStatus && matchesDepartment && matchesProjectManager && matchesFilterStatus && matchesDateRange
   })
 
   // Get project statistics
@@ -476,19 +538,14 @@ const ProjectsTab = memo(({
   const planningProjects = projects.filter(p => p.status === 'Planning').length
   const completedProjects = projects.filter(p => p.status === 'Completed').length
 
-  // Calculate budget statistics
+  // Calculate budget statistics from actual database values
   const totalBudget = projects.reduce((sum, project) => {
     return sum + (project.budget || 0)
   }, 0)
 
   const totalSpent = projects.reduce((sum, project) => {
-    // For now, we'll estimate spent as 60% of budget for active projects, 100% for completed
-    if (project.status === 'Completed') {
-      return sum + (project.budget || 0)
-    } else if (project.status === 'Active') {
-      return sum + ((project.budget || 0) * 0.6)
-    }
-    return sum
+    // Use actual spent_budget from database, default to 0 if not set
+    return sum + (project.spent_budget || 0)
   }, 0)
 
   // Toggle project accordion
@@ -545,10 +602,20 @@ const ProjectsTab = memo(({
           <h2 className="text-xl font-semibold text-slate-900">Active Projects ({filteredProjects.length} projects)</h2>
           <button
             onClick={() => setShowCreateModal(true)}
-            className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2"
+            disabled={creatingProject || updatingProject || deletingProject}
+            className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <span>+</span>
-            Add Project
+            {creatingProject ? (
+              <>
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                Creating...
+              </>
+            ) : (
+              <>
+                <span>+</span>
+                Add Project
+              </>
+            )}
           </button>
         </div>
       </div>
@@ -564,6 +631,9 @@ const ProjectsTab = memo(({
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Status
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  Project Manager
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Timeline
@@ -602,9 +672,12 @@ const ProjectsTab = memo(({
                           </svg>
                         </button>
                         <div>
-                          <div className="text-sm font-medium text-blue-600 hover:text-blue-800 cursor-pointer">
+                          <button
+                            onClick={() => handleProjectNameClick(project)}
+                            className="text-sm font-medium text-blue-600 hover:text-blue-800 cursor-pointer text-left"
+                          >
                             {project.name}
-                          </div>
+                          </button>
                           <div className="text-sm text-slate-500">
                             {project.description || 'N/A'}
                           </div>
@@ -615,6 +688,17 @@ const ProjectsTab = memo(({
                       <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(project.status)}`}>
                         {project.status}
                       </span>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="text-sm text-slate-900">
+                        {project.project_manager_id ? 
+                          (() => {
+                            const manager = employees.find(emp => emp.id === project.project_manager_id)
+                            return manager ? `${manager.first_name} ${manager.last_name}` : 'Unknown'
+                          })() 
+                          : 'N/A'
+                        }
+                      </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div>
@@ -635,9 +719,7 @@ const ProjectsTab = memo(({
                           {project.budget ? formatCurrency(project.budget) : 'N/A'}
                         </div>
                         <div className="text-sm text-slate-500">
-                          {project.spent_budget !== undefined && project.spent_budget !== null 
-                            ? formatCurrency(project.spent_budget) 
-                            : 'N/A'} spent
+                          {formatCurrency(project.spent_budget || 0)} spent
                         </div>
                       </div>
                     </td>
@@ -662,21 +744,31 @@ const ProjectsTab = memo(({
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => handleEditProject(project)}
-                          className="text-blue-600 hover:text-blue-900"
+                          disabled={updatingProject || deletingProject}
+                          className="text-blue-600 hover:text-blue-900 disabled:opacity-50 disabled:cursor-not-allowed"
                           title="Edit Project"
                         >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
-                          </svg>
+                          {updatingProject ? (
+                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+                          ) : (
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                            </svg>
+                          )}
                         </button>
                         <button
                           onClick={() => handleDeleteProject(project.id)}
-                          className="text-red-600 hover:text-red-900"
+                          disabled={updatingProject || deletingProject}
+                          className="text-red-600 hover:text-red-900 disabled:opacity-50 disabled:cursor-not-allowed"
                           title="Delete Project"
                         >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                          </svg>
+                          {deletingProject ? (
+                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-red-600"></div>
+                          ) : (
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                            </svg>
+                          )}
                         </button>
                       </div>
                     </td>
@@ -780,6 +872,21 @@ const ProjectsTab = memo(({
                   <option value="Completed">Completed</option>
                 </select>
               </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Project Manager</label>
+                <select
+                  value={newProject.project_manager_id || ''}
+                  onChange={(e) => setNewProject({...newProject, project_manager_id: e.target.value ? parseInt(e.target.value) : null})}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">Select Project Manager</option>
+                  {employees.map(employee => (
+                    <option key={employee.id} value={employee.id}>
+                      {employee.first_name} {employee.last_name} - {employee.designation}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
@@ -800,28 +907,16 @@ const ProjectsTab = memo(({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Team Size</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={newProject.estimated_team_size}
-                    onChange={(e) => setNewProject({...newProject, estimated_team_size: parseInt(e.target.value)})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Progress (%)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    value={newProject.progress_percentage}
-                    onChange={(e) => setNewProject({...newProject, progress_percentage: parseInt(e.target.value)})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Progress (%)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={newProject.progress_percentage}
+                  onChange={(e) => setNewProject({...newProject, progress_percentage: parseInt(e.target.value)})}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -853,15 +948,24 @@ const ProjectsTab = memo(({
             <div className="flex justify-end space-x-3 mt-6">
               <button
                 onClick={() => setShowCreateModal(false)}
-                className="px-4 py-2 text-slate-600 hover:text-slate-800"
+                disabled={creatingProject}
+                className="px-4 py-2 text-slate-600 hover:text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>
               <button
                 onClick={handleCreateProject}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                disabled={creatingProject}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
               >
-                Create Project
+                {creatingProject ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                    Creating...
+                  </>
+                ) : (
+                  'Create Project'
+                )}
               </button>
             </div>
           </div>
@@ -875,6 +979,8 @@ const ProjectsTab = memo(({
           onUpdate={handleUpdateProject}
           onCancel={() => setEditingProject(null)}
           projectTeamMembers={projectTeamMembers}
+          employees={employees}
+          updatingProject={updatingProject}
         />
       )}
 
@@ -891,7 +997,7 @@ const ProjectsTab = memo(({
 })
 
 // Edit Project Modal Component
-const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers }) => {
+const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, employees, updatingProject }) => {
   const [editData, setEditData] = useState({ 
     ...project,
     spent_budget: project.spent_budget || 0
@@ -937,6 +1043,21 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers }) =
               <option value="Planning">Planning</option>
               <option value="Active">Active</option>
               <option value="Completed">Completed</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Project Manager</label>
+            <select
+              value={editData.project_manager_id || ''}
+              onChange={(e) => setEditData({...editData, project_manager_id: e.target.value ? parseInt(e.target.value) : null})}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="">Select Project Manager</option>
+              {employees.map(employee => (
+                <option key={employee.id} value={employee.id}>
+                  {employee.first_name} {employee.last_name} - {employee.designation}
+                </option>
+              ))}
             </select>
           </div>
           <div className="grid grid-cols-2 gap-4">
@@ -1012,15 +1133,24 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers }) =
         <div className="flex justify-end space-x-3 mt-6">
           <button
             onClick={onCancel}
-            className="px-4 py-2 text-slate-600 hover:text-slate-800"
+            disabled={updatingProject}
+            className="px-4 py-2 text-slate-600 hover:text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Cancel
           </button>
           <button
             onClick={handleSave}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+            disabled={updatingProject}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
           >
-            Save Changes
+            {updatingProject ? (
+              <>
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                Saving...
+              </>
+            ) : (
+              'Save Changes'
+            )}
           </button>
         </div>
       </div>

@@ -46,6 +46,28 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
       }
     }
 
+    // Utilization filter
+    if (filters.utilization) {
+      const totalAllocation = getEmployeeTotalAllocation(employee.id)
+      
+      switch (filters.utilization) {
+        case 'available':
+          if (totalAllocation > 0) return false
+          break
+        case 'low':
+          if (totalAllocation <= 0 || totalAllocation > 50) return false
+          break
+        case 'medium':
+          if (totalAllocation <= 50 || totalAllocation > 100) return false
+          break
+        case 'high':
+          if (totalAllocation <= 100) return false
+          break
+        default:
+          break
+      }
+    }
+
     return true
   })
 
@@ -59,7 +81,20 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
       }
       grouped[department].push(employee)
     })
-    return grouped
+    
+    // Sort departments alphabetically, but put 'Unassigned' at the end
+    const sortedGrouped = {}
+    const sortedKeys = Object.keys(grouped).sort((a, b) => {
+      if (a === 'Unassigned') return 1
+      if (b === 'Unassigned') return -1
+      return a.localeCompare(b)
+    })
+    
+    sortedKeys.forEach(key => {
+      sortedGrouped[key] = grouped[key]
+    })
+    
+    return sortedGrouped
   }
 
   // Initialize expanded departments with all departments only once
@@ -86,18 +121,64 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
     })
   }
 
-  // Get employee allocations for a specific project
-  const getEmployeeProjectAllocation = (employeeId, projectId) => {
-    const allocation = allocations.find(
-      alloc => alloc.employee_id === employeeId && alloc.project_id === projectId && alloc.status === 'Active'
-    )
-    return allocation ? allocation.allocation_percentage : 0
+  // Get current week date range
+  const getCurrentWeekRange = () => {
+    const today = new Date()
+    const currentWeekStart = new Date(today)
+    currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
+    const currentWeekEnd = new Date(currentWeekStart)
+    currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
+    
+    return {
+      start: currentWeekStart,
+      end: currentWeekEnd
+    }
   }
 
-  // Calculate total allocation for an employee
+  // Check if allocation overlaps with current week
+  const isAllocationInCurrentWeek = (allocation) => {
+    if (!allocation.start_date || !allocation.end_date) return false
+    
+    const weekRange = getCurrentWeekRange()
+    const allocationStart = new Date(allocation.start_date)
+    const allocationEnd = new Date(allocation.end_date)
+    
+    return allocationStart <= weekRange.end && allocationEnd >= weekRange.start
+  }
+
+  // Get employee allocations for a specific project slot (current week only)
+  const getEmployeeProjectAllocation = (employeeId, projectSlotIndex) => {
+    // Get all active allocations for this employee in current week
+    const employeeAllocations = allocations.filter(
+      alloc => alloc.employee_id === employeeId && 
+                alloc.status === 'Active' &&
+                isAllocationInCurrentWeek(alloc)
+    )
+    
+    // Return the allocation at the specified slot index, or 0 if no allocation
+    if (employeeAllocations[projectSlotIndex]) {
+      return employeeAllocations[projectSlotIndex].allocation_percentage
+    }
+    return 0
+  }
+
+  // Get allocation details for a specific project slot
+  const getEmployeeProjectAllocationDetails = (employeeId, projectSlotIndex) => {
+    const employeeAllocations = allocations.filter(
+      alloc => alloc.employee_id === employeeId && 
+                alloc.status === 'Active' &&
+                isAllocationInCurrentWeek(alloc)
+    )
+    
+    return employeeAllocations[projectSlotIndex] || null
+  }
+
+  // Calculate total allocation for an employee (current week only)
   const getEmployeeTotalAllocation = (employeeId) => {
     const employeeAllocations = allocations.filter(
-      alloc => alloc.employee_id === employeeId && alloc.status === 'Active'
+      alloc => alloc.employee_id === employeeId && 
+                alloc.status === 'Active' &&
+                isAllocationInCurrentWeek(alloc)
     )
     return employeeAllocations.reduce((total, alloc) => total + alloc.allocation_percentage, 0)
   }
@@ -108,13 +189,6 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
     return project ? project.name : 'Unknown Project'
   }
 
-  // Get allocation details for tooltip
-  const getAllocationDetails = (employeeId, projectId) => {
-    const allocation = allocations.find(
-      alloc => alloc.employee_id === employeeId && alloc.project_id === projectId && alloc.status === 'Active'
-    )
-    return allocation
-  }
 
   // Handle loading state
   if (!allocations || !Array.isArray(allocations)) {
@@ -126,71 +200,105 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
     )
   }
 
-  // Get top 4 projects by allocation count (using placeholder names)
-  const projectAllocationCounts = projects.map(project => ({
-    ...project,
-    allocationCount: allocations.filter(alloc => alloc.project_id === project.id && alloc.status === 'Active').length
-  })).sort((a, b) => b.allocationCount - a.allocationCount).slice(0, 4)
+  // Use static project columns (Project 1, Project 2, Project 3, Project 4)
+  // These are not tied to actual project names, just slots for allocation display
+  const staticProjectColumns = [
+    { id: 'project_1', name: 'Project 1', index: 0 },
+    { id: 'project_2', name: 'Project 2', index: 1 },
+    { id: 'project_3', name: 'Project 3', index: 2 },
+    { id: 'project_4', name: 'Project 4', index: 3 }
+  ]
 
-  // Add placeholder names
-  const projectsWithPlaceholders = projectAllocationCounts.map((project, index) => ({
-    ...project,
-    placeholderName: `Project ${index + 1}`
-  }))
+  // Calculate dynamic summary statistics (current week only)
+  const calculateSummaryStats = () => {
+    const totalEmployees = filteredEmployees.length
+    const totalAllocations = allocations.filter(alloc => 
+      alloc.status === 'Active' && isAllocationInCurrentWeek(alloc)
+    ).length
+    
+    // Calculate utilization statistics
+    const employeeUtilizations = filteredEmployees.map(emp => ({
+      id: emp.id,
+      totalAllocation: getEmployeeTotalAllocation(emp.id)
+    }))
+    
+    const overAllocatedEmployees = employeeUtilizations.filter(emp => emp.totalAllocation > 100).length
+    const availableEmployees = employeeUtilizations.filter(emp => emp.totalAllocation === 0).length
+    const lowUtilizationEmployees = employeeUtilizations.filter(emp => emp.totalAllocation > 0 && emp.totalAllocation <= 50).length
+    const mediumUtilizationEmployees = employeeUtilizations.filter(emp => emp.totalAllocation > 50 && emp.totalAllocation <= 100).length
+    const fullyAllocatedEmployees = employeeUtilizations.filter(emp => emp.totalAllocation === 100).length
+    
+    // Calculate average utilization
+    const totalUtilization = employeeUtilizations.reduce((sum, emp) => sum + emp.totalAllocation, 0)
+    const averageUtilization = totalEmployees > 0 ? Math.round(totalUtilization / totalEmployees) : 0
+    
+    // Calculate available capacity (employees with < 100% allocation)
+    const availableCapacity = employeeUtilizations.reduce((sum, emp) => {
+      return sum + Math.max(0, 100 - emp.totalAllocation)
+    }, 0)
+    const averageAvailableCapacity = totalEmployees > 0 ? Math.round(availableCapacity / totalEmployees) : 0
+    
+    return {
+      totalAllocations,
+      overAllocatedEmployees,
+      availableEmployees,
+      lowUtilizationEmployees,
+      mediumUtilizationEmployees,
+      fullyAllocatedEmployees,
+      averageUtilization,
+      averageAvailableCapacity
+    }
+  }
+
+  const summaryStats = calculateSummaryStats()
+
+  // Export Matrix functionality
+  const handleExportMatrix = () => {
+    const employeesByDept = getEmployeesByDepartment(filteredEmployees)
+    
+    // Create CSV data
+    let csvContent = "Employee,Department,Designation"
+    staticProjectColumns.forEach(column => {
+      csvContent += `,${column.name}`
+    })
+    csvContent += ",Total Allocation\n"
+    
+    Object.entries(employeesByDept).forEach(([department, deptEmployees]) => {
+      deptEmployees.forEach(employee => {
+        const employeeName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
+        csvContent += `"${employeeName}","${employee.department || 'N/A'}","${employee.designation || 'N/A'}"`
+        
+        staticProjectColumns.forEach((column, index) => {
+          const allocation = getEmployeeProjectAllocation(employee.id, index)
+          const allocationDetails = getEmployeeProjectAllocationDetails(employee.id, index)
+          if (allocation > 0 && allocationDetails) {
+            csvContent += `,"${allocation}% (${allocationDetails.project ? getProjectName(allocationDetails.project_id) : 'Unknown'})"`
+          } else {
+            csvContent += `,"-"`
+          }
+        })
+        
+        const totalAllocation = getEmployeeTotalAllocation(employee.id)
+        csvContent += `,"${totalAllocation}%"\n`
+      })
+    })
+    
+    // Download CSV
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const link = document.createElement('a')
+    const url = URL.createObjectURL(blob)
+    link.setAttribute('href', url)
+    link.setAttribute('download', `resource-matrix-${new Date().toISOString().split('T')[0]}.csv`)
+    link.style.visibility = 'hidden'
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+  }
 
   const employeesByDepartment = getEmployeesByDepartment(filteredEmployees)
 
   return (
     <div className="space-y-6">
-      {/* Summary Statistics Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white rounded-lg border border-slate-200 p-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-sm font-medium text-slate-600">Total Allocations</div>
-              <div className="text-2xl font-bold text-slate-900">{allocations.filter(alloc => alloc.status === 'Active').length}</div>
-            </div>
-            <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
-              <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-              </svg>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-lg border border-slate-200 p-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-sm font-medium text-slate-600">Over-allocated</div>
-              <div className="text-2xl font-bold text-red-600">
-                {filteredEmployees.filter(emp => getEmployeeTotalAllocation(emp.id) > 100).length}
-              </div>
-            </div>
-            <div className="w-8 h-8 bg-red-100 rounded-lg flex items-center justify-center">
-              <svg className="w-4 h-4 text-red-600" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-              </svg>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-lg border border-slate-200 p-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-sm font-medium text-slate-600">Available Resources</div>
-              <div className="text-2xl font-bold text-green-600">
-                {filteredEmployees.filter(emp => getEmployeeTotalAllocation(emp.id) < 100).length}
-              </div>
-            </div>
-            <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
-              <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* Matrix Header */}
       <div className="bg-white rounded-lg border border-slate-200">
         <div className="px-6 py-4 border-b border-slate-200">
@@ -198,14 +306,40 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
             <div>
               <h3 className="text-lg font-semibold text-slate-900">Resource Allocation Matrix</h3>
               <p className="text-sm text-slate-600 mt-1">
-                Employee allocations across {projectsWithPlaceholders.length} projects
+                Employee allocations across {staticProjectColumns.length} project slots
               </p>
             </div>
-             <div className="flex gap-2">
-               <button className="bg-blue-600 text-white px-4 py-2 text-sm font-medium rounded-lg hover:bg-blue-700">
-                 Export Matrix
-               </button>
-             </div>
+            <div className="flex items-center gap-4">
+              {/* Summary Cards */}
+              <div className="flex items-center gap-6">
+                <div className="flex items-center gap-2">
+                  <div className="w-3 h-3 bg-red-100 rounded-full"></div>
+                  <span className="text-sm font-medium text-slate-700">
+                    Over-allocated: {summaryStats.overAllocatedEmployees}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-3 h-3 bg-green-100 rounded-full"></div>
+                  <span className="text-sm font-medium text-slate-700">
+                    Available: {summaryStats.availableEmployees}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-3 h-3 bg-blue-100 rounded-full"></div>
+                  <span className="text-sm font-medium text-slate-700">
+                    Avg Utilization: {summaryStats.averageUtilization}%
+                  </span>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button 
+                  onClick={handleExportMatrix}
+                  className="bg-blue-600 text-white px-4 py-2 text-sm font-medium rounded-lg hover:bg-blue-700"
+                >
+                  Export Matrix
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -217,9 +351,9 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
                 <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider border-r border-slate-200">
                   Employee
                 </th>
-                {projectsWithPlaceholders.map((project) => (
-                  <th key={project.id} className="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase tracking-wider border-r border-slate-200 min-w-[120px]">
-                    <div className="font-semibold text-slate-700">{project.placeholderName}</div>
+                {staticProjectColumns.map((column) => (
+                  <th key={column.id} className="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase tracking-wider border-r border-slate-200 min-w-[120px]">
+                    <div className="font-semibold text-slate-700">{column.name}</div>
                   </th>
                 ))}
                 <th className="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase tracking-wider bg-slate-100">
@@ -232,7 +366,7 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
                 <React.Fragment key={department}>
                   {/* Department Header Row */}
                   <tr className="bg-slate-100 hover:bg-slate-100">
-                    <td colSpan={projectsWithPlaceholders.length + 2} className="px-4 py-3">
+                    <td colSpan={staticProjectColumns.length + 2} className="px-4 py-3">
                       <button
                         onClick={() => toggleDepartmentExpansion(department)}
                         className="w-full text-left flex items-center justify-between hover:bg-slate-200 rounded-lg px-2 py-1 transition-colors"
@@ -278,12 +412,12 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
                         </td>
 
                         {/* Project Allocations */}
-                        {projectsWithPlaceholders.map((project) => {
-                          const allocation = getEmployeeProjectAllocation(employee.id, project.id)
-                          const allocationDetails = getAllocationDetails(employee.id, project.id)
+                        {staticProjectColumns.map((column, index) => {
+                          const allocation = getEmployeeProjectAllocation(employee.id, index)
+                          const allocationDetails = getEmployeeProjectAllocationDetails(employee.id, index)
                           
                           return (
-                            <td key={project.id} className="px-4 py-4 text-center border-r border-slate-200">
+                            <td key={column.id} className="px-4 py-4 text-center border-r border-slate-200">
                               {allocation > 0 ? (
                                 <div className="group relative">
                                   <div className={`inline-flex flex-col items-center space-y-1 px-3 py-2 rounded-lg transition-all ${
@@ -293,7 +427,9 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
                                     'bg-green-100 text-green-800'
                                   }`}>
                                     <div className="text-sm font-semibold">{allocation}%</div>
-                                    <div className="text-xs opacity-75">{project.name}</div>
+                                    <div className="text-xs opacity-75">
+                                      {allocationDetails ? getProjectName(allocationDetails.project_id) : 'Unknown'}
+                                    </div>
                                   </div>
                                   
                                   {/* Tooltip */}
@@ -362,7 +498,7 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
               </div>
             </div>
             <div className="text-xs text-slate-500">
-              {filteredEmployees.length} employees • {projectsWithPlaceholders.length} projects
+              {filteredEmployees.length} employees • {staticProjectColumns.length} project slots
             </div>
           </div>
         </div>

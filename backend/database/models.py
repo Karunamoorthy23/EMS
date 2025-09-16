@@ -65,6 +65,7 @@ class Employee(db.Model):
     
     # Work Information
     department = db.Column(db.String(100), nullable=True)
+    department_id = db.Column(db.Integer, db.ForeignKey('departments.department_id'), nullable=True)
     designation = db.Column(db.String(100), nullable=True)
     zoho_role = db.Column(db.String(100), nullable=True)
     work_location_state = db.Column(db.String(50), nullable=True)
@@ -86,7 +87,7 @@ class Employee(db.Model):
     # Note: location column removed - using work_location_state instead
     
     # Relationships (Foreign Keys)
-    reporting_manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
+    reporting_manager_name = db.Column(db.String(100), nullable=True)
     project_manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
     
     # Documents and Files
@@ -100,18 +101,13 @@ class Employee(db.Model):
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
     # Relationships
-    reporting_manager = db.relationship(
-        'Employee', 
-        remote_side=[id], 
-        foreign_keys=[reporting_manager_id],
-        backref='subordinates'
-    )
     project_manager = db.relationship(
         'Employee', 
         remote_side=[id], 
         foreign_keys=[project_manager_id],
         backref='team_members'
     )
+    department_rel = db.relationship('Department', foreign_keys=[department_id], backref='employees')
     
     def to_dict(self):
         """Convert employee to dictionary for JSON serialization"""
@@ -131,6 +127,7 @@ class Employee(db.Model):
             'blood_group': self.blood_group,
             'age': self.age,
             'department': self.department,
+            'department_id': self.department_id,
             'designation': self.designation,
             'zoho_role': self.zoho_role,
             'work_location_state': self.work_location_state,
@@ -143,7 +140,7 @@ class Employee(db.Model):
             'total_experience': float(self.total_experience) if self.total_experience else None,
             'expertise': self.expertise,
             'billing_rate_per_hour': float(self.billing_rate_per_hour) if self.billing_rate_per_hour else 0.00,
-            'reporting_manager_id': self.reporting_manager_id,
+            'reporting_manager_name': self.reporting_manager_name or None,
             'project_manager_id': self.project_manager_id,
             'photo': self.photo,
             'passport': self.passport,
@@ -229,7 +226,9 @@ class ProjectAllocation(db.Model):
     
     # Constraints
     __table_args__ = (
-        db.UniqueConstraint('employee_id', 'project_id', name='unique_employee_project'),
+        # Allow multiple allocations per employee-project pair for different time periods
+        # but prevent exact duplicates (same employee, project, start_date, end_date)
+        db.UniqueConstraint('employee_id', 'project_id', 'start_date', 'end_date', name='unique_employee_project_period'),
         db.CheckConstraint('allocation_percentage > 0 AND allocation_percentage <= 100', name='chk_allocation_percentage'),
         db.CheckConstraint("status IN ('Planning', 'Active', 'Completed', 'On Hold')", name='chk_allocation_status'),
         db.CheckConstraint("end_date IS NULL OR end_date >= start_date", name='chk_allocation_dates')

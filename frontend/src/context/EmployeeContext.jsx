@@ -295,15 +295,28 @@ export const EmployeeProvider = ({ children }) => {
           first_name: employeeData.firstName,
           last_name: employeeData.lastName,
           email: employeeData.email,
-          mobile_number: employeeData.phone,
-          designation: employeeData.title,
-          department: employeeData.department,
-          work_location_state: employeeData.location,
-          employment_type: employeeData.employmentType,
-          date_of_joining: employeeData.hireDate,
+          mobile_number: employeeData.phone || null,
+          designation: employeeData.title || null,
+          department: employeeData.department || null,
+          work_location_state: employeeData.location || null,
+          employment_type: employeeData.employmentType || null,
+          date_of_joining: employeeData.hireDate || null,
           employee_id: employeeData.employeeId,
-          reporting_manager_id: employeeData.managerId
+          reporting_manager_name: employeeData.managerName || null,
+          // Handle billing rate properly
+          billing_rate_per_hour: employeeData.billingRate && employeeData.billingRate.trim() 
+            ? parseFloat(employeeData.billingRate) 
+            : null
         }
+
+        // Remove any undefined or empty string values that might cause issues
+        Object.keys(backendData).forEach(key => {
+          if (backendData[key] === undefined || backendData[key] === '') {
+            backendData[key] = null
+          }
+        })
+
+        console.log('Sending data to backend:', backendData)
 
         const response = await fetch(`${getApiBaseUrl()}/api/employees`, {
           method: 'POST',
@@ -315,8 +328,16 @@ export const EmployeeProvider = ({ children }) => {
         })
 
         if (!response.ok) {
-          const errorData = await response.json()
-          throw new Error(errorData.error || 'Failed to create employee')
+          let errorMessage = 'Failed to create employee'
+          try {
+            const errorData = await response.json()
+            errorMessage = errorData.error || errorMessage
+            console.error('Backend error response:', errorData)
+          } catch (parseError) {
+            console.error('Failed to parse error response:', parseError)
+            errorMessage = `Server error: ${response.status} ${response.statusText}`
+          }
+          throw new Error(errorMessage)
         }
 
         const data = await response.json()
@@ -355,12 +376,11 @@ export const EmployeeProvider = ({ children }) => {
     try {
       // Frontend validation: Check if email already exists for other employees
       if (updates.email) {
-        const existingEmployee = employees.find(emp => 
-          emp.email === updates.email && 
-          emp.id !== id && 
-          emp.employee_id !== id && 
-          emp.employeeId !== id
-        )
+        const existingEmployee = employees.find(emp => {
+          const empId = emp.id || emp.employee_id || emp.employeeId
+          const currentId = parseInt(id)
+          return emp.email === updates.email && empId !== currentId
+        })
         if (existingEmployee) {
           throw new Error('Email ID already exists for another employee')
         }
@@ -391,16 +411,22 @@ export const EmployeeProvider = ({ children }) => {
         
         // Update local state
         setEmployees(prev => 
-          prev.map(emp => 
-            emp.id === id 
-              ? { 
-                  ...emp, 
-                  ...data.employee, 
-                  // Ensure avatar is updated with correct field names
-                  avatar: `${updates.first_name?.[0] || updates.firstName?.[0] || emp.first_name?.[0] || emp.firstName?.[0] || ''}${updates.last_name?.[0] || updates.lastName?.[0] || emp.last_name?.[0] || emp.lastName?.[0] || ''}`
-                }
-              : emp
-          )
+          prev.map(emp => {
+            const empId = emp.id || emp.employee_id || emp.employeeId
+            const currentId = parseInt(id)
+            if (empId === currentId) {
+              // Use the updated employee data from backend response
+              const updatedEmp = { 
+                ...emp, 
+                ...data.employee,
+                // Ensure avatar is updated with correct field names
+                avatar: `${data.employee.first_name?.[0] || data.employee.firstName?.[0] || emp.first_name?.[0] || emp.firstName?.[0] || ''}${data.employee.last_name?.[0] || data.employee.lastName?.[0] || emp.last_name?.[0] || emp.lastName?.[0] || ''}`
+              }
+              console.log('Updated employee in state:', updatedEmp)
+              return updatedEmp
+            }
+            return emp
+          })
         )
         
         return { success: true, employee: data.employee }
@@ -434,6 +460,7 @@ export const EmployeeProvider = ({ children }) => {
           throw new Error('No authentication token found')
         }
 
+        console.log('Attempting to delete employee with ID:', id)
         const response = await fetch(`${getApiBaseUrl()}/api/employees/${id}`, {
           method: 'DELETE',
           headers: {
@@ -444,16 +471,28 @@ export const EmployeeProvider = ({ children }) => {
 
         if (!response.ok) {
           const errorData = await response.json()
+          console.error('Delete API error:', errorData)
           throw new Error(errorData.error || 'Failed to delete employee')
         }
 
-        // Update local state
-        setEmployees(prev => prev.filter(emp => emp.id !== id))
+        const result = await response.json()
+        console.log('Delete API success:', result)
+
+        // Update local state - filter by multiple possible ID fields
+        setEmployees(prev => prev.filter(emp => {
+          const empId = emp.id || emp.employee_id || emp.employeeId
+          const deleteId = parseInt(id)
+          return empId !== deleteId
+        }))
         
         return { success: true }
       } else {
         // Mock data deletion
-        setEmployees(prev => prev.filter(emp => emp.id !== id))
+        setEmployees(prev => prev.filter(emp => {
+          const empId = emp.id || emp.employee_id || emp.employeeId
+          const deleteId = parseInt(id)
+          return empId !== deleteId
+        }))
         return { success: true }
       }
     } catch (error) {

@@ -150,6 +150,29 @@ def lookup_employee_by_name_or_id(value):
     except:
         return None
 
+def resolve_manager_name(value):
+    """Resolve manager name to manager ID"""
+    if pd.isna(value) or value == '':
+        return None
+    
+    try:
+        # Try to find by name (first_name + last_name)
+        if isinstance(value, str):
+            name_parts = value.strip().split()
+            if len(name_parts) >= 2:
+                first_name = name_parts[0]
+                last_name = ' '.join(name_parts[1:])
+                employee = Employee.query.filter_by(
+                    first_name=first_name,
+                    last_name=last_name
+                ).first()
+                if employee:
+                    return employee.id
+        
+        return None
+    except:
+        return None
+
 def validate_employee_data(row_data, row_index):
     """Validate employee data according to validation rules"""
     errors = []
@@ -206,6 +229,60 @@ def validate_employee_data(row_data, row_index):
     
     return errors
 
+def resolve_department_name_to_id(department_name):
+    """Resolve department name to department_id"""
+    try:
+        from database.models import Department
+        
+        # Handle various forms of empty/null values including 'nan' string
+        if (pd.isna(department_name) or 
+            department_name == '' or 
+            department_name is None or
+            str(department_name).lower() in ['nan', 'none', 'null', '']):
+            
+            # Create or find the "NaN" department for employees with no department
+            nan_dept = Department.query.filter_by(department_name='NaN').first()
+            if nan_dept:
+                return nan_dept.department_id
+            else:
+                # Create the "NaN" department if it doesn't exist
+                nan_dept = Department(department_name='NaN')
+                from database.models import db
+                db.session.add(nan_dept)
+                db.session.flush()  # Get the ID without committing
+                return nan_dept.department_id
+        
+        # Clean and normalize the department name
+        dept_name = str(department_name).strip()
+        
+        # Skip if the cleaned name is empty
+        if not dept_name:
+            # Use NaN department for empty names too
+            nan_dept = Department.query.filter_by(department_name='NaN').first()
+            if nan_dept:
+                return nan_dept.department_id
+            else:
+                nan_dept = Department(department_name='NaN')
+                from database.models import db
+                db.session.add(nan_dept)
+                db.session.flush()
+                return nan_dept.department_id
+            
+        # Try to find existing department by name
+        existing_dept = Department.query.filter_by(department_name=dept_name).first()
+        if existing_dept:
+            return existing_dept.department_id
+        else:
+            # Create new department if it doesn't exist
+            new_dept = Department(department_name=dept_name)
+            from database.models import db
+            db.session.add(new_dept)
+            db.session.flush()  # Get the ID without committing
+            return new_dept.department_id
+    except Exception as e:
+        print(f"Error resolving department '{department_name}': {str(e)}")
+        return None
+
 def process_excel_data(df):
     """Process Excel data according to column mapping"""
     processed_data = []
@@ -238,8 +315,25 @@ def process_excel_data(df):
                         value = parse_experience_from_text(value)
                     elif handler == 'lookup_employee_by_name_or_id':
                         value = lookup_employee_by_name_or_id(value)
+                    elif handler == 'resolve_manager_name':
+                        value = resolve_manager_name(value)
                 
                 row_data[db_field] = value
+        
+        # Handle department resolution - if department is provided, resolve to department_id
+        if row_data.get('department') and not row_data.get('department_id'):
+            department_id = resolve_department_name_to_id(row_data['department'])
+            if department_id:
+                row_data['department_id'] = department_id
+                # If the original department was 'nan' or empty, set the department name to 'NaN'
+                if (pd.isna(row_data['department']) or 
+                    row_data['department'] == '' or 
+                    row_data['department'] is None or
+                    str(row_data['department']).lower() in ['nan', 'none', 'null', '']):
+                    row_data['department'] = 'NaN'
+            else:
+                # This should rarely happen now since we create departments as needed
+                row_errors.append(f"Row {row_index + 2}: Could not resolve department '{row_data['department']}'")
         
         # Validate the row data
         validation_errors = validate_employee_data(row_data, row_index)

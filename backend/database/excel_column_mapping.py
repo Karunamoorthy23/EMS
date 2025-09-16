@@ -12,7 +12,7 @@ EXCEL_TO_DB_MAPPING = {
     'First Name': 'first_name',
     'Last Name': 'last_name',
     'Employee ID': 'employee_id',
-    'Email Address (official/work)': 'email',
+    'Email address': 'email',
     'Personal Email Address': 'personal_email',
     'Mobile Number': 'mobile_number',
     
@@ -41,7 +41,7 @@ EXCEL_TO_DB_MAPPING = {
     'Current Experience': 'current_experience',
     'Total Experience': 'total_experience',
     'About Me': 'expertise',  # Mapping "About Me" to expertise field
-    'Ask Me About / Expertise': 'expertise',  # Alternative mapping
+    'Ask me about/Expertise': 'expertise',  # Alternative mapping
     
     # Documents (from Excel sheet)
     'Photo': 'photo',
@@ -50,8 +50,8 @@ EXCEL_TO_DB_MAPPING = {
     'PAN': 'pan',
     
     # Relationships (from Excel sheet - these will need special handling)
-    'Reporting Manager': 'reporting_manager_name',  # Will need to resolve to ID
-    'Project Manager': 'project_manager_name',      # Will need to resolve to ID
+    'Reporting Manager': 'reporting_manager_name',  # Store manager name directly
+    'Project Manager': 'project_manager_id',      # Will need to resolve to ID
     
     # Emergency Contact (from Excel sheet - these don't have direct DB fields)
     # 'Emergency Contact (phone)': 'emergency_contact_phone',  # Not in current DB schema
@@ -67,8 +67,7 @@ SPECIAL_HANDLING_FIELDS = {
     'current_experience': 'parse_numeric',
     'total_experience': 'parse_numeric',
     'age': 'parse_numeric',
-    'reporting_manager_name': 'resolve_manager_name',  # Custom handler to resolve name to ID
-    'project_manager_name': 'resolve_manager_name',    # Custom handler to resolve name to ID
+    'project_manager_id': 'resolve_manager_name',    # Custom handler to resolve name to ID
 }
 
 # Validation rules for employee data
@@ -182,7 +181,7 @@ OPTIONAL_FIELDS = [
     'aadhaar',
     'pan',
     'reporting_manager_name',
-    'project_manager_name'
+    'project_manager_id'
 ]
 
 # Fields that exist in Excel but don't have direct database mappings
@@ -223,8 +222,8 @@ FIELD_DESCRIPTIONS = {
     'passport': 'Passport number',
     'aadhaar': 'Aadhaar number',
     'pan': 'PAN number',
-    'reporting_manager_name': 'Name of reporting manager (will be resolved to ID)',
-    'project_manager_name': 'Name of project manager (will be resolved to ID)'
+    'reporting_manager_name': 'Name of reporting manager (stored as text)',
+    'project_manager_id': 'Name of project manager (will be resolved to ID)'
 }
 
 # Excel columns that should be removed/ignored (not needed for database)

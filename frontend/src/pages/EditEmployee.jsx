@@ -52,7 +52,7 @@ const EditEmployee = () => {
         title: emp.title || emp.designation || '',
         department: emp.department || '',
         location: emp.location || emp.work_location_state || '',
-        manager: emp.manager || '',
+        manager: emp.manager || emp.reporting_manager_name || '',
         employmentType: emp.employmentType || emp.employment_type || 'Full-time',
         hireDate: emp.hireDate || emp.date_of_joining || '',
         salary: emp.salary || ''
@@ -123,7 +123,7 @@ const EditEmployee = () => {
     if (!formData.title.trim()) newErrors.title = 'Job title is required'
     if (!formData.department) newErrors.department = 'Department is required'
     if (!formData.location) newErrors.location = 'Location is required'
-    if (!formData.hireDate) newErrors.hireDate = 'Hire date is required'
+    // Hire date is now optional - removed validation
     
     // Email validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -132,7 +132,11 @@ const EditEmployee = () => {
     }
     
     // Check for duplicate email (excluding current employee)
-    if (formData.email && allEmployees.some(emp => emp.email === formData.email && emp.id !== id)) {
+    if (formData.email && allEmployees.some(emp => {
+      const empId = emp.id || emp.employee_id || emp.employeeId
+      const currentId = parseInt(id)
+      return emp.email === formData.email && empId !== currentId
+    })) {
       newErrors.email = 'An employee with this email already exists'
     }
 
@@ -158,7 +162,8 @@ const EditEmployee = () => {
       department: formData.department,
       work_location_state: formData.location,
       employment_type: formData.employmentType,
-      date_of_joining: formData.hireDate
+      date_of_joining: formData.hireDate,
+      reporting_manager_name: formData.manager || null
     }
 
     console.log('Updating employee with data:', backendData)
@@ -408,16 +413,15 @@ const EditEmployee = () => {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-2">
-                    Hire Date <span className="text-red-500">*</span>
+                    Hire Date
                   </label>
                   <input 
                     type="date" 
                     name="hireDate"
                     value={formData.hireDate}
                     onChange={handleInputChange}
-                    className={`input-field ${errors.hireDate ? 'border-red-300 focus:ring-red-500' : ''}`}
+                    className="input-field"
                   />
-                  {errors.hireDate && <p className="text-red-500 text-xs mt-1">{errors.hireDate}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-2">Salary</label>

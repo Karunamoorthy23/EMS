@@ -5,7 +5,7 @@ import Header from '../components/Header.jsx'
 import BulkImport from '../components/BulkImport.jsx'
 
 const EmployeeDirectory = ({ embedded = false }) => {
-  const { searchEmployees, getAllEmployees, loading, deleteEmployee, updateEmployee } = useEmployees()
+  const { searchEmployees, getAllEmployees, loading, deleteEmployee, updateEmployee, refreshEmployees } = useEmployees()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchTerm, setSearchTerm] = useState('')
@@ -31,6 +31,12 @@ const EmployeeDirectory = ({ embedded = false }) => {
   useEffect(() => {
     if (location.state?.message) {
       setSuccessMessage(location.state.message)
+      
+      // Refresh employee data when returning from edit page
+      if (refreshEmployees) {
+        refreshEmployees()
+      }
+      
       // Clear the message after 5 seconds
       const timer = setTimeout(() => {
         setSuccessMessage('')
@@ -41,7 +47,7 @@ const EmployeeDirectory = ({ embedded = false }) => {
       
       return () => clearTimeout(timer)
     }
-  }, [location.state, navigate, location.pathname])
+  }, [location.state, navigate, location.pathname, refreshEmployees])
 
   // Auto-hide success message
   useEffect(() => {
@@ -310,15 +316,22 @@ const EmployeeDirectory = ({ embedded = false }) => {
     if (window.confirm(`Are you sure you want to delete ${employeeName}? This action cannot be undone.`)) {
       setDeletingEmployee(employeeId)
       try {
-        const result = await deleteEmployee(employeeId)
+        // Ensure we have the correct employee ID format
+        const idToDelete = employeeId || selectedEmployee?.id || selectedEmployee?.employee_id || selectedEmployee?.employeeId
+        console.log('Deleting employee with ID:', idToDelete)
+        
+        const result = await deleteEmployee(idToDelete)
         if (result.success) {
           setShowEmployeeModal(false)
           setSelectedEmployee(null)
           console.log('Employee deleted successfully')
-          // You could add a toast notification here
+          // Employee list will be automatically updated by the context
         } else {
           alert('Error deleting employee: ' + result.error)
         }
+      } catch (error) {
+        console.error('Error in handleDeleteEmployee:', error)
+        alert('Error deleting employee: ' + error.message)
       } finally {
         setDeletingEmployee(null)
       }
@@ -515,11 +528,11 @@ const EmployeeDirectory = ({ embedded = false }) => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
                   </svg>
                   Filters
-                  {activeFiltersCount > 0 && (
+                  {/* {activeFiltersCount > 0 && (
                     <span className="bg-white text-blue-600 px-2 py-0.5 rounded-full text-xs font-bold">
                       {activeFiltersCount}
                     </span>
-                  )}
+                  )} */}
                   <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
                   </svg>
@@ -770,7 +783,9 @@ const EmployeeDirectory = ({ embedded = false }) => {
                             </span>
                           </td>
                           <td className="py-3 px-4 text-slate-700">{employee.designation || employee.title || 'N/A'}</td>
-                          <td className="py-3 px-4 text-slate-600">N/A</td>
+                          <td className="py-3 px-4 text-slate-600">
+                            {employee.reporting_manager_name || employee.manager || 'N/A'}
+                          </td>
                           <td className="py-3 px-4 text-slate-600">$0/hr</td>
                           <td className="py-3 px-4 text-slate-600">N/A</td>
                           <td className="py-3 px-4 text-slate-600">N/A</td>

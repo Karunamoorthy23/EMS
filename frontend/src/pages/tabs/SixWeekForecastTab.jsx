@@ -13,7 +13,9 @@ const SixWeekForecastTab = memo(({
   expandedDepartments, 
   setExpandedDepartments, 
   isAuthenticated,
-  fetchProjects
+  fetchProjects,
+  editingAllocation,
+  setEditingAllocation
 }) => {
 
   // Initialize expanded departments for forecast view
@@ -48,10 +50,28 @@ const SixWeekForecastTab = memo(({
       // Forecast-specific filters with safety checks
       const matchesDepartment = !filters.department || employee.department === filters.department
       const matchesRole = !filters.role || employee.designation === filters.role
-      const matchesAllocationStatus = !filters.allocation_status || 
-        (filters.allocation_status === 'Available' && getEmployeeWeekTotal(employee.id, new Date(), new Date()) === 0) ||
-        (filters.allocation_status === 'Allocated' && getEmployeeWeekTotal(employee.id, new Date(), new Date()) > 0 && getEmployeeWeekTotal(employee.id, new Date(), new Date()) <= 100) ||
-        (filters.allocation_status === 'Over-allocated' && getEmployeeWeekTotal(employee.id, new Date(), new Date()) > 100)
+      const matchesAllocationStatus = !filters.allocation_status || (() => {
+        // Get current week for allocation status calculation
+        const today = new Date()
+        const currentWeekStart = new Date(today)
+        currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
+        const currentWeekEnd = new Date(currentWeekStart)
+        currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
+        
+        // Check if employee has any allocations in the project_allocations table
+        const hasAllocations = weeklyAllocations.some(allocation => 
+          allocation && allocation.employee_id === employee.id && allocation.status === 'Active'
+        )
+        
+        switch (filters.allocation_status) {
+          case 'Available':
+            return !hasAllocations
+          case 'Allocated':
+            return hasAllocations
+          default:
+            return true
+        }
+      })()
       const matchesProject = !filters.project || 
         weeklyAllocations.some(allocation => 
           allocation && allocation.employee_id === employee.id && allocation.project_id === parseInt(filters.project)
@@ -151,7 +171,20 @@ const SixWeekForecastTab = memo(({
       }
       grouped[dept].push(employee)
     })
-    return grouped
+    
+    // Sort departments alphabetically, but put 'Unassigned' at the end
+    const sortedGrouped = {}
+    const sortedKeys = Object.keys(grouped).sort((a, b) => {
+      if (a === 'Unassigned') return 1
+      if (b === 'Unassigned') return -1
+      return a.localeCompare(b)
+    })
+    
+    sortedKeys.forEach(key => {
+      sortedGrouped[key] = grouped[key]
+    })
+    
+    return sortedGrouped
   }
 
   const toggleDepartmentExpansion = (department) => {
@@ -199,6 +232,138 @@ const SixWeekForecastTab = memo(({
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
+  }
+
+  // Handle saving allocations to the database
+  const handleSaveAllocations = async (allocationData) => {
+    const token = getCookie(TOKEN)
+    if (!token) {
+      console.error('Authentication token not found')
+      return
+    }
+
+    try {
+      const promises = []
+
+      // Handle added allocations
+      if (allocationData.added && allocationData.added.length > 0) {
+        console.log('Saving added allocations:', allocationData.added)
+        const addPromises = allocationData.added.map(async (allocation) => {
+          const allocationPayload = {
+            employee_id: allocation.employee_id,
+            project_id: allocation.project_id,
+            role: allocation.role,
+            allocation_percentage: allocation.allocation_percentage,
+            start_date: allocation.start_date,
+            end_date: allocation.end_date,
+            status: 'Active',
+            billable: true
+          }
+          
+          console.log('Sending allocation payload:', allocationPayload)
+
+          const response = await fetch(`${getApiBaseUrl()}/api/allocations`, {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(allocationPayload)
+          })
+
+          if (!response.ok) {
+            const errorData = await response.json()
+            console.error('Failed to save allocation:', errorData)
+            console.error('Allocation payload:', allocationPayload)
+            throw new Error(errorData.error || 'Failed to save allocation')
+          }
+
+          return await response.json()
+        })
+        promises.push(...addPromises)
+      }
+
+      // Handle updated allocations
+      if (allocationData.updated && allocationData.updated.length > 0) {
+        console.log('Saving updated allocations:', allocationData.updated)
+        const updatePromises = allocationData.updated.map(async (allocation) => {
+          const allocationPayload = {
+            employee_id: allocation.employee_id,
+            project_id: allocation.project_id,
+            role: allocation.role,
+            allocation_percentage: allocation.allocation_percentage,
+            start_date: allocation.start_date,
+            end_date: allocation.end_date,
+            status: 'Active',
+            billable: true
+          }
+          
+          console.log('Updating allocation payload:', allocationPayload)
+
+          const response = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
+            method: 'PUT',
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(allocationPayload)
+          })
+
+          if (!response.ok) {
+            const errorData = await response.json()
+            console.error('Failed to update allocation:', errorData)
+            console.error('Update payload:', allocationPayload)
+            throw new Error(errorData.error || 'Failed to update allocation')
+          }
+
+          return await response.json()
+        })
+        promises.push(...updatePromises)
+      }
+
+      // Handle removed allocations
+      if (allocationData.removed && allocationData.removed.length > 0) {
+        const removePromises = allocationData.removed.map(async (allocation) => {
+          // Only delete if it has a real ID (not a temporary one)
+          if (allocation.id && allocation.id < 1000000000000) {
+            const response = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
+              method: 'DELETE',
+              headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+              }
+            })
+
+            if (!response.ok) {
+              const errorData = await response.json()
+              console.error('Failed to delete allocation:', errorData)
+              console.error('Allocation ID:', allocation.id)
+              throw new Error(errorData.error || 'Failed to delete allocation')
+            }
+
+            return await response.json()
+          }
+        })
+        promises.push(...removePromises)
+      }
+
+      // Wait for all operations to complete
+      await Promise.all(promises)
+      
+      // Refresh the data after saving
+      if (fetchProjects) {
+        await fetchProjects()
+      }
+      
+      console.log('Allocations saved successfully')
+      
+      // Show success message
+      alert('Allocations saved successfully!')
+      
+    } catch (error) {
+      console.error('Error saving allocations:', error)
+      alert('Error saving allocations: ' + error.message)
+    }
   }
 
   if (forecastLoading) {
@@ -278,11 +443,27 @@ const SixWeekForecastTab = memo(({
         getEmployeeWeekAllocations={getEmployeeWeekAllocations}
         getEmployeeWeekTotal={getEmployeeWeekTotal}
         getEmployeesByDepartment={getEmployeesByDepartment}
-        onEditAllocation={() => {}} // This will be handled by parent
+        onEditAllocation={setEditingAllocation} // Set the editing allocation state
         onDeleteAllocation={() => {}} // This will be handled by parent
         expandedDepartments={expandedDepartments}
         toggleDepartmentExpansion={toggleDepartmentExpansion}
       />
+
+      {/* Allocation Editing Modal */}
+      {editingAllocation && (
+        <AllocationEditModal
+          editingAllocation={editingAllocation}
+          onClose={() => setEditingAllocation(null)}
+          projects={projects}
+          employees={employees}
+          weeklyAllocations={weeklyAllocations}
+          onSave={async (updatedAllocations) => {
+            // Handle saving allocations
+            await handleSaveAllocations(updatedAllocations)
+            setEditingAllocation(null)
+          }}
+        />
+      )}
     </>
   )
 })
@@ -428,7 +609,7 @@ const WeeklyAllocationTable = ({
                           
                           {/* Total */}
                           <div className="text-xs font-medium text-center pt-1 border-t border-slate-200">
-                            Total: {weekTotal}%
+                            {weekTotal === 0 ? 'Add Project' : `Total: ${weekTotal}%`}
                           </div>
                         </div>
                       </td>
@@ -441,6 +622,412 @@ const WeeklyAllocationTable = ({
           )}
         </tbody>
       </table>
+    </div>
+  )
+}
+
+// Allocation Edit Modal Component
+const AllocationEditModal = ({ 
+  editingAllocation, 
+  onClose, 
+  projects, 
+  employees, 
+  weeklyAllocations, 
+  onSave 
+}) => {
+  const [allocations, setAllocations] = useState([])
+  const [originalAllocations, setOriginalAllocations] = useState([])
+  const [newAllocation, setNewAllocation] = useState({
+    project_id: '',
+    allocation_percentage: 0,
+    role: '',
+    start_date: '',
+    end_date: ''
+  })
+
+  // Initialize allocations when modal opens
+  useEffect(() => {
+    if (editingAllocation) {
+      console.log('Modal opened with editingAllocation:', editingAllocation)
+      const initialAllocations = editingAllocation.allocations || []
+      setAllocations(initialAllocations)
+      setOriginalAllocations(initialAllocations)
+      
+      // Set default dates for new allocation
+      const weekStart = editingAllocation.weekStart
+      const weekEnd = editingAllocation.weekEnd
+      console.log('Week dates:', { weekStart, weekEnd })
+      setNewAllocation(prev => ({
+        ...prev,
+        start_date: weekStart ? weekStart.toISOString().split('T')[0] : '',
+        end_date: weekEnd ? weekEnd.toISOString().split('T')[0] : ''
+      }))
+    }
+  }, [editingAllocation])
+
+  const handleAddAllocation = () => {
+    if (newAllocation.project_id && newAllocation.allocation_percentage > 0) {
+      const project = projects.find(p => p.id === parseInt(newAllocation.project_id))
+      const startDate = newAllocation.start_date || (editingAllocation.weekStart ? editingAllocation.weekStart.toISOString().split('T')[0] : '')
+      const endDate = newAllocation.end_date || (editingAllocation.weekEnd ? editingAllocation.weekEnd.toISOString().split('T')[0] : '')
+      
+      console.log('Adding allocation with dates:', { startDate, endDate, weekStart: editingAllocation.weekStart, weekEnd: editingAllocation.weekEnd })
+      
+      const newAlloc = {
+        id: Date.now(), // Temporary ID
+        project_id: parseInt(newAllocation.project_id),
+        project_name: project ? project.name : 'Unknown Project',
+        allocation_percentage: parseInt(newAllocation.allocation_percentage),
+        role: newAllocation.role || 'Team Member',
+        start_date: startDate,
+        end_date: endDate,
+        employee_id: editingAllocation.employeeId
+      }
+      
+      setAllocations(prev => [...prev, newAlloc])
+      setNewAllocation({
+        project_id: '',
+        allocation_percentage: 0,
+        role: '',
+        start_date: editingAllocation.weekStart ? editingAllocation.weekStart.toISOString().split('T')[0] : '',
+        end_date: editingAllocation.weekEnd ? editingAllocation.weekEnd.toISOString().split('T')[0] : ''
+      })
+    }
+  }
+
+  const handleRemoveAllocation = (allocationId) => {
+    setAllocations(prev => prev.filter(alloc => alloc.id !== allocationId))
+  }
+
+  const handleUpdateAllocation = (allocationId, updatedAllocation) => {
+    setAllocations(prev => prev.map(alloc => 
+      alloc.id === allocationId ? { ...alloc, ...updatedAllocation } : alloc
+    ))
+  }
+
+  const handleSave = () => {
+    // Determine which allocations were added, removed, and updated
+    const addedAllocations = allocations.filter(alloc => 
+      !originalAllocations.some(orig => orig.id === alloc.id)
+    )
+    const removedAllocations = originalAllocations.filter(orig => 
+      !allocations.some(alloc => alloc.id === orig.id)
+    )
+    const updatedAllocations = allocations.filter(alloc => {
+      const original = originalAllocations.find(orig => orig.id === alloc.id)
+      return original && (
+        original.project_id !== alloc.project_id ||
+        original.allocation_percentage !== alloc.allocation_percentage ||
+        original.role !== alloc.role ||
+        original.start_date !== alloc.start_date ||
+        original.end_date !== alloc.end_date
+      )
+    })
+    const unchangedAllocations = allocations.filter(alloc => {
+      const original = originalAllocations.find(orig => orig.id === alloc.id)
+      return original && (
+        original.project_id === alloc.project_id &&
+        original.allocation_percentage === alloc.allocation_percentage &&
+        original.role === alloc.role &&
+        original.start_date === alloc.start_date &&
+        original.end_date === alloc.end_date
+      )
+    })
+
+    onSave({
+      added: addedAllocations,
+      removed: removedAllocations,
+      updated: updatedAllocations,
+      unchanged: unchangedAllocations,
+      all: allocations
+    })
+  }
+
+  const getTotalAllocation = () => {
+    return allocations.reduce((total, alloc) => total + (alloc.allocation_percentage || 0), 0)
+  }
+
+  const getProjectName = (projectId) => {
+    const project = projects.find(p => p.id === projectId)
+    return project ? project.name : 'Unknown Project'
+  }
+
+  if (!editingAllocation) return null
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-lg p-6 w-full max-w-4xl max-h-[80vh] overflow-y-auto">
+        <div className="flex justify-between items-center mb-6">
+          <div>
+            <h3 className="text-xl font-semibold text-slate-900">
+              Edit Allocations - {editingAllocation.employee?.first_name} {editingAllocation.employee?.last_name}
+            </h3>
+            <p className="text-slate-600 mt-1">
+              Week: {editingAllocation.week?.label} ({editingAllocation.week?.dateRange})
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-600 transition-colors"
+          >
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+
+        {/* Current Allocations */}
+        <div className="mb-6">
+          <h4 className="text-lg font-medium text-slate-900 mb-4">Current Allocations</h4>
+          {allocations.length > 0 ? (
+            <div className="space-y-3">
+              {allocations.map((allocation, index) => (
+                <AllocationEditCard
+                  key={allocation.id}
+                  allocation={allocation}
+                  index={index}
+                  projects={projects}
+                  onUpdate={(updatedAllocation) => handleUpdateAllocation(allocation.id, updatedAllocation)}
+                  onRemove={() => handleRemoveAllocation(allocation.id)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-8 text-slate-500">
+              No allocations for this week
+            </div>
+          )}
+          
+          {/* Total Allocation */}
+          <div className="mt-4 p-4 bg-blue-50 rounded-lg">
+            <div className="flex justify-between items-center">
+              <span className="font-medium text-slate-900">Total Allocation:</span>
+              <span className={`text-lg font-bold ${
+                getTotalAllocation() > 100 ? 'text-red-600' : 
+                getTotalAllocation() === 100 ? 'text-green-600' : 'text-blue-600'
+              }`}>
+                {getTotalAllocation()}%
+              </span>
+            </div>
+            {getTotalAllocation() > 100 && (
+              <p className="text-sm text-red-600 mt-2">⚠️ Employee is over-allocated</p>
+            )}
+          </div>
+        </div>
+
+        {/* Add New Allocation */}
+        <div className="mb-6">
+          <h4 className="text-lg font-medium text-slate-900 mb-4">Add New Allocation</h4>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Project</label>
+              <select
+                value={newAllocation.project_id}
+                onChange={(e) => setNewAllocation({...newAllocation, project_id: e.target.value})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">Select Project</option>
+                {projects.map(project => (
+                  <option key={project.id} value={project.id}>{project.name}</option>
+                ))}
+              </select>
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Allocation %</label>
+              <input
+                type="number"
+                min="1"
+                max="100"
+                value={newAllocation.allocation_percentage}
+                onChange={(e) => setNewAllocation({...newAllocation, allocation_percentage: parseInt(e.target.value) || 0})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
+              <input
+                type="text"
+                value={newAllocation.role}
+                onChange={(e) => setNewAllocation({...newAllocation, role: e.target.value})}
+                placeholder="e.g., Developer, Designer"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            
+            <div className="flex items-end">
+              <button
+                onClick={handleAddAllocation}
+                disabled={!newAllocation.project_id || newAllocation.allocation_percentage <= 0}
+                className="w-full bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Add Allocation
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Modal Actions */}
+        <div className="flex justify-end space-x-3">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 text-slate-600 hover:text-slate-800 transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleSave}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+          >
+            Save Allocations
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// AllocationEditCard Component
+const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove }) => {
+  const [isEditing, setIsEditing] = useState(false)
+  const [editData, setEditData] = useState({
+    project_id: allocation.project_id,
+    allocation_percentage: allocation.allocation_percentage,
+    role: allocation.role,
+    start_date: allocation.start_date,
+    end_date: allocation.end_date
+  })
+
+  const handleSave = () => {
+    onUpdate(editData)
+    setIsEditing(false)
+  }
+
+  const handleCancel = () => {
+    setEditData({
+      project_id: allocation.project_id,
+      allocation_percentage: allocation.allocation_percentage,
+      role: allocation.role,
+      start_date: allocation.start_date,
+      end_date: allocation.end_date
+    })
+    setIsEditing(false)
+  }
+
+  const getProjectName = (projectId) => {
+    const project = projects.find(p => p.id === projectId)
+    return project ? project.name : 'Unknown Project'
+  }
+
+  return (
+    <div className="bg-slate-50 rounded-lg p-4">
+      {isEditing ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Project</label>
+              <select
+                value={editData.project_id}
+                onChange={(e) => setEditData({...editData, project_id: parseInt(e.target.value)})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                {projects.map(project => (
+                  <option key={project.id} value={project.id}>{project.name}</option>
+                ))}
+              </select>
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Allocation %</label>
+              <input
+                type="number"
+                min="1"
+                max="100"
+                value={editData.allocation_percentage}
+                onChange={(e) => setEditData({...editData, allocation_percentage: parseInt(e.target.value) || 0})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
+              <input
+                type="text"
+                value={editData.role}
+                onChange={(e) => setEditData({...editData, role: e.target.value})}
+                placeholder="e.g., Developer, Designer"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
+              <input
+                type="date"
+                value={editData.start_date}
+                onChange={(e) => setEditData({...editData, start_date: e.target.value})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">End Date</label>
+              <input
+                type="date"
+                value={editData.end_date}
+                onChange={(e) => setEditData({...editData, end_date: e.target.value})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
+          
+          <div className="flex justify-end space-x-2">
+            <button
+              onClick={handleCancel}
+              className="px-3 py-1 text-sm text-slate-600 hover:text-slate-800 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSave}
+              className="px-3 py-1 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              Save
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between">
+          <div className="flex-1">
+            <div className="font-medium text-slate-900">{getProjectName(allocation.project_id)}</div>
+            <div className="text-sm text-slate-600">
+              {allocation.role} • {allocation.allocation_percentage}% • 
+              {allocation.start_date} to {allocation.end_date}
+            </div>
+          </div>
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={() => setIsEditing(true)}
+              className="text-blue-600 hover:text-blue-800 transition-colors"
+              title="Edit allocation"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+              </svg>
+            </button>
+            <button
+              onClick={onRemove}
+              className="text-red-600 hover:text-red-800 transition-colors"
+              title="Remove allocation"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
