@@ -1,5 +1,6 @@
 import React, { useState, useEffect, memo } from 'react'
 import { useNavigate } from 'react-router-dom'
+import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getCookie } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
 
@@ -23,6 +24,8 @@ const animationStyles = `
 
 const ProjectsTab = memo(({ 
   projects, 
+  employees,
+  weeklyAllocations,
   loading, 
   error, 
   searchTerm, 
@@ -49,38 +52,107 @@ const ProjectsTab = memo(({
   const [creatingProject, setCreatingProject] = useState(false)
   const [updatingProject, setUpdatingProject] = useState(false)
   const [deletingProject, setDeletingProject] = useState(false)
-  
-  // State for employees (for project manager dropdown)
-  const [employees, setEmployees] = useState([])
 
-  // Fetch employees for project manager dropdown
-  const fetchEmployees = async () => {
-    const token = getCookie(TOKEN)
-    if (!token) return
-
-    try {
-      const response = await fetch(`${getApiBaseUrl()}/api/employees`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      })
-      
-      if (response.ok) {
-        const data = await response.json()
-        setEmployees(data.employees || [])
-      }
-    } catch (error) {
-      console.error('Error fetching employees:', error)
+  // Calculate average utilization for a project
+  const calculateProjectAvgUtilization = (projectId) => {
+    if (!employees || !weeklyAllocations || !Array.isArray(employees) || !Array.isArray(weeklyAllocations)) {
+      return 0
     }
+
+    // Get current week date range
+    const today = new Date()
+    const currentWeekStart = new Date(today)
+    currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
+    const currentWeekEnd = new Date(currentWeekStart)
+    currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
+
+    // Check if allocation overlaps with current week
+    const isAllocationInCurrentWeek = (allocation) => {
+      if (!allocation.start_date || !allocation.end_date) return false
+      
+      const allocationStart = new Date(allocation.start_date)
+      const allocationEnd = new Date(allocation.end_date)
+      
+      return allocationStart <= currentWeekEnd && allocationEnd >= currentWeekStart
+    }
+
+    // Get all employees allocated to this project in current week
+    const projectAllocations = weeklyAllocations.filter(
+      alloc => alloc.project_id === projectId && 
+                alloc.status === 'Active' &&
+                isAllocationInCurrentWeek(alloc)
+    )
+
+    if (projectAllocations.length === 0) {
+      return 0
+    }
+
+    // Calculate total allocation percentage for this project
+    const totalAllocation = projectAllocations.reduce((sum, alloc) => {
+      return sum + (alloc.allocation_percentage || 0)
+    }, 0)
+
+    // Get unique employees count for this project
+    const uniqueEmployees = new Set(projectAllocations.map(alloc => alloc.employee_id))
+    
+    // Calculate average utilization
+    return uniqueEmployees.size > 0 ? Math.round(totalAllocation / uniqueEmployees.size) : 0
   }
 
-  // Fetch employees on component mount
-  useEffect(() => {
-    if (isAuthenticated()) {
-      fetchEmployees()
+  // Process team members to show only current week and deduplicate employees
+  const getCurrentWeekTeamMembers = (projectId) => {
+    if (!projectTeamMembers[projectId] || !Array.isArray(projectTeamMembers[projectId])) {
+      return []
     }
-  }, [isAuthenticated])
+
+    // Get current week date range
+    const today = new Date()
+    const currentWeekStart = new Date(today)
+    currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
+    const currentWeekEnd = new Date(currentWeekStart)
+    currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
+
+    // Check if allocation overlaps with current week
+    const isAllocationInCurrentWeek = (allocation) => {
+      if (!allocation.start_date || !allocation.end_date) return false
+      
+      const allocationStart = new Date(allocation.start_date)
+      const allocationEnd = new Date(allocation.end_date)
+      
+      return allocationStart <= currentWeekEnd && allocationEnd >= currentWeekStart
+    }
+
+    // Filter for current week allocations
+    const currentWeekMembers = projectTeamMembers[projectId].filter(member => 
+      isAllocationInCurrentWeek(member)
+    )
+
+    // Deduplicate employees and aggregate their allocation percentages
+    const employeeMap = new Map()
+    
+    currentWeekMembers.forEach(member => {
+      const employeeId = member.employee_id
+      if (employeeMap.has(employeeId)) {
+        // Employee already exists, aggregate allocation percentage
+        const existing = employeeMap.get(employeeId)
+        existing.allocation_percentage += member.allocation_percentage || 0
+        // Keep the most recent role if there are multiple
+        if (member.role) {
+          existing.role = member.role
+        }
+      } else {
+        // New employee, add to map
+        employeeMap.set(employeeId, {
+          ...member,
+          allocation_percentage: member.allocation_percentage || 0
+        })
+      }
+    })
+
+    return Array.from(employeeMap.values())
+  }
+
+  // Note: employees data is now received as a prop from the parent component
 
   // Fetch project team members with comprehensive validation and error handling
   const fetchProjectTeam = async (projectId) => {
@@ -573,7 +645,7 @@ const ProjectsTab = memo(({
   if (loading) {
     return (
       <div className="flex justify-center items-center h-64">
-        <div className="text-lg text-slate-600">Loading projects...</div>
+        <LoadingSpinner message="Loading projects..." size="medium" />
       </div>
     )
   }
@@ -726,18 +798,31 @@ const ProjectsTab = memo(({
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="flex items-center">
                         <span className="text-sm text-slate-900">
-                          {(projectTeamMembers[project.id] && Array.isArray(projectTeamMembers[project.id])) 
-                            ? projectTeamMembers[project.id].length 
-                            : 0} members
+                          {getCurrentWeekTeamMembers(project.id).length} members
                         </span>
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div>
-                        <div className="text-sm text-slate-900">Avg: 0%</div>
-                        <div className="w-full bg-slate-200 rounded-full h-2 mt-1">
-                          <div className="bg-gray-400 h-2 rounded-full" style={{ width: '0%' }}></div>
-                        </div>
+                        {(() => {
+                          const avgUtilization = calculateProjectAvgUtilization(project.id)
+                          return (
+                            <>
+                              <div className="text-sm text-slate-900">Avg: {avgUtilization}%</div>
+                              <div className="w-full bg-slate-200 rounded-full h-2 mt-1">
+                                <div 
+                                  className={`h-2 rounded-full transition-all duration-300 ${
+                                    avgUtilization >= 80 ? 'bg-green-500' :
+                                    avgUtilization >= 60 ? 'bg-yellow-500' :
+                                    avgUtilization >= 40 ? 'bg-orange-500' :
+                                    'bg-red-500'
+                                  }`} 
+                                  style={{ width: `${Math.min(avgUtilization, 100)}%` }}
+                                ></div>
+                              </div>
+                            </>
+                          )
+                        })()}
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
@@ -778,33 +863,36 @@ const ProjectsTab = memo(({
                     <tr>
                       <td colSpan="7" className="px-6 py-4 bg-slate-50">
                         <div className="bg-white rounded-lg p-4 border border-slate-200">
-                          <h4 className="text-lg font-medium text-slate-900 mb-4">Team Composition</h4>
-                          {(projectTeamMembers[project.id] && Array.isArray(projectTeamMembers[project.id]) && projectTeamMembers[project.id].length > 0) ? (
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                              {projectTeamMembers[project.id].map((member) => (
-                                <div key={member.allocation_id} className="bg-slate-50 rounded-lg p-3 border border-slate-200">
-                                  <div className="text-sm font-medium text-slate-900">{member.employee_name}</div>
-                                  <div className="text-sm text-slate-600">{member.role}</div>
-                                  <div className={`text-sm font-medium ${
-                                    member.allocation_percentage > 100 ? 'text-red-600' : 'text-slate-900'
-                                  }`}>
-                                    {member.allocation_percentage}%
+                          <h4 className="text-lg font-medium text-slate-900 mb-4">Team Composition (Current Week)</h4>
+                          {(() => {
+                            const currentWeekMembers = getCurrentWeekTeamMembers(project.id)
+                            return currentWeekMembers.length > 0 ? (
+                              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {currentWeekMembers.map((member, index) => (
+                                  <div key={`${member.employee_id}-${index}`} className="bg-slate-50 rounded-lg p-3 border border-slate-200">
+                                    <div className="text-sm font-medium text-slate-900">{member.employee_name}</div>
+                                    <div className="text-sm text-slate-600">{member.role}</div>
+                                    <div className={`text-sm font-medium ${
+                                      member.allocation_percentage > 100 ? 'text-red-600' : 'text-slate-900'
+                                    }`}>
+                                      {member.allocation_percentage}%
+                                    </div>
                                   </div>
-                                </div>
-                              ))}
-                              {projectTeamMembers[project.id].length > 8 && (
-                                <div className="bg-slate-50 rounded-lg p-3 border border-slate-200 flex items-center justify-center">
-                                  <span className="text-sm text-blue-600 hover:text-blue-800 cursor-pointer">
-                                    + {projectTeamMembers[project.id].length - 8} more team members
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="text-center py-4">
-                              <p className="text-slate-500">No team members assigned to this project.</p>
-                            </div>
-                          )}
+                                ))}
+                                {currentWeekMembers.length > 8 && (
+                                  <div className="bg-slate-50 rounded-lg p-3 border border-slate-200 flex items-center justify-center">
+                                    <span className="text-sm text-blue-600 hover:text-blue-800 cursor-pointer">
+                                      + {currentWeekMembers.length - 8} more team members
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="text-center py-4">
+                                <p className="text-slate-500">No team members assigned to this project for the current week.</p>
+                              </div>
+                            )
+                          })()}
                         </div>
                       </td>
                     </tr>

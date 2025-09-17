@@ -13,7 +13,6 @@ import CreateEmployee from './pages/CreateEmployee.jsx'
 import EditEmployee from './pages/EditEmployee.jsx'
 import Projects from './pages/Projects.jsx'
 import ProjectDetails from './pages/ProjectDetails.jsx'
-import Skills from './pages/Skills.jsx'
 
 // Styles
 import './styles/index.css'
@@ -77,12 +76,6 @@ function App() {
                 <Route path="/project/:id" element={
                   <ProtectedRoute>
                     <ProjectDetails />
-                  </ProtectedRoute>
-                } />
-                
-                <Route path="/skills" element={
-                  <ProtectedRoute>
-                    <Skills />
                   </ProtectedRoute>
                 } />
                 

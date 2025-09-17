@@ -4,7 +4,13 @@ import { useEmployees } from '../context/EmployeeContext.jsx'
 import Header from '../components/Header.jsx'
 import BulkImport from '../components/BulkImport.jsx'
 
-const EmployeeDirectory = ({ embedded = false }) => {
+const EmployeeDirectory = ({ 
+  embedded = false, 
+  projects = [], 
+  weeklyAllocations = [], 
+  allocationLoading = false, 
+  allocationError = null 
+}) => {
   const { searchEmployees, getAllEmployees, loading, deleteEmployee, updateEmployee, refreshEmployees } = useEmployees()
   const navigate = useNavigate()
   const location = useLocation()
@@ -26,6 +32,103 @@ const EmployeeDirectory = ({ embedded = false }) => {
   const [expandedRows, setExpandedRows] = useState(new Set())
 
   const allEmployees = getAllEmployees()
+  
+  // Get current week date range
+  const getCurrentWeekRange = () => {
+    const today = new Date()
+    const currentWeekStart = new Date(today)
+    currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
+    const currentWeekEnd = new Date(currentWeekStart)
+    currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
+    
+    return {
+      start: currentWeekStart,
+      end: currentWeekEnd
+    }
+  }
+
+  // Calculate average utilization for all employees in current week
+  const calculateAverageUtilization = () => {
+    if (!allEmployees || allEmployees.length === 0 || !weeklyAllocations || weeklyAllocations.length === 0) {
+      return 0
+    }
+
+    const weekRange = getCurrentWeekRange()
+    
+    // Check if allocation overlaps with current week
+    const isAllocationInCurrentWeek = (allocation) => {
+      if (!allocation.start_date || !allocation.end_date) return false
+      
+      const allocationStart = new Date(allocation.start_date)
+      const allocationEnd = new Date(allocation.end_date)
+      
+      return allocationStart <= weekRange.end && allocationEnd >= weekRange.start
+    }
+
+    let totalUtilization = 0
+    let employeeCount = 0
+
+    allEmployees.forEach(employee => {
+      // Get current week allocations for this employee
+      const employeeAllocations = weeklyAllocations.filter(
+        alloc => alloc.employee_id === employee.id && 
+                  alloc.status === 'Active' &&
+                  isAllocationInCurrentWeek(alloc)
+      )
+      
+      // Calculate total allocation percentage for this employee
+      const employeeTotalAllocation = employeeAllocations.reduce((total, alloc) => {
+        return total + (alloc.allocation_percentage || 0)
+      }, 0)
+      
+      totalUtilization += employeeTotalAllocation
+      employeeCount++
+    })
+
+    return employeeCount > 0 ? Math.round(totalUtilization / employeeCount) : 0
+  }
+
+  // Check if allocation overlaps with current week
+  const isAllocationInCurrentWeek = (allocation) => {
+    if (!allocation.start_date || !allocation.end_date) return false
+    
+    const weekRange = getCurrentWeekRange()
+    const allocationStart = new Date(allocation.start_date)
+    const allocationEnd = new Date(allocation.end_date)
+    
+    return allocationStart <= weekRange.end && allocationEnd >= weekRange.start
+  }
+
+  // Get current week projects for an employee
+  const getEmployeeCurrentProjects = (employeeId) => {
+    if (!weeklyAllocations || !Array.isArray(weeklyAllocations)) return []
+    
+    const employeeAllocations = weeklyAllocations.filter(
+      alloc => alloc.employee_id === employeeId && 
+                alloc.status === 'Active' &&
+                isAllocationInCurrentWeek(alloc)
+    )
+    
+    // Get unique projects with their allocation percentages
+    const projectMap = new Map()
+    employeeAllocations.forEach(allocation => {
+      const projectId = allocation.project_id
+      const project = projects.find(p => p.id === projectId)
+      if (project) {
+        if (projectMap.has(projectId)) {
+          // Add to existing allocation percentage
+          projectMap.get(projectId).allocation_percentage += allocation.allocation_percentage || 0
+        } else {
+          projectMap.set(projectId, {
+            ...project,
+            allocation_percentage: allocation.allocation_percentage || 0
+          })
+        }
+      }
+    })
+    
+    return Array.from(projectMap.values())
+  }
   
   // Handle navigation state messages
   useEffect(() => {
@@ -228,7 +331,8 @@ const EmployeeDirectory = ({ embedded = false }) => {
       manager: employee.manager || '',
       employmentType: employee.employmentType || employee.employment_type || 'Full-time',
       hireDate: employee.hireDate || employee.date_of_joining || '',
-      salary: employee.salary || ''
+      salary: employee.salary || '',
+      employeeStatus: employee.employee_status || 'Active'
     })
   }
 
@@ -272,7 +376,8 @@ const EmployeeDirectory = ({ embedded = false }) => {
       department: editFormData.department,
       work_location_state: editFormData.location,
       employment_type: editFormData.employmentType,
-      date_of_joining: editFormData.hireDate
+      date_of_joining: editFormData.hireDate,
+      employee_status: editFormData.employeeStatus
     }
 
     console.log('Saving employee changes:', backendData)
@@ -306,7 +411,8 @@ const EmployeeDirectory = ({ embedded = false }) => {
         manager: selectedEmployee.manager || '',
         employmentType: selectedEmployee.employmentType || selectedEmployee.employment_type || 'Full-time',
         hireDate: selectedEmployee.hireDate || selectedEmployee.date_of_joining || '',
-        salary: selectedEmployee.salary || ''
+        salary: selectedEmployee.salary || '',
+        employeeStatus: selectedEmployee.employee_status || 'Active'
       })
     }
   }
@@ -472,7 +578,15 @@ const EmployeeDirectory = ({ embedded = false }) => {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-slate-600">Utilization</p>
-                <p className="text-2xl font-bold text-slate-900">0%</p>
+                <p className="text-2xl font-bold text-slate-900">
+                  {allocationLoading ? (
+                    <span className="text-sm text-slate-400">Loading...</span>
+                  ) : allocationError ? (
+                    <span className="text-sm text-red-400">Error</span>
+                  ) : (
+                    `${calculateAverageUtilization()}%`
+                  )}
+                </p>
               </div>
               <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
                 <svg className="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -778,7 +892,7 @@ const EmployeeDirectory = ({ embedded = false }) => {
                             </div>
                           </td>
                           <td className="py-3 px-4">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-medium bg-blue-100 text-blue-800">
                               {employee.department || 'N/A'}
                             </span>
                           </td>
@@ -788,10 +902,47 @@ const EmployeeDirectory = ({ embedded = false }) => {
                           </td>
                           <td className="py-3 px-4 text-slate-600">$0/hr</td>
                           <td className="py-3 px-4 text-slate-600">N/A</td>
-                          <td className="py-3 px-4 text-slate-600">N/A</td>
                           <td className="py-3 px-4">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                              Active
+                            {(() => {
+                              const currentProjects = getEmployeeCurrentProjects(employee.id)
+                              if (allocationLoading) {
+                                return <span className="text-xs text-slate-400">Loading...</span>
+                              }
+                              if (allocationError) {
+                                return <span className="text-xs text-red-400">Error</span>
+                              }
+                              if (currentProjects.length === 0) {
+                                return <span className="text-xs text-slate-400">No projects</span>
+                              }
+                              return (
+                                <div className="space-y-1">
+                                  {currentProjects.slice(0, 3).map((project, index) => (
+                                    <div key={project.id} className="text-xs">
+                                      <div className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-medium bg-blue-100 text-blue-800" title={project.name}>
+                                        {project.name}
+                                      </div>
+                                    </div>
+                                  ))}
+                                  {currentProjects.length > 3 && (
+                                    <div className="text-xs text-slate-400">
+                                      +{currentProjects.length - 3} more
+                                    </div>
+                                  )}
+                                </div>
+                              )
+                            })()}
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                              (employee.employee_status || 'Active') === 'Active' 
+                                ? 'bg-green-100 text-green-800' 
+                                : (employee.employee_status || 'Active') === 'Inactive'
+                                ? 'bg-red-100 text-red-800'
+                                : (employee.employee_status || 'Active') === 'On Leave'
+                                ? 'bg-yellow-100 text-yellow-800'
+                                : 'bg-gray-100 text-gray-800'
+                            }`}>
+                              {employee.employee_status || 'Active'}
                             </span>
                           </td>
                         </tr>
@@ -811,7 +962,40 @@ const EmployeeDirectory = ({ embedded = false }) => {
                                 <div className="card p-4">
                                   <h4 className="font-semibold text-slate-900 mb-2">Current Projects</h4>
                                   <div className="text-sm text-slate-600">
-                                    <p>No project assignments</p>
+                                    {(() => {
+                                      const currentProjects = getEmployeeCurrentProjects(employee.id)
+                                      if (allocationLoading) {
+                                        return <p>Loading project assignments...</p>
+                                      }
+                                      if (allocationError) {
+                                        return <p className="text-red-500">Error loading projects</p>
+                                      }
+                                      if (currentProjects.length === 0) {
+                                        return <p>No project assignments</p>
+                                      }
+                                      return (
+                                        <div className="space-y-2">
+                                          {currentProjects.map((project) => (
+                                            <div key={project.id} className="flex justify-between items-center p-2 bg-slate-50 rounded">
+                                              <div>
+                                                <div className="font-medium text-slate-700">{project.name}</div>
+                                                <div className="text-xs text-slate-500">
+                                                  {project.status} • {project.client || 'No client'}
+                                                </div>
+                                              </div>
+                                              <div className="text-right">
+                                                <div className="font-semibold text-blue-600">
+                                                  {project.allocation_percentage}%
+                                                </div>
+                                                <div className="text-xs text-slate-500">
+                                                  {new Date(project.start_date).toLocaleDateString()} - {new Date(project.end_date).toLocaleDateString()}
+                                                </div>
+                                              </div>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      )
+                                    })()}
                                   </div>
                                 </div>
                                 
@@ -1097,6 +1281,25 @@ const EmployeeDirectory = ({ embedded = false }) => {
                       />
                     ) : (
                       <p className="text-slate-900">{selectedEmployee.hireDate || selectedEmployee.date_of_joining || 'N/A'}</p>
+                    )}
+                  </div>
+
+                  {/* Status */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600">Status</label>
+                    {isEditing ? (
+                      <select
+                        value={editFormData.employeeStatus || 'Active'}
+                        onChange={(e) => handleEditInputChange('employeeStatus', e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="Active">Active</option>
+                        <option value="Inactive">Inactive</option>
+                        <option value="On Leave">On Leave</option>
+                        <option value="Terminated">Terminated</option>
+                      </select>
+                    ) : (
+                      <p className="text-slate-900">{selectedEmployee.employee_status || 'Active'}</p>
                     )}
                   </div>
 

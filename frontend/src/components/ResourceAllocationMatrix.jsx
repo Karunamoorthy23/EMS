@@ -3,6 +3,41 @@ import React, { useState } from 'react'
 const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm, filters }) => {
   const [expandedDepartments, setExpandedDepartments] = useState(new Set())
 
+  // Get current week date range
+  const getCurrentWeekRange = () => {
+    const today = new Date()
+    const currentWeekStart = new Date(today)
+    currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
+    const currentWeekEnd = new Date(currentWeekStart)
+    currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
+    
+    return {
+      start: currentWeekStart,
+      end: currentWeekEnd
+    }
+  }
+
+  // Check if allocation overlaps with current week
+  const isAllocationInCurrentWeek = (allocation) => {
+    if (!allocation.start_date || !allocation.end_date) return false
+    
+    const weekRange = getCurrentWeekRange()
+    const allocationStart = new Date(allocation.start_date)
+    const allocationEnd = new Date(allocation.end_date)
+    
+    return allocationStart <= weekRange.end && allocationEnd >= weekRange.start
+  }
+
+  // Calculate total allocation for an employee (current week only)
+  const getEmployeeTotalAllocation = (employeeId) => {
+    const employeeAllocations = allocations.filter(
+      alloc => alloc.employee_id === employeeId && 
+                alloc.status === 'Active' &&
+                isAllocationInCurrentWeek(alloc)
+    )
+    return employeeAllocations.reduce((total, alloc) => total + alloc.allocation_percentage, 0)
+  }
+
   // Filter employees based on search term and filters
   const filteredEmployees = employees.filter(employee => {
     if (!employee || (!employee.first_name && !employee.last_name)) return false
@@ -68,6 +103,22 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
       }
     }
 
+    // Allocation Status filter
+    if (filters.allocation_status) {
+      const totalAllocation = getEmployeeTotalAllocation(employee.id)
+      
+      switch (filters.allocation_status) {
+        case 'available':
+          if (totalAllocation > 0) return false
+          break
+        case 'allocated':
+          if (totalAllocation <= 0) return false
+          break
+        default:
+          break
+      }
+    }
+
     return true
   })
 
@@ -121,30 +172,6 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
     })
   }
 
-  // Get current week date range
-  const getCurrentWeekRange = () => {
-    const today = new Date()
-    const currentWeekStart = new Date(today)
-    currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
-    const currentWeekEnd = new Date(currentWeekStart)
-    currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
-    
-    return {
-      start: currentWeekStart,
-      end: currentWeekEnd
-    }
-  }
-
-  // Check if allocation overlaps with current week
-  const isAllocationInCurrentWeek = (allocation) => {
-    if (!allocation.start_date || !allocation.end_date) return false
-    
-    const weekRange = getCurrentWeekRange()
-    const allocationStart = new Date(allocation.start_date)
-    const allocationEnd = new Date(allocation.end_date)
-    
-    return allocationStart <= weekRange.end && allocationEnd >= weekRange.start
-  }
 
   // Get employee allocations for a specific project slot (current week only)
   const getEmployeeProjectAllocation = (employeeId, projectSlotIndex) => {
@@ -173,15 +200,6 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
     return employeeAllocations[projectSlotIndex] || null
   }
 
-  // Calculate total allocation for an employee (current week only)
-  const getEmployeeTotalAllocation = (employeeId) => {
-    const employeeAllocations = allocations.filter(
-      alloc => alloc.employee_id === employeeId && 
-                alloc.status === 'Active' &&
-                isAllocationInCurrentWeek(alloc)
-    )
-    return employeeAllocations.reduce((total, alloc) => total + alloc.allocation_percentage, 0)
-  }
 
   // Get project name by ID
   const getProjectName = (projectId) => {
@@ -311,7 +329,7 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
             </div>
             <div className="flex items-center gap-4">
               {/* Summary Cards */}
-              <div className="flex items-center gap-6">
+              {/* <div className="flex items-center gap-6">
                 <div className="flex items-center gap-2">
                   <div className="w-3 h-3 bg-red-100 rounded-full"></div>
                   <span className="text-sm font-medium text-slate-700">
@@ -330,7 +348,7 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
                     Avg Utilization: {summaryStats.averageUtilization}%
                   </span>
                 </div>
-              </div>
+              </div> */}
               <div className="flex gap-2">
                 <button 
                   onClick={handleExportMatrix}
@@ -366,10 +384,10 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
                 <React.Fragment key={department}>
                   {/* Department Header Row */}
                   <tr className="bg-slate-100 hover:bg-slate-100">
-                    <td colSpan={staticProjectColumns.length + 2} className="px-4 py-3">
+                    <td colSpan={staticProjectColumns.length + 2} className="px-6 py-3">
                       <button
                         onClick={() => toggleDepartmentExpansion(department)}
-                        className="w-full text-left flex items-center justify-between hover:bg-slate-200 rounded-lg px-2 py-1 transition-colors"
+                        className="w-full text-left flex items-center justify-between rounded-lg px-2 py-1 transition-colors"
                       >
                         <div className="flex items-center space-x-3">
                           <svg
@@ -382,9 +400,9 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
                           >
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                           </svg>
-                          <div>
-                            <h3 className="text-sm font-semibold text-slate-900">{department}</h3>
-                            <p className="text-xs text-slate-600">{deptEmployees.length} employees</p>
+                          <div className='flex '>
+                            <h3 className="pl-3 pr-1  text-sm font-semibold text-slate-900 uppercase tracking-wider">{department}</h3>
+                            <p className=" text-sm font-semibold text-slate-900 uppercase tracking-wider">({deptEmployees.length} employees)</p>
                           </div>
                         </div>
                       </button>

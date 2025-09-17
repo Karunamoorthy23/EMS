@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import Header from '../components/Header.jsx'
 import ResourceAllocationMatrix from '../components/ResourceAllocationMatrix.jsx'
+import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
@@ -369,10 +370,8 @@ const Projects = () => {
     return (
       <div className="min-h-screen bg-slate-100">
         <Header />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="flex justify-center items-center h-64">
-            <div className="text-lg text-slate-600">Loading projects...</div>
-          </div>
+        <div className="w-[90%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <LoadingSpinner message="Loading projects..." fullScreen={false} />
         </div>
       </div>
     )
@@ -382,7 +381,7 @@ const Projects = () => {
     return (
       <div className="min-h-screen bg-slate-100">
         <Header />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="w-[90%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="bg-red-50 border border-red-200 rounded-lg p-4">
             <div className="text-red-800">Error: {error}</div>
             <button 
@@ -439,7 +438,7 @@ const Projects = () => {
       <style>{animationStyles}</style>
       <Header />
       
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="w-[90%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Partial Loading Warning */}
         <PartialLoadingWarning />
         {/* Header Section */}
@@ -582,7 +581,18 @@ const Projects = () => {
                     </div>
                     <div className="bg-blue-50 rounded-lg px-4 py-2 border border-blue-200">
                       <div className="text-sm font-medium text-blue-600">Active Allocations</div>
-                      <div className="text-lg font-bold text-blue-900">{weeklyAllocations.length}</div>
+                      <div className="text-lg font-bold text-blue-900">
+                        {(() => {
+                          // Count employees with at least one active allocation
+                          const employeesWithAllocations = new Set()
+                          weeklyAllocations.forEach(allocation => {
+                            if (allocation.status === 'Active') {
+                              employeesWithAllocations.add(allocation.employee_id)
+                            }
+                          })
+                          return employeesWithAllocations.size
+                        })()}
+                      </div>
                     </div>
                   </>
                 )}
@@ -601,17 +611,17 @@ const Projects = () => {
                         })()}%
                       </div>
                     </div>
-                    <div className="bg-orange-50 rounded-lg px-4 py-2 border border-orange-200">
-                      <div className="text-sm font-medium text-orange-600">Available Capacity</div>
-                      <div className="text-lg font-bold text-orange-900">
+                    <div className="bg-red-50 rounded-lg px-4 py-2 border border-red-200">
+                      <div className="text-sm font-medium text-red-600">Over Allocated Count</div>
+                      <div className="text-lg font-bold text-red-900">
                         {(() => {
-                          const totalAvailableCapacity = employees.reduce((sum, emp) => {
+                          const overAllocatedCount = employees.filter(emp => {
                             const empAllocations = weeklyAllocations.filter(alloc => alloc.employee_id === emp.id && alloc.status === 'Active')
                             const empTotal = empAllocations.reduce((total, alloc) => total + (alloc.allocation_percentage || 0), 0)
-                            return sum + Math.max(0, 100 - empTotal)
-                          }, 0)
-                          return employees.length > 0 ? Math.round(totalAvailableCapacity / employees.length) : 0
-                        })()}%
+                            return empTotal > 100
+                          }).length
+                          return overAllocatedCount
+                        })()}
                       </div>
                     </div>
                   </>
@@ -767,10 +777,24 @@ const Projects = () => {
                         className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                       >
                         <option value="">All Levels</option>
-                        <option value="low">Low (0-25%)</option>
-                        <option value="medium">Medium (26-75%)</option>
-                        <option value="high">High (76-100%)</option>
-                        <option value="over">Over-allocated (100%+)</option>
+                        <option value="available">Available (0%)</option>
+                        <option value="low">Low (1-50%)</option>
+                        <option value="medium">Medium (51-100%)</option>
+                        <option value="high">High (100%+)</option>
+                      </select>
+                    </div>
+                    
+                    {/* Allocation Status Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Allocation Status</label>
+                      <select 
+                        value={filters.allocation_status}
+                        onChange={(e) => setFilters({...filters, allocation_status: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Status</option>
+                        <option value="available">Available</option>
+                        <option value="allocated">Allocated</option>
                       </select>
                     </div>
                   </>

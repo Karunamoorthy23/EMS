@@ -320,6 +320,10 @@ def process_excel_data(df):
                 
                 row_data[db_field] = value
         
+        # Set default values for optional fields if missing
+        if not row_data.get('employee_status'):
+            row_data['employee_status'] = 'Active'
+        
         # Handle department resolution - if department is provided, resolve to department_id
         if row_data.get('department') and not row_data.get('department_id'):
             department_id = resolve_department_name_to_id(row_data['department'])

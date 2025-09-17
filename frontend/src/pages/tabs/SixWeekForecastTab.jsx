@@ -1,4 +1,5 @@
 import React, { useState, useEffect, memo } from 'react'
+import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getCookie } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
 
@@ -369,7 +370,7 @@ const SixWeekForecastTab = memo(({
   if (forecastLoading) {
     return (
       <div className="flex justify-center items-center h-64">
-        <div className="text-lg text-slate-600">Loading forecast data...</div>
+        <LoadingSpinner message="Loading forecast data..." size="medium" />
       </div>
     )
   }
@@ -637,6 +638,7 @@ const AllocationEditModal = ({
 }) => {
   const [allocations, setAllocations] = useState([])
   const [originalAllocations, setOriginalAllocations] = useState([])
+  const [isSaving, setIsSaving] = useState(false)
   const [newAllocation, setNewAllocation] = useState({
     project_id: '',
     allocation_percentage: 0,
@@ -705,42 +707,47 @@ const AllocationEditModal = ({
     ))
   }
 
-  const handleSave = () => {
-    // Determine which allocations were added, removed, and updated
-    const addedAllocations = allocations.filter(alloc => 
-      !originalAllocations.some(orig => orig.id === alloc.id)
-    )
-    const removedAllocations = originalAllocations.filter(orig => 
-      !allocations.some(alloc => alloc.id === orig.id)
-    )
-    const updatedAllocations = allocations.filter(alloc => {
-      const original = originalAllocations.find(orig => orig.id === alloc.id)
-      return original && (
-        original.project_id !== alloc.project_id ||
-        original.allocation_percentage !== alloc.allocation_percentage ||
-        original.role !== alloc.role ||
-        original.start_date !== alloc.start_date ||
-        original.end_date !== alloc.end_date
+  const handleSave = async () => {
+    setIsSaving(true)
+    try {
+      // Determine which allocations were added, removed, and updated
+      const addedAllocations = allocations.filter(alloc => 
+        !originalAllocations.some(orig => orig.id === alloc.id)
       )
-    })
-    const unchangedAllocations = allocations.filter(alloc => {
-      const original = originalAllocations.find(orig => orig.id === alloc.id)
-      return original && (
-        original.project_id === alloc.project_id &&
-        original.allocation_percentage === alloc.allocation_percentage &&
-        original.role === alloc.role &&
-        original.start_date === alloc.start_date &&
-        original.end_date === alloc.end_date
+      const removedAllocations = originalAllocations.filter(orig => 
+        !allocations.some(alloc => alloc.id === orig.id)
       )
-    })
+      const updatedAllocations = allocations.filter(alloc => {
+        const original = originalAllocations.find(orig => orig.id === alloc.id)
+        return original && (
+          original.project_id !== alloc.project_id ||
+          original.allocation_percentage !== alloc.allocation_percentage ||
+          original.role !== alloc.role ||
+          original.start_date !== alloc.start_date ||
+          original.end_date !== alloc.end_date
+        )
+      })
+      const unchangedAllocations = allocations.filter(alloc => {
+        const original = originalAllocations.find(orig => orig.id === alloc.id)
+        return original && (
+          original.project_id === alloc.project_id &&
+          original.allocation_percentage === alloc.allocation_percentage &&
+          original.role === alloc.role &&
+          original.start_date === alloc.start_date &&
+          original.end_date === alloc.end_date
+        )
+      })
 
-    onSave({
-      added: addedAllocations,
-      removed: removedAllocations,
-      updated: updatedAllocations,
-      unchanged: unchangedAllocations,
-      all: allocations
-    })
+      await onSave({
+        added: addedAllocations,
+        removed: removedAllocations,
+        updated: updatedAllocations,
+        unchanged: unchangedAllocations,
+        all: allocations
+      })
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const getTotalAllocation = () => {
@@ -878,9 +885,16 @@ const AllocationEditModal = ({
           </button>
           <button
             onClick={handleSave}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            disabled={isSaving}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
           >
-            Save Allocations
+            {isSaving && (
+              <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+            )}
+            {isSaving ? 'Saving...' : 'Save Allocations'}
           </button>
         </div>
       </div>
