@@ -2,9 +2,9 @@
 Employee skill management routes
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required
+from flask_jwt_extended import jwt_required, get_jwt_identity
 import logging
-from database.models import db, EmployeeSkill, Employee, Skill
+from database.models import db, EmployeeSkill, Employee, Skill, User
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -86,6 +86,15 @@ def get_employee_skill(employee_skill_id):
 def create_employee_skill():
     """Create a new employee skill"""
     try:
+        # Check user permissions
+        current_user_id = get_jwt_identity()
+        current_user = User.query.get(current_user_id)
+        if not current_user or current_user.role not in ['admin', 'hr', 'manager']:
+            return jsonify({
+                'error': 'Insufficient permissions to create employee skills',
+                'code': 'INSUFFICIENT_PERMISSIONS'
+            }), 403
+        
         data = request.get_json()
         
         if not data:
@@ -165,6 +174,12 @@ def create_employee_skill():
         db.session.add(employee_skill)
         db.session.commit()
         
+        # Log audit trail
+        logger.info(f'Employee skill {employee_skill.employee_skill_id} created by user {current_user.name} ({current_user.email}). '
+                   f'Employee: {employee_skill.employee.first_name} {employee_skill.employee.last_name}, '
+                   f'Skill: {employee_skill.skill.skill_name}, '
+                   f'Level: {employee_skill.proficiency_level}')
+        
         # Include related data for the response
         emp_skill_dict = employee_skill.to_dict()
         emp_skill_dict.update({
@@ -195,6 +210,15 @@ def create_employee_skill():
 def update_employee_skill(employee_skill_id):
     """Update an employee skill"""
     try:
+        # Check user permissions
+        current_user_id = get_jwt_identity()
+        current_user = User.query.get(current_user_id)
+        if not current_user or current_user.role not in ['admin', 'hr', 'manager']:
+            return jsonify({
+                'error': 'Insufficient permissions to update employee skills',
+                'code': 'INSUFFICIENT_PERMISSIONS'
+            }), 403
+        
         employee_skill = EmployeeSkill.query.get_or_404(employee_skill_id)
         data = request.get_json()
         
@@ -224,6 +248,12 @@ def update_employee_skill(employee_skill_id):
                     setattr(employee_skill, field, value)
         
         db.session.commit()
+        
+        # Log audit trail
+        logger.info(f'Employee skill {employee_skill_id} updated by user {current_user.name} ({current_user.email}). '
+                   f'Employee: {employee_skill.employee.first_name} {employee_skill.employee.last_name}, '
+                   f'Skill: {employee_skill.skill.skill_name}, '
+                   f'Level: {employee_skill.proficiency_level}')
         
         # Include related data for the response
         emp_skill_dict = employee_skill.to_dict()
@@ -328,6 +358,184 @@ def get_proficiency_levels():
         return jsonify({
             'error': 'Error fetching proficiency levels',
             'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@employee_skill_bp.route('/bulk', methods=['POST'])
+@jwt_required()
+def bulk_create_employee_skills():
+    """Bulk create employee skills"""
+    try:
+        data = request.get_json()
+        
+        if not data or 'employee_skills' not in data:
+            return jsonify({
+                'error': 'No employee skills data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        employee_skills_data = data['employee_skills']
+        if not isinstance(employee_skills_data, list):
+            return jsonify({
+                'error': 'employee_skills must be a list',
+                'code': 'INVALID_DATA_FORMAT'
+            }), 400
+        
+        created_skills = []
+        errors = []
+        
+        for skill_data in employee_skills_data:
+            try:
+                # Validate required fields
+                required_fields = ['emp_id', 'skill_id', 'proficiency_level']
+                for field in required_fields:
+                    if not skill_data.get(field):
+                        errors.append(f'Missing required field: {field}')
+                        continue
+                
+                # Validate proficiency level
+                valid_levels = ['Beginner', 'Intermediate', 'Advanced', 'Expert']
+                if skill_data['proficiency_level'] not in valid_levels:
+                    errors.append(f'Invalid proficiency level: {skill_data["proficiency_level"]}')
+                    continue
+                
+                # Check if employee and skill exist
+                employee = Employee.query.get(skill_data['emp_id'])
+                if not employee:
+                    errors.append(f'Employee not found: {skill_data["emp_id"]}')
+                    continue
+                
+                skill = Skill.query.get(skill_data['skill_id'])
+                if not skill:
+                    errors.append(f'Skill not found: {skill_data["skill_id"]}')
+                    continue
+                
+                # Check for duplicate
+                existing_emp_skill = EmployeeSkill.query.filter_by(
+                    emp_id=skill_data['emp_id'],
+                    skill_id=skill_data['skill_id']
+                ).first()
+                
+                if existing_emp_skill:
+                    errors.append(f'Employee skill already exists: {employee.first_name} {employee.last_name} - {skill.skill_name}')
+                    continue
+                
+                # Parse dates if provided
+                certification_date = None
+                expiry_date = None
+                last_assessed = None
+                
+                if skill_data.get('certification_date'):
+                    certification_date = datetime.strptime(skill_data['certification_date'], '%Y-%m-%d').date()
+                if skill_data.get('expiry_date'):
+                    expiry_date = datetime.strptime(skill_data['expiry_date'], '%Y-%m-%d').date()
+                if skill_data.get('last_assessed'):
+                    last_assessed = datetime.strptime(skill_data['last_assessed'], '%Y-%m-%d').date()
+                
+                # Create employee skill
+                employee_skill = EmployeeSkill(
+                    emp_id=skill_data['emp_id'],
+                    skill_id=skill_data['skill_id'],
+                    proficiency_level=skill_data['proficiency_level'],
+                    certified=skill_data.get('certified', False),
+                    certification_name=skill_data.get('certification_name'),
+                    certification_date=certification_date,
+                    expiry_date=expiry_date,
+                    last_assessed=last_assessed
+                )
+                
+                db.session.add(employee_skill)
+                created_skills.append(employee_skill)
+                
+            except Exception as e:
+                errors.append(f'Error processing skill data: {str(e)}')
+                continue
+        
+        # Commit all changes
+        db.session.commit()
+        
+        # Prepare response data
+        response_data = []
+        for emp_skill in created_skills:
+            emp_skill_dict = emp_skill.to_dict()
+            emp_skill_dict.update({
+                'employee_name': f"{emp_skill.employee.first_name} {emp_skill.employee.last_name}" if emp_skill.employee else "Unknown",
+                'skill_name': emp_skill.skill.skill_name if emp_skill.skill else "Unknown",
+                'skill_category': emp_skill.skill.skill_category if emp_skill.skill else "Unknown"
+            })
+            response_data.append(emp_skill_dict)
+        
+        logger.info(f'Bulk created {len(created_skills)} employee skills')
+        
+        return jsonify({
+            'message': f'Successfully created {len(created_skills)} employee skills',
+            'created_skills': response_data,
+            'total_created': len(created_skills),
+            'errors': errors if errors else None
+        }), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error bulk creating employee skills: {str(e)}')
+        return jsonify({
+            'error': 'Error bulk creating employee skills',
+            'code': 'BULK_CREATE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@employee_skill_bp.route('/matrix', methods=['GET'])
+@jwt_required()
+def get_skills_matrix():
+    """Get skills matrix data for all employees and skills"""
+    try:
+        # Get all employees
+        employees = Employee.query.all()
+        
+        # Get all skills
+        skills = Skill.query.all()
+        
+        # Get all employee skills
+        employee_skills = EmployeeSkill.query.all()
+        
+        # Create employee skill map for quick lookup
+        employee_skill_map = {}
+        for emp_skill in employee_skills:
+            key = f"{emp_skill.emp_id}_{emp_skill.skill_id}"
+            employee_skill_map[key] = emp_skill
+        
+        # Build matrix data
+        matrix_data = []
+        for employee in employees:
+            employee_row = {
+                'employee': employee.to_dict(),
+                'skills': []
+            }
+            
+            for skill in skills:
+                key = f"{employee.id}_{skill.skill_id}"
+                emp_skill = employee_skill_map.get(key)
+                
+                skill_data = {
+                    'skill': skill.to_dict(),
+                    'employee_skill': emp_skill.to_dict() if emp_skill else None
+                }
+                employee_row['skills'].append(skill_data)
+            
+            matrix_data.append(employee_row)
+        
+        return jsonify({
+            'matrix_data': matrix_data,
+            'employees': [emp.to_dict() for emp in employees],
+            'skills': [skill.to_dict() for skill in skills],
+            'total_employees': len(employees),
+            'total_skills': len(skills)
+        })
+        
+    except Exception as e:
+        logger.error(f'Error fetching skills matrix: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching skills matrix',
+            'code': 'MATRIX_FETCH_ERROR',
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500
 

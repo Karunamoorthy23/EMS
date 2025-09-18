@@ -204,22 +204,29 @@ const SixWeekForecastTab = memo(({
     const weeks = getWeekDates()
     const employeesByDept = getEmployeesByDepartment()
     
-    // Create CSV data
-    let csvContent = "Employee,Department,Designation"
-    weeks.forEach(week => {
-      csvContent += `,${week.label}`
-    })
-    csvContent += "\n"
+    // Create CSV data with detailed project information
+    let csvContent = "Employee Name,Department,Designation,Week,Project Name,Allocation %\n"
     
     Object.entries(employeesByDept).forEach(([department, deptEmployees]) => {
       deptEmployees.forEach(employee => {
-        csvContent += `"${employee.name}","${employee.department}","${employee.designation}"`
         weeks.forEach(week => {
           const weekAllocations = getEmployeeWeekAllocations(employee.id, week.start, week.end)
-          const weekTotal = getEmployeeWeekTotal(employee.id, week.start, week.end)
-          csvContent += `,"${weekTotal}%"`
+          
+          if (weekAllocations.length > 0) {
+            // Export each project allocation as a separate row
+            weekAllocations.forEach(allocation => {
+              const project = projects.find(p => p.id === allocation.project_id)
+              const projectName = project ? project.name : 'Unknown Project'
+              const employeeName = employee.name || `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
+              
+              csvContent += `"${employeeName}","${employee.department}","${employee.designation}","${week.label}","${projectName}","${allocation.allocation_percentage}%"\n`
+            })
+          } else {
+            // If no allocations, show as unallocated
+            const employeeName = employee.name || `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
+            csvContent += `"${employeeName}","${employee.department}","${employee.designation}","${week.label}","Unallocated","0%"\n`
+          }
         })
-        csvContent += "\n"
       })
     })
     
@@ -646,6 +653,7 @@ const AllocationEditModal = ({
     start_date: '',
     end_date: ''
   })
+  const [duplicateError, setDuplicateError] = useState('')
 
   // Initialize allocations when modal opens
   useEffect(() => {
@@ -669,7 +677,21 @@ const AllocationEditModal = ({
 
   const handleAddAllocation = () => {
     if (newAllocation.project_id && newAllocation.allocation_percentage > 0) {
-      const project = projects.find(p => p.id === parseInt(newAllocation.project_id))
+      const projectId = parseInt(newAllocation.project_id)
+      
+      // Check if project is already assigned to this employee
+      const isDuplicate = allocations.some(alloc => alloc.project_id === projectId)
+      
+      if (isDuplicate) {
+        const project = projects.find(p => p.id === projectId)
+        setDuplicateError(`Project "${project ? project.name : 'Unknown Project'}" is already assigned to this employee.`)
+        return
+      }
+      
+      // Clear any previous error
+      setDuplicateError('')
+      
+      const project = projects.find(p => p.id === projectId)
       const startDate = newAllocation.start_date || (editingAllocation.weekStart ? editingAllocation.weekStart.toISOString().split('T')[0] : '')
       const endDate = newAllocation.end_date || (editingAllocation.weekEnd ? editingAllocation.weekEnd.toISOString().split('T')[0] : '')
       
@@ -677,7 +699,7 @@ const AllocationEditModal = ({
       
       const newAlloc = {
         id: Date.now(), // Temporary ID
-        project_id: parseInt(newAllocation.project_id),
+        project_id: projectId,
         project_name: project ? project.name : 'Unknown Project',
         allocation_percentage: parseInt(newAllocation.allocation_percentage),
         role: newAllocation.role || 'Team Member',
@@ -699,6 +721,14 @@ const AllocationEditModal = ({
 
   const handleRemoveAllocation = (allocationId) => {
     setAllocations(prev => prev.filter(alloc => alloc.id !== allocationId))
+  }
+
+  const handleProjectChange = (projectId) => {
+    setNewAllocation({...newAllocation, project_id: projectId})
+    // Clear duplicate error when user changes project selection
+    if (duplicateError) {
+      setDuplicateError('')
+    }
   }
 
   const handleUpdateAllocation = (allocationId, updatedAllocation) => {
@@ -830,14 +860,35 @@ const AllocationEditModal = ({
               <label className="block text-sm font-medium text-slate-700 mb-1">Project</label>
               <select
                 value={newAllocation.project_id}
-                onChange={(e) => setNewAllocation({...newAllocation, project_id: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                onChange={(e) => handleProjectChange(e.target.value)}
+                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
+                  duplicateError 
+                    ? 'border-red-300 focus:ring-red-500' 
+                    : 'border-slate-300 focus:ring-blue-500'
+                }`}
               >
                 <option value="">Select Project</option>
-                {projects.map(project => (
-                  <option key={project.id} value={project.id}>{project.name}</option>
-                ))}
+                {projects.map(project => {
+                  const isAlreadyAssigned = allocations.some(alloc => alloc.project_id === project.id)
+                  return (
+                    <option 
+                      key={project.id} 
+                      value={project.id}
+                      disabled={isAlreadyAssigned}
+                    >
+                      {project.name}{isAlreadyAssigned ? ' (Already Assigned)' : ''}
+                    </option>
+                  )
+                })}
               </select>
+              {duplicateError && (
+                <p className="text-red-600 text-sm mt-1 flex items-center gap-1">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                  </svg>
+                  {duplicateError}
+                </p>
+              )}
             </div>
             
             <div>
@@ -866,7 +917,7 @@ const AllocationEditModal = ({
             <div className="flex items-end">
               <button
                 onClick={handleAddAllocation}
-                disabled={!newAllocation.project_id || newAllocation.allocation_percentage <= 0}
+                disabled={!newAllocation.project_id || newAllocation.allocation_percentage <= 0 || duplicateError}
                 className="w-full bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 Add Allocation

@@ -439,272 +439,288 @@ const CreateEmployee = () => {
             </div>
           </div>
 
-          {/* Billing Information Section */}
-          <div className="card-header border-t">
-            <h3 className="section-title">
-              <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
-                <svg className="w-4 h-4 text-green-600" fill="currentColor" viewBox="0 0 24 24">
-                  <path fillRule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zM9.75 6.75a.75.75 0 000 1.5h4.5a.75.75 0 000-1.5h-4.5zm0 3a.75.75 0 000 1.5h4.5a.75.75 0 000-1.5h-4.5zm0 3a.75.75 0 000 1.5h4.5a.75.75 0 000-1.5h-4.5z" clipRule="evenodd"/>
-                </svg>
-              </div>
-              Billing Information
-            </h3>
-          </div>
-          <div className="px-6 py-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">Billing Rate ($/hr)</label>
-              <input 
-                type="number" 
-                name="billingRate"
-                value={formData.billingRate}
-                onChange={handleInputChange}
-                className="input-field"
-                placeholder="0.00"
-                step="0.01"
-                min="0"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">Rate Effective Date</label>
-              <input 
-                type="date" 
-                name="rateEffectiveDate"
-                value={formData.rateEffectiveDate}
-                onChange={handleInputChange}
-                className="input-field"
-              />
-            </div>
-          </div>
-
-          {/* Skills & Expertise Section */}
-          <div className="card-header border-t">
-            <h3 className="section-title">
-              <div className="w-8 h-8 bg-emerald-100 rounded-lg flex items-center justify-center">
-                <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
-                </svg>
-              </div>
-              Skills & Expertise
-            </h3>
-          </div>
-          <div className="px-6 py-6 space-y-6">
-            {/* Add New Skill */}
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">Add Skills</label>
-              <div className="flex gap-2 mb-4">
-                <input
-                  type="text"
-                  value={newSkill}
-                  onChange={(e) => setNewSkill(e.target.value)}
-                  onKeyPress={handleSkillKeyPress}
-                  placeholder="Enter a skill (e.g., JavaScript, Project Management)"
-                  className="input-field flex-1"
-                />
-                <button
-                  type="button"
-                  onClick={addSkill}
-                  className="bg-emerald-600 text-white px-4 py-2 rounded-xl font-semibold hover:bg-emerald-700 transition-colors"
-                >
-                  Add
-                </button>
-              </div>
-
-              {/* Suggested Skills */}
-              <div className="mb-4">
-                <p className="text-sm text-slate-600 mb-2">Suggested skills:</p>
-                <div className="flex flex-wrap gap-2">
-                  {suggestedSkills
-                    .filter(skill => !formData.skills.includes(skill))
-                    .slice(0, 8)
-                    .map(skill => (
-                    <button
-                      key={skill}
-                      type="button"
-                      onClick={() => addSuggestedSkill(skill)}
-                      className="text-sm bg-slate-100 text-slate-700 px-3 py-1 rounded-full hover:bg-emerald-100 hover:text-emerald-700 transition-colors"
-                    >
-                      + {skill}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Current Skills */}
-              {formData.skills.length > 0 && (
-                <div>
-                  <p className="text-sm text-slate-600 mb-2">Added skills:</p>
-                  <div className="flex flex-wrap gap-2">
-                    {formData.skills.map((skill, index) => (
-                      <span
-                        key={index}
-                        className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full text-sm font-medium"
-                      >
-                        {skill}
-                        <button
-                          type="button"
-                          onClick={() => removeSkill(skill)}
-                          className="text-emerald-600 hover:text-emerald-800 ml-1"
-                        >
-                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
-                          </svg>
-                        </button>
-                      </span>
-                    ))}
+          {/* Billing Information Section - Hidden for now */}
+          {false && (
+            <>
+              <div className="card-header border-t">
+                <h3 className="section-title">
+                  <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
+                    <svg className="w-4 h-4 text-green-600" fill="currentColor" viewBox="0 0 24 24">
+                      <path fillRule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zM9.75 6.75a.75.75 0 000 1.5h4.5a.75.75 0 000-1.5h-4.5zm0 3a.75.75 0 000 1.5h4.5a.75.75 0 000-1.5h-4.5zm0 3a.75.75 0 000 1.5h4.5a.75.75 0 000-1.5h-4.5z" clipRule="evenodd"/>
+                    </svg>
                   </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Certifications Section */}
-          <div className="card-header border-t">
-            <h3 className="section-title">
-              <div className="w-8 h-8 bg-amber-100 rounded-lg flex items-center justify-center">
-                <svg className="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 004.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 003.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/>
-                </svg>
+                  Billing Information
+                </h3>
               </div>
-              Certifications
-            </h3>
-          </div>
-          <div className="px-6 py-6 space-y-6">
-            {/* Add New Certification */}
-            <div className="bg-slate-50 rounded-xl p-4 border">
-              <h4 className="text-sm font-semibold text-slate-700 mb-3">Add New Certification</h4>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="px-6 py-6 grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Certification Title</label>
-                  <input
-                    type="text"
-                    value={newCertification.title}
-                    onChange={(e) => setNewCertification(prev => ({ ...prev, title: e.target.value }))}
-                    placeholder="e.g., AWS Solutions Architect"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  <label className="block text-sm font-semibold text-slate-700 mb-2">Billing Rate ($/hr)</label>
+                  <input 
+                    type="number" 
+                    name="billingRate"
+                    value={formData.billingRate}
+                    onChange={handleInputChange}
+                    className="input-field"
+                    placeholder="0.00"
+                    step="0.01"
+                    min="0"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Issuing Organization</label>
-                  <input
-                    type="text"
-                    value={newCertification.issuer}
-                    onChange={(e) => setNewCertification(prev => ({ ...prev, issuer: e.target.value }))}
-                    placeholder="e.g., Amazon Web Services"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  <label className="block text-sm font-semibold text-slate-700 mb-2">Rate Effective Date</label>
+                  <input 
+                    type="date" 
+                    name="rateEffectiveDate"
+                    value={formData.rateEffectiveDate}
+                    onChange={handleInputChange}
+                    className="input-field"
                   />
                 </div>
-                <div className="flex gap-2">
-                  <div className="flex-1">
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Expiry Date (Optional)</label>
+              </div>
+            </>
+          )}
+
+          {/* Skills & Expertise Section - Hidden for now */}
+          {false && (
+            <>
+              <div className="card-header border-t">
+                <h3 className="section-title">
+                  <div className="w-8 h-8 bg-emerald-100 rounded-lg flex items-center justify-center">
+                    <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+                    </svg>
+                  </div>
+                  Skills & Expertise
+                </h3>
+              </div>
+              <div className="px-6 py-6 space-y-6">
+                {/* Add New Skill */}
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 mb-2">Add Skills</label>
+                  <div className="flex gap-2 mb-4">
                     <input
-                      type="month"
-                      value={newCertification.expiry}
-                      onChange={(e) => setNewCertification(prev => ({ ...prev, expiry: e.target.value }))}
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                      type="text"
+                      value={newSkill}
+                      onChange={(e) => setNewSkill(e.target.value)}
+                      onKeyPress={handleSkillKeyPress}
+                      placeholder="Enter a skill (e.g., JavaScript, Project Management)"
+                      className="input-field flex-1"
                     />
-                  </div>
-                  <div className="flex items-end">
                     <button
                       type="button"
-                      onClick={addCertification}
-                      className="bg-amber-600 text-white px-3 py-2 rounded-lg font-medium hover:bg-amber-700 transition-colors text-sm"
+                      onClick={addSkill}
+                      className="bg-emerald-600 text-white px-4 py-2 rounded-xl font-semibold hover:bg-emerald-700 transition-colors"
                     >
                       Add
                     </button>
                   </div>
-                </div>
-              </div>
-            </div>
 
-            {/* Current Certifications */}
-            {formData.certifications.length > 0 && (
-              <div>
-                <h4 className="text-sm font-semibold text-slate-700 mb-3">Current Certifications</h4>
-                <div className="space-y-3">
-                  {formData.certifications.map((cert, index) => (
-                    <div key={index} className="bg-white border border-slate-200 rounded-lg p-4 flex items-center justify-between">
-                      <div className="flex-1">
-                        <h5 className="font-semibold text-slate-900">{cert.title}</h5>
-                        <p className="text-sm text-slate-600">Issued by {cert.issuer}</p>
-                        {cert.expiry && (
-                          <p className="text-xs text-slate-500 mt-1">
-                            Expires: {new Date(cert.expiry).toLocaleDateString('en-US', { year: 'numeric', month: 'long' })}
-                          </p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => removeCertification(index)}
-                        className="text-slate-400 hover:text-red-600 p-1 transition-colors"
-                      >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                        </svg>
-                      </button>
+                  {/* Suggested Skills */}
+                  <div className="mb-4">
+                    <p className="text-sm text-slate-600 mb-2">Suggested skills:</p>
+                    <div className="flex flex-wrap gap-2">
+                      {suggestedSkills
+                        .filter(skill => !formData.skills.includes(skill))
+                        .slice(0, 8)
+                        .map(skill => (
+                        <button
+                          key={skill}
+                          type="button"
+                          onClick={() => addSuggestedSkill(skill)}
+                          className="text-sm bg-slate-100 text-slate-700 px-3 py-1 rounded-full hover:bg-emerald-100 hover:text-emerald-700 transition-colors"
+                        >
+                          + {skill}
+                        </button>
+                      ))}
                     </div>
-                  ))}
+                  </div>
+
+                  {/* Current Skills */}
+                  {formData.skills.length > 0 && (
+                    <div>
+                      <p className="text-sm text-slate-600 mb-2">Added skills:</p>
+                      <div className="flex flex-wrap gap-2">
+                        {formData.skills.map((skill, index) => (
+                          <span
+                            key={index}
+                            className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full text-sm font-medium"
+                          >
+                            {skill}
+                            <button
+                              type="button"
+                              onClick={() => removeSkill(skill)}
+                              className="text-emerald-600 hover:text-emerald-800 ml-1"
+                            >
+                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                              </svg>
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
-            )}
-          </div>
+            </>
+          )}
 
-          {/* Emergency Contact Section */}
-          <div className="card-header border-t">
-            <h3 className="section-title">
-              <div className="w-8 h-8 bg-red-100 rounded-lg flex items-center justify-center">
-                <svg className="w-4 h-4 text-red-600" fill="currentColor" viewBox="0 0 24 24">
-                  <path fillRule="evenodd" d="M9.401 3.003c1.155-2 4.043-2 5.197 0l7.355 12.748c1.154 2-.29 4.5-2.599 4.5H4.645c-2.309 0-3.752-2.5-2.598-4.5L9.4 3.003zM12 8.25a.75.75 0 01.75.75v3.75a.75.75 0 01-1.5 0V9a.75.75 0 01.75-.75zm0 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clipRule="evenodd"/>
-                </svg>
+          {/* Certifications Section - Hidden for now */}
+          {false && (
+            <>
+              <div className="card-header border-t">
+                <h3 className="section-title">
+                  <div className="w-8 h-8 bg-amber-100 rounded-lg flex items-center justify-center">
+                    <svg className="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 004.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 003.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/>
+                    </svg>
+                  </div>
+                  Certifications
+                </h3>
               </div>
-              Emergency Contact
-            </h3>
-          </div>
-          <div className="px-6 py-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">Contact Name</label>
-              <input 
-                type="text" 
-                name="emergencyContactName"
-                value={formData.emergencyContactName}
-                onChange={handleInputChange}
-                className="input-field"
-                placeholder="Emergency contact name"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">Relationship</label>
-              <input 
-                type="text" 
-                name="emergencyContactRelationship"
-                value={formData.emergencyContactRelationship}
-                onChange={handleInputChange}
-                className="input-field"
-                placeholder="Spouse, Parent, etc."
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">Contact Phone</label>
-              <input 
-                type="tel" 
-                name="emergencyContactPhone"
-                value={formData.emergencyContactPhone}
-                onChange={handleInputChange}
-                className="input-field"
-                placeholder="(555) 123-4567"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">Contact Email</label>
-              <input 
-                type="email" 
-                name="emergencyContactEmail"
-                value={formData.emergencyContactEmail}
-                onChange={handleInputChange}
-                className="input-field"
-                placeholder="contact@example.com"
-              />
-            </div>
-          </div>
+              <div className="px-6 py-6 space-y-6">
+                {/* Add New Certification */}
+                <div className="bg-slate-50 rounded-xl p-4 border">
+                  <h4 className="text-sm font-semibold text-slate-700 mb-3">Add New Certification</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Certification Title</label>
+                      <input
+                        type="text"
+                        value={newCertification.title}
+                        onChange={(e) => setNewCertification(prev => ({ ...prev, title: e.target.value }))}
+                        placeholder="e.g., AWS Solutions Architect"
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Issuing Organization</label>
+                      <input
+                        type="text"
+                        value={newCertification.issuer}
+                        onChange={(e) => setNewCertification(prev => ({ ...prev, issuer: e.target.value }))}
+                        placeholder="e.g., Amazon Web Services"
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <div className="flex-1">
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Expiry Date (Optional)</label>
+                        <input
+                          type="month"
+                          value={newCertification.expiry}
+                          onChange={(e) => setNewCertification(prev => ({ ...prev, expiry: e.target.value }))}
+                          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                        />
+                      </div>
+                      <div className="flex items-end">
+                        <button
+                          type="button"
+                          onClick={addCertification}
+                          className="bg-amber-600 text-white px-3 py-2 rounded-lg font-medium hover:bg-amber-700 transition-colors text-sm"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Current Certifications */}
+                {formData.certifications.length > 0 && (
+                  <div>
+                    <h4 className="text-sm font-semibold text-slate-700 mb-3">Current Certifications</h4>
+                    <div className="space-y-3">
+                      {formData.certifications.map((cert, index) => (
+                        <div key={index} className="bg-white border border-slate-200 rounded-lg p-4 flex items-center justify-between">
+                          <div className="flex-1">
+                            <h5 className="font-semibold text-slate-900">{cert.title}</h5>
+                            <p className="text-sm text-slate-600">Issued by {cert.issuer}</p>
+                            {cert.expiry && (
+                              <p className="text-xs text-slate-500 mt-1">
+                                Expires: {new Date(cert.expiry).toLocaleDateString('en-US', { year: 'numeric', month: 'long' })}
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeCertification(index)}
+                            className="text-slate-400 hover:text-red-600 p-1 transition-colors"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                            </svg>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Emergency Contact Section - Hidden for now */}
+          {false && (
+            <>
+              <div className="card-header border-t">
+                <h3 className="section-title">
+                  <div className="w-8 h-8 bg-red-100 rounded-lg flex items-center justify-center">
+                    <svg className="w-4 h-4 text-red-600" fill="currentColor" viewBox="0 0 24 24">
+                      <path fillRule="evenodd" d="M9.401 3.003c1.155-2 4.043-2 5.197 0l7.355 12.748c1.154 2-.29 4.5-2.599 4.5H4.645c-2.309 0-3.752-2.5-2.598-4.5L9.4 3.003zM12 8.25a.75.75 0 01.75.75v3.75a.75.75 0 01-1.5 0V9a.75.75 0 01.75-.75zm0 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clipRule="evenodd"/>
+                    </svg>
+                  </div>
+                  Emergency Contact
+                </h3>
+              </div>
+              <div className="px-6 py-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 mb-2">Contact Name</label>
+                  <input 
+                    type="text" 
+                    name="emergencyContactName"
+                    value={formData.emergencyContactName}
+                    onChange={handleInputChange}
+                    className="input-field"
+                    placeholder="Emergency contact name"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 mb-2">Relationship</label>
+                  <input 
+                    type="text" 
+                    name="emergencyContactRelationship"
+                    value={formData.emergencyContactRelationship}
+                    onChange={handleInputChange}
+                    className="input-field"
+                    placeholder="Spouse, Parent, etc."
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 mb-2">Contact Phone</label>
+                  <input 
+                    type="tel" 
+                    name="emergencyContactPhone"
+                    value={formData.emergencyContactPhone}
+                    onChange={handleInputChange}
+                    className="input-field"
+                    placeholder="(555) 123-4567"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 mb-2">Contact Email</label>
+                  <input 
+                    type="email" 
+                    name="emergencyContactEmail"
+                    value={formData.emergencyContactEmail}
+                    onChange={handleInputChange}
+                    className="input-field"
+                    placeholder="contact@example.com"
+                  />
+                </div>
+              </div>
+            </>
+          )}
 
           {/* Action Buttons */}
           <div className="px-6 py-6 bg-slate-50 rounded-b-2xl flex justify-end space-x-4 border-t border-slate-200">

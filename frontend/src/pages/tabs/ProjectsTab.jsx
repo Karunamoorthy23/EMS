@@ -96,7 +96,7 @@ const ProjectsTab = memo(({
     const uniqueEmployees = new Set(projectAllocations.map(alloc => alloc.employee_id))
     
     // Calculate average utilization
-    return uniqueEmployees.size > 0 ? Math.round(totalAllocation / uniqueEmployees.size) : 0
+    return uniqueEmployees.size > 0 ? (totalAllocation / uniqueEmployees.size) : 0
   }
 
   // Process team members to show only current week and deduplicate employees
@@ -808,7 +808,7 @@ const ProjectsTab = memo(({
                           const avgUtilization = calculateProjectAvgUtilization(project.id)
                           return (
                             <>
-                              <div className="text-sm text-slate-900">Avg: {avgUtilization}%</div>
+                              <div className="text-sm text-slate-900">Avg: {avgUtilization.toFixed(1)}%</div>
                               <div className="w-full bg-slate-200 rounded-full h-2 mt-1">
                                 <div 
                                   className={`h-2 rounded-full transition-all duration-300 ${

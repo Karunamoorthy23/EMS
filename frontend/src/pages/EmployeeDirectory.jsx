@@ -18,7 +18,8 @@ const EmployeeDirectory = ({
   const [filters, setFilters] = useState({
     department: '',
     location: '',
-    role: ''
+    role: '',
+    project: ''
   })
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
   const [showFilters, setShowFilters] = useState(false)
@@ -47,7 +48,7 @@ const EmployeeDirectory = ({
     }
   }
 
-  // Calculate average utilization for all employees in current week
+  // Calculate average utilization for all employees using AllocationAnalysis formula
   const calculateAverageUtilization = () => {
     if (!allEmployees || allEmployees.length === 0 || !weeklyAllocations || weeklyAllocations.length === 0) {
       return 0
@@ -65,27 +66,38 @@ const EmployeeDirectory = ({
       return allocationStart <= weekRange.end && allocationEnd >= weekRange.start
     }
 
-    let totalUtilization = 0
-    let employeeCount = 0
-
-    allEmployees.forEach(employee => {
-      // Get current week allocations for this employee
-      const employeeAllocations = weeklyAllocations.filter(
-        alloc => alloc.employee_id === employee.id && 
-                  alloc.status === 'Active' &&
-                  isAllocationInCurrentWeek(alloc)
-      )
-      
-      // Calculate total allocation percentage for this employee
-      const employeeTotalAllocation = employeeAllocations.reduce((total, alloc) => {
-        return total + (alloc.allocation_percentage || 0)
-      }, 0)
-      
-      totalUtilization += employeeTotalAllocation
-      employeeCount++
+    // Group allocations by employee (matching AllocationAnalysis approach)
+    const employeeAllocations = {}
+    weeklyAllocations.forEach(allocation => {
+      if (allocation.status === 'Active' && isAllocationInCurrentWeek(allocation)) {
+        if (!employeeAllocations[allocation.employee_id]) {
+          employeeAllocations[allocation.employee_id] = []
+        }
+        employeeAllocations[allocation.employee_id].push(allocation)
+      }
     })
 
-    return employeeCount > 0 ? Math.round(totalUtilization / employeeCount) : 0
+    let totalAllocationPercentage = 0
+    let employeesWithAllocations = 0
+
+    // Process each employee (matching AllocationAnalysis approach)
+    allEmployees.forEach(employee => {
+      const allocations = employeeAllocations[employee.id] || []
+      
+      if (allocations.length > 0) {
+        employeesWithAllocations++
+        
+        // Calculate total allocation for this employee
+        const totalAllocation = allocations.reduce((sum, alloc) => {
+          return sum + (alloc.allocation_percentage || 0)
+        }, 0)
+
+        totalAllocationPercentage += totalAllocation
+      }
+    })
+
+    // Overall Utilization = Sum of all employee allocation percentages ÷ Total employees
+    return allEmployees.length > 0 ? (totalAllocationPercentage / allEmployees.length) : 0
   }
 
   // Check if allocation overlaps with current week
@@ -176,6 +188,20 @@ const EmployeeDirectory = ({
     try {
       let filtered = searchEmployees(searchTerm, filters) || []
 
+      // Apply project filter if specified
+      if (filters.project && projects && weeklyAllocations) {
+        const projectId = parseInt(filters.project)
+        const projectAllocations = weeklyAllocations.filter(alloc => 
+          alloc.project_id === projectId && alloc.status === 'Active'
+        )
+        const employeeIdsInProject = new Set(projectAllocations.map(alloc => alloc.employee_id))
+        
+        filtered = filtered.filter(emp => {
+          const empId = emp.id || emp.employee_id || emp.employeeId
+          return employeeIdsInProject.has(parseInt(empId))
+        })
+      }
+
       // Apply sorting
       if (sortConfig.key) {
         filtered.sort((a, b) => {
@@ -226,7 +252,7 @@ const EmployeeDirectory = ({
       console.error('Error in filteredAndSortedEmployees:', error)
       return []
     }
-  }, [searchTerm, filters, sortConfig, searchEmployees])
+  }, [searchTerm, filters, sortConfig, searchEmployees, projects, weeklyAllocations])
 
   // Debug filter state
   useEffect(() => {
@@ -584,7 +610,7 @@ const EmployeeDirectory = ({
                   ) : allocationError ? (
                     <span className="text-sm text-red-400">Error</span>
                   ) : (
-                    `${calculateAverageUtilization()}%`
+                    `${calculateAverageUtilization().toFixed(1)}%`
                   )}
                 </p>
               </div>
@@ -754,8 +780,15 @@ const EmployeeDirectory = ({
                   {/* All Projects Filter */}
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">All Projects</label>
-                    <select className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <select 
+                      value={filters.project}
+                      onChange={(e) => setFilters({...filters, project: e.target.value})}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
                       <option value="">All Projects</option>
+                      {projects.map(project => (
+                        <option key={project.id} value={project.id}>{project.name}</option>
+                      ))}
                     </select>
                   </div>
                   

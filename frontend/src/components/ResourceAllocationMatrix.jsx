@@ -290,7 +290,8 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
           const allocation = getEmployeeProjectAllocation(employee.id, index)
           const allocationDetails = getEmployeeProjectAllocationDetails(employee.id, index)
           if (allocation > 0 && allocationDetails) {
-            csvContent += `,"${allocation}% (${allocationDetails.project ? getProjectName(allocationDetails.project_id) : 'Unknown'})"`
+            const projectName = getProjectName(allocationDetails.project_id)
+            csvContent += `,"${allocation}% (${projectName})"`
           } else {
             csvContent += `,"-"`
           }

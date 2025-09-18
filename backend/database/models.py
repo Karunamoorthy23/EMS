@@ -303,7 +303,7 @@ class EmployeeSkill(db.Model):
     __table_args__ = (
         db.UniqueConstraint('emp_id', 'skill_id', name='unique_employee_skill'),
         db.CheckConstraint("proficiency_level IN ('Beginner', 'Intermediate', 'Advanced', 'Expert')", name='chk_proficiency_level'),
-        db.CheckConstraint("skill_category IN ('Hard Skill', 'Soft Skill')", name='chk_skill_category')
+        db.CheckConstraint("skill_category IN ('Hard Skill', 'Soft Skill', 'Certification')", name='chk_skill_category')
     )
     
     def to_dict(self):

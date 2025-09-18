@@ -59,7 +59,7 @@ def create_skill():
                 }), 400
         
         # Validate skill category
-        valid_categories = ['Hard Skill', 'Soft Skill']
+        valid_categories = ['Hard Skill', 'Soft Skill', 'Certification']
         if data['skill_category'] not in valid_categories:
             return jsonify({
                 'error': f'skill_category must be one of: {", ".join(valid_categories)}',
@@ -118,7 +118,7 @@ def update_skill(skill_id):
         
         # Validate skill category if provided
         if 'skill_category' in data:
-            valid_categories = ['Hard Skill', 'Soft Skill']
+            valid_categories = ['Hard Skill', 'Soft Skill', 'Certification']
             if data['skill_category'] not in valid_categories:
                 return jsonify({
                     'error': f'skill_category must be one of: {", ".join(valid_categories)}',

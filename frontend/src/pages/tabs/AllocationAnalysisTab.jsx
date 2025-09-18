@@ -2,27 +2,18 @@ import React, { useState, useEffect, memo, useMemo } from 'react'
 import { getCookie } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
 import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  Title,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
   Tooltip,
   Legend,
-  ArcElement,
-} from 'chart.js'
-import { Bar, Doughnut } from 'react-chartjs-2'
-
-// Register Chart.js components
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  Title,
-  Tooltip,
-  Legend,
-  ArcElement
-)
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell
+} from 'recharts'
 
 const AllocationAnalysisTab = memo(({ 
   employees, 
@@ -114,10 +105,63 @@ const AllocationAnalysisTab = memo(({
           (project.name && project.name.toLowerCase().includes(searchTerm.toLowerCase()))
         
         // Analytics-specific filters
-        const matchesTimePeriod = !filters.time_period || true // TODO: Implement time period filtering
-        const matchesEfficiency = !filters.efficiency || true // TODO: Implement efficiency filtering
-        const matchesAnalysisType = !filters.analysis_type || true // TODO: Implement analysis type filtering
-        const matchesMetric = !filters.metric || true // TODO: Implement metric filtering
+        const matchesTimePeriod = !filters.time_period || (() => {
+          if (!filters.time_period) return true
+          
+          const now = new Date()
+          const allocationStart = new Date(allocation.start_date)
+          const allocationEnd = allocation.end_date ? new Date(allocation.end_date) : new Date()
+          
+          switch (filters.time_period) {
+            case 'week':
+              const weekStart = new Date(now)
+              weekStart.setDate(now.getDate() - now.getDay()) // Start of current week
+              return allocationEnd >= weekStart && allocationStart <= now
+              
+            case 'month':
+              const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+              return allocationEnd >= monthStart && allocationStart <= now
+              
+            case 'quarter':
+              const currentQuarter = Math.floor(now.getMonth() / 3)
+              const quarterStart = new Date(now.getFullYear(), currentQuarter * 3, 1)
+              return allocationEnd >= quarterStart && allocationStart <= now
+              
+            case 'year':
+              const yearStart = new Date(now.getFullYear(), 0, 1)
+              return allocationEnd >= yearStart && allocationStart <= now
+              
+            default:
+              return true
+          }
+        })()
+        
+        const matchesEfficiency = !filters.efficiency || (() => {
+          if (!filters.efficiency) return true
+          
+          // Calculate employee's total allocation percentage
+          const employeeAllocations = weeklyAllocations.filter(alloc => 
+            alloc.employee_id === allocation.employee_id && alloc.status === 'Active'
+          )
+          const totalAllocation = employeeAllocations.reduce((sum, alloc) => 
+            sum + (alloc.allocation_percentage || 0), 0
+          )
+          
+          switch (filters.efficiency) {
+            case 'low':
+              return totalAllocation >= 0 && totalAllocation <= 50
+            case 'medium':
+              return totalAllocation > 50 && totalAllocation <= 80
+            case 'high':
+              return totalAllocation > 80 && totalAllocation <= 100
+            default:
+              return true
+          }
+        })()
+        
+        const matchesAnalysisType = !filters.analysis_type || true // Analysis type is more about display, not filtering
+        
+        const matchesMetric = !filters.metric || true // Metric is more about display, not filtering
         
         return matchesSearch && matchesTimePeriod && matchesEfficiency && matchesAnalysisType && matchesMetric
       } catch (error) {
@@ -129,14 +173,15 @@ const AllocationAnalysisTab = memo(({
 
   // Calculate key metrics
   const analyticsMetrics = useMemo(() => {
-    if (!filteredAllocations.length || !employees.length) {
+    if (!employees.length) {
       return {
         overallUtilization: 0,
         billableUtilization: 0,
         overAllocatedCount: 0,
         benchCapacityPercentage: 0,
         totalEmployees: employees.length,
-        activeAllocations: 0
+        activeAllocations: 0,
+        employeesWithAllocations: 0
       }
     }
 
@@ -154,40 +199,40 @@ const AllocationAnalysisTab = memo(({
     let totalBillableAllocationPercentage = 0
     let overAllocatedCount = 0
     let employeesWithAllocations = 0
-    let totalBillableAllocations = 0
+    let hasBillableData = false
 
-    Object.entries(employeeAllocations).forEach(([employeeId, allocations]) => {
-      const employee = employees.find(emp => emp.id === parseInt(employeeId))
-      if (!employee) return
-
-      employeesWithAllocations++
+    // Process each employee
+    employees.forEach(employee => {
+      const allocations = employeeAllocations[employee.id] || []
       
-      // Calculate total allocation for this employee
-      const totalAllocation = allocations.reduce((sum, alloc) => {
-        if (alloc.status === 'Active') {
-          return sum + (alloc.allocation_percentage || 0)
+      if (allocations.length > 0) {
+        employeesWithAllocations++
+        
+        // Calculate total allocation for this employee
+        const totalAllocation = allocations.reduce((sum, alloc) => {
+          if (alloc.status === 'Active') {
+            return sum + (alloc.allocation_percentage || 0)
+          }
+          return sum
+        }, 0)
+
+        totalAllocationPercentage += totalAllocation
+
+        // Calculate billable allocation
+        const billableAllocation = allocations.reduce((sum, alloc) => {
+          if (alloc.status === 'Active' && alloc.billable) {
+            hasBillableData = true
+            return sum + (alloc.allocation_percentage || 0)
+          }
+          return sum
+        }, 0)
+
+        totalBillableAllocationPercentage += billableAllocation
+
+        // Check for over-allocation
+        if (totalAllocation > 100) {
+          overAllocatedCount++
         }
-        return sum
-      }, 0)
-
-      totalAllocationPercentage += totalAllocation
-
-      // Calculate billable allocation
-      const billableAllocation = allocations.reduce((sum, alloc) => {
-        if (alloc.status === 'Active' && alloc.billable) {
-          return sum + (alloc.allocation_percentage || 0)
-        }
-        return sum
-      }, 0)
-
-      totalBillableAllocationPercentage += billableAllocation
-      if (allocations.some(alloc => alloc.billable)) {
-        totalBillableAllocations++
-      }
-
-      // Check for over-allocation
-      if (totalAllocation > 100) {
-        overAllocatedCount++
       }
     })
 
@@ -196,8 +241,10 @@ const AllocationAnalysisTab = memo(({
     const employeesWithNoAllocations = totalEmployees - employeesWithAllocations
 
     return {
-      overallUtilization: employeesWithAllocations > 0 ? (totalAllocationPercentage / employeesWithAllocations) : 0,
-      billableUtilization: employeesWithAllocations > 0 ? (totalBillableAllocationPercentage / employeesWithAllocations) : 0,
+      // Overall Utilization = Sum of all employee allocation percentages ÷ Total employees
+      overallUtilization: totalEmployees > 0 ? (totalAllocationPercentage / totalEmployees) : 0,
+      // Billable Utilization = 0% if no billing data exists, otherwise calculate normally
+      billableUtilization: hasBillableData && totalEmployees > 0 ? (totalBillableAllocationPercentage / totalEmployees) : 0,
       overAllocatedCount,
       benchCapacityPercentage: totalEmployees > 0 ? (employeesWithNoAllocations / totalEmployees) * 100 : 0,
       totalEmployees,
@@ -210,34 +257,54 @@ const AllocationAnalysisTab = memo(({
   const departmentUtilization = useMemo(() => {
     const deptStats = {}
     
+    // Initialize department stats with all employees
     employees.forEach(employee => {
       const dept = employee.department || 'Unknown'
       if (!deptStats[dept]) {
         deptStats[dept] = {
           totalEmployees: 0,
           totalAllocation: 0,
-          employeesWithAllocations: 0
+          employeesWithAllocations: new Set()
         }
       }
       deptStats[dept].totalEmployees++
     })
 
+    // Group allocations by employee first
+    const employeeAllocations = {}
     filteredAllocations.forEach(allocation => {
-      const employee = employees.find(emp => emp.id === allocation.employee_id)
-      if (!employee) return
-      
+      if (!employeeAllocations[allocation.employee_id]) {
+        employeeAllocations[allocation.employee_id] = []
+      }
+      employeeAllocations[allocation.employee_id].push(allocation)
+    })
+
+    // Calculate department utilization based on employee totals
+    employees.forEach(employee => {
       const dept = employee.department || 'Unknown'
-      if (allocation.status === 'Active') {
-        deptStats[dept].totalAllocation += allocation.allocation_percentage || 0
-        deptStats[dept].employeesWithAllocations++
+      const allocations = employeeAllocations[employee.id] || []
+      
+      if (allocations.length > 0) {
+        // Calculate total allocation for this employee
+        const totalAllocation = allocations.reduce((sum, alloc) => {
+          if (alloc.status === 'Active') {
+            return sum + (alloc.allocation_percentage || 0)
+          }
+          return sum
+        }, 0)
+
+        deptStats[dept].totalAllocation += totalAllocation
+        deptStats[dept].employeesWithAllocations.add(employee.id)
       }
     })
 
+    // Return all departments, even those with 0% utilization
     return Object.entries(deptStats).map(([dept, stats]) => ({
       department: dept,
-      utilization: stats.employeesWithAllocations > 0 ? (stats.totalAllocation / stats.employeesWithAllocations) : 0,
+      // Department utilization = Total allocation in department ÷ Total employees in department
+      utilization: stats.totalEmployees > 0 ? (stats.totalAllocation / stats.totalEmployees) : 0,
       totalEmployees: stats.totalEmployees,
-      employeesWithAllocations: stats.employeesWithAllocations
+      employeesWithAllocations: stats.employeesWithAllocations.size
     })).sort((a, b) => b.utilization - a.utilization)
   }, [filteredAllocations, employees])
 
@@ -278,96 +345,72 @@ const AllocationAnalysisTab = memo(({
   }, [filteredAllocations])
 
 
-  // Chart data for department utilization
-  const departmentChartData = {
-    labels: departmentUtilization.map(dept => dept.department),
-    datasets: [
-      {
-        label: 'Utilization %',
-        data: departmentUtilization.map(dept => dept.utilization),
-        backgroundColor: [
-          'rgba(59, 130, 246, 0.8)',
-          'rgba(16, 185, 129, 0.8)',
-          'rgba(245, 158, 11, 0.8)',
-          'rgba(239, 68, 68, 0.8)',
-          'rgba(139, 92, 246, 0.8)',
-          'rgba(236, 72, 153, 0.8)',
-        ],
-        borderColor: [
-          'rgba(59, 130, 246, 1)',
-          'rgba(16, 185, 129, 1)',
-          'rgba(245, 158, 11, 1)',
-          'rgba(239, 68, 68, 1)',
-          'rgba(139, 92, 246, 1)',
-          'rgba(236, 72, 153, 1)',
-        ],
-        borderWidth: 1,
-      },
-    ],
+  // Chart data for department utilization (Recharts format)
+  const departmentChartData = departmentUtilization.map((dept, index) => ({
+    department: dept.department,
+    utilization: dept.utilization,
+    employees: dept.totalEmployees,
+    employeesWithAllocations: dept.employeesWithAllocations,
+    fill: [
+      '#3B82F6', // Blue
+      '#10B981', // Green
+      '#F59E0B', // Yellow
+      '#EF4444', // Red
+      '#8B5CF6', // Purple
+      '#EC4899', // Pink
+      '#22C55E', // Emerald
+      '#FB923C', // Orange
+    ][index % 8]
+  }))
+
+  // Debug logging
+  console.log('Department Utilization Data:', departmentUtilization)
+  console.log('Department Chart Data:', departmentChartData)
+
+  // Chart data for allocation distribution (Recharts format)
+  const distributionChartData = Object.entries(allocationDistribution).map(([range, count], index) => ({
+    range,
+    count,
+    fill: [
+      '#22C55E', // Green
+      '#3B82F6', // Blue
+      '#F59E0B', // Yellow
+      '#EF4444', // Red
+      '#8B5CF6', // Purple
+    ][index % 5]
+  }))
+
+  // Custom tooltip for department chart
+  const DepartmentTooltip = ({ active, payload, label }) => {
+    if (active && payload && payload.length) {
+      const data = payload[0].payload
+      return (
+        <div className="bg-slate-800 text-white p-3 rounded-lg shadow-lg border border-slate-600">
+          <p className="font-semibold">{label}</p>
+          <p className="text-blue-300">Utilization: {data.utilization.toFixed(1)}%</p>
+          <p className="text-green-300">Total Employees: {data.employees}</p>
+          <p className="text-yellow-300">With Allocations: {data.employeesWithAllocations}</p>
+        </div>
+      )
+    }
+    return null
   }
 
-  // Chart data for allocation distribution
-  const distributionChartData = {
-    labels: Object.keys(allocationDistribution),
-    datasets: [
-      {
-        data: Object.values(allocationDistribution),
-        backgroundColor: [
-          'rgba(34, 197, 94, 0.8)',
-          'rgba(59, 130, 246, 0.8)',
-          'rgba(245, 158, 11, 0.8)',
-          'rgba(239, 68, 68, 0.8)',
-          'rgba(139, 92, 246, 0.8)',
-        ],
-        borderColor: [
-          'rgba(34, 197, 94, 1)',
-          'rgba(59, 130, 246, 1)',
-          'rgba(245, 158, 11, 1)',
-          'rgba(239, 68, 68, 1)',
-          'rgba(139, 92, 246, 1)',
-        ],
-        borderWidth: 1,
-      },
-    ],
-  }
-
-  const chartOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: {
-        position: 'top',
-      },
-      title: {
-        display: true,
-        text: 'Department Utilization',
-      },
-    },
-    scales: {
-      y: {
-        beginAtZero: true,
-        max: 100,
-        ticks: {
-          callback: function(value) {
-            return value + '%'
-          }
-        }
-      },
-    },
-  }
-
-  const distributionChartOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: {
-        position: 'bottom',
-      },
-      title: {
-        display: true,
-        text: 'Allocation Distribution',
-      },
-    },
+  // Custom tooltip for distribution chart
+  const DistributionTooltip = ({ active, payload }) => {
+    if (active && payload && payload.length) {
+      const data = payload[0].payload
+      const total = distributionChartData.reduce((sum, item) => sum + item.count, 0)
+      const percentage = ((data.count / total) * 100).toFixed(1)
+      return (
+        <div className="bg-slate-800 text-white p-3 rounded-lg shadow-lg border border-slate-600">
+          <p className="font-semibold">{data.range}</p>
+          <p className="text-blue-300">Employees: {data.count}</p>
+          <p className="text-green-300">Percentage: {percentage}%</p>
+        </div>
+      )
+    }
+    return null
   }
 
   // Export function
@@ -448,67 +491,67 @@ const AllocationAnalysisTab = memo(({
       {/* Dashboard Content */}
       <div className="p-6 space-y-6">
         {/* Executive Summary */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="bg-white p-6 rounded-lg border border-slate-200">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="bg-gradient-to-br from-blue-50 to-blue-100 p-6 rounded-xl border border-blue-200 shadow-sm">
             <div className="flex items-center">
               <div className="flex-shrink-0">
-                <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
-                  <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div className="w-12 h-12 bg-blue-200 rounded-xl flex items-center justify-center shadow-sm">
+                  <svg className="w-6 h-6 text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
                   </svg>
                 </div>
               </div>
               <div className="ml-4">
-                <p className="text-sm font-medium text-slate-600">Overall Utilization</p>
-                <p className="text-2xl font-semibold text-slate-900">{analyticsMetrics.overallUtilization.toFixed(1)}%</p>
+                <p className="text-sm font-medium text-blue-700">Overall Utilization</p>
+                <p className="text-2xl font-bold text-blue-900">{analyticsMetrics.overallUtilization.toFixed(1)}%</p>
               </div>
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-lg border border-slate-200">
+          {/* <div className="bg-gradient-to-br from-green-50 to-green-100 p-6 rounded-xl border border-green-200 shadow-sm">
             <div className="flex items-center">
               <div className="flex-shrink-0">
-                <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
-                  <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div className="w-12 h-12 bg-green-200 rounded-xl flex items-center justify-center shadow-sm">
+                  <svg className="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
                   </svg>
                 </div>
               </div>
               <div className="ml-4">
-                <p className="text-sm font-medium text-slate-600">Billable Utilization</p>
-                <p className="text-2xl font-semibold text-slate-900">{analyticsMetrics.billableUtilization.toFixed(1)}%</p>
+                <p className="text-sm font-medium text-green-700">Billable Utilization</p>
+                <p className="text-2xl font-bold text-green-900">{analyticsMetrics.billableUtilization.toFixed(1)}%</p>
               </div>
             </div>
-          </div>
+          </div> */}
 
-          <div className="bg-white p-6 rounded-lg border border-slate-200">
+          <div className="bg-gradient-to-br from-red-50 to-red-100 p-6 rounded-xl border border-red-200 shadow-sm">
             <div className="flex items-center">
               <div className="flex-shrink-0">
-                <div className="w-8 h-8 bg-red-100 rounded-lg flex items-center justify-center">
-                  <svg className="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div className="w-12 h-12 bg-red-200 rounded-xl flex items-center justify-center shadow-sm">
+                  <svg className="w-6 h-6 text-red-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
                   </svg>
                 </div>
               </div>
               <div className="ml-4">
-                <p className="text-sm font-medium text-slate-600">Over-allocated Resources</p>
-                <p className="text-2xl font-semibold text-slate-900">{analyticsMetrics.overAllocatedCount}</p>
+                <p className="text-sm font-medium text-red-700">Over-allocated Resources</p>
+                <p className="text-2xl font-bold text-red-900">{analyticsMetrics.overAllocatedCount}</p>
               </div>
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-lg border border-slate-200">
+          <div className="bg-gradient-to-br from-yellow-50 to-yellow-100 p-6 rounded-xl border border-yellow-200 shadow-sm">
             <div className="flex items-center">
               <div className="flex-shrink-0">
-                <div className="w-8 h-8 bg-yellow-100 rounded-lg flex items-center justify-center">
-                  <svg className="w-5 h-5 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div className="w-12 h-12 bg-yellow-200 rounded-xl flex items-center justify-center shadow-sm">
+                  <svg className="w-6 h-6 text-yellow-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                   </svg>
                 </div>
               </div>
               <div className="ml-4">
-                <p className="text-sm font-medium text-slate-600">Bench Capacity</p>
-                <p className="text-2xl font-semibold text-slate-900">{analyticsMetrics.benchCapacityPercentage.toFixed(1)}%</p>
+                <p className="text-sm font-medium text-yellow-700">Bench Capacity</p>
+                <p className="text-2xl font-bold text-yellow-900">{analyticsMetrics.benchCapacityPercentage.toFixed(1)}%</p>
               </div>
             </div>
           </div>
@@ -517,24 +560,96 @@ const AllocationAnalysisTab = memo(({
         {/* Charts Section */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Department Utilization Chart */}
-          <div className="bg-white p-6 rounded-lg border border-slate-200">
-            <h3 className="text-lg font-semibold text-slate-900 mb-4">Utilization by Department</h3>
+          <div className="bg-gradient-to-br from-slate-50 to-white p-6 rounded-xl border border-slate-200 shadow-sm">
+            <div className="flex items-center mb-6">
+              <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center mr-3">
+                <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                </svg>
+              </div>
+              <h3 className="text-lg font-semibold text-slate-900">Utilization by Department</h3>
+            </div>
             <div className="h-80">
-              <Bar data={departmentChartData} options={chartOptions} />
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart 
+                  data={departmentChartData} 
+                  margin={{ top: 20, right: 30, left: 20, bottom: 60 }}
+                  barCategoryGap="20%"
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis 
+                    dataKey="department" 
+                    tick={{ fontSize: 11, fill: '#64748b' }}
+                    axisLine={{ stroke: '#e2e8f0' }}
+                    angle={-45}
+                    textAnchor="end"
+                    height={80}
+                    interval={0}
+                  />
+                  <YAxis 
+                    tick={{ fontSize: 12, fill: '#64748b' }}
+                    axisLine={{ stroke: '#e2e8f0' }}
+                    domain={[0, 100]}
+                    tickFormatter={(value) => `${value}%`}
+                  />
+                  <Tooltip content={<DepartmentTooltip />} />
+                  <Bar 
+                    dataKey="utilization" 
+                    radius={[4, 4, 0, 0]}
+                    stroke="#1e293b"
+                    strokeWidth={1}
+                  >
+                    {departmentChartData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.fill} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
             </div>
           </div>
 
           {/* Allocation Distribution Chart */}
-          <div className="bg-white p-6 rounded-lg border border-slate-200">
-            <h3 className="text-lg font-semibold text-slate-900 mb-4">Allocation Distribution</h3>
+          <div className="bg-gradient-to-br from-slate-50 to-white p-6 rounded-xl border border-slate-200 shadow-sm">
+            <div className="flex items-center mb-6">
+              <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center mr-3">
+                <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z" />
+                </svg>
+              </div>
+              <h3 className="text-lg font-semibold text-slate-900">Allocation Distribution</h3>
+            </div>
             <div className="h-80">
-              <Doughnut data={distributionChartData} options={distributionChartOptions} />
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={distributionChartData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={60}
+                    outerRadius={120}
+                    dataKey="count"
+                  >
+                    {distributionChartData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.fill} />
+                    ))}
+                  </Pie>
+                  <Tooltip content={<DistributionTooltip />} />
+                  <Legend 
+                    verticalAlign="bottom" 
+                    height={36}
+                    iconType="circle"
+                    wrapperStyle={{ fontSize: '12px', color: '#64748b' }}
+                    formatter={(value, entry) => entry.payload.range}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
             </div>
           </div>
         </div>
 
         {/* Additional Metrics */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="bg-white p-6 rounded-lg border border-slate-200">
             <h4 className="text-sm font-medium text-slate-600 mb-2">Total Employees</h4>
             <p className="text-3xl font-bold text-slate-900">{analyticsMetrics.totalEmployees}</p>
@@ -556,7 +671,7 @@ const AllocationAnalysisTab = memo(({
               {filteredAllocations.length} allocations found
             </p>
           </div>
-        </div>
+        </div> */}
 
         {/* Department Details Table */}
         {departmentUtilization.length > 0 && (

@@ -598,35 +598,72 @@ const Projects = () => {
                 )}
                 {currentView === 'matrix' && (
                   <>
-                    <div className="bg-yellow-50 rounded-lg px-4 py-2 border border-yellow-200">
-                      <div className="text-sm font-medium text-yellow-600">Resource Utilization</div>
-                      <div className="text-lg font-bold text-yellow-900">
-                        {(() => {
-                          const totalUtilization = employees.reduce((sum, emp) => {
-                            const empAllocations = weeklyAllocations.filter(alloc => alloc.employee_id === emp.id && alloc.status === 'Active')
-                            const empTotal = empAllocations.reduce((total, alloc) => total + (alloc.allocation_percentage || 0), 0)
-                            return sum + empTotal
-                          }, 0)
-                          return employees.length > 0 ? Math.round(totalUtilization / employees.length) : 0
-                        })()}%
-                      </div>
-                    </div>
                     <div className="bg-red-50 rounded-lg px-4 py-2 border border-red-200">
                       <div className="text-sm font-medium text-red-600">Over Allocated Count</div>
                       <div className="text-lg font-bold text-red-900">
                         {(() => {
-                          const overAllocatedCount = employees.filter(emp => {
-                            const empAllocations = weeklyAllocations.filter(alloc => alloc.employee_id === emp.id && alloc.status === 'Active')
-                            const empTotal = empAllocations.reduce((total, alloc) => total + (alloc.allocation_percentage || 0), 0)
-                            return empTotal > 100
-                          }).length
+                          // Use ResourceAllocationMatrix current week filtering logic for consistency
+                          const getCurrentWeekRange = () => {
+                            const today = new Date()
+                            const currentWeekStart = new Date(today)
+                            currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
+                            const currentWeekEnd = new Date(currentWeekStart)
+                            currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
+                            
+                            return {
+                              start: currentWeekStart,
+                              end: currentWeekEnd
+                            }
+                          }
+
+                          const isAllocationInCurrentWeek = (allocation) => {
+                            if (!allocation.start_date || !allocation.end_date) return false
+                            
+                            const weekRange = getCurrentWeekRange()
+                            const allocationStart = new Date(allocation.start_date)
+                            const allocationEnd = new Date(allocation.end_date)
+                            
+                            return allocationStart <= weekRange.end && allocationEnd >= weekRange.start
+                          }
+
+                          // Filter to current week allocations only (matching ResourceAllocationMatrix)
+                          const currentWeekAllocations = weeklyAllocations.filter(allocation => 
+                            allocation.status === 'Active' && isAllocationInCurrentWeek(allocation)
+                          )
+
+                          // Group allocations by employee
+                          const employeeAllocations = {}
+                          currentWeekAllocations.forEach(allocation => {
+                            if (!employeeAllocations[allocation.employee_id]) {
+                              employeeAllocations[allocation.employee_id] = []
+                            }
+                            employeeAllocations[allocation.employee_id].push(allocation)
+                          })
+
+                          let overAllocatedCount = 0
+                          employees.forEach(employee => {
+                            const allocations = employeeAllocations[employee.id] || []
+                            
+                            if (allocations.length > 0) {
+                              // Calculate total allocation for this employee
+                              const totalAllocation = allocations.reduce((sum, alloc) => {
+                                return sum + (alloc.allocation_percentage || 0)
+                              }, 0)
+
+                              // Check for over-allocation
+                              if (totalAllocation > 100) {
+                                overAllocatedCount++
+                              }
+                            }
+                          })
+                          
                           return overAllocatedCount
                         })()}
                       </div>
                     </div>
                   </>
                 )}
-                {currentView === 'analytics' && (
+                {/* {currentView === 'analytics' && (
                   <>
                     <div className="bg-purple-50 rounded-lg px-4 py-2 border border-purple-200">
                       <div className="text-sm font-medium text-purple-600">Allocation Efficiency</div>
@@ -637,7 +674,7 @@ const Projects = () => {
                       <div className="text-lg font-bold text-indigo-900">3</div>
                     </div>
                   </>
-                )}
+                )} */}
               </div>
             </div>
           </div>

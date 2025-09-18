@@ -68,6 +68,68 @@ const ProjectDetails = () => {
     }
   }
 
+  // Get current week date range
+  const getCurrentWeekRange = () => {
+    const today = new Date()
+    const currentWeekStart = new Date(today)
+    currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
+    const currentWeekEnd = new Date(currentWeekStart)
+    currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
+    
+    return {
+      start: currentWeekStart,
+      end: currentWeekEnd
+    }
+  }
+
+  // Process team members to show only current week and deduplicate employees
+  const getCurrentWeekTeamMembers = () => {
+    if (!teamMembers || teamMembers.length === 0) {
+      return []
+    }
+
+    const weekRange = getCurrentWeekRange()
+    
+    // Check if allocation overlaps with current week
+    const isAllocationInCurrentWeek = (allocation) => {
+      if (!allocation.start_date || !allocation.end_date) return false
+      
+      const allocationStart = new Date(allocation.start_date)
+      const allocationEnd = new Date(allocation.end_date)
+      
+      return allocationStart <= weekRange.end && allocationEnd >= weekRange.start
+    }
+
+    // Filter for current week allocations
+    const currentWeekMembers = teamMembers.filter(member => 
+      isAllocationInCurrentWeek(member)
+    )
+
+    // Deduplicate employees and aggregate their allocation percentages
+    const employeeMap = new Map()
+    
+    currentWeekMembers.forEach(member => {
+      const employeeId = member.employee_id
+      if (employeeMap.has(employeeId)) {
+        // Employee already exists, aggregate allocation percentage
+        const existing = employeeMap.get(employeeId)
+        existing.allocation_percentage += member.allocation_percentage || 0
+        // Keep the most recent role if there are multiple
+        if (member.role) {
+          existing.role = member.role
+        }
+      } else {
+        // New employee, add to map
+        employeeMap.set(employeeId, {
+          ...member,
+          allocation_percentage: member.allocation_percentage || 0
+        })
+      }
+    })
+
+    return Array.from(employeeMap.values())
+  }
+
   // Fetch employees for project manager dropdown
   const fetchEmployees = async () => {
     const token = getCookie(TOKEN)
@@ -187,8 +249,11 @@ const ProjectDetails = () => {
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-64">
-        <LoadingSpinner message="Loading project details..." size="medium" />
+      <div className="min-h-screen bg-slate-100">
+        <Header />
+        <div className="w-[90%] mx-auto px-6 py-8">
+          <LoadingSpinner message="Loading project details..." size="medium" />
+        </div>
       </div>
     )
   }
@@ -234,7 +299,7 @@ const ProjectDetails = () => {
         <div className="bg-white border border-slate-200 rounded-lg p-6 mb-6">
           <div className="flex justify-between items-start">
             <div className="flex items-center gap-4">
-              <h1 className="text-2xl font-semibold text-slate-900">{project.name}</h1>
+              <h1 className="text-xl font-semibold text-slate-900">{project.name}</h1>
               <span className={`px-3 py-1 text-sm font-semibold rounded-full ${getStatusColor(project.status)}`}>
                 {project.status}
               </span>
@@ -243,7 +308,7 @@ const ProjectDetails = () => {
             <div>
               <button 
                 onClick={handleEditProject}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                className="px-3 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium"
               >
                 Edit Project
               </button>
@@ -365,46 +430,49 @@ const ProjectDetails = () => {
             {/* Team Allocation */}
             <div className="bg-white border border-slate-200 rounded-lg">
               <div className="bg-slate-50 border-b border-slate-200 px-6 py-4">
-                <h2 className="text-lg font-semibold text-slate-900">Team Allocation</h2>
+                <h2 className="text-lg font-semibold text-slate-900">Team Allocation (Current Week)</h2>
               </div>
               <div className="p-6">
-                {teamMembers.length > 0 ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {teamMembers.map((member) => (
-                      <div key={member.allocation_id} className="bg-slate-50 rounded-lg p-4 border border-slate-200">
-                        <div className="text-sm font-medium text-slate-900">{member.employee_name}</div>
-                        <div className="text-sm text-slate-600 mb-2">{member.role}</div>
-                        <div className="flex items-center justify-between">
-                          <span className={`text-sm font-medium ${
-                            member.allocation_percentage > 100 ? 'text-red-600' : 'text-slate-900'
-                          }`}>
-                            {member.allocation_percentage}%
-                          </span>
-                          <span className={`px-2 py-1 text-xs rounded-full ${
-                            member.status === 'Active' ? 'bg-green-100 text-green-800' :
-                            member.status === 'Planning' ? 'bg-yellow-100 text-yellow-800' :
-                            'bg-gray-100 text-gray-800'
-                          }`}>
-                            {member.status}
-                          </span>
-                        </div>
-                        {member.start_date && (
-                          <div className="text-xs text-slate-500 mt-2">
-                            {formatDate(member.start_date)} - {member.end_date ? formatDate(member.end_date) : 'Ongoing'}
+                {(() => {
+                  const currentWeekMembers = getCurrentWeekTeamMembers()
+                  return currentWeekMembers.length > 0 ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {currentWeekMembers.map((member, index) => (
+                        <div key={`${member.employee_id}-${index}`} className="bg-slate-50 rounded-lg p-4 border border-slate-200">
+                          <div className="text-sm font-medium text-slate-900">{member.employee_name}</div>
+                          <div className="text-sm text-slate-600 mb-2">{member.role}</div>
+                          <div className="flex items-center justify-between">
+                            <span className={`text-sm font-medium ${
+                              member.allocation_percentage > 100 ? 'text-red-600' : 'text-slate-900'
+                            }`}>
+                              {member.allocation_percentage}%
+                            </span>
+                            <span className={`px-2 py-1 text-xs rounded-full ${
+                              member.status === 'Active' ? 'bg-green-100 text-green-800' :
+                              member.status === 'Planning' ? 'bg-yellow-100 text-yellow-800' :
+                              'bg-gray-100 text-gray-800'
+                            }`}>
+                              {member.status}
+                            </span>
                           </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-8">
-                    <svg className="mx-auto h-12 w-12 text-slate-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
-                    </svg>
-                    <h3 className="text-sm font-medium text-slate-900 mb-1">No team members assigned</h3>
-                    <p className="text-sm text-slate-500">This project doesn't have any assigned team members yet.</p>
-                  </div>
-                )}
+                          {member.start_date && (
+                            <div className="text-xs text-slate-500 mt-2">
+                              {formatDate(member.start_date)} - {member.end_date ? formatDate(member.end_date) : 'Ongoing'}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-center py-8">
+                      <svg className="mx-auto h-12 w-12 text-slate-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+                      </svg>
+                      <h3 className="text-sm font-medium text-slate-900 mb-1">No team members assigned for current week</h3>
+                      <p className="text-sm text-slate-500">This project doesn't have any team members allocated for the current week.</p>
+                    </div>
+                  )
+                })()}
               </div>
             </div>
 
