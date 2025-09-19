@@ -230,7 +230,7 @@ class ProjectAllocation(db.Model):
         # but prevent exact duplicates (same employee, project, start_date, end_date)
         db.UniqueConstraint('employee_id', 'project_id', 'start_date', 'end_date', name='unique_employee_project_period'),
         db.CheckConstraint('allocation_percentage > 0 AND allocation_percentage <= 100', name='chk_allocation_percentage'),
-        db.CheckConstraint("status IN ('Planning', 'Active', 'Completed', 'On Hold')", name='chk_allocation_status'),
+        db.CheckConstraint("status IN ('Planning', 'Active', 'Completed', 'On Hold', 'Inactive')", name='chk_allocation_status'),
         db.CheckConstraint("end_date IS NULL OR end_date >= start_date", name='chk_allocation_dates')
     )
     

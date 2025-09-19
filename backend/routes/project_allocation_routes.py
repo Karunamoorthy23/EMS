@@ -20,7 +20,7 @@ def get_allocations():
         project_id = request.args.get('project_id')
         status = request.args.get('status')
         
-        query = ProjectAllocation.query
+        query = ProjectAllocation.query.filter(ProjectAllocation.status == 'Active')
         
         if employee_id:
             query = query.filter(ProjectAllocation.employee_id == employee_id)
@@ -188,20 +188,21 @@ def create_allocation():
         start_date = datetime.strptime(data['start_date'], '%Y-%m-%d').date()
         end_date = datetime.strptime(data['end_date'], '%Y-%m-%d').date() if data.get('end_date') and data['end_date'].strip() else None
         
-        # Check for exact duplicate allocation (same employee, project, start_date, end_date)
-        # This allows the same project to be allocated to the same employee in different weeks
+        # Check for existing active allocation for the same employee, project, and week
+        # If exists, deactivate the old one and create a new one
         existing_allocation = ProjectAllocation.query.filter_by(
             employee_id=data['employee_id'],
             project_id=data['project_id'],
             start_date=start_date,
-            end_date=end_date
+            end_date=end_date,
+            status='Active'
         ).first()
         
         if existing_allocation:
-            return jsonify({
-                'error': 'Employee already has an allocation for this project with the exact same date range',
-                'code': 'DUPLICATE_ALLOCATION'
-            }), 400
+            # Deactivate the existing allocation by setting status to 'Inactive'
+            existing_allocation.status = 'Inactive'
+            db.session.commit()
+            logger.info(f'Deactivated existing allocation {existing_allocation.id} for employee {data["employee_id"]} and project {data["project_id"]}')
         
         # Log the allocation being created for debugging
         logger.info(f'Creating allocation: employee_id={data["employee_id"]}, project_id={data["project_id"]}, start_date={start_date}, end_date={end_date}')
@@ -212,7 +213,7 @@ def create_allocation():
             project_id=data['project_id'],
             role=data['role'],
             allocation_percentage=data.get('allocation_percentage', 100),
-            status=data.get('status', 'Active'),
+            status='Active',  # Always set to Active for new allocations
             start_date=start_date,
             end_date=end_date,
             billable=data.get('billable', True)
@@ -250,7 +251,7 @@ def create_allocation():
 @allocation_bp.route('/<int:allocation_id>', methods=['PUT'])
 @jwt_required()
 def update_allocation(allocation_id):
-    """Update a project allocation"""
+    """Update a project allocation using the new active flag logic"""
     try:
         allocation = ProjectAllocation.query.get_or_404(allocation_id)
         data = request.get_json()
@@ -261,15 +262,72 @@ def update_allocation(allocation_id):
                 'code': 'NO_DATA'
             }), 400
         
-        # Update allocation fields
-        for field, value in data.items():
-            if hasattr(allocation, field) and field != 'id':
-                if field in ['start_date', 'end_date'] and value and value.strip():
-                    setattr(allocation, field, datetime.strptime(value, '%Y-%m-%d').date())
-                elif field in ['start_date', 'end_date'] and not value:
-                    setattr(allocation, field, None)
-                else:
-                    setattr(allocation, field, value)
+        # Parse new dates if provided
+        new_start_date = allocation.start_date
+        new_end_date = allocation.end_date
+        
+        if data.get('start_date') and data['start_date'].strip():
+            try:
+                new_start_date = datetime.strptime(data['start_date'], '%Y-%m-%d').date()
+            except ValueError:
+                logger.error(f'Invalid start_date format: {data["start_date"]}')
+                return jsonify({
+                    'error': 'Invalid start_date format. Expected YYYY-MM-DD',
+                    'code': 'INVALID_DATE_FORMAT'
+                }), 400
+        
+        if data.get('end_date') and data['end_date'].strip():
+            try:
+                new_end_date = datetime.strptime(data['end_date'], '%Y-%m-%d').date()
+            except ValueError:
+                logger.error(f'Invalid end_date format: {data["end_date"]}')
+                return jsonify({
+                    'error': 'Invalid end_date format. Expected YYYY-MM-DD',
+                    'code': 'INVALID_DATE_FORMAT'
+                }), 400
+        
+        # Check if this is just a status update to 'Inactive' (soft delete)
+        if data.get('status') == 'Inactive' and len(data) == 1:
+            # Simple status update for soft delete
+            allocation.status = 'Inactive'
+            logger.info(f'Soft deleting allocation {allocation_id} by setting status to Inactive')
+        else:
+            # Check if this is an update to the same employee/project/date combination
+            # If so, we can update in place, otherwise we need to deactivate and create new
+            if (allocation.employee_id == data.get('employee_id', allocation.employee_id) and
+                allocation.project_id == data.get('project_id', allocation.project_id) and
+                allocation.start_date == new_start_date and
+                allocation.end_date == new_end_date):
+                
+                # Update in place
+                for field, value in data.items():
+                    if hasattr(allocation, field) and field != 'id':
+                        if field in ['start_date', 'end_date']:
+                            # Use the already parsed dates
+                            if field == 'start_date':
+                                setattr(allocation, field, new_start_date)
+                            elif field == 'end_date':
+                                setattr(allocation, field, new_end_date)
+                        else:
+                            setattr(allocation, field, value)
+            else:
+                # Deactivate current allocation and create new one
+                allocation.status = 'Inactive'
+                
+                # Create new allocation with updated data
+                new_allocation = ProjectAllocation(
+                    employee_id=data.get('employee_id', allocation.employee_id),
+                    project_id=data.get('project_id', allocation.project_id),
+                    role=data.get('role', allocation.role),
+                    allocation_percentage=data.get('allocation_percentage', allocation.allocation_percentage),
+                    status='Active',  # Always set to Active for new allocations
+                    start_date=new_start_date,
+                    end_date=new_end_date,
+                    billable=data.get('billable', allocation.billable)
+                )
+                
+                db.session.add(new_allocation)
+                allocation = new_allocation  # Use new allocation for response
         
         db.session.commit()
         
@@ -299,7 +357,7 @@ def update_allocation(allocation_id):
 @allocation_bp.route('/<int:allocation_id>', methods=['DELETE'])
 @jwt_required()
 def delete_allocation(allocation_id):
-    """Delete a project allocation"""
+    """Soft delete a project allocation by setting active = False"""
     try:
         allocation = ProjectAllocation.query.get_or_404(allocation_id)
         
@@ -307,10 +365,11 @@ def delete_allocation(allocation_id):
         employee_name = f"{allocation.employee.first_name} {allocation.employee.last_name}" if allocation.employee else "Unknown"
         project_name = allocation.project.name if allocation.project else "Unknown"
         
-        db.session.delete(allocation)
+        # Soft delete by setting status = 'Inactive'
+        allocation.status = 'Inactive'
         db.session.commit()
         
-        logger.info(f'Allocation {allocation_id} ({employee_name} -> {project_name}) deleted successfully')
+        logger.info(f'Allocation {allocation_id} ({employee_name} -> {project_name}) soft deleted successfully')
         
         return jsonify({
             'message': 'Allocation deleted successfully',
@@ -331,7 +390,7 @@ def get_employee_allocations(employee_id):
     """Get all allocations for a specific employee"""
     try:
         employee = Employee.query.get_or_404(employee_id)
-        allocations = ProjectAllocation.query.filter_by(employee_id=employee_id).all()
+        allocations = ProjectAllocation.query.filter_by(employee_id=employee_id, status='Active').all()
         
         # Calculate total allocation percentage
         total_allocation = sum(allocation.allocation_percentage for allocation in allocations 
@@ -357,7 +416,7 @@ def get_project_allocations(project_id):
     """Get all allocations for a specific project"""
     try:
         project = Project.query.get_or_404(project_id)
-        allocations = ProjectAllocation.query.filter_by(project_id=project_id).all()
+        allocations = ProjectAllocation.query.filter_by(project_id=project_id, status='Active').all()
         
         return jsonify({
             'project_id': project_id,
@@ -377,12 +436,12 @@ def get_project_allocations(project_id):
 def get_allocation_stats():
     """Get allocation statistics"""
     try:
-        total_allocations = ProjectAllocation.query.count()
+        total_allocations = ProjectAllocation.query.filter(ProjectAllocation.status == 'Active').count()
         active_allocations = ProjectAllocation.query.filter(ProjectAllocation.status == 'Active').count()
         planning_allocations = ProjectAllocation.query.filter(ProjectAllocation.status == 'Planning').count()
         completed_allocations = ProjectAllocation.query.filter(ProjectAllocation.status == 'Completed').count()
         
-        # Get over-allocated employees
+        # Get over-allocated employees (only active allocations)
         from sqlalchemy import func
         over_allocated = db.session.query(
             ProjectAllocation.employee_id,
@@ -424,8 +483,8 @@ def get_available_employees():
         available_employees = []
         
         for employee in employees:
-            # Get current allocations
-            allocations = ProjectAllocation.query.filter_by(employee_id=employee.id).all()
+            # Get current active allocations
+            allocations = ProjectAllocation.query.filter_by(employee_id=employee.id, status='Active').all()
             current_allocation = sum(
                 allocation.allocation_percentage for allocation in allocations 
                 if allocation.status in ['Active', 'Planning']
