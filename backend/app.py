@@ -1,0 +1,159 @@
+"""
+Main Flask application with organized structure
+"""
+from flask import Flask
+from flask_cors import CORS
+from flask_jwt_extended import JWTManager
+import os
+import logging
+from dotenv import load_dotenv
+
+# Load environment variables first
+load_dotenv('config/flask.env')
+
+# Import configuration
+from config.config import config
+
+# Import database
+from database.models import db
+
+# Import routes
+from routes.auth_routes import auth_bp
+from routes.employee_routes import employee_bp
+from routes.user_routes import user_bp
+from routes.health_routes import health_bp
+from routes.project_routes import project_bp
+from routes.project_allocation_routes import allocation_bp
+from routes.department_routes import department_bp
+from routes.skill_routes import skill_bp
+from routes.employee_skill_routes import employee_skill_bp
+from routes.project_budget_routes import budget_bp
+
+# Import middlewares
+from middlewares.error_handlers import register_error_handlers, register_jwt_error_handlers
+from middlewares.cors_middleware import handle_preflight
+from middlewares.logging_middleware import log_request_info, log_response_info
+
+
+def create_app(config_name=None):
+    """Application factory pattern"""
+    app = Flask(__name__)
+    
+    # Load configuration
+    config_name = config_name or os.getenv('FLASK_ENV', 'development')
+    app.config.from_object(config[config_name])
+    
+    # Initialize extensions
+    db.init_app(app)
+    jwt = JWTManager(app)
+    CORS(app, 
+         origins=app.config.get('FRONTEND_ORIGINS', ['http://localhost:3000', 'http://localhost:5173','https://employee-app-475124303668.us-central1.run.app']),
+         supports_credentials=True,
+         allow_headers=['Authorization', 'Content-Type', 'Accept'],
+         methods=['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
+    )
+    
+    # Register error handlers
+    register_error_handlers(app)
+    register_jwt_error_handlers(jwt)
+    
+    # Register blueprints
+    app.register_blueprint(health_bp)
+    app.register_blueprint(auth_bp, url_prefix='/auth')
+    app.register_blueprint(employee_bp, url_prefix='/api/employees')
+    app.register_blueprint(user_bp, url_prefix='/api/user')
+    app.register_blueprint(project_bp, url_prefix='/api/projects')
+    app.register_blueprint(allocation_bp, url_prefix='/api/allocations')
+    app.register_blueprint(department_bp, url_prefix='/api/departments')
+    app.register_blueprint(skill_bp, url_prefix='/api/skills')
+    app.register_blueprint(employee_skill_bp, url_prefix='/api/employee-skills')
+    app.register_blueprint(budget_bp, url_prefix='/api/project-budgets')
+    
+    # Root route - serve frontend or API info
+    @app.route('/')
+    def root():
+        """Root endpoint - serves frontend or API information"""
+        from flask import send_from_directory, jsonify
+        import os
+        
+        # Try to serve the frontend index.html if it exists
+        static_dir = os.path.join(os.path.dirname(__file__), 'static')
+        index_path = os.path.join(static_dir, 'index.html')
+        
+        if os.path.exists(index_path):
+            return send_from_directory(static_dir, 'index.html')
+        else:
+            # If no frontend build, return API information
+            return jsonify({
+                'message': 'Employee Management API',
+                'version': '1.0.0',
+                'status': 'running',
+                'endpoints': {
+                    'health': '/health',
+                    'auth': '/auth/*',
+                    'employees': '/api/employees/*',
+                    'projects': '/api/projects/*',
+                    'allocations': '/api/allocations/*',
+                    'departments': '/api/departments/*',
+                    'skills': '/api/skills/*',
+                    'employee-skills': '/api/employee-skills/*',
+                    'project-budgets': '/api/project-budgets/*',
+                    'user': '/api/user/*'
+                },
+                'documentation': 'This is the backend API for the Employee Management System'
+            })
+    
+    # Serve static files from frontend build
+    @app.route('/<path:filename>')
+    def serve_static(filename):
+        """Serve static files from the frontend build"""
+        from flask import send_from_directory, abort
+        import os
+        
+        static_dir = os.path.join(os.path.dirname(__file__), 'static')
+        
+        # Check if it's a static asset (JS, CSS, images, etc.)
+        if os.path.exists(os.path.join(static_dir, filename)):
+            return send_from_directory(static_dir, filename)
+        else:
+            # For SPA routing, serve index.html for any unmatched routes
+            index_path = os.path.join(static_dir, 'index.html')
+            if os.path.exists(index_path):
+                return send_from_directory(static_dir, 'index.html')
+            else:
+                abort(404)
+    
+    # Register middleware
+    app.before_request(handle_preflight)
+    app.before_request(log_request_info)
+    app.after_request(log_response_info)
+    
+    return app
+
+# Create the app instance
+app = create_app()
+
+if __name__ == '__main__':
+    # Configure logging
+    logging.basicConfig(
+        level=logging.INFO,
+        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    )
+    logger = logging.getLogger(__name__)
+    
+    PORT = int(os.getenv('PORT', 5000))
+    ENVIRONMENT = os.getenv('FLASK_ENV', 'development')
+    ALLOWED_DOMAIN = os.getenv('ALLOWED_DOMAIN', '@squareshift.co')
+    GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID')
+    
+    logger.info(f'🚀 Employee App Backend Server starting on port {PORT}')
+    logger.info(f'📍 Environment: {ENVIRONMENT}')
+    logger.info(f'🔐 Allowed domain: {ALLOWED_DOMAIN}')
+    logger.info(f'🔑 Google SSO: {"Enabled" if GOOGLE_CLIENT_ID else "Disabled (no client ID)"}')
+    logger.info(f'⚡ Health check: http://localhost:{PORT}/health')
+    
+    app.run(
+        host='0.0.0.0',
+        port=PORT,
+        debug=ENVIRONMENT == 'development'
+    )

@@ -1,0 +1,1010 @@
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import Header from '../components/Header.jsx'
+import ResourceAllocationMatrix from '../components/ResourceAllocationMatrix.jsx'
+import LoadingSpinner from '../components/LoadingSpinner.jsx'
+import { useAuth } from '../context/AuthContext.jsx'
+import { getCookie } from '../utils/helpers.js'
+import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+
+// Import tab components directly to prevent flickering
+import ProjectsTab from './tabs/ProjectsTab.jsx'
+import SixWeekForecastTab from './tabs/SixWeekForecastTab.jsx'
+import AllocationAnalysisTab from './tabs/AllocationAnalysisTab.jsx'
+import OverallUtilizationTab from './tabs/OverallUtilizationTab.jsx'
+
+// CSS for animations
+const animationStyles = `
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  
+  .animate-fade-in {
+    animation: fade-in 0.2s ease-out;
+  }
+  
+  .tab-content {
+    transition: opacity 0.15s ease-in-out;
+  }
+  
+  .tab-content.loading {
+    opacity: 0.7;
+  }
+  
+  .tab-content.loaded {
+    opacity: 1;
+  }
+`
+
+const Projects = () => {
+  const { isAuthenticated } = useAuth()
+  const [currentView, setCurrentView] = useState('projects') // 'projects', 'forecast', 'matrix', 'analytics', 'utilization'
+  const [searchTerm, setSearchTerm] = useState('')
+  const [statusFilter, setStatusFilter] = useState('All')
+  const [showFilters, setShowFilters] = useState(false)
+  const [filters, setFilters] = useState({
+    // Projects filters
+    status: '',
+    department: '',
+    project_manager: '',
+    // Forecast filters
+    role: '',
+    allocation_status: '',
+    project: '',
+    // Matrix filters
+    resource_type: '',
+    utilization: '',
+    availability: '',
+    skill_level: '',
+    // Analytics filters
+    time_period: '',
+    efficiency: '',
+    analysis_type: '',
+    metric: ''
+  })
+
+  // Shared state for all tabs
+  const [projects, setProjects] = useState([])
+  const [employees, setEmployees] = useState([])
+  const [weeklyAllocations, setWeeklyAllocations] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [forecastLoading, setForecastLoading] = useState(false)
+  const [forecastError, setForecastError] = useState(null)
+  const [expandedDepartments, setExpandedDepartments] = useState(new Set())
+  const [expandedProjects, setExpandedProjects] = useState(new Set())
+  const [showCreateModal, setShowCreateModal] = useState(false)
+  const [editingProject, setEditingProject] = useState(null)
+  const [selectedProject, setSelectedProject] = useState(null)
+  const [editingAllocation, setEditingAllocation] = useState(null)
+  const [projectTeamMembers, setProjectTeamMembers] = useState({})
+  const [newProject, setNewProject] = useState({
+    name: '',
+    description: '',
+    status: 'Planning',
+    start_date: '',
+    end_date: '',
+    progress_percentage: 0,
+    budget: '',
+    spent_budget: 0,
+    project_manager_id: null
+  })
+
+  // Fetch individual API with detailed error handling
+  const fetchWithErrorHandling = async (url, dataType, token) => {
+    try {
+      
+      const response = await fetch(url, {
+        headers: { 
+          'Authorization': `Bearer ${token}`, 
+          'Content-Type': 'application/json' 
+        }
+      })
+      
+      
+      if (!response.ok) {
+        // Log detailed error information for debugging
+        const errorText = await response.text().catch(() => 'Unable to read error response')
+        console.error(`❌ ${dataType} API Error:`, {
+          status: response.status,
+          statusText: response.statusText,
+          url: url,
+          errorBody: errorText
+        })
+        
+        throw new Error(`${dataType} API returned ${response.status}: ${response.statusText}`)
+      }
+      
+      const data = await response.json()
+      return { success: true, data }
+      
+    } catch (err) {
+      console.error(`💥 ${dataType} fetch failed:`, err)
+      return { 
+        success: false, 
+        error: err.message,
+        dataType 
+      }
+    }
+  }
+
+  // Fetch all data with graceful error handling - allows partial success
+  const fetchAllData = useCallback(async () => {
+    if (!isAuthenticated()) {
+      setError('Please log in to view projects')
+      setLoading(false)
+      return
+    }
+
+    const token = getCookie(TOKEN)
+    if (!token) {
+      setError('Authentication token not found')
+      setLoading(false)
+      return
+    }
+
+    try {
+      setLoading(true)
+      setError(null)
+      setForecastError(null)
+      
+      const baseUrl = getApiBaseUrl()
+      
+      // Fetch all APIs independently to allow partial success
+      const [projectsResult, employeesResult, allocationsResult] = await Promise.all([
+        fetchWithErrorHandling(`${baseUrl}/api/projects`, 'Projects', token),
+        fetchWithErrorHandling(`${baseUrl}/api/employees`, 'Employees', token),
+        fetchWithErrorHandling(`${baseUrl}/api/allocations`, 'Allocations', token)
+      ])
+      
+      // Track which APIs succeeded/failed
+      const errors = []
+      const warnings = []
+      
+      // Handle Projects data
+      if (projectsResult.success) {
+        setProjects(projectsResult.data.projects || [])
+      } else {
+        errors.push(`Projects: ${projectsResult.error}`)
+        setProjects([]) // Set empty array as fallback
+      }
+      
+      // Handle Employees data
+      if (employeesResult.success) {
+        setEmployees(employeesResult.data.employees || [])
+      } else {
+        warnings.push(`Employees: ${employeesResult.error}`)
+        setEmployees([]) // Set empty array as fallback
+      }
+      
+      // Handle Allocations data (most likely to fail based on error)
+      if (allocationsResult.success) {
+        setWeeklyAllocations(allocationsResult.data.allocations || [])
+      } else {
+        warnings.push(`Allocations: ${allocationsResult.error}`)
+        setWeeklyAllocations([]) // Set empty array as fallback
+        setForecastError(`Unable to load allocation data: ${allocationsResult.error}`)
+      }
+      
+      // Set appropriate error messages
+      if (errors.length > 0) {
+        // Critical errors (like projects failing)
+        setError(`Critical data loading failed: ${errors.join(', ')}`)
+      } else if (warnings.length > 0) {
+        // Non-critical warnings (employees/allocations failing)
+        // Don't set main error, but log warnings
+      }
+      
+      
+    } catch (err) {
+      console.error('💥 Unexpected error during data fetching:', err)
+      setError(`Unexpected error: ${err.message}`)
+    } finally {
+      setLoading(false)
+    }
+  }, [isAuthenticated])
+
+  // Fetch projects from API (for retry functionality)
+  const fetchProjects = useCallback(async () => {
+    if (!isAuthenticated()) {
+      setError('Please log in to view projects')
+      setLoading(false)
+      return
+    }
+
+    const token = getCookie(TOKEN)
+    if (!token) {
+      setError('Authentication token not found')
+      setLoading(false)
+      return
+    }
+
+    try {
+      setLoading(true)
+      const response = await fetch(`${getApiBaseUrl()}/api/projects`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      if (!response.ok) {
+        throw new Error('Failed to fetch projects')
+      }
+      
+      const data = await response.json()
+      setProjects(data.projects || [])
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }, [isAuthenticated])
+
+  // Only fetch data once on mount
+  useEffect(() => {
+    if (isAuthenticated()) {
+      fetchAllData()
+    } else {
+      setLoading(false)
+      setError('Please log in to view projects')
+    }
+  }, [isAuthenticated, fetchAllData])
+
+  // Memoize budget calculations to prevent unnecessary recalculations
+  const budgetStats = useMemo(() => {
+    const totalBudget = projects.reduce((sum, project) => {
+      return sum + (project.budget || 0)
+    }, 0)
+
+    const totalSpent = projects.reduce((sum, project) => {
+      // Use actual spent_budget from database, default to 0 if not set
+      return sum + (project.spent_budget || 0)
+    }, 0)
+
+    return { totalBudget, totalSpent }
+  }, [projects])
+
+  // Memoize format currency function
+  const formatCurrency = useCallback((amount) => {
+    if (!amount) return '$0'
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0
+    }).format(amount)
+  }, [])
+
+  // Smooth tab switching function
+  const handleTabSwitch = useCallback((newView) => {
+    if (newView === currentView) return
+    setCurrentView(newView)
+  }, [currentView])
+
+  // Memoize common props to prevent unnecessary re-renders
+  const commonProps = useMemo(() => ({
+    // Data (read-only for child components)
+    projects,
+    employees,
+    weeklyAllocations,
+    
+    // UI State
+    searchTerm,
+    setSearchTerm,
+    statusFilter,
+    setStatusFilter,
+    expandedProjects,
+    setExpandedProjects,
+    showFilters,
+    setShowFilters,
+    filters,
+    setFilters,
+    showCreateModal,
+    setShowCreateModal,
+    editingProject,
+    setEditingProject,
+    selectedProject,
+    setSelectedProject,
+    newProject,
+    setNewProject,
+    projectTeamMembers,
+    setProjectTeamMembers,
+    
+    // Loading states
+    loading,
+    error,
+    forecastLoading,
+    setForecastLoading,
+    forecastError,
+    setForecastError,
+    expandedDepartments,
+    setExpandedDepartments,
+    editingAllocation,
+    setEditingAllocation,
+    
+    // Functions
+    isAuthenticated,
+    fetchProjects: fetchAllData // Use the main data fetcher
+  }), [
+    projects, employees, weeklyAllocations, searchTerm, statusFilter, expandedProjects,
+    showFilters, filters, showCreateModal, editingProject, selectedProject, newProject,
+    projectTeamMembers, loading, error, forecastLoading, forecastError, expandedDepartments,
+    editingAllocation, isAuthenticated, fetchAllData
+  ])
+
+  // Render all tabs but only show the active one to prevent flickering
+  const renderTabContent = () => {
+    return (
+      <>
+        <div style={{ display: currentView === 'projects' ? 'block' : 'none' }}>
+          <ProjectsTab {...commonProps} />
+        </div>
+        <div style={{ display: currentView === 'forecast' ? 'block' : 'none' }}>
+          <SixWeekForecastTab {...commonProps} />
+        </div>
+        <div style={{ display: currentView === 'analytics' ? 'block' : 'none' }}>
+          <AllocationAnalysisTab {...commonProps} />
+        </div>
+        <div style={{ display: currentView === 'utilization' ? 'block' : 'none' }}>
+          <OverallUtilizationTab {...commonProps} />
+        </div>
+        <div style={{ display: currentView === 'matrix' ? 'block' : 'none' }}>
+          <div className="p-6">
+            <ResourceAllocationMatrix 
+              employees={employees}
+              projects={projects}
+              allocations={weeklyAllocations}
+              searchTerm={searchTerm}
+              filters={filters}
+            />
+          </div>
+        </div>
+      </>
+    )
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-100">
+        <Header />
+        <div className="w-[90%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <LoadingSpinner message="Loading projects..." fullScreen={false} />
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-slate-100">
+        <Header />
+        <div className="w-[90%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+            <div className="text-red-800">Error: {error}</div>
+            <button 
+              onClick={fetchProjects}
+              className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Component for showing partial loading warnings
+  const PartialLoadingWarning = () => {
+    if (!forecastError) return null
+    
+    return (
+      <div className="mb-4 bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+        <div className="flex items-start">
+          <div className="flex-shrink-0">
+            <svg className="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
+              <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+            </svg>
+          </div>
+          <div className="ml-3">
+            <h3 className="text-sm font-medium text-yellow-800">
+              Some features may be limited
+            </h3>
+            <div className="mt-2 text-sm text-yellow-700">
+              <p>{forecastError}</p>
+              <p className="mt-1">The Projects tab will work normally, but allocation features may be unavailable.</p>
+            </div>
+            <div className="mt-3">
+              <button
+                onClick={() => {
+                  setForecastError(null)
+                  fetchAllData()
+                }}
+                className="text-sm bg-yellow-100 text-yellow-800 px-3 py-1 rounded-md hover:bg-yellow-200 transition-colors"
+              >
+                Try Again
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-100">
+      <style>{animationStyles}</style>
+      <Header />
+      
+      <div className="w-[90%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Partial Loading Warning */}
+        <PartialLoadingWarning />
+        {/* Header Section */}
+        <div className="mb-8">    
+          <h1 className="text-2xl font-bold text-slate-900 mb-2">Projects & Allocations</h1>
+          <p className="text-slate-600 text-md">Manage and track all company projects with enhanced visibility and control</p>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="flex space-x-1 mb-8 bg-slate-100 p-1 rounded-lg">
+          {/* Projects Tab */}
+          <button
+            onClick={() => handleTabSwitch('projects')}
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+              currentView === 'projects'
+                ? 'bg-white text-blue-600 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+            }`}
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
+            </svg>
+            Projects
+          </button>
+
+          {/* 6-Week Forecast Tab */}
+          <button
+            onClick={() => handleTabSwitch('forecast')}
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+              currentView === 'forecast'
+                ? 'bg-white text-blue-600 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+            }`}
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+            </svg>
+            6-Week Forecast
+          </button>
+
+          {/* Resource Matrix Tab */}
+          <button
+            onClick={() => handleTabSwitch('matrix')}
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+              currentView === 'matrix'
+                ? 'bg-white text-blue-600 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+            }`}
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
+            </svg>
+            Resource Matrix
+          </button>
+
+          {/* Allocation Analysis Tab */}
+          <button
+            onClick={() => handleTabSwitch('analytics')}
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+              currentView === 'analytics'
+                ? 'bg-white text-blue-600 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+            }`}
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+            </svg>
+            Allocation Analysis
+          </button>
+
+          {/* Overall Utilization Tab */}
+          <button
+            onClick={() => handleTabSwitch('utilization')}
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+              currentView === 'utilization'
+                ? 'bg-white text-blue-600 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+            }`}
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+            </svg>
+            Overall Utilization
+          </button>
+        </div>
+
+        {/* Dynamic Content Section */}
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          {/* Dynamic Header Panel */}
+          <div className="px-6 py-4 border-b border-slate-200">
+            <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-4">
+              {/* Search Bar and Filter - Flex Start */}
+              <div className="flex items-center gap-3">
+                <div className="flex items-center bg-white border border-slate-300 rounded-lg px-3 py-2 min-w-[300px]">
+                  <svg className="w-4 h-4 text-slate-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                  </svg>
+                  <input
+                    type="text"
+                    placeholder={
+                      currentView === 'projects' ? "Search projects, clients, owners..." :
+                      currentView === 'forecast' ? "Search employees, projects..." :
+                      currentView === 'matrix' ? "Search resources..." :
+                      currentView === 'utilization' ? "Search employees, departments..." :
+                      "Search allocations..."
+                    }
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="flex-1 outline-none text-sm"
+                  />
+                </div>
+                
+                {/* Filter Button */}
+                    <button
+                  onClick={() => setShowFilters(!showFilters)}
+                  className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
+                    showFilters || Object.values(filters).some(filter => filter !== '')
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+                  </svg>
+                  Filters
+                  {/* {Object.values(filters).filter(filter => filter !== '').length > 0 && (
+                    <span className="bg-white text-blue-600 px-2 py-0.5 rounded-full text-xs font-bold">
+                      {Object.values(filters).filter(filter => filter !== '').length}
+                    </span>
+                  )} */}
+                  <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                  </svg>
+                    </button>
+              </div>
+              
+              {/* Section Summary Cards - Flex End */}
+              <div className="flex gap-4">
+                {currentView === 'projects' && (
+                  <>
+                    <div className="bg-blue-50 rounded-lg px-4 py-2 border border-blue-200">
+                      <div className="text-sm font-medium text-blue-600">Total Budget</div>
+                      <div className="text-lg font-bold text-blue-900">{formatCurrency(budgetStats.totalBudget)}</div>
+                    </div>
+                    <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
+                      <div className="text-sm font-medium text-green-600">Total Spent</div>
+                      <div className="text-lg font-bold text-green-900">{formatCurrency(budgetStats.totalSpent)}</div>
+                    </div>
+                  </>
+                )}
+                {currentView === 'forecast' && (
+                  <>
+                    <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
+                      <div className="text-sm font-medium text-green-600">Total Employees</div>
+                      <div className="text-lg font-bold text-green-900">{employees.length}</div>
+                    </div>
+                    <div className="bg-blue-50 rounded-lg px-4 py-2 border border-blue-200">
+                      <div className="text-sm font-medium text-blue-600">Active Allocations</div>
+                      <div className="text-lg font-bold text-blue-900">
+                        {(() => {
+                          // Count employees with at least one active allocation
+                          const employeesWithAllocations = new Set()
+                          weeklyAllocations.forEach(allocation => {
+                            if (allocation.status === 'Active') {
+                              employeesWithAllocations.add(allocation.employee_id)
+                            }
+                          })
+                          return employeesWithAllocations.size
+                        })()}
+                      </div>
+                    </div>
+                  </>
+                )}
+                {currentView === 'matrix' && (
+                  <>
+                    <div className="bg-red-50 rounded-lg px-4 py-2 border border-red-200">
+                      <div className="text-sm font-medium text-red-600">Over Allocated Count</div>
+                      <div className="text-lg font-bold text-red-900">
+                        {(() => {
+                          // Use ResourceAllocationMatrix current week filtering logic for consistency
+                          const getCurrentWeekRange = () => {
+                            const today = new Date()
+                            const currentWeekStart = new Date(today)
+                            currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
+                            const currentWeekEnd = new Date(currentWeekStart)
+                            currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
+                            
+                            return {
+                              start: currentWeekStart,
+                              end: currentWeekEnd
+                            }
+                          }
+
+                          const isAllocationInCurrentWeek = (allocation) => {
+                            if (!allocation.start_date || !allocation.end_date) return false
+                            
+                            const weekRange = getCurrentWeekRange()
+                            const allocationStart = new Date(allocation.start_date)
+                            const allocationEnd = new Date(allocation.end_date)
+                            
+                            return allocationStart <= weekRange.end && allocationEnd >= weekRange.start
+                          }
+
+                          // Filter to current week allocations only (matching ResourceAllocationMatrix)
+                          const currentWeekAllocations = weeklyAllocations.filter(allocation => 
+                            allocation.status === 'Active' && isAllocationInCurrentWeek(allocation)
+                          )
+
+                          // Group allocations by employee
+                          const employeeAllocations = {}
+                          currentWeekAllocations.forEach(allocation => {
+                            if (!employeeAllocations[allocation.employee_id]) {
+                              employeeAllocations[allocation.employee_id] = []
+                            }
+                            employeeAllocations[allocation.employee_id].push(allocation)
+                          })
+
+                          let overAllocatedCount = 0
+                          employees.forEach(employee => {
+                            const allocations = employeeAllocations[employee.id] || []
+                            
+                            if (allocations.length > 0) {
+                              // Calculate total allocation for this employee
+                              const totalAllocation = allocations.reduce((sum, alloc) => {
+                                return sum + (alloc.allocation_percentage || 0)
+                              }, 0)
+
+                              // Check for over-allocation
+                              if (totalAllocation > 100) {
+                                overAllocatedCount++
+                              }
+                            }
+                          })
+                          
+                          return overAllocatedCount
+                        })()}
+                      </div>
+                    </div>
+                  </>
+                )}
+                {currentView === 'analytics' && (
+                  <>
+                    <div className="bg-purple-50 rounded-lg px-4 py-2 border border-purple-200">
+                      <div className="text-sm font-medium text-purple-600">Allocation Efficiency</div>
+                      <div className="text-lg font-bold text-purple-900">92%</div>
+                    </div>
+                    <div className="bg-indigo-50 rounded-lg px-4 py-2 border border-indigo-200">
+                      <div className="text-sm font-medium text-indigo-600">Over-allocated</div>
+                      <div className="text-lg font-bold text-indigo-900">3</div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Expandable Filters Panel */}
+          {showFilters && (
+            <div className="px-6 py-4 border-b border-slate-200 bg-slate-50 animate-fade-in">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-sm font-semibold text-slate-900">Filter Options</h3>
+                <button
+                  onClick={() => setShowFilters(false)}
+                  className="text-slate-400 hover:text-slate-600 transition-colors"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                </button>
+              </div>
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                {/* Dynamic Filters Based on Current View */}
+                {currentView === 'projects' && (
+                  <>
+                    {/* Status Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Status</label>
+                      <select 
+                        value={filters.status}
+                        onChange={(e) => setFilters({...filters, status: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Statuses</option>
+                        <option value="Planning">Planning</option>
+                        <option value="Active">Active</option>
+                        <option value="Completed">Completed</option>
+                        <option value="On Hold">On Hold</option>
+                      </select>
+                    </div>
+
+
+                    {/* Project Manager Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Project Manager</label>
+                      <select 
+                        value={filters.project_manager}
+                        onChange={(e) => setFilters({...filters, project_manager: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Managers</option>
+                        {employees
+                          .filter(emp => projects.some(project => project.project_manager_id === emp.id))
+                          .map(employee => (
+                            <option key={employee.id} value={employee.id}>
+                              {employee.first_name} {employee.last_name}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  </>
+                )}
+
+                {currentView === 'forecast' && (
+                  <>
+                    {/* Employee Department Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Department</label>
+                      <select 
+                        value={filters.department}
+                        onChange={(e) => setFilters({...filters, department: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Departments</option>
+                        {Array.from(new Set(employees.map(emp => emp.department).filter(Boolean)))
+                          .sort()
+                          .map(dept => (
+                            <option key={dept} value={dept}>{dept}</option>
+                          ))}
+                      </select>
+                    </div>
+
+                    {/* Role Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Role</label>
+                      <select 
+                        value={filters.role}
+                        onChange={(e) => setFilters({...filters, role: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Roles</option>
+                        {Array.from(new Set(employees.map(emp => emp.designation).filter(Boolean)))
+                          .sort()
+                          .map(role => (
+                            <option key={role} value={role}>{role}</option>
+                          ))}
+                      </select>
+                    </div>
+
+                    {/* Allocation Status Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Allocation Status</label>
+                      <select 
+                        value={filters.allocation_status}
+                        onChange={(e) => setFilters({...filters, allocation_status: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Statuses</option>
+                        <option value="Available">Available</option>
+                        <option value="Allocated">Allocated</option>
+                      </select>
+                    </div>
+
+                    {/* Project Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Project</label>
+                      <select 
+                        value={filters.project}
+                        onChange={(e) => setFilters({...filters, project: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Projects</option>
+                        {projects.map(project => (
+                          <option key={project.id} value={project.id}>{project.name}</option>
+                        ))}
+                      </select>
+                </div>
+                  </>
+                )}
+
+                {currentView === 'matrix' && (
+                  <>
+                    {/* Utilization Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Utilization</label>
+                      <select 
+                        value={filters.utilization}
+                        onChange={(e) => setFilters({...filters, utilization: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Levels</option>
+                        <option value="available">Available (0%)</option>
+                        <option value="low">Low (1-50%)</option>
+                        <option value="medium">Medium (51-100%)</option>
+                        <option value="high">High (100%+)</option>
+                      </select>
+                    </div>
+                    
+                    {/* Allocation Status Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Allocation Status</label>
+                      <select 
+                        value={filters.allocation_status}
+                        onChange={(e) => setFilters({...filters, allocation_status: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Status</option>
+                        <option value="available">Available</option>
+                        <option value="allocated">Allocated</option>
+                      </select>
+                    </div>
+                  </>
+                )}
+
+                {currentView === 'utilization' && (
+                  <>
+                    {/* Department Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Department</label>
+                      <select 
+                        value={filters.department}
+                        onChange={(e) => setFilters({...filters, department: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Departments</option>
+                        {Array.from(new Set(employees.map(emp => emp.department).filter(Boolean)))
+                          .sort()
+                          .map(dept => (
+                            <option key={dept} value={dept}>{dept}</option>
+                          ))}
+                      </select>
+                    </div>
+
+                    {/* Role Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Role</label>
+                      <select 
+                        value={filters.role}
+                        onChange={(e) => setFilters({...filters, role: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Roles</option>
+                        {Array.from(new Set(employees.map(emp => emp.designation).filter(Boolean)))
+                          .sort()
+                          .map(role => (
+                            <option key={role} value={role}>{role}</option>
+                          ))}
+                      </select>
+                    </div>
+
+                    {/* Utilization Level Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Utilization Level</label>
+                      <select 
+                        value={filters.utilization}
+                        onChange={(e) => setFilters({...filters, utilization: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Levels</option>
+                        <option value="available">Available (0-40%)</option>
+                        <option value="low">Low (40-60%)</option>
+                        <option value="medium">Medium (60-80%)</option>
+                        <option value="high">High (80-100%)</option>
+                        <option value="over">Over-allocated (100%+)</option>
+                      </select>
+                    </div>
+                  </>
+                )}
+
+                {currentView === 'analytics' && (
+                  <>
+                    {/* Time Period Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Time Period</label>
+                      <select 
+                        value={filters.time_period}
+                        onChange={(e) => setFilters({...filters, time_period: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Periods</option>
+                        <option value="week">This Week</option>
+                        <option value="month">This Month</option>
+                        <option value="quarter">This Quarter</option>
+                        <option value="year">This Year</option>
+                      </select>
+                    </div>
+
+                    {/* Efficiency Range Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Efficiency Range</label>
+                      <select 
+                        value={filters.efficiency}
+                        onChange={(e) => setFilters({...filters, efficiency: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Ranges</option>
+                        <option value="low">Low (0-50%)</option>
+                        <option value="medium">Medium (51-80%)</option>
+                        <option value="high">High (81-100%)</option>
+                      </select>
+                    </div>
+
+                    {/* Analysis Type Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Analysis Type</label>
+                      <select 
+                        value={filters.analysis_type}
+                        onChange={(e) => setFilters({...filters, analysis_type: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Types</option>
+                        <option value="utilization">Utilization</option>
+                        <option value="efficiency">Efficiency</option>
+                        <option value="capacity">Capacity</option>
+                        <option value="bottlenecks">Bottlenecks</option>
+                      </select>
+                    </div>
+
+                    {/* Metric Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Metric</label>
+                      <select 
+                        value={filters.metric}
+                        onChange={(e) => setFilters({...filters, metric: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Metrics</option>
+                        <option value="allocation">Allocation %</option>
+                        <option value="productivity">Productivity</option>
+                        <option value="cost">Cost</option>
+                        <option value="quality">Quality</option>
+                      </select>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Clear Filters Button */}
+              <div className="mt-4 flex justify-end">
+                <button
+                  onClick={() => setFilters({
+                    status: '', department: '', project_manager: '',
+                    role: '', allocation_status: '', project: '',
+                    resource_type: '', utilization: '', availability: '', skill_level: '',
+                    time_period: '', efficiency: '', analysis_type: '', metric: ''
+                  })}
+                  className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
+                >
+                  Clear all filters
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Tab Content */}
+          <div className="tab-content">
+            {renderTabContent()}
+          </div>
+                </div>
+            </div>
+    </div>
+  )
+}
+
+export default Projects

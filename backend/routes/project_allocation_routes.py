@@ -1,0 +1,528 @@
+"""
+Project allocation management routes
+"""
+from flask import Blueprint, request, jsonify
+from flask_jwt_extended import jwt_required, get_jwt_identity
+import logging
+from database.models import db, ProjectAllocation, Employee, Project
+from datetime import datetime, date
+
+logger = logging.getLogger(__name__)
+allocation_bp = Blueprint('allocations', __name__)
+
+@allocation_bp.route('', methods=['GET'])
+@jwt_required()
+def get_allocations():
+    """Get all project allocations with optional filtering"""
+    try:
+        # Query parameters for filtering
+        employee_id = request.args.get('employee_id')
+        project_id = request.args.get('project_id')
+        status = request.args.get('status')
+        
+        query = ProjectAllocation.query
+        
+        if employee_id:
+            query = query.filter(ProjectAllocation.employee_id == employee_id)
+        if project_id:
+            query = query.filter(ProjectAllocation.project_id == project_id)
+        if status:
+            query = query.filter(ProjectAllocation.status == status)
+        
+        allocations = query.order_by(ProjectAllocation.created_at.desc()).all()
+        
+        # Include related data for each allocation
+        allocations_with_details = []
+        for allocation in allocations:
+            allocation_dict = allocation.to_dict()
+            allocation_dict.update({
+                'employee_name': f"{allocation.employee.first_name} {allocation.employee.last_name}" if allocation.employee else "Unknown",
+                'employee_employee_id': allocation.employee.employee_id if allocation.employee else "Unknown",
+                'project_name': allocation.project.name if allocation.project else "Unknown"
+            })
+            allocations_with_details.append(allocation_dict)
+        
+        return jsonify({
+            'allocations': allocations_with_details,
+            'total': len(allocations)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching allocations: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching allocations',
+            'code': 'FETCH_ERROR'
+        }), 500
+
+@allocation_bp.route('/<int:allocation_id>', methods=['GET'])
+@jwt_required()
+def get_allocation(allocation_id):
+    """Get a specific allocation"""
+    try:
+        allocation = ProjectAllocation.query.get_or_404(allocation_id)
+        return jsonify({'allocation': allocation.to_dict()})
+    except Exception as e:
+        logger.error(f'Error fetching allocation {allocation_id}: {str(e)}')
+        return jsonify({
+            'error': 'Allocation not found',
+            'code': 'ALLOCATION_NOT_FOUND'
+        }), 404
+
+@allocation_bp.route('/migrate-constraint', methods=['POST'])
+@jwt_required()
+def migrate_allocation_constraint():
+    """Run migration to fix allocation constraint to allow same project in different weeks"""
+    try:
+        from sqlalchemy import text
+        from config.config import Config
+        
+        # Detect database type
+        db_url = Config.SQLALCHEMY_DATABASE_URI
+        is_postgresql = 'postgresql' in db_url.lower()
+        is_sqlite = 'sqlite' in db_url.lower()
+        
+        logger.info(f'Running migration on {db_url}')
+        logger.info(f'Database type: {"PostgreSQL" if is_postgresql else "SQLite" if is_sqlite else "Unknown"}')
+        
+        # Drop the existing constraint that prevents duplicate employee-project pairs
+        try:
+            if is_postgresql:
+                # PostgreSQL syntax
+                db.session.execute(text("""
+                    ALTER TABLE project_allocations 
+                    DROP CONSTRAINT unique_employee_project
+                """))
+            else:
+                # SQLite syntax
+                db.session.execute(text("""
+                    DROP INDEX IF EXISTS unique_employee_project
+                """))
+            logger.info('Dropped existing unique_employee_project constraint')
+        except Exception as e:
+            logger.warning(f'Constraint may not exist or already dropped: {e}')
+        
+        # Add a new constraint that allows the same project for the same employee
+        # but prevents exact duplicates (same employee, project, start_date, end_date)
+        try:
+            if is_postgresql:
+                # PostgreSQL syntax
+                db.session.execute(text("""
+                    ALTER TABLE project_allocations 
+                    ADD CONSTRAINT unique_employee_project_period 
+                    UNIQUE (employee_id, project_id, start_date, end_date)
+                """))
+            else:
+                # SQLite syntax - create unique index instead of constraint
+                db.session.execute(text("""
+                    CREATE UNIQUE INDEX unique_employee_project_period 
+                    ON project_allocations (employee_id, project_id, start_date, end_date)
+                """))
+            logger.info('Added new unique_employee_project_period constraint')
+        except Exception as e:
+            logger.warning(f'Constraint may already exist: {e}')
+        
+        # Add an index for better performance on allocation queries
+        try:
+            db.session.execute(text("""
+                CREATE INDEX IF NOT EXISTS idx_project_allocations_employee_project_dates 
+                ON project_allocations (employee_id, project_id, start_date, end_date)
+            """))
+            logger.info('Added performance index')
+        except Exception as e:
+            logger.warning(f'Index may already exist: {e}')
+        
+        db.session.commit()
+        
+        logger.info('Allocation constraint migration completed successfully')
+        
+        return jsonify({
+            'message': 'Migration completed successfully. Same project can now be allocated to same employee in different weeks.',
+            'success': True
+        }), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error running allocation constraint migration: {str(e)}')
+        return jsonify({
+            'error': 'Migration failed',
+            'code': 'MIGRATION_ERROR'
+        }), 500
+
+@allocation_bp.route('', methods=['POST'])
+@jwt_required()
+def create_allocation():
+    """Create a new project allocation"""
+    try:
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({
+                'error': 'No data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Validate required fields
+        required_fields = ['employee_id', 'project_id', 'role', 'start_date']
+        for field in required_fields:
+            if not data.get(field):
+                return jsonify({
+                    'error': f'{field} is required',
+                    'code': 'MISSING_REQUIRED_FIELD'
+                }), 400
+        
+        # Check if employee and project exist
+        employee = Employee.query.get(data['employee_id'])
+        if not employee:
+            return jsonify({
+                'error': 'Employee not found',
+                'code': 'EMPLOYEE_NOT_FOUND'
+            }), 404
+        
+        project = Project.query.get(data['project_id'])
+        if not project:
+            return jsonify({
+                'error': 'Project not found',
+                'code': 'PROJECT_NOT_FOUND'
+            }), 404
+        
+        # Parse dates
+        start_date = datetime.strptime(data['start_date'], '%Y-%m-%d').date()
+        end_date = datetime.strptime(data['end_date'], '%Y-%m-%d').date() if data.get('end_date') and data['end_date'].strip() else None
+        
+        # Check for exact duplicate allocation (same employee, project, start_date, end_date)
+        # This allows the same project to be allocated to the same employee in different weeks
+        existing_allocation = ProjectAllocation.query.filter_by(
+            employee_id=data['employee_id'],
+            project_id=data['project_id'],
+            start_date=start_date,
+            end_date=end_date
+        ).first()
+        
+        if existing_allocation:
+            return jsonify({
+                'error': 'Employee already has an allocation for this project with the exact same date range',
+                'code': 'DUPLICATE_ALLOCATION'
+            }), 400
+        
+        # Log the allocation being created for debugging
+        logger.info(f'Creating allocation: employee_id={data["employee_id"]}, project_id={data["project_id"]}, start_date={start_date}, end_date={end_date}')
+        
+        # Create allocation
+        allocation = ProjectAllocation(
+            employee_id=data['employee_id'],
+            project_id=data['project_id'],
+            role=data['role'],
+            allocation_percentage=data.get('allocation_percentage', 100),
+            status=data.get('status', 'Active'),
+            start_date=start_date,
+            end_date=end_date,
+            billable=data.get('billable', True)
+        )
+        
+        db.session.add(allocation)
+        db.session.commit()
+        
+        # Refresh the allocation to get the related data
+        db.session.refresh(allocation)
+        
+        # Include related data for the response
+        allocation_dict = allocation.to_dict()
+        allocation_dict.update({
+            'employee_name': f"{allocation.employee.first_name} {allocation.employee.last_name}" if allocation.employee else "Unknown",
+            'employee_employee_id': allocation.employee.employee_id if allocation.employee else "Unknown",
+            'project_name': allocation.project.name if allocation.project else "Unknown"
+        })
+        
+        logger.info(f'Allocation {allocation.id} created successfully')
+        
+        return jsonify({
+            'message': 'Allocation created successfully',
+            'allocation': allocation_dict
+        }), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error creating allocation: {str(e)}')
+        return jsonify({
+            'error': 'Error creating allocation',
+            'code': 'CREATE_ERROR'
+        }), 500
+
+@allocation_bp.route('/<int:allocation_id>', methods=['PUT'])
+@jwt_required()
+def update_allocation(allocation_id):
+    """Update a project allocation"""
+    try:
+        allocation = ProjectAllocation.query.get_or_404(allocation_id)
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({
+                'error': 'No data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Update allocation fields
+        for field, value in data.items():
+            if hasattr(allocation, field) and field != 'id':
+                if field in ['start_date', 'end_date'] and value and value.strip():
+                    setattr(allocation, field, datetime.strptime(value, '%Y-%m-%d').date())
+                elif field in ['start_date', 'end_date'] and not value:
+                    setattr(allocation, field, None)
+                else:
+                    setattr(allocation, field, value)
+        
+        db.session.commit()
+        
+        # Include related data for the response
+        allocation_dict = allocation.to_dict()
+        allocation_dict.update({
+            'employee_name': f"{allocation.employee.first_name} {allocation.employee.last_name}" if allocation.employee else "Unknown",
+            'employee_employee_id': allocation.employee.employee_id if allocation.employee else "Unknown",
+            'project_name': allocation.project.name if allocation.project else "Unknown"
+        })
+        
+        logger.info(f'Allocation {allocation_id} updated successfully')
+        
+        return jsonify({
+            'message': 'Allocation updated successfully',
+            'allocation': allocation_dict
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error updating allocation {allocation_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error updating allocation',
+            'code': 'UPDATE_ERROR'
+        }), 500
+
+@allocation_bp.route('/<int:allocation_id>', methods=['DELETE'])
+@jwt_required()
+def delete_allocation(allocation_id):
+    """Delete a project allocation"""
+    try:
+        allocation = ProjectAllocation.query.get_or_404(allocation_id)
+        
+        # Store allocation info for logging
+        employee_name = f"{allocation.employee.first_name} {allocation.employee.last_name}" if allocation.employee else "Unknown"
+        project_name = allocation.project.name if allocation.project else "Unknown"
+        
+        db.session.delete(allocation)
+        db.session.commit()
+        
+        logger.info(f'Allocation {allocation_id} ({employee_name} -> {project_name}) deleted successfully')
+        
+        return jsonify({
+            'message': 'Allocation deleted successfully',
+            'deleted_allocation_id': allocation_id
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error deleting allocation {allocation_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error deleting allocation',
+            'code': 'DELETE_ERROR'
+        }), 500
+
+@allocation_bp.route('/employee/<int:employee_id>', methods=['GET'])
+@jwt_required()
+def get_employee_allocations(employee_id):
+    """Get all allocations for a specific employee"""
+    try:
+        employee = Employee.query.get_or_404(employee_id)
+        allocations = ProjectAllocation.query.filter_by(employee_id=employee_id).all()
+        
+        # Calculate total allocation percentage
+        total_allocation = sum(allocation.allocation_percentage for allocation in allocations 
+                             if allocation.status in ['Active', 'Planning'])
+        
+        return jsonify({
+            'employee_id': employee_id,
+            'employee_name': f"{employee.first_name} {employee.last_name}",
+            'allocations': [allocation.to_dict() for allocation in allocations],
+            'total_allocations': len(allocations),
+            'total_allocation_percentage': total_allocation
+        })
+    except Exception as e:
+        logger.error(f'Error fetching employee allocations {employee_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching employee allocations',
+            'code': 'FETCH_ERROR'
+        }), 500
+
+@allocation_bp.route('/project/<int:project_id>', methods=['GET'])
+@jwt_required()
+def get_project_allocations(project_id):
+    """Get all allocations for a specific project"""
+    try:
+        project = Project.query.get_or_404(project_id)
+        allocations = ProjectAllocation.query.filter_by(project_id=project_id).all()
+        
+        return jsonify({
+            'project_id': project_id,
+            'project_name': project.name,
+            'allocations': [allocation.to_dict() for allocation in allocations],
+            'total_allocations': len(allocations)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching project allocations {project_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching project allocations',
+            'code': 'FETCH_ERROR'
+        }), 500
+
+@allocation_bp.route('/stats', methods=['GET'])
+@jwt_required()
+def get_allocation_stats():
+    """Get allocation statistics"""
+    try:
+        total_allocations = ProjectAllocation.query.count()
+        active_allocations = ProjectAllocation.query.filter(ProjectAllocation.status == 'Active').count()
+        planning_allocations = ProjectAllocation.query.filter(ProjectAllocation.status == 'Planning').count()
+        completed_allocations = ProjectAllocation.query.filter(ProjectAllocation.status == 'Completed').count()
+        
+        # Get over-allocated employees
+        from sqlalchemy import func
+        over_allocated = db.session.query(
+            ProjectAllocation.employee_id,
+            func.sum(ProjectAllocation.allocation_percentage).label('total_allocation')
+        ).filter(
+            ProjectAllocation.status.in_(['Active', 'Planning'])
+        ).group_by(ProjectAllocation.employee_id).having(
+            func.sum(ProjectAllocation.allocation_percentage) > 100
+        ).all()
+        
+        return jsonify({
+            'total_allocations': total_allocations,
+            'active_allocations': active_allocations,
+            'planning_allocations': planning_allocations,
+            'completed_allocations': completed_allocations,
+            'over_allocated_employees': len(over_allocated)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching allocation stats: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching allocation statistics',
+            'code': 'FETCH_ERROR'
+        }), 500
+
+@allocation_bp.route('/available-employees', methods=['GET'])
+@jwt_required()
+def get_available_employees():
+    """Get employees with their current allocation status"""
+    try:
+        # Get role filter from query parameters
+        role_filter = request.args.get('role', None)
+        
+        # Build query
+        query = Employee.query
+        if role_filter:
+            query = query.filter(Employee.designation == role_filter)
+        
+        employees = query.all()
+        available_employees = []
+        
+        for employee in employees:
+            # Get current allocations
+            allocations = ProjectAllocation.query.filter_by(employee_id=employee.id).all()
+            current_allocation = sum(
+                allocation.allocation_percentage for allocation in allocations 
+                if allocation.status in ['Active', 'Planning']
+            )
+            
+            available_employees.append({
+                'id': employee.id,
+                'employee_id': employee.employee_id,
+                'name': f"{employee.first_name} {employee.last_name}",
+                'email': employee.email,
+                'department': employee.department,
+                'designation': employee.designation,
+                'current_allocation': current_allocation,
+                'available_allocation': 100 - current_allocation,
+                'is_fully_allocated': current_allocation >= 100
+            })
+        
+        return jsonify({
+            'employees': available_employees,
+            'total_employees': len(available_employees),
+            'role_filter': role_filter
+        })
+    except Exception as e:
+        logger.error(f'Error fetching available employees: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching available employees',
+            'code': 'FETCH_ERROR'
+        }), 500
+
+@allocation_bp.route('/utilization', methods=['GET'])
+@jwt_required()
+def get_utilization_data():
+    """Get utilization data for overall utilization tab"""
+    try:
+        logger.info('Utilization data request received')
+        # Query parameters for filtering
+        view_type = request.args.get('view_type', 'week')  # week, month, year
+        start_date = request.args.get('start_date')
+        end_date = request.args.get('end_date')
+        employee_id = request.args.get('employee_id')
+        project_id = request.args.get('project_id')
+        
+        # Build base query
+        query = ProjectAllocation.query.join(Employee).join(Project)
+        
+        # Apply filters
+        if employee_id:
+            query = query.filter(ProjectAllocation.employee_id == employee_id)
+        if project_id:
+            query = query.filter(ProjectAllocation.project_id == project_id)
+        if start_date:
+            query = query.filter(ProjectAllocation.start_date >= datetime.strptime(start_date, '%Y-%m-%d').date())
+        if end_date:
+            query = query.filter(ProjectAllocation.end_date <= datetime.strptime(end_date, '%Y-%m-%d').date())
+        
+        # Only get active allocations
+        query = query.filter(ProjectAllocation.status == 'Active')
+        
+        allocations = query.all()
+        
+        # Group allocations by employee and time period
+        utilization_data = {}
+        
+        for allocation in allocations:
+            employee_id = allocation.employee_id
+            if employee_id not in utilization_data:
+                utilization_data[employee_id] = {
+                    'employee_id': employee_id,
+                    'employee_name': f"{allocation.employee.first_name} {allocation.employee.last_name}",
+                    'employee_employee_id': allocation.employee.employee_id,
+                    'department': allocation.employee.department,
+                    'designation': allocation.employee.designation,
+                    'allocations': []
+                }
+            
+            utilization_data[employee_id]['allocations'].append({
+                'project_id': allocation.project_id,
+                'project_name': allocation.project.name,
+                'role': allocation.role,
+                'allocation_percentage': allocation.allocation_percentage,
+                'start_date': allocation.start_date.isoformat() if allocation.start_date else None,
+                'end_date': allocation.end_date.isoformat() if allocation.end_date else None,
+                'status': allocation.status
+            })
+        
+        result = {
+            'utilization_data': list(utilization_data.values()),
+            'total_employees': len(utilization_data),
+            'view_type': view_type
+        }
+        
+        logger.info(f'Returning utilization data for {len(utilization_data)} employees')
+        return jsonify(result)
+        
+    except Exception as e:
+        logger.error(f'Error fetching utilization data: {str(e)}')
+        return jsonify({
+            'error': 'Failed to fetch utilization data',
+            'code': 'FETCH_ERROR'
+        }), 500

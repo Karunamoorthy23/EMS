@@ -41,34 +41,44 @@ const Header = () => {
 
   return (
     <header className="bg-white backdrop-blur-sm border-b border-slate-200 sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="w-[90%] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
           {/* Logo and Brand */}
           <div className="flex items-center space-x-4">
-            <span className="text-xl font-bold text-slate-800">Employee System</span>
+            <span className="text-xl font-bold text-slate-800">Squareshift</span>
           </div>
           
           {/* Navigation */}
           <nav className="flex gap-8">
             <Link 
-              to="/dashboard" 
+              to="/workforce" 
               className={`font-medium transition-colors ${
-                isActive('/dashboard') 
+                isActive('/workforce') 
                   ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Dashboard
+              Workforce
             </Link>
             <Link 
-              to="/directory" 
+              to="/projects" 
               className={`font-medium transition-colors ${
-                isActive('/directory') || location.pathname.includes('/employee')
+                isActive('/projects') 
                   ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Directory
+              Projects & Allocations
+            </Link>
+            <Link 
+              to="/skills" 
+              className={`font-medium transition-colors ${
+                isActive('/skills') 
+                  ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Skills
             </Link>
           </nav>
           
@@ -76,7 +86,7 @@ const Header = () => {
           <div className="flex items-center gap-6">
             {/* Activity Bell */}
             <div className="relative">
-              <button 
+              {/* <button 
                 onClick={() => setShowActivityDropdown(!showActivityDropdown)}
                 className="text-slate-500 hover:text-slate-700 relative p-2 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-lg"
               >
@@ -84,7 +94,7 @@ const Header = () => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
                 </svg>
                 <span className="absolute -top-1 -right-1 h-2 w-2 bg-blue-500 rounded-full"></span>
-              </button>
+              </button> */}
               
               {/* Activity Dropdown */}
               {showActivityDropdown && (
@@ -114,7 +124,7 @@ const Header = () => {
             {/* User Menu */}
             <div className="flex items-center gap-3">
               <div className={`avatar avatar-sm bg-blue-600`}>
-                <span>{user?.avatar || 'A'}</span>
+                <span>{user?.avatar || (user?.name ? user.name.charAt(0).toUpperCase() : 'A')}</span>
               </div>
               <span className="text-slate-700 text-sm font-semibold">{user?.name || 'Admin User'}</span>
               <button

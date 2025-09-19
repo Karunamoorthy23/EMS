@@ -1,17 +1,21 @@
 import { useState } from 'react'
-import Papa from 'papaparse'
-import * as XLSX from 'xlsx'
+import { useAuth } from '../context/AuthContext.jsx'
 import { useEmployees } from '../context/EmployeeContext.jsx'
+import { getCookie } from '../utils/helpers.js'
+import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 
 const BulkImport = ({ onClose, onImportComplete }) => {
   const [dragActive, setDragActive] = useState(false)
   const [file, setFile] = useState(null)
-  const [parsedData, setParsedData] = useState(null)
   const [errors, setErrors] = useState([])
   const [loading, setLoading] = useState(false)
-  const [currentStep, setCurrentStep] = useState('upload') // 'upload', 'preview', 'importing'
+  const [currentStep, setCurrentStep] = useState('upload') // 'upload', 'analyzing', 'analysis', 'importing', 'complete'
+  const [importResult, setImportResult] = useState(null)
+  const [analysisResult, setAnalysisResult] = useState(null)
+  const [userDecisions, setUserDecisions] = useState({}) // Store user decisions for duplicates
   
-  const { addEmployee } = useEmployees()
+  const { isAuthenticated } = useAuth()
+  const { refreshEmployees } = useEmployees()
 
   const handleDrag = (e) => {
     e.preventDefault()
@@ -42,189 +46,172 @@ const BulkImport = ({ onClose, onImportComplete }) => {
   const handleFileSelection = (selectedFile) => {
     const fileType = selectedFile.name.split('.').pop().toLowerCase()
     
-    if (!['csv', 'xlsx', 'xls'].includes(fileType)) {
-      setErrors(['Please select a CSV or Excel file'])
+    if (!['xlsx', 'xls'].includes(fileType)) {
+      setErrors(['Please select an Excel file (.xlsx or .xls)'])
       return
     }
     
     setFile(selectedFile)
     setErrors([])
-    parseFile(selectedFile)
+    setCurrentStep('analyzing')
+    analyzeFile(selectedFile)
   }
 
-  const parseFile = (file) => {
+  const analyzeFile = async (file) => {
     setLoading(true)
-    const fileType = file.name.split('.').pop().toLowerCase()
-    
-    if (fileType === 'csv') {
-      parseCSV(file)
-    } else if (fileType === 'xlsx' || fileType === 'xls') {
-      parseExcel(file)
-    }
-  }
-
-  const parseCSV = (file) => {
-    Papa.parse(file, {
-      header: true,
-      skipEmptyLines: true,
-      complete: (results) => {
-        processData(results.data, results.errors)
-        setLoading(false)
-      },
-      error: (error) => {
-        setErrors([`CSV parsing error: ${error.message}`])
-        setLoading(false)
-      }
-    })
-  }
-
-  const parseExcel = (file) => {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      try {
-        const data = new Uint8Array(e.target.result)
-        const workbook = XLSX.read(data, { type: 'array' })
-        const sheetName = workbook.SheetNames[0]
-        const worksheet = workbook.Sheets[sheetName]
-        const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 })
-        
-        // Convert to objects with headers
-        const headers = jsonData[0]
-        const rows = jsonData.slice(1).map(row => {
-          const obj = {}
-          headers.forEach((header, index) => {
-            obj[header] = row[index] || ''
-          })
-          return obj
-        })
-        
-        processData(rows, [])
-        setLoading(false)
-      } catch (error) {
-        setErrors([`Excel parsing error: ${error.message}`])
-        setLoading(false)
-      }
-    }
-    reader.readAsArrayBuffer(file)
-  }
-
-  const processData = (data, parseErrors) => {
-    const validationErrors = []
-    const processedData = []
-
-    // Required fields mapping
-    const fieldMapping = {
-      'firstName': ['firstName', 'first_name', 'first name', 'fname'],
-      'lastName': ['lastName', 'last_name', 'last name', 'lname'],
-      'email': ['email', 'email_address', 'email address'],
-      'title': ['title', 'position', 'job_title', 'job title'],
-      'department': ['department', 'dept'],
-      'location': ['location', 'office', 'city'],
-      'phone': ['phone', 'phone_number', 'phone number', 'mobile'],
-      'manager': ['manager', 'manager_name', 'supervisor'],
-      'hireDate': ['hireDate', 'hire_date', 'hire date', 'start_date', 'start date'],
-      'salary': ['salary', 'annual_salary', 'compensation'],
-      'employmentType': ['employmentType', 'employment_type', 'employment type', 'type'],
-      'address': ['address', 'home_address', 'street_address'],
-      'dateOfBirth': ['dateOfBirth', 'date_of_birth', 'date of birth', 'dob']
-    }
-
-    data.forEach((row, index) => {
-      const employee = {}
-      
-      // Map fields using flexible column names
-      Object.keys(fieldMapping).forEach(field => {
-        const possibleNames = fieldMapping[field]
-        const matchedKey = Object.keys(row).find(key => 
-          possibleNames.some(name => 
-            key.toLowerCase().replace(/[^a-z0-9]/g, '') === name.toLowerCase().replace(/[^a-z0-9]/g, '')
-          )
-        )
-        
-        if (matchedKey && row[matchedKey]) {
-          employee[field] = String(row[matchedKey]).trim()
-        }
-      })
-
-      // Validate required fields
-      const requiredFields = ['firstName', 'lastName', 'email']
-      const missingFields = requiredFields.filter(field => !employee[field])
-      
-      if (missingFields.length > 0) {
-        validationErrors.push(`Row ${index + 2}: Missing required fields: ${missingFields.join(', ')}`)
-      } else {
-        // Set defaults for optional fields
-        employee.status = 'Active'
-        employee.skills = []
-        employee.certifications = []
-        employee.directReports = []
-        
-        // Clean up salary field
-        if (employee.salary) {
-          employee.salary = employee.salary.replace(/[^0-9.]/g, '')
-          if (employee.salary && !isNaN(employee.salary)) {
-            employee.salary = `$${parseFloat(employee.salary).toLocaleString()}`
-          }
-        }
-        
-        processedData.push(employee)
-      }
-    })
-
-    if (parseErrors && parseErrors.length > 0) {
-      validationErrors.push(...parseErrors.map(err => err.message))
-    }
-
-    setErrors(validationErrors)
-    setParsedData(processedData)
-    setCurrentStep('preview')
-  }
-
-  const handleImport = async () => {
-    if (!parsedData || parsedData.length === 0) return
-    
-    setLoading(true)
-    setCurrentStep('importing')
     
     try {
-      let successCount = 0
-      let errorCount = 0
-      const importErrors = []
-
-      for (const employee of parsedData) {
-        const result = await addEmployee(employee)
-        if (result.success) {
-          successCount++
-        } else {
-          errorCount++
-          importErrors.push(`Failed to import ${employee.firstName} ${employee.lastName}: ${result.error}`)
-        }
+      // Check if user is authenticated
+      if (!isAuthenticated()) {
+        setErrors(['You must be logged in to analyze files'])
+        setCurrentStep('upload')
+        setLoading(false)
+        return
       }
-
-      setLoading(false)
       
-      if (errorCount === 0) {
-        onImportComplete({
-          success: true,
-          message: `Successfully imported ${successCount} employees`,
-          count: successCount
-        })
-        onClose()
+      // Get token from cookie
+      const token = getCookie(TOKEN)
+      if (!token) {
+        setErrors(['Authentication token not found. Please log in again.'])
+        setCurrentStep('upload')
+        setLoading(false)
+        return
+      }
+      
+      const formData = new FormData()
+      formData.append('file', file)
+      
+      // Call analysis endpoint (analyze-only mode)
+      const response = await fetch(`${getApiBaseUrl()}/api/employees/bulk-import?analyze=true`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        },
+        body: formData
+      })
+      
+      let result
+      let responseText
+      try {
+        responseText = await response.text()
+        result = JSON.parse(responseText)
+      } catch (jsonError) {
+        console.error('JSON parsing error:', jsonError)
+        console.error('Response text:', responseText || 'No response text available')
+        throw new Error(`Server returned invalid response: ${response.status} ${response.statusText}`)
+      }
+      
+      if (response.ok) {
+        setAnalysisResult(result)
+        setCurrentStep('analysis')
       } else {
-        setErrors(importErrors)
-        setCurrentStep('preview')
+        setErrors(result.details || [result.error || 'Failed to analyze file'])
+        setCurrentStep('upload')
       }
     } catch (error) {
+      console.error('Error analyzing file:', error)
+      setErrors([error.message || 'Failed to analyze file'])
+      setCurrentStep('upload')
+    } finally {
       setLoading(false)
+    }
+  }
+
+  const handleConfirmImport = () => {
+    if (file) {
+      setCurrentStep('importing')
+      handleImport(file, userDecisions)
+    }
+  }
+
+  const handleBulkAction = (category, action) => {
+    if (!analysisResult || !analysisResult[category]) return
+
+    const newDecisions = { ...userDecisions }
+    
+    // Apply the action to all items in the category
+    analysisResult[category].forEach(item => {
+      newDecisions[item.key] = action
+    })
+    
+    setUserDecisions(newDecisions)
+    
+    // Show feedback
+    const categoryName = category === 'potential_duplicates' ? 'potential duplicates' : 
+                        category === 'new_employees' ? 'new employees' : 'perfect matches'
+    console.log(`Applied "${action}" to all ${analysisResult[category].length} ${categoryName}`)
+  }
+
+  const handleImport = async (file, decisions = {}) => {
+    setLoading(true)
+    
+    try {
+      // Check if user is authenticated
+      if (!isAuthenticated()) {
+        setErrors(['You must be logged in to import employees'])
+        setCurrentStep('upload')
+        setLoading(false)
+        return
+      }
+      
+      // Get token from cookie
+      const token = getCookie(TOKEN)
+      if (!token) {
+        setErrors(['Authentication token not found. Please log in again.'])
+        setCurrentStep('upload')
+        setLoading(false)
+        return
+      }
+      
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('decisions', JSON.stringify(decisions))
+      
+      const response = await fetch(`${getApiBaseUrl()}/api/employees/bulk-import`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        },
+        body: formData
+      })
+      
+      let result
+      let responseText
+      try {
+        responseText = await response.text()
+        result = JSON.parse(responseText)
+      } catch (jsonError) {
+        console.error('JSON parsing error:', jsonError)
+        console.error('Response text:', responseText || 'No response text available')
+        throw new Error(`Server returned invalid response: ${response.status} ${response.statusText}`)
+      }
+      
+      if (response.ok) {
+        setImportResult(result)
+        setCurrentStep('complete')
+        // Refresh the employee list
+        if (refreshEmployees) {
+          refreshEmployees()
+        }
+      } else {
+        setErrors(result.details || [result.error || 'Unknown error occurred'])
+        setCurrentStep('upload')
+      }
+    } catch (error) {
+      console.error('Import error:', error)
       setErrors([`Import failed: ${error.message}`])
-      setCurrentStep('preview')
+      setCurrentStep('upload')
+    } finally {
+      setLoading(false)
     }
   }
 
   const resetForm = () => {
     setFile(null)
-    setParsedData(null)
     setErrors([])
+    setImportResult(null)
+    setAnalysisResult(null)
+    setUserDecisions({})
     setCurrentStep('upload')
   }
 
@@ -267,16 +254,16 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                   </div>
                   <div>
                     <p className="text-lg font-medium text-slate-900 mb-2">
-                      Drop your CSV or Excel file here
+                      Drop your Excel file here
                     </p>
                     <p className="text-slate-500 mb-4">
-                      Supported formats: .csv, .xlsx, .xls
+                      Supported formats: .xlsx, .xls
                     </p>
                     <input
                       type="file"
                       id="file-upload"
                       className="hidden"
-                      accept=".csv,.xlsx,.xls"
+                      accept=".xlsx,.xls"
                       onChange={handleFileInput}
                     />
                     <label
@@ -289,41 +276,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                 </div>
               </div>
 
-              {/* Template Information */}
-              <div className="mt-8 bg-slate-50 rounded-xl p-6">
-                <h3 className="font-semibold text-slate-900 mb-3">Expected File Format</h3>
-                <p className="text-sm text-slate-600 mb-4">
-                  Your file should contain the following columns (column names are flexible):
-                </p>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
-                  <div>
-                    <span className="font-medium text-slate-900">Required:</span>
-                    <ul className="text-slate-600 mt-1 space-y-1">
-                      <li>• First Name</li>
-                      <li>• Last Name</li>
-                      <li>• Email</li>
-                    </ul>
-                  </div>
-                  <div>
-                    <span className="font-medium text-slate-900">Optional:</span>
-                    <ul className="text-slate-600 mt-1 space-y-1">
-                      <li>• Title/Position</li>
-                      <li>• Department</li>
-                      <li>• Location</li>
-                      <li>• Phone</li>
-                    </ul>
-                  </div>
-                  <div>
-                    <span className="font-medium text-slate-900">Additional:</span>
-                    <ul className="text-slate-600 mt-1 space-y-1">
-                      <li>• Manager</li>
-                      <li>• Hire Date</li>
-                      <li>• Salary</li>
-                      <li>• Employment Type</li>
-                    </ul>
-                  </div>
-                </div>
-              </div>
+              
 
               {errors.length > 0 && (
                 <div className="mt-6 bg-red-50 border border-red-200 rounded-xl p-4">
@@ -338,78 +291,246 @@ const BulkImport = ({ onClose, onImportComplete }) => {
             </div>
           )}
 
-          {currentStep === 'preview' && parsedData && (
-            <div>
-              <div className="flex items-center justify-between mb-6">
-                <div>
-                  <h3 className="text-lg font-semibold text-slate-900">
-                    Preview Import Data
-                  </h3>
-                  <p className="text-slate-600">
-                    Found {parsedData.length} employees ready to import
-                  </p>
+          {currentStep === 'analyzing' && (
+            <div className="text-center py-12">
+              <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-600 mx-auto mb-4"></div>
+              <h3 className="text-lg font-semibold text-slate-900 mb-2">Analyzing File</h3>
+              <p className="text-slate-600">
+                Please wait while we analyze <strong>{file?.name}</strong>...
+              </p>
+            </div>
+          )}
+
+          {currentStep === 'analysis' && analysisResult && (
+            <div className="py-6">
+              {/* Analysis Summary */}
+              <div className="mb-6">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-xl font-semibold text-slate-900">Import Analysis</h3>
+                  <div className="text-sm text-slate-500">
+                    {analysisResult.total_processed} total rows processed
+                  </div>
                 </div>
-                <button
-                  onClick={resetForm}
-                  className="text-slate-500 hover:text-slate-700 transition-colors"
-                >
-                  Upload Different File
-                </button>
+                
+                {/* Summary Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                  <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center">
+                        <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center mr-3">
+                          <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                          </svg>
+                        </div>
+                        <div>
+                          <div className="text-2xl font-bold text-green-900">{analysisResult.new_count || 0}</div>
+                          <div className="text-sm text-green-700">New Employees</div>
+                        </div>
+                      </div>
+                      {analysisResult.new_count > 0 && (
+                        <button
+                          onClick={() => handleBulkAction('new_employees', 'create')}
+                          className="px-2 py-1 text-xs bg-green-100 text-green-700 rounded-md hover:bg-green-200 transition-colors"
+                          title="Accept all new employees"
+                        >
+                          Accept All
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  
+                  <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+                    <div className="flex items-center">
+                      <div className="w-8 h-8 bg-amber-100 rounded-full flex items-center justify-center mr-3">
+                        <svg className="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                      </div>
+                      <div>
+                        <div className="text-2xl font-bold text-amber-900">{analysisResult.duplicate_count || 0}</div>
+                        <div className="text-sm text-amber-700">Potential Duplicates</div>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center">
+                        <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center mr-3">
+                          <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
+                          </svg>
+                        </div>
+                        <div>
+                          <div className="text-2xl font-bold text-blue-900">{analysisResult.perfect_match_count || 0}</div>
+                          <div className="text-sm text-blue-700">Perfect Matches</div>
+                        </div>
+                      </div>
+                      {analysisResult.perfect_match_count > 0 && (
+                        <button
+                          onClick={() => handleBulkAction('perfect_matches', 'skip')}
+                          className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded-md hover:bg-blue-200 transition-colors"
+                          title="Skip all perfect matches (no changes needed)"
+                        >
+                          Skip All
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              {errors.length > 0 && (
-                <div className="mb-6 bg-amber-50 border border-amber-200 rounded-xl p-4">
-                  <h4 className="font-medium text-amber-800 mb-2">Validation Warnings</h4>
-                  <ul className="text-sm text-amber-700 space-y-1 max-h-32 overflow-y-auto">
-                    {errors.map((error, index) => (
-                      <li key={index}>• {error}</li>
+              {/* Potential Duplicates Section */}
+              {analysisResult.potential_duplicates && analysisResult.potential_duplicates.length > 0 && (
+                <div className="mb-6">
+                  <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 mb-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center">
+                        <svg className="w-5 h-5 text-amber-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"/>
+                        </svg>
+                        <h4 className="font-medium text-amber-800">
+                          {analysisResult.potential_duplicates.length} potential duplicates require decisions
+                        </h4>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <button
+                          onClick={() => handleBulkAction('potential_duplicates', 'update')}
+                          className="px-3 py-1 text-xs bg-blue-100 text-blue-700 rounded-md hover:bg-blue-200 transition-colors"
+                          title="Accept all updates"
+                        >
+                          Accept All Updates
+                        </button>
+                        <button
+                          onClick={() => handleBulkAction('potential_duplicates', 'skip')}
+                          className="px-3 py-1 text-xs bg-slate-100 text-slate-700 rounded-md hover:bg-slate-200 transition-colors"
+                          title="Skip all duplicates"
+                        >
+                          Skip All
+                        </button>
+                        <button
+                          onClick={() => handleBulkAction('potential_duplicates', 'create_separate')}
+                          className="px-3 py-1 text-xs bg-green-100 text-green-700 rounded-md hover:bg-green-200 transition-colors"
+                          title="Create all as separate"
+                        >
+                          Create All Separate
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-sm text-amber-700 mt-1">
+                      Choose an action for each duplicate below, or use bulk actions above. Perfect matches will keep existing data unchanged.
+                    </p>
+                  </div>
+
+                  <div className="space-y-6">
+                    {analysisResult.potential_duplicates.map((duplicate, index) => (
+                      <DuplicateComparison
+                        key={duplicate.key}
+                        duplicate={duplicate}
+                        index={index + 1}
+                        userDecision={userDecisions[duplicate.key]}
+                        onDecisionChange={(decision) => {
+                          setUserDecisions(prev => ({
+                            ...prev,
+                            [duplicate.key]: decision
+                          }))
+                        }}
+                      />
                     ))}
-                  </ul>
+                  </div>
                 </div>
               )}
 
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <div className="overflow-x-auto max-h-96">
-                  <table className="w-full">
-                    <thead className="bg-slate-50 border-b border-slate-200">
-                      <tr>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-600">Name</th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-600">Email</th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-600">Title</th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-600">Department</th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-600">Location</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {parsedData.map((employee, index) => (
-                        <tr key={index} className="border-b border-slate-100 hover:bg-slate-50">
-                          <td className="py-3 px-4 font-medium text-slate-900">
-                            {employee.firstName} {employee.lastName}
-                          </td>
-                          <td className="py-3 px-4 text-slate-600">{employee.email}</td>
-                          <td className="py-3 px-4 text-slate-600">{employee.title || 'N/A'}</td>
-                          <td className="py-3 px-4 text-slate-600">{employee.department || 'N/A'}</td>
-                          <td className="py-3 px-4 text-slate-600">{employee.location || 'N/A'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+              {/* Decision Summary */}
+              {Object.keys(userDecisions).length > 0 && (
+                <div className="mb-6 bg-slate-50 border border-slate-200 rounded-lg p-4">
+                  <h4 className="font-medium text-slate-900 mb-3">Import Decisions Summary</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                    <div>
+                      <span className="text-slate-600">New Employees:</span>
+                      <span className="font-medium ml-2">
+                        {Object.values(userDecisions).filter(d => d === 'create').length} to create
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-600">Updates:</span>
+                      <span className="font-medium ml-2">
+                        {Object.values(userDecisions).filter(d => d === 'update').length} to update
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-600">Skipped:</span>
+                      <span className="font-medium ml-2">
+                        {Object.values(userDecisions).filter(d => d === 'skip').length} to skip
+                      </span>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
 
-              <div className="flex items-center justify-end space-x-4 mt-6">
+              {/* Action Buttons */}
+              <div className="flex items-center justify-between pt-6 border-t border-slate-200">
                 <button
-                  onClick={resetForm}
+                  onClick={() => setCurrentStep('upload')}
                   className="px-6 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
                 >
                   Cancel
                 </button>
                 <button
-                  onClick={handleImport}
-                  disabled={parsedData.length === 0}
-                  className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
+                  onClick={handleConfirmImport}
+                  className="btn-primary"
+                  disabled={analysisResult.potential_duplicates && analysisResult.potential_duplicates.length > 0 && 
+                           analysisResult.potential_duplicates.some(d => !userDecisions[d.key])}
                 >
-                  Import {parsedData.length} Employees
+                  Proceed with Import
+                </button>
+              </div>
+            </div>
+          )}
+
+
+          {currentStep === 'complete' && importResult && (
+            <div className="text-center py-12">
+              <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
+                </svg>
+              </div>
+              <h3 className="text-lg font-semibold text-slate-900 mb-2">Import Completed Successfully!</h3>
+              <div className="text-slate-600 mb-6 space-y-2">
+                <p><strong>{importResult.imported_count}</strong> employees imported</p>
+                {importResult.skipped_count > 0 && (
+                  <p><strong>{importResult.skipped_count}</strong> employees skipped (already exist)</p>
+                )}
+                <p><strong>{importResult.total_processed}</strong> total rows processed</p>
+              </div>
+              
+              {importResult.errors && importResult.errors.length > 0 && (
+                <div className="mb-6 bg-amber-50 border border-amber-200 rounded-xl p-4 text-left">
+                  <h4 className="font-medium text-amber-800 mb-2">Import Warnings</h4>
+                  <ul className="text-sm text-amber-700 space-y-1 max-h-32 overflow-y-auto">
+                    {importResult.errors.map((error, index) => (
+                      <li key={index}>• {error}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              
+              <div className="flex items-center justify-center space-x-4">
+                <button
+                  onClick={resetForm}
+                  className="px-6 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
+                >
+                  Import Another File
+                </button>
+                <button
+                  onClick={() => {
+                    onImportComplete(importResult)
+                    onClose()
+                  }}
+                  className="btn-primary"
+                >
+                  Done
                 </button>
               </div>
             </div>
@@ -425,6 +546,126 @@ const BulkImport = ({ onClose, onImportComplete }) => {
             </div>
           )}
         </div>
+      </div>
+    </div>
+  )
+}
+
+// DuplicateComparison Component
+const DuplicateComparison = ({ duplicate, index, userDecision, onDecisionChange }) => {
+  const { existing_employee, import_data, differences, match_percentage } = duplicate
+
+  return (
+    <div className="border border-slate-200 rounded-lg p-6">
+      <div className="flex items-center justify-between mb-4">
+        <h4 className="text-lg font-semibold text-slate-900">
+          Potential Duplicate #{index}
+        </h4>
+        <div className={`px-3 py-1 rounded-full text-sm font-medium ${
+          match_percentage >= 90 ? 'bg-red-100 text-red-800' :
+          match_percentage >= 70 ? 'bg-amber-100 text-amber-800' :
+          'bg-yellow-100 text-yellow-800'
+        }`}>
+          {match_percentage}% Match
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        {/* Existing Employee */}
+        <div className="bg-slate-50 rounded-lg p-4">
+          <h5 className="font-medium text-slate-900 mb-3 flex items-center">
+            <span className="w-2 h-2 bg-blue-500 rounded-full mr-2"></span>
+            Existing Employee ({existing_employee.employee_id})
+          </h5>
+          <div className="space-y-2">
+            <div className="flex justify-between">
+              <span className="text-slate-600">Name:</span>
+              <span className="font-medium">{existing_employee.first_name} {existing_employee.last_name}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-600">Email:</span>
+              <span className="font-medium">{existing_employee.email}</span>
+            </div>
+            {differences.map((diff, idx) => (
+              <div key={idx} className="flex justify-between">
+                <span className="text-slate-600">{diff.field_display}:</span>
+                <span className="font-medium bg-yellow-100 px-2 py-1 rounded text-yellow-800">
+                  {diff.existing_value || 'N/A'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Import Data */}
+        <div className="bg-slate-50 rounded-lg p-4">
+          <h5 className="font-medium text-slate-900 mb-3 flex items-center">
+            <span className="w-2 h-2 bg-green-500 rounded-full mr-2"></span>
+            Import Data
+          </h5>
+          <div className="space-y-2">
+            <div className="flex justify-between">
+              <span className="text-slate-600">Name:</span>
+              <span className="font-medium">{import_data.first_name} {import_data.last_name}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-600">Email:</span>
+              <span className="font-medium">{import_data.email}</span>
+            </div>
+            {differences.map((diff, idx) => (
+              <div key={idx} className="flex justify-between">
+                <span className="text-slate-600">{diff.field_display}:</span>
+                <span className="font-medium bg-yellow-100 px-2 py-1 rounded text-yellow-800">
+                  {diff.import_value || 'N/A'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Action Buttons */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center space-x-3">
+          <button
+            onClick={() => onDecisionChange('update')}
+            className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+              userDecision === 'update'
+                ? 'bg-blue-600 text-white'
+                : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+            }`}
+          >
+            Update Existing
+          </button>
+          <button
+            onClick={() => onDecisionChange('skip')}
+            className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+              userDecision === 'skip'
+                ? 'bg-slate-600 text-white'
+                : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            Skip Import
+          </button>
+          <button
+            onClick={() => onDecisionChange('create_separate')}
+            className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+              userDecision === 'create_separate'
+                ? 'bg-green-600 text-white'
+                : 'bg-green-50 text-green-700 hover:bg-green-100'
+            }`}
+          >
+            Create Separate
+          </button>
+        </div>
+        {userDecision && (
+          <div className="flex items-center text-sm text-slate-600">
+            <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
+            </svg>
+            Decision: <span className="font-medium ml-1 capitalize">{userDecision.replace('_', ' ')}</span>
+          </div>
+        )}
       </div>
     </div>
   )

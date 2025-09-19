@@ -1,4 +1,10 @@
-# Dependencies
+# ===========================================
+# EMPLOYEE MANAGEMENT APP - .gitignore
+# ===========================================
+
+# ===========================================
+# DEPENDENCIES
+# ===========================================
 node_modules/
 npm-debug.log*
 yarn-debug.log*
@@ -6,26 +12,39 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-# Build outputs
+# ===========================================
+# BUILD OUTPUTS
+# ===========================================
 dist/
 build/
 *.tsbuildinfo
 
-# Environment variables
+# ===========================================
+# ENVIRONMENT VARIABLES
+# ===========================================
 .env
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
 
-# IDE and editor files
+# ===========================================
+# IDE AND EDITOR FILES
+# ===========================================
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
 
-# OS generated files
+# ===========================================
+# OS GENERATED FILES
+# ===========================================
 .DS_Store
 .DS_Store?
 ._*
@@ -34,85 +53,19 @@ build/
 ehthumbs.db
 Thumbs.db
 
-# Logs
-logs
+# ===========================================
+# LOGS AND RUNTIME DATA
+# ===========================================
+logs/
 *.log
-
-# Runtime data
-pids
+pids/
 *.pid
 *.seed
 *.pid.lock
 
-# Coverage directory used by tools like istanbul
-coverage/
-*.lcov
-
-# nyc test coverage
-.nyc_output
-
-# Dependency directories
-jspm_packages/
-
-# Optional npm cache directory
-.npm
-
-# Optional eslint cache
-.eslintcache
-
-# Microbundle cache
-.rpt2_cache/
-.rts2_cache_cjs/
-.rts2_cache_es/
-.rts2_cache_umd/
-
-# Optional REPL history
-.node_repl_history
-
-# Output of 'npm pack'
-*.tgz
-
-# Yarn Integrity file
-.yarn-integrity
-
-# parcel-bundler cache (https://parceljs.org/)
-.cache
-.parcel-cache
-
-# Next.js build output
-.next
-
-# Nuxt.js build / generate output
-.nuxt
-
-# Gatsby files
-.cache/
-public
-
-# Storybook build outputs
-.out
-.storybook-out
-
-# Temporary folders
-tmp/
-temp/
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-# Database files
-*.db
-*.sqlite
-*.sqlite3
-
-# Python (if backend uses Python)
+# ===========================================
+# PYTHON (BACKEND)
+# ===========================================
 __pycache__/
 *.py[cod]
 *$py.class
@@ -123,39 +76,74 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+*.egg-info/
+.pytest_cache/
 
-# Java (if backend uses Java)
-*.class
-*.jar
-*.war
-*.ear
-*.zip
-*.tar.gz
-*.rar
-target/
+# ===========================================
+# DATABASE FILES
+# ===========================================
+*.db
+*.sqlite
+*.sqlite3
+backend/instance/
 
-# Node.js
-node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# Vite
-dist-ssr
-*.local
-
-# Tailwind CSS
+# ===========================================
+# CACHE AND TEMPORARY FILES
+# ===========================================
+.cache/
+.parcel-cache/
+.npm/
+.eslintcache
+.rpt2_cache/
+.rts2_cache_cjs/
+.rts2_cache_es/
+.rts2_cache_umd/
 .tailwindcss-cache/
+tmp/
+temp/
 
-# Backup files
-*_backup.*
-*.backup
-*.bak
-
-# Test files
+# ===========================================
+# TESTING AND COVERAGE
+# ===========================================
+coverage/
+*.lcov
+.nyc_output
 test-results/
 playwright-report/
 playwright/.cache/
 
-# Local development
+# ===========================================
+# BACKUP AND ARCHIVE FILES
+# ===========================================
+*_backup.*
+*.backup
+*.bak
+*.tgz
+*.zip
+*.tar.gz
+*.rar
+
+# ===========================================
+# PROJECT SPECIFIC
+# ===========================================
+# Test data and temporary files
+assets/
+requirement_documents/
+
+# Deployment scripts (temporary)
+deploy_team_fix.*
+restart_backend.py
+verify_team_endpoint_fix.py
+test_team_endpoint.py
+
+# Database migration files (keep only essential)
+backend/database/migration_script.sql
+backend/database/corrected_migration_script.sql
+backend/database/safe_department_migration.sql
+backend/database/merged_schema.sql
+backend/database/SCHEMA_MERGE_SUMMARY.md
+
+# ===========================================
+# LOCAL DEVELOPMENT
+# ===========================================
 .local/

@@ -1,0 +1,769 @@
+"""
+Employee management routes
+"""
+from flask import Blueprint, request, jsonify
+from flask_jwt_extended import jwt_required, get_jwt_identity
+import pandas as pd
+import logging
+import json
+import math
+from database.models import db, Employee
+from utils.excel_utils import process_excel_data
+
+logger = logging.getLogger(__name__)
+employee_bp = Blueprint('employees', __name__)
+
+def clean_data_for_json(data):
+    """Clean data to remove NaN values and other non-JSON serializable values"""
+    if isinstance(data, dict):
+        return {k: clean_data_for_json(v) for k, v in data.items()}
+    elif isinstance(data, list):
+        return [clean_data_for_json(item) for item in data]
+    elif isinstance(data, float) and math.isnan(data):
+        return None
+    elif hasattr(data, '__class__') and data.__class__.__name__ == 'float' and str(data) == 'nan':
+        return None
+    else:
+        return data
+
+def analyze_employee_data(processed_data):
+    """Analyze employee data and categorize into new, updates, and perfect matches"""
+    new_employees = []
+    potential_duplicates = []
+    perfect_matches = []
+    
+    # Extract all employee_ids and emails for bulk query
+    employee_ids = [emp.get('employee_id') for emp in processed_data if emp.get('employee_id')]
+    emails = [emp.get('email') for emp in processed_data if emp.get('email')]
+    
+    # Bulk query existing employees
+    existing_employees = {}
+    if employee_ids:
+        existing_by_id = Employee.query.filter(Employee.employee_id.in_(employee_ids)).all()
+        for emp in existing_by_id:
+            existing_employees[emp.employee_id] = emp
+    
+    if emails:
+        existing_by_email = Employee.query.filter(Employee.email.in_(emails)).all()
+        for emp in existing_by_email:
+            existing_employees[emp.email] = emp
+    
+    # Process each employee
+    for employee_data in processed_data:
+        employee_id = employee_data.get('employee_id')
+        email = employee_data.get('email')
+        
+        # Find existing employee
+        existing_employee = None
+        if employee_id and employee_id in existing_employees:
+            existing_employee = existing_employees[employee_id]
+        elif email and email in existing_employees:
+            existing_employee = existing_employees[email]
+        
+        if existing_employee:
+            # Employee exists - compare fields
+            differences = compare_employee_data(existing_employee, employee_data)
+            
+            if differences:
+                # Has differences - potential duplicate
+                potential_duplicates.append({
+                    'existing_employee': existing_employee.to_dict(),
+                    'import_data': employee_data,
+                    'differences': differences,
+                    'match_percentage': calculate_match_percentage(existing_employee, employee_data),
+                    'key': employee_id or email
+                })
+            else:
+                # Perfect match
+                perfect_matches.append({
+                    'employee': existing_employee.to_dict(),
+                    'key': employee_id or email
+                })
+        else:
+            # New employee
+            new_employees.append({
+                'employee_data': employee_data,
+                'key': employee_id or email
+            })
+    
+    return {
+        'new_employees': new_employees,
+        'potential_duplicates': potential_duplicates,
+        'perfect_matches': perfect_matches,
+        'total_processed': len(processed_data),
+        'new_count': len(new_employees),
+        'duplicate_count': len(potential_duplicates),
+        'perfect_match_count': len(perfect_matches)
+    }
+
+def compare_employee_data(existing_employee, import_data):
+    """Compare existing employee data with import data and return differences"""
+    differences = []
+    
+    # Fields to compare
+    fields_to_compare = [
+        'first_name', 'last_name', 'email', 'mobile_number', 'designation',
+        'department', 'work_location_state', 'employment_type', 'date_of_joining',
+        'reporting_manager_name', 'project_manager_id', 'hourly_rate', 'currency',
+        'ask_me_about', 'skills', 'date_of_exit'
+    ]
+    
+    for field in fields_to_compare:
+        existing_value = getattr(existing_employee, field, None)
+        import_value = import_data.get(field)
+        
+        # Normalize values for comparison
+        existing_value = normalize_value_for_comparison(existing_value)
+        import_value = normalize_value_for_comparison(import_value)
+        
+        if existing_value != import_value:
+            differences.append({
+                'field': field,
+                'field_display': get_field_display_name(field),
+                'existing_value': existing_value,
+                'import_value': import_value
+            })
+    
+    return differences
+
+def normalize_value_for_comparison(value):
+    """Normalize values for comparison"""
+    if value is None or value == '':
+        return None
+    if isinstance(value, str):
+        return value.strip()
+    # Handle NaN values from pandas
+    if hasattr(value, '__class__') and value.__class__.__name__ == 'float' and str(value) == 'nan':
+        return None
+    return value
+
+def get_field_display_name(field):
+    """Get user-friendly display name for field"""
+    field_names = {
+        'first_name': 'First Name',
+        'last_name': 'Last Name',
+        'email': 'Email',
+        'mobile_number': 'Phone',
+        'designation': 'Role',
+        'department': 'Department',
+        'work_location_state': 'Location',
+        'employment_type': 'Employment Type',
+        'date_of_joining': 'Hire Date',
+        'reporting_manager_name': 'Manager',
+        'project_manager_id': 'Project Manager',
+        'hourly_rate': 'Rate',
+        'currency': 'Currency',
+        'ask_me_about': 'Expertise',
+        'skills': 'Skills',
+        'date_of_exit': 'Exit Date'
+    }
+    return field_names.get(field, field.replace('_', ' ').title())
+
+def calculate_match_percentage(existing_employee, import_data):
+    """Calculate match percentage between existing and import data"""
+    total_fields = 0
+    matching_fields = 0
+    
+    fields_to_compare = [
+        'first_name', 'last_name', 'email', 'mobile_number', 'designation',
+        'department', 'work_location_state', 'employment_type', 'date_of_joining',
+        'reporting_manager_name', 'project_manager_id', 'hourly_rate', 'currency',
+        'ask_me_about', 'skills', 'date_of_exit'
+    ]
+    
+    for field in fields_to_compare:
+        existing_value = getattr(existing_employee, field, None)
+        import_value = import_data.get(field)
+        
+        # Normalize values for comparison
+        existing_value = normalize_value_for_comparison(existing_value)
+        import_value = normalize_value_for_comparison(import_value)
+        
+        total_fields += 1
+        if existing_value == import_value:
+            matching_fields += 1
+    
+    if total_fields == 0:
+        return 100
+    
+    return round((matching_fields / total_fields) * 100)
+
+@employee_bp.route('/bulk-import', methods=['POST'])
+@jwt_required()
+def bulk_import_employees():
+    """Bulk import employees from Excel file with detailed analysis"""
+    try:
+        # Check if this is an analysis request
+        analyze_only = request.args.get('analyze', 'false').lower() == 'true'
+        
+        # Check if file is present
+        if 'file' not in request.files:
+            return jsonify({
+                'error': 'No file provided',
+                'code': 'NO_FILE'
+            }), 400
+        
+        file = request.files['file']
+        if file.filename == '':
+            return jsonify({
+                'error': 'No file selected',
+                'code': 'NO_FILE_SELECTED'
+            }), 400
+        
+        # Check file extension
+        if not file.filename.lower().endswith(('.xlsx', '.xls')):
+            return jsonify({
+                'error': 'Only Excel files (.xlsx, .xls) are supported',
+                'code': 'INVALID_FILE_TYPE'
+            }), 400
+        
+        logger.info(f'Bulk import started for file: {file.filename} (analyze_only: {analyze_only})')
+        
+        # Read Excel file
+        try:
+            # Try different engines based on file extension
+            if file.filename.lower().endswith('.xls'):
+                df = pd.read_excel(file, engine='xlrd')
+            else:
+                df = pd.read_excel(file, engine='openpyxl')
+        except Exception as e:
+            logger.error(f'Error reading Excel file: {str(e)}')
+            return jsonify({
+                'error': f'Error reading Excel file: {str(e)}',
+                'code': 'FILE_READ_ERROR'
+            }), 400
+        
+        if df.empty:
+            return jsonify({
+                'error': 'Excel file is empty',
+                'code': 'EMPTY_FILE'
+            }), 400
+        
+        # Process the data
+        processed_data, validation_errors = process_excel_data(df)
+        
+        # Commit any new departments that were created during processing
+        try:
+            db.session.commit()
+        except Exception as e:
+            logger.error(f'Error committing department changes: {str(e)}')
+            return jsonify({
+                'error': 'Error processing department data',
+                'code': 'DEPARTMENT_PROCESSING_ERROR',
+                'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+            }), 500
+        
+        if validation_errors:
+            return jsonify({
+                'error': 'Validation errors found',
+                'code': 'VALIDATION_ERRORS',
+                'details': validation_errors,
+                'valid_rows': len(processed_data),
+                'total_rows': len(df)
+            }), 400
+        
+        if not processed_data:
+            return jsonify({
+                'error': 'No valid data found in Excel file',
+                'code': 'NO_VALID_DATA'
+            }), 400
+        
+        # Analyze the data and categorize employees
+        analysis_result = analyze_employee_data(processed_data)
+        
+        if analyze_only:
+            # Clean the analysis result to remove NaN values
+            cleaned_result = clean_data_for_json(analysis_result)
+            return jsonify(cleaned_result)
+        
+        # If not analyze-only, proceed with import based on user decisions
+        import_decisions = {}
+        if 'decisions' in request.form:
+            import json
+            import_decisions = json.loads(request.form['decisions'])
+        
+        # Import employees to database based on decisions
+        imported_count = 0
+        updated_count = 0
+        skipped_count = 0
+        import_errors = []
+        
+        # Batch process employees for better performance
+        employees_to_create = []
+        employees_to_update = []
+        
+        # Extract all employee_ids and emails for bulk query
+        employee_ids = [emp.get('employee_id') for emp in processed_data if emp.get('employee_id')]
+        emails = [emp.get('email') for emp in processed_data if emp.get('email')]
+        
+        # Bulk query existing employees
+        existing_employees = {}
+        if employee_ids:
+            existing_by_id = Employee.query.filter(Employee.employee_id.in_(employee_ids)).all()
+            for emp in existing_by_id:
+                existing_employees[emp.employee_id] = emp
+        
+        if emails:
+            existing_by_email = Employee.query.filter(Employee.email.in_(emails)).all()
+            for emp in existing_by_email:
+                existing_employees[emp.email] = emp
+        
+        # First pass: categorize employees
+        for employee_data in processed_data:
+            try:
+                employee_id = employee_data.get('employee_id')
+                email = employee_data.get('email')
+                
+                # Find existing employee
+                existing_employee = None
+                if employee_id and employee_id in existing_employees:
+                    existing_employee = existing_employees[employee_id]
+                elif email and email in existing_employees:
+                    existing_employee = existing_employees[email]
+                
+                if existing_employee:
+                    # Employee exists - check user decision
+                    decision_key = f"{employee_id or email}"
+                    decision = import_decisions.get(decision_key, 'skip')
+                    
+                    if decision == 'update':
+                        # Update existing employee
+                        for field, value in employee_data.items():
+                            if hasattr(existing_employee, field) and field != 'id':
+                                setattr(existing_employee, field, value)
+                        employees_to_update.append(existing_employee)
+                        updated_count += 1
+                    elif decision == 'create_separate':
+                        # Create as new employee (modify employee_id to make it unique)
+                        employee_data['employee_id'] = f"{employee_id}_import_{len(employees_to_create) + 1}"
+                        employees_to_create.append(employee_data)
+                        imported_count += 1
+                    else:  # skip
+                        skipped_count += 1
+                else:
+                    # New employee - check user decision
+                    decision_key = f"{employee_id or email}"
+                    decision = import_decisions.get(decision_key, 'create')
+                    
+                    if decision == 'create':
+                        employees_to_create.append(employee_data)
+                        imported_count += 1
+                    else:  # skip
+                        skipped_count += 1
+                
+            except Exception as e:
+                logger.error(f'Error processing employee: {str(e)}')
+                import_errors.append(f"Error processing employee: {str(e)}")
+                continue
+        
+        # Batch create new employees
+        if employees_to_create:
+            try:
+                for employee_data in employees_to_create:
+                    employee = Employee(**employee_data)
+                    db.session.add(employee)
+                logger.info(f'Batch creating {len(employees_to_create)} employees')
+            except Exception as e:
+                logger.error(f'Error batch creating employees: {str(e)}')
+                import_errors.append(f"Error batch creating employees: {str(e)}")
+        
+        # Updates are already applied to existing objects, just need to commit
+        
+        # Commit all changes
+        try:
+            db.session.commit()
+            logger.info(f'Bulk import completed: {imported_count} imported, {updated_count} updated, {skipped_count} skipped')
+            
+            return jsonify({
+                'message': 'Bulk import completed successfully',
+                'imported_count': imported_count,
+                'updated_count': updated_count,
+                'skipped_count': skipped_count,
+                'total_processed': len(processed_data),
+                'errors': import_errors if import_errors else None
+            })
+            
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f'Database error during bulk import: {str(e)}')
+            return jsonify({
+                'error': 'Database error during import',
+                'code': 'DATABASE_ERROR',
+                'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+            }), 500
+        
+    except Exception as e:
+        logger.error(f'Bulk import error: {str(e)}')
+        return jsonify({
+            'error': 'Internal server error during bulk import',
+            'code': 'BULK_IMPORT_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@employee_bp.route('', methods=['POST'])
+@jwt_required()
+def create_employee():
+    """Create a new employee"""
+    try:
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({
+                'error': 'No data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Validate required fields
+        required_fields = ['first_name', 'last_name', 'email', 'employee_id']
+        for field in required_fields:
+            if not data.get(field):
+                return jsonify({
+                    'error': f'{field} is required',
+                    'code': 'MISSING_FIELD'
+                }), 400
+        
+        # Check if employee with same email or employee_id already exists
+        existing_employee = Employee.query.filter(
+            (Employee.email == data['email']) | 
+            (Employee.employee_id == data['employee_id'])
+        ).first()
+        
+        if existing_employee:
+            return jsonify({
+                'error': 'Employee with this email or employee ID already exists',
+                'code': 'DUPLICATE_EMPLOYEE'
+            }), 400
+        
+        # Parse date fields if they exist (hire date is now optional)
+        if data.get('date_of_joining') and data.get('date_of_joining').strip():
+            try:
+                from datetime import datetime
+                if isinstance(data['date_of_joining'], str):
+                    data['date_of_joining'] = datetime.strptime(data['date_of_joining'], '%Y-%m-%d').date()
+            except ValueError:
+                return jsonify({
+                    'error': 'Invalid date format for date_of_joining. Use YYYY-MM-DD format',
+                    'code': 'INVALID_DATE_FORMAT'
+                }), 400
+        else:
+            # Set to None if empty or not provided
+            data['date_of_joining'] = None
+        
+        if data.get('date_of_exit'):
+            try:
+                from datetime import datetime
+                if isinstance(data['date_of_exit'], str):
+                    data['date_of_exit'] = datetime.strptime(data['date_of_exit'], '%Y-%m-%d').date()
+            except ValueError:
+                return jsonify({
+                    'error': 'Invalid date format for date_of_exit. Use YYYY-MM-DD format',
+                    'code': 'INVALID_DATE_FORMAT'
+                }), 400
+
+        # Validate and parse integer fields
+        if data.get('reporting_manager_id'):
+            try:
+                data['reporting_manager_id'] = int(data['reporting_manager_id'])
+            except (ValueError, TypeError):
+                return jsonify({
+                    'error': 'Invalid reporting_manager_id. Must be a valid integer',
+                    'code': 'INVALID_MANAGER_ID'
+                }), 400
+        
+        if data.get('project_manager_id'):
+            try:
+                data['project_manager_id'] = int(data['project_manager_id'])
+            except (ValueError, TypeError):
+                return jsonify({
+                    'error': 'Invalid project_manager_id. Must be a valid integer',
+                    'code': 'INVALID_MANAGER_ID'
+                }), 400
+
+        # Validate billing rate
+        if data.get('billing_rate_per_hour') is not None:
+            try:
+                billing_rate = float(data['billing_rate_per_hour'])
+                if billing_rate < 0:
+                    return jsonify({
+                        'error': 'Billing rate cannot be negative',
+                        'code': 'INVALID_BILLING_RATE'
+                    }), 400
+                data['billing_rate_per_hour'] = billing_rate
+            except (ValueError, TypeError):
+                return jsonify({
+                    'error': 'Invalid billing_rate_per_hour. Must be a valid number',
+                    'code': 'INVALID_BILLING_RATE'
+                }), 400
+
+        # Handle department consistency constraint
+        # If department is provided as string, find or create the corresponding department_id
+        if data.get('department') and not data.get('department_id'):
+            from database.models import Department
+            # Try to find existing department by name
+            existing_dept = Department.query.filter_by(department_name=data['department']).first()
+            if existing_dept:
+                data['department_id'] = existing_dept.department_id
+            else:
+                # Create new department if it doesn't exist
+                new_dept = Department(department_name=data['department'])
+                db.session.add(new_dept)
+                db.session.flush()  # Get the ID without committing
+                data['department_id'] = new_dept.department_id
+        elif not data.get('department') and data.get('department_id'):
+            # If department_id is provided but not department name, get the name
+            from database.models import Department
+            dept = Department.query.get(data['department_id'])
+            if dept:
+                data['department'] = dept.department_name
+            else:
+                # Invalid department_id, set both to None
+                data['department_id'] = None
+        elif not data.get('department') and not data.get('department_id'):
+            # Both are None, which is fine
+            data['department'] = None
+            data['department_id'] = None
+
+        # Create new employee
+        try:
+            # Log the data being sent to help with debugging
+            logger.info(f'Creating employee with data: {data}')
+            
+            employee = Employee(**data)
+            db.session.add(employee)
+            db.session.commit()
+        except Exception as create_error:
+            logger.error(f'Error creating Employee object: {str(create_error)}')
+            logger.error(f'Data being passed to Employee: {data}')
+            
+            # Provide more specific error messages based on the error type
+            error_message = str(create_error).lower()
+            
+            # Check for specific database constraint violations
+            if 'department_consistency' in error_message:
+                return jsonify({
+                    'error': 'Department consistency error. Please ensure department and department_id are both provided or both empty.',
+                    'code': 'DEPARTMENT_CONSISTENCY_ERROR',
+                    'details': str(create_error)
+                }), 400
+            elif 'billing_rate' in error_message:
+                return jsonify({
+                    'error': 'Invalid billing rate. Please provide a valid positive number.',
+                    'code': 'BILLING_RATE_ERROR',
+                    'details': str(create_error)
+                }), 400
+            elif 'unique constraint' in error_message or 'duplicate key' in error_message:
+                return jsonify({
+                    'error': 'Employee with this email or employee ID already exists.',
+                    'code': 'DUPLICATE_EMPLOYEE',
+                    'details': str(create_error)
+                }), 400
+            elif 'not null' in error_message:
+                return jsonify({
+                    'error': 'Required field is missing or null.',
+                    'code': 'NULL_CONSTRAINT_ERROR',
+                    'details': str(create_error)
+                }), 400
+            elif 'check constraint' in error_message:
+                return jsonify({
+                    'error': 'Data validation failed. Please check your input values.',
+                    'code': 'CHECK_CONSTRAINT_ERROR',
+                    'details': str(create_error)
+                }), 400
+            else:
+                # Return the actual error for debugging
+                return jsonify({
+                    'error': f'Database error: {str(create_error)}',
+                    'code': 'DATABASE_ERROR',
+                    'details': str(create_error)
+                }), 400
+        
+        logger.info(f'Employee {employee.employee_id} created successfully')
+        
+        return jsonify({
+            'message': 'Employee created successfully',
+            'employee': employee.to_dict()
+        }), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error creating employee: {str(e)}')
+        return jsonify({
+            'error': 'Error creating employee',
+            'code': 'CREATE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@employee_bp.route('', methods=['GET'])
+@jwt_required()
+def get_employees():
+    """Get all employees"""
+    try:
+        employees = Employee.query.all()
+        return jsonify({
+            'employees': [employee.to_dict() for employee in employees],
+            'total': len(employees)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching employees: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching employees',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@employee_bp.route('/<int:employee_id>', methods=['GET'])
+@jwt_required()
+def get_employee(employee_id):
+    """Get a specific employee by ID"""
+    try:
+        employee = Employee.query.get_or_404(employee_id)
+        return jsonify({
+            'employee': employee.to_dict()
+        })
+    except Exception as e:
+        logger.error(f'Error fetching employee {employee_id}: {str(e)}')
+        return jsonify({
+            'error': 'Employee not found',
+            'code': 'EMPLOYEE_NOT_FOUND',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 404
+
+@employee_bp.route('/roles', methods=['GET'])
+@jwt_required()
+def get_employee_roles():
+    """Get unique employee roles/designations"""
+    try:
+        # Get unique designations from employees table
+        roles = db.session.query(Employee.designation).filter(
+            Employee.designation.isnot(None),
+            Employee.designation != ''
+        ).distinct().all()
+        
+        # Extract role names and sort them
+        role_list = sorted([role[0] for role in roles if role[0]])
+        
+        return jsonify({
+            'roles': role_list,
+            'total': len(role_list)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching employee roles: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching employee roles',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@employee_bp.route('/locations', methods=['GET'])
+@jwt_required()
+def get_work_locations():
+    """Get unique work locations from work_location_state field"""
+    try:
+        # Get unique work locations from employees table
+        locations = db.session.query(Employee.work_location_state).filter(
+            Employee.work_location_state.isnot(None),
+            Employee.work_location_state != ''
+        ).distinct().all()
+        
+        # Extract location names and sort them alphabetically
+        location_list = sorted([location[0] for location in locations if location[0]], key=str.lower)
+        
+        return jsonify({
+            'locations': location_list,
+            'total': len(location_list)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching work locations: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching work locations',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@employee_bp.route('/<int:employee_id>', methods=['PUT'])
+@jwt_required()
+def update_employee(employee_id):
+    """Update an employee"""
+    try:
+        employee = Employee.query.get_or_404(employee_id)
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({
+                'error': 'No data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Update employee fields
+        logger.info(f'Updating employee {employee_id} with data: {data}')
+        for field, value in data.items():
+            if hasattr(employee, field) and field != 'id':
+                old_value = getattr(employee, field)
+                # Handle empty strings by converting to None for nullable fields
+                if value == '' and field in ['date_of_birth', 'date_of_joining', 'reporting_manager_name']:
+                    value = None
+                setattr(employee, field, value)
+                logger.info(f'Updated {field}: {old_value} -> {value}')
+        
+        db.session.commit()
+        logger.info(f'Employee {employee_id} updated successfully')
+        
+        return jsonify({
+            'message': 'Employee updated successfully',
+            'employee': employee.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error updating employee {employee_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error updating employee',
+            'code': 'UPDATE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@employee_bp.route('/<int:employee_id>', methods=['DELETE'])
+@jwt_required()
+def delete_employee(employee_id):
+    """Delete an employee"""
+    try:
+        employee = Employee.query.get_or_404(employee_id)
+        
+        # Store employee info for logging
+        employee_name = f"{employee.first_name} {employee.last_name}"
+        
+        # Import related models
+        from database.models import ProjectAllocation, EmployeeSkill, Project
+        
+        # Delete related records first to avoid foreign key constraint violations
+        # Delete project allocations
+        ProjectAllocation.query.filter_by(employee_id=employee_id).delete()
+        
+        # Delete employee skills
+        EmployeeSkill.query.filter_by(emp_id=employee_id).delete()
+        
+        # Update projects where this employee is the project manager
+        Project.query.filter_by(project_manager_id=employee_id).update({'project_manager_id': None})
+        
+        # Update other employees who have this employee as their project manager
+        Employee.query.filter_by(project_manager_id=employee_id).update({'project_manager_id': None})
+        
+        # Now delete the employee
+        db.session.delete(employee)
+        db.session.commit()
+        
+        logger.info(f'Employee {employee_id} ({employee_name}) deleted successfully')
+        
+        return jsonify({
+            'message': 'Employee deleted successfully',
+            'deleted_employee_id': employee_id
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error deleting employee {employee_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error deleting employee',
+            'code': 'DELETE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
