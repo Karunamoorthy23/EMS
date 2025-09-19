@@ -18,6 +18,9 @@ const OverallUtilizationTab = memo(({
   editingAllocation,
   setEditingAllocation
 }) => {
+  const [viewType, setViewType] = useState('month') // 'month', 'quarter'
+  const [currentDate, setCurrentDate] = useState(new Date())
+  const [expandedEmployees, setExpandedEmployees] = useState(new Set())
 
   // Initialize expanded departments for forecast view
   useEffect(() => {
@@ -85,28 +88,124 @@ const OverallUtilizationTab = memo(({
     }
   })
 
-  // Get current week dates (6 weeks starting from current week)
-  const getWeekDates = () => {
-    const weeks = []
-    const today = new Date()
-    const currentWeekStart = new Date(today)
-    currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
+  // Helper function to get week number of the year
+  const getWeekNumber = (date) => {
+    const start = new Date(date.getFullYear(), 0, 1)
+    const diff = date - start
+    const oneWeek = 1000 * 60 * 60 * 24 * 7
+    return Math.floor(diff / oneWeek) + 1
+  }
+
+  // Generate timeline periods based on view type
+  const generateTimelinePeriods = () => {
+    const periods = []
+    const today = new Date(currentDate)
     
-    for (let i = 0; i < 6; i++) {
-      const weekStart = new Date(currentWeekStart)
-      weekStart.setDate(currentWeekStart.getDate() + (i * 7))
+    if (viewType === 'month') {
+      // Generate 2 months starting from current month
+      const month1Start = new Date(today.getFullYear(), today.getMonth(), 1)
+      const month1End = new Date(today.getFullYear(), today.getMonth() + 1, 0)
+      const month2Start = new Date(today.getFullYear(), today.getMonth() + 1, 1)
+      const month2End = new Date(today.getFullYear(), today.getMonth() + 2, 0)
       
-      const weekEnd = new Date(weekStart)
-      weekEnd.setDate(weekStart.getDate() + 6)
+      // Generate all weeks for the 2-month period
+      const allWeeks = []
+      const firstWeekStart = new Date(month1Start)
+      firstWeekStart.setDate(1)
+      // Adjust to start of week (Sunday)
+      firstWeekStart.setDate(firstWeekStart.getDate() - firstWeekStart.getDay())
       
-      weeks.push({
-        start: weekStart,
-        end: weekEnd,
-        label: `Week ${i + 1}`,
-        dateRange: `${weekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}-${weekEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+      let weekStart = new Date(firstWeekStart)
+      
+      while (weekStart <= month2End) {
+        const weekEnd = new Date(weekStart)
+        weekEnd.setDate(weekStart.getDate() + 6)
+        
+        // Only include weeks that overlap with either month
+        if (weekStart <= month2End && weekEnd >= month1Start) {
+          const weekNumber = getWeekNumber(weekStart)
+          
+          allWeeks.push({
+            start: new Date(weekStart),
+            end: new Date(weekEnd),
+            label: `Week ${weekNumber}`,
+            dateRange: `${weekStart.getDate()}-${weekEnd.getDate()}`
+          })
+        }
+        
+        weekStart.setDate(weekStart.getDate() + 7)
+      }
+      
+      // Split weeks between the two months
+      const month1Weeks = allWeeks.filter(week => 
+        week.start <= month1End && week.end >= month1Start
+      )
+      const month2Weeks = allWeeks.filter(week => 
+        week.start <= month2End && week.end >= month2Start
+      )
+      
+      // Add first month
+      periods.push({
+        start: month1Start,
+        end: month1End,
+        label: month1Start.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+        fullLabel: month1Start.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+        weeks: month1Weeks
       })
+      
+      // Add second month
+      periods.push({
+        start: month2Start,
+        end: month2End,
+        label: month2Start.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+        fullLabel: month2Start.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+        weeks: month2Weeks
+      })
+    } else if (viewType === 'quarter') {
+      // Generate 4 quarters starting from current quarter
+      const currentQuarter = Math.floor(today.getMonth() / 3)
+      
+      for (let i = 0; i < 4; i++) {
+        const quarterStartMonth = (currentQuarter + i) * 3
+        const quarterStart = new Date(today.getFullYear(), quarterStartMonth, 1)
+        const quarterEnd = new Date(today.getFullYear(), quarterStartMonth + 3, 0)
+        
+        // Generate weeks for this quarter (12 weeks)
+        const weeks = []
+        let weekStart = new Date(quarterStart)
+        // Adjust to start of week (Sunday)
+        weekStart.setDate(weekStart.getDate() - weekStart.getDay())
+        
+        for (let w = 0; w < 12; w++) {
+          const weekEnd = new Date(weekStart)
+          weekEnd.setDate(weekStart.getDate() + 6)
+          
+          const weekNumber = getWeekNumber(weekStart)
+          
+          weeks.push({
+            start: new Date(weekStart),
+            end: new Date(weekEnd),
+            label: `Week ${weekNumber}`,
+            dateRange: `${weekStart.getDate()}-${weekEnd.getDate()}`
+          })
+          
+          weekStart.setDate(weekStart.getDate() + 7)
+        }
+        
+        const startMonth = quarterStart.toLocaleDateString('en-US', { month: 'long' })
+        const endMonth = quarterEnd.toLocaleDateString('en-US', { month: 'long' })
+        
+        periods.push({
+          start: quarterStart,
+          end: quarterEnd,
+          label: `${startMonth} - ${endMonth}`,
+          fullLabel: `${startMonth} ${today.getFullYear()} - ${endMonth} ${today.getFullYear()}`,
+          weeks: weeks
+        })
+      }
     }
-    return weeks
+    
+    return periods
   }
 
   // Get allocations for a specific employee and week
@@ -200,32 +299,57 @@ const OverallUtilizationTab = memo(({
     })
   }
 
+  const toggleEmployeeExpansion = (employeeId) => {
+    setExpandedEmployees(prev => {
+      const newSet = new Set(prev)
+      if (newSet.has(employeeId)) {
+        newSet.delete(employeeId)
+      } else {
+        newSet.add(employeeId)
+      }
+      return newSet
+    })
+  }
+
+  // Navigation functions
+  const navigatePeriod = (direction) => {
+    const newDate = new Date(currentDate)
+    if (viewType === 'month') {
+      newDate.setMonth(newDate.getMonth() + direction)
+    } else if (viewType === 'quarter') {
+      newDate.setMonth(newDate.getMonth() + (direction * 3))
+    }
+    setCurrentDate(newDate)
+  }
+
   const handleExportForecast = () => {
-    const weeks = getWeekDates()
+    const periods = generateTimelinePeriods()
     const employeesByDept = getEmployeesByDepartment()
     
     // Create CSV data with detailed project information
-    let csvContent = "Employee Name,Department,Designation,Week,Project Name,Allocation %\n"
+    let csvContent = "Employee Name,Department,Designation,Period,Week,Project Name,Allocation %\n"
     
     Object.entries(employeesByDept).forEach(([department, deptEmployees]) => {
       deptEmployees.forEach(employee => {
-        weeks.forEach(week => {
-          const weekAllocations = getEmployeeWeekAllocations(employee.id, week.start, week.end)
-          
-          if (weekAllocations.length > 0) {
-            // Export each project allocation as a separate row
-            weekAllocations.forEach(allocation => {
-              const project = projects.find(p => p.id === allocation.project_id)
-              const projectName = project ? project.name : 'Unknown Project'
+        periods.forEach(period => {
+          period.weeks.forEach(week => {
+            const weekAllocations = getEmployeeWeekAllocations(employee.id, week.start, week.end)
+            
+            if (weekAllocations.length > 0) {
+              // Export each project allocation as a separate row
+              weekAllocations.forEach(allocation => {
+                const project = projects.find(p => p.id === allocation.project_id)
+                const projectName = project ? project.name : 'Unknown Project'
+                const employeeName = employee.name || `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
+                
+                csvContent += `"${employeeName}","${employee.department}","${employee.designation}","${period.label}","${week.label}","${projectName}","${allocation.allocation_percentage}%"\n`
+              })
+            } else {
+              // If no allocations, show as unallocated
               const employeeName = employee.name || `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
-              
-              csvContent += `"${employeeName}","${employee.department}","${employee.designation}","${week.label}","${projectName}","${allocation.allocation_percentage}%"\n`
-            })
-          } else {
-            // If no allocations, show as unallocated
-            const employeeName = employee.name || `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
-            csvContent += `"${employeeName}","${employee.department}","${employee.designation}","${week.label}","Unallocated","0%"\n`
-          }
+              csvContent += `"${employeeName}","${employee.department}","${employee.designation}","${period.label}","${week.label}","Unallocated","0%"\n`
+            }
+          })
         })
       })
     })
@@ -235,7 +359,7 @@ const OverallUtilizationTab = memo(({
     const link = document.createElement('a')
     const url = URL.createObjectURL(blob)
     link.setAttribute('href', url)
-    link.setAttribute('download', `forecast-${new Date().toISOString().split('T')[0]}.csv`)
+    link.setAttribute('download', `timeline-${viewType}-${new Date().toISOString().split('T')[0]}.csv`)
     link.style.visibility = 'hidden'
     document.body.appendChild(link)
     link.click()
@@ -413,48 +537,94 @@ const OverallUtilizationTab = memo(({
       <div className="px-6 py-4 border-b border-slate-200">
         <div className="flex justify-between items-center">
           <div>
-            <h2 className="text-xl font-semibold text-slate-900">Employee Weekly Allocation</h2>
+            <h2 className="text-xl font-semibold text-slate-900">Overall Utilization Timeline</h2>
             <p className="text-sm text-slate-600 mt-1">
               {weeklyAllocations.length === 0 && forecastError 
                 ? "⚠️ Allocation data unavailable - showing employees only" 
-                : "Primary Allocation Interface - Click on any cell to modify allocations"
+                : "Timeline View - Click on any cell to modify weekly allocations"
               }
             </p>
           </div>
-          <div className="flex gap-2">
-            {weeklyAllocations.length > 0 && (
-              <button 
-                onClick={handleExportForecast}
-                className="bg-blue-600 text-white px-4 py-2 text-sm font-medium rounded-lg hover:bg-blue-700"
+          
+          {/* View Type Toggle and Navigation */}
+          <div className="flex items-center gap-4">
+            <div className="flex bg-slate-100 rounded-lg p-1">
+              {['month', 'quarter'].map((type) => (
+                <button
+                  key={type}
+                  onClick={() => setViewType(type)}
+                  className={`px-3 py-1 text-sm font-medium rounded-md transition-all duration-200 capitalize ${
+                    viewType === type
+                      ? 'bg-white text-blue-600 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                  }`}
+                >
+                  {type} View
+                </button>
+              ))}
+            </div>
+            
+            {/* Date Navigation */}
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => navigatePeriod(-1)}
+                className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
               >
-                Export Forecast
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+                </svg>
               </button>
-            )}
-            {weeklyAllocations.length === 0 && forecastError && (
-              <button 
-                onClick={() => fetchProjects && fetchProjects()}
-                className="bg-orange-600 text-white px-4 py-2 text-sm font-medium rounded-lg hover:bg-orange-700"
+              <span className="text-sm font-medium text-slate-700 min-w-[120px] text-center">
+                {viewType === 'month' && currentDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                {viewType === 'quarter' && `Q${Math.floor(currentDate.getMonth() / 3) + 1} ${currentDate.getFullYear()}`}
+              </span>
+              <button
+                onClick={() => navigatePeriod(1)}
+                className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
               >
-                Retry Allocation Data
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                </svg>
               </button>
-            )}
+            </div>
+            
+            <div className="flex gap-2">
+              {weeklyAllocations.length > 0 && (
+                <button 
+                  onClick={handleExportForecast}
+                  className="bg-blue-600 text-white px-4 py-2 text-sm font-medium rounded-lg hover:bg-blue-700"
+                >
+                  Export Timeline
+                </button>
+              )}
+              {weeklyAllocations.length === 0 && forecastError && (
+                <button 
+                  onClick={() => fetchProjects && fetchProjects()}
+                  className="bg-orange-600 text-white px-4 py-2 text-sm font-medium rounded-lg hover:bg-orange-700"
+                >
+                  Retry Allocation Data
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* 6-Week Forecast View */}
-      <WeeklyAllocationTable
+      {/* Timeline View */}
+      <TimelineTable
         employees={filteredEmployees}
         weeklyAllocations={weeklyAllocations}
         projects={projects}
-        getWeekDates={getWeekDates}
+        generateTimelinePeriods={generateTimelinePeriods}
         getEmployeeWeekAllocations={getEmployeeWeekAllocations}
         getEmployeeWeekTotal={getEmployeeWeekTotal}
         getEmployeesByDepartment={getEmployeesByDepartment}
-        onEditAllocation={setEditingAllocation} // Set the editing allocation state
-        onDeleteAllocation={() => {}} // This will be handled by parent
+        onEditAllocation={setEditingAllocation}
         expandedDepartments={expandedDepartments}
+        expandedEmployees={expandedEmployees}
         toggleDepartmentExpansion={toggleDepartmentExpansion}
+        toggleEmployeeExpansion={toggleEmployeeExpansion}
+        viewType={viewType}
       />
 
       {/* Allocation Editing Modal */}
@@ -476,21 +646,23 @@ const OverallUtilizationTab = memo(({
   )
 })
 
-// Weekly Allocation Table Component
-const WeeklyAllocationTable = ({ 
+// Timeline Table Component
+const TimelineTable = ({ 
   employees, 
   weeklyAllocations, 
   projects, 
-  getWeekDates, 
+  generateTimelinePeriods, 
   getEmployeeWeekAllocations, 
   getEmployeeWeekTotal, 
   getEmployeesByDepartment,
   onEditAllocation,
-  onDeleteAllocation,
   expandedDepartments,
-  toggleDepartmentExpansion
+  expandedEmployees,
+  toggleDepartmentExpansion,
+  toggleEmployeeExpansion,
+  viewType
 }) => {
-  const weeks = getWeekDates()
+  const periods = generateTimelinePeriods()
   const employeesByDept = getEmployeesByDepartment()
 
   // Add safety checks
@@ -512,16 +684,14 @@ const WeeklyAllocationTable = ({
     )
   }
 
-  const handleCellClick = (employeeId, weekStart, weekEnd) => {
-    // This will be handled by parent component
+  const handleCellClick = (employeeId, weekStart, weekEnd, period, week) => {
     const allocations = getEmployeeWeekAllocations(employeeId, weekStart, weekEnd)
     const employee = employees.find(emp => emp.id === employeeId)
-    const week = weeks.find(w => w.start.getTime() === weekStart.getTime())
     
-    // Set the editing allocation data
     onEditAllocation({
       employeeId,
       employee,
+      period,
       week,
       allocations,
       weekStart,
@@ -534,26 +704,49 @@ const WeeklyAllocationTable = ({
     return project ? project.name : 'Unknown Project'
   }
 
+  const getUtilizationColor = (percentage) => {
+    if (percentage > 100) return 'bg-red-100 text-red-800'
+    if (percentage >= 80) return 'bg-green-100 text-green-800'
+    if (percentage >= 60) return 'bg-yellow-100 text-yellow-800'
+    if (percentage >= 40) return 'bg-orange-100 text-orange-800'
+    return 'bg-gray-100 text-gray-800'
+  }
+
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full">
-        <thead className="bg-slate-50">
+    <div className="overflow-x-auto max-w-full">
+      <table className="w-full table-fixed">
+        <thead className="bg-slate-50 sticky top-0 z-20">
           <tr>
-            <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider border-r border-slate-200">
+            <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider border-r border-slate-200 sticky left-0 bg-slate-50 z-10 w-64">
               Employee
             </th>
-            {weeks.map((week, index) => (
-              <th key={index} className="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase tracking-wider border-r border-slate-200">
-                <div>{week.label}</div>
-                <div className="text-xs text-slate-400 mt-1">{week.dateRange}</div>
+            {periods.map((period, periodIndex) => (
+              <th key={periodIndex} colSpan={period.weeks.length} className="px-2 py-3 text-center text-xs font-medium text-slate-500 uppercase tracking-wider border-r border-slate-200">
+                <div className="font-semibold">{period.label}</div>
+                <div className="text-xs text-slate-400 mt-1">{period.fullLabel}</div>
               </th>
+            ))}
+          </tr>
+          <tr>
+            <th className="px-6 py-2 text-left text-xs font-medium text-slate-500 uppercase tracking-wider border-r border-slate-200 sticky left-0 bg-slate-50 z-10 w-64">
+              Projects
+            </th>
+            {periods.map((period, periodIndex) => (
+              <React.Fragment key={periodIndex}>
+                {period.weeks.map((week, weekIndex) => (
+                  <th key={weekIndex} className="px-2 py-2 text-center text-xs font-medium text-slate-500 uppercase tracking-wider border-r border-slate-200 w-24">
+                    <div>{week.label}</div>
+                    <div className="text-xs text-slate-400 mt-1">{week.dateRange}</div>
+                  </th>
+                ))}
+              </React.Fragment>
             ))}
           </tr>
         </thead>
         <tbody className="bg-white divide-y divide-slate-200">
           {Object.keys(employeesByDept).length === 0 ? (
             <tr>
-              <td colSpan={weeks.length + 1} className="px-6 py-8 text-center text-slate-500">
+              <td colSpan={periods.reduce((total, period) => total + period.weeks.length, 0) + 1} className="px-6 py-8 text-center text-slate-500">
                 No employees found. Please check if employees are properly loaded.
               </td>
             </tr>
@@ -562,7 +755,7 @@ const WeeklyAllocationTable = ({
             <React.Fragment key={department}>
               {/* Department Header Row */}
               <tr className="bg-slate-100 cursor-pointer hover:bg-slate-200 transition-colors" onClick={() => toggleDepartmentExpansion(department)}>
-                <td colSpan={weeks.length + 1} className="px-6 py-3 text-sm font-semibold text-slate-900 uppercase tracking-wider">
+                <td colSpan={periods.reduce((total, period) => total + period.weeks.length, 0) + 1} className="px-6 py-3 text-sm font-semibold text-slate-900 uppercase tracking-wider">
                   <div className="flex items-center justify-between">
                     <span>{department} ({deptEmployees.length} employees)</span>
                     <svg 
@@ -578,52 +771,128 @@ const WeeklyAllocationTable = ({
               </tr>
               {/* Employee Rows */}
               {expandedDepartments.has(department) && deptEmployees.map((employee) => (
-                <tr key={employee.id} className="hover:bg-slate-50">
-                  <td className="px-6 py-4 whitespace-nowrap border-r border-slate-200">
-                    <div>
-                      <div className="text-sm font-medium text-blue-600">{`${employee.first_name || ''} ${employee.last_name || ''}`.trim()}</div>
-                      <div className="text-sm text-slate-500">{employee.designation}</div>
-                    </div>
-                  </td>
-                  {weeks.map((week, weekIndex) => {
-                    const weekAllocations = getEmployeeWeekAllocations(employee.id, week.start, week.end)
-                    const weekTotal = getEmployeeWeekTotal(employee.id, week.start, week.end)
-                    
-                    return (
-                      <td key={weekIndex} className="px-4 py-4 border-r border-slate-200">
-                        <div 
-                          className="min-h-[80px] cursor-pointer hover:bg-blue-50 rounded-lg p-2 transition-colors"
-                          onClick={() => handleCellClick(employee.id, week.start, week.end)}
+                <React.Fragment key={employee.id}>
+                  {/* Employee Utilization Row */}
+                  <tr className="hover:bg-slate-50">
+                    <td className="px-6 py-3 whitespace-nowrap border-r border-slate-200 sticky left-0 bg-white z-10 w-64">
+                      <div className="flex items-center">
+                        <button
+                          onClick={() => toggleEmployeeExpansion(employee.id)}
+                          className="mr-3 text-slate-400 hover:text-slate-600"
                         >
-                          {/* Project Cards */}
-                          <div className="space-y-1 mb-2">
-                            {weekAllocations.slice(0, 3).map((allocation, index) => (
-                              <div 
-                                key={allocation.id} 
-                                className={`text-xs p-1 rounded border ${
-                                  index % 2 === 0 ? 'bg-green-100 border-green-200' : 'bg-yellow-100 border-yellow-200'
-                                }`}
-                              >
-                                <div className="font-medium truncate">{getProjectName(allocation.project_id)}</div>
-                                <div className="text-slate-600">{allocation.allocation_percentage}%</div>
-                              </div>
-                            ))}
-                            {weekAllocations.length > 3 && (
-                              <div className="text-xs text-slate-500 text-center">
-                                +{weekAllocations.length - 3} more
-                              </div>
-                            )}
+                          <svg 
+                            className={`w-4 h-4 transform transition-transform ${expandedEmployees.has(employee.id) ? 'rotate-90' : ''}`} 
+                            fill="none" 
+                            stroke="currentColor" 
+                            viewBox="0 0 24 24"
+                          >
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                          </svg>
+                        </button>
+                        <div className="flex-1">
+                          <div className="text-sm font-medium text-slate-900">
+                            {`${employee.first_name || ''} ${employee.last_name || ''}`.trim()}
                           </div>
-                          
-                          {/* Total */}
-                          <div className="text-xs font-medium text-center pt-1 border-t border-slate-200">
-                            {weekTotal === 0 ? 'Add Project' : `Total: ${weekTotal}%`}
+                          <div className="text-sm text-slate-500">
+                            {employee.designation} • {employee.department}
                           </div>
                         </div>
-                      </td>
-                    )
-                  })}
-                </tr>
+                        <div className="flex gap-1 ml-2">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              onEditAllocation({ 
+                                isNewAllocation: true, 
+                                employeeId: employee.id,
+                                employee: employee 
+                              })
+                            }}
+                            className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors"
+                            title="Add Allocation"
+                          >
+                            + Alloc
+                          </button>
+                        </div>
+                      </div>
+                    </td>
+                    {periods.map((period, periodIndex) => (
+                      <React.Fragment key={periodIndex}>
+                        {period.weeks.map((week, weekIndex) => {
+                          const weekTotal = getEmployeeWeekTotal(employee.id, week.start, week.end)
+                          
+                          return (
+                            <td key={weekIndex} className="px-2 py-3 text-center border-r border-slate-200 w-24">
+                              <div 
+                                className={`inline-flex items-center px-3 py-2 rounded-full text-sm font-bold cursor-pointer hover:bg-blue-50 transition-colors ${getUtilizationColor(weekTotal)}`}
+                                onClick={() => handleCellClick(employee.id, week.start, week.end, period, week)}
+                              >
+                                {Math.round(weekTotal)}%
+                              </div>
+                            </td>
+                          )
+                        })}
+                      </React.Fragment>
+                    ))}
+                  </tr>
+                  
+                  {/* Project Breakdown Rows */}
+                  {expandedEmployees.has(employee.id) && (() => {
+                    const allProjects = new Set()
+                    periods.forEach(period => {
+                      period.weeks.forEach(week => {
+                        const weekAllocations = getEmployeeWeekAllocations(employee.id, week.start, week.end)
+                        weekAllocations.forEach(allocation => {
+                          allProjects.add(allocation.project_id)
+                        })
+                      })
+                    })
+                    
+                    return Array.from(allProjects).map(projectId => {
+                      const project = projects.find(p => p.id === projectId)
+                      if (!project) return null
+                      
+                      return (
+                        <tr key={projectId} className="bg-slate-25">
+                          <td className="px-6 py-2 text-sm text-slate-700 pl-12 border-r border-slate-200 sticky left-0 bg-white z-10 w-64">
+                            <div className="flex items-center">
+                              <div className="w-2 h-2 bg-blue-500 rounded-full mr-2"></div>
+                              {project.name}
+                            </div>
+                          </td>
+                          {periods.map((period, periodIndex) => (
+                            <React.Fragment key={periodIndex}>
+                              {period.weeks.map((week, weekIndex) => {
+                                const weekAllocations = getEmployeeWeekAllocations(employee.id, week.start, week.end)
+                                const projectAllocation = weekAllocations.find(alloc => alloc.project_id === projectId)
+                                const allocation = projectAllocation?.allocation_percentage || 0
+                                
+                                return (
+                                  <td key={weekIndex} className="px-2 py-2 text-center border-r border-slate-200 w-24">
+                                    {allocation > 0 ? (
+                                      <div 
+                                        className="text-sm px-2 py-1 rounded bg-blue-50 cursor-pointer hover:bg-blue-100 transition-colors"
+                                        onClick={() => handleCellClick(employee.id, week.start, week.end, period, week)}
+                                      >
+                                        {allocation}%
+                                      </div>
+                                    ) : (
+                                      <div 
+                                        className="text-sm text-slate-400 cursor-pointer hover:bg-blue-50 rounded px-2 py-1 transition-colors"
+                                        onClick={() => handleCellClick(employee.id, week.start, week.end, period, week)}
+                                      >
+                                        -
+                                      </div>
+                                    )}
+                                  </td>
+                                )
+                              })}
+                            </React.Fragment>
+                          ))}
+                        </tr>
+                      )
+                    })
+                  })()}
+                </React.Fragment>
               ))}
             </React.Fragment>
             ))
@@ -791,6 +1060,174 @@ const AllocationEditModal = ({
 
   if (!editingAllocation) return null
 
+  // Handle new allocation creation (unified view)
+  if (editingAllocation.isNewAllocation) {
+    // Get all allocations for this employee
+    const employeeAllocations = weeklyAllocations.filter(allocation => 
+      allocation.employee_id === editingAllocation.employeeId
+    )
+
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="bg-white rounded-lg p-6 w-full max-w-4xl max-h-[90vh] overflow-y-auto">
+          <div className="flex justify-between items-center mb-6">
+            <h3 className="text-xl font-semibold text-slate-900">
+              Allocations - {editingAllocation.employee?.first_name} {editingAllocation.employee?.last_name}
+            </h3>
+            <button
+              onClick={onClose}
+              className="text-slate-400 hover:text-slate-600 transition-colors"
+            >
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+          
+          {/* Current Allocations */}
+          <div className="mb-6">
+            <h4 className="text-lg font-medium text-slate-900 mb-4">Current Allocations</h4>
+            {employeeAllocations.length > 0 ? (
+              <div className="space-y-3">
+                {employeeAllocations.map((allocation, index) => {
+                  const project = projects.find(p => p.id === allocation.project_id)
+                  return (
+                    <div key={allocation.id || index} className="bg-slate-50 rounded-lg p-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex-1">
+                          <div className="font-medium text-slate-900">{project?.name || 'Unknown Project'}</div>
+                          <div className="text-sm text-slate-600">
+                            {allocation.role} • {allocation.allocation_percentage}% • 
+                            {new Date(allocation.start_date).toLocaleDateString()} to {new Date(allocation.end_date).toLocaleDateString()}
+                          </div>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <button
+                            onClick={() => {
+                              // Handle edit allocation
+                              alert('Edit allocation functionality would be implemented here')
+                            }}
+                            className="text-blue-600 hover:text-blue-800 transition-colors"
+                            title="Edit allocation"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                            </svg>
+                          </button>
+                          <button
+                            onClick={() => {
+                              // Handle delete allocation
+                              alert('Delete allocation functionality would be implemented here')
+                            }}
+                            className="text-red-600 hover:text-red-800 transition-colors"
+                            title="Delete allocation"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                            </svg>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            ) : (
+              <div className="text-center py-8 text-slate-500">
+                No allocations found for this employee
+              </div>
+            )}
+          </div>
+
+          {/* Add New Allocation */}
+          <div className="border-t pt-6">
+            <h4 className="text-lg font-medium text-slate-900 mb-4">Add New Allocation</h4>
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Project</label>
+                  <select className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="">Select Project</option>
+                    {projects.map(project => (
+                      <option key={project.id} value={project.id}>{project.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Allocation %</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    placeholder="e.g., 40"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
+                  <input
+                    type="date"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">End Date</label>
+                  <input
+                    type="date"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
+                  <input
+                    type="text"
+                    placeholder="e.g., Developer, Designer"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Dynamic Time Range</label>
+                  <select className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="">Select Duration</option>
+                    <option value="1-week">1 Week</option>
+                    <option value="2-weeks">2 Weeks</option>
+                    <option value="1-month">1 Month</option>
+                    <option value="2-months">2 Months</option>
+                    <option value="3-months">3 Months</option>
+                    <option value="6-months">6 Months</option>
+                    <option value="1-year">1 Year</option>
+                    <option value="custom">Custom Range</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <div className="flex justify-end space-x-3 mt-6">
+            <button
+              onClick={onClose}
+              className="px-4 py-2 text-slate-600 hover:text-slate-800 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() => {
+                // Handle allocation creation
+                alert('Allocation creation functionality would be implemented here')
+                onClose()
+              }}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              Create Allocation
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
       <div className="bg-white rounded-lg p-6 w-full max-w-4xl max-h-[80vh] overflow-y-auto">
@@ -800,7 +1237,7 @@ const AllocationEditModal = ({
               Edit Allocations - {editingAllocation.employee?.first_name} {editingAllocation.employee?.last_name}
             </h3>
             <p className="text-slate-600 mt-1">
-              Week: {editingAllocation.week?.label} ({editingAllocation.week?.dateRange})
+              {editingAllocation.period?.label} - {editingAllocation.week?.label} ({editingAllocation.week?.dateRange})
             </p>
           </div>
           <button
