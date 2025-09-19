@@ -627,21 +627,22 @@ const OverallUtilizationTab = memo(({
         viewType={viewType}
       />
 
-      {/* Allocation Editing Modal */}
-      {editingAllocation && (
-        <AllocationEditModal
-          editingAllocation={editingAllocation}
-          onClose={() => setEditingAllocation(null)}
-          projects={projects}
-          employees={employees}
-          weeklyAllocations={weeklyAllocations}
-          onSave={async (updatedAllocations) => {
-            // Handle saving allocations
-            await handleSaveAllocations(updatedAllocations)
-            setEditingAllocation(null)
-          }}
-        />
-      )}
+       {/* Allocation Editing Modal */}
+       {editingAllocation && (
+         <AllocationEditModal
+           editingAllocation={editingAllocation}
+           onClose={() => setEditingAllocation(null)}
+           projects={projects}
+           employees={employees}
+           weeklyAllocations={weeklyAllocations}
+           fetchProjects={fetchProjects}
+           onSave={async (updatedAllocations) => {
+             // Handle saving allocations
+             await handleSaveAllocations(updatedAllocations)
+             setEditingAllocation(null)
+           }}
+         />
+       )}
     </>
   )
 })
@@ -717,18 +718,17 @@ const TimelineTable = ({
       <table className="w-full table-fixed">
         <thead className="bg-slate-50 sticky top-0 z-20">
           <tr>
-            <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider border-r border-slate-200 sticky left-0 bg-slate-50 z-10 w-64">
+            <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider border-r border-slate-200 sticky left-0 bg-slate-50 z-10 w-80">
               Employee
             </th>
             {periods.map((period, periodIndex) => (
               <th key={periodIndex} colSpan={period.weeks.length} className="px-2 py-3 text-center text-xs font-medium text-slate-500 uppercase tracking-wider border-r border-slate-200">
                 <div className="font-semibold">{period.label}</div>
-                <div className="text-xs text-slate-400 mt-1">{period.fullLabel}</div>
               </th>
             ))}
           </tr>
           <tr>
-            <th className="px-6 py-2 text-left text-xs font-medium text-slate-500 uppercase tracking-wider border-r border-slate-200 sticky left-0 bg-slate-50 z-10 w-64">
+            <th className="px-6 py-2 text-left text-xs font-medium text-slate-500 uppercase tracking-wider border-r border-slate-200 sticky left-0 bg-slate-50 z-10 w-80">
               Projects
             </th>
             {periods.map((period, periodIndex) => (
@@ -774,7 +774,7 @@ const TimelineTable = ({
                 <React.Fragment key={employee.id}>
                   {/* Employee Utilization Row */}
                   <tr className="hover:bg-slate-50">
-                    <td className="px-6 py-3 whitespace-nowrap border-r border-slate-200 sticky left-0 bg-white z-10 w-64">
+                    <td className="px-6 py-3 whitespace-nowrap border-r border-slate-200 sticky left-0 bg-white z-10 w-80">
                       <div className="flex items-center">
                         <button
                           onClick={() => toggleEmployeeExpansion(employee.id)}
@@ -789,15 +789,15 @@ const TimelineTable = ({
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
                           </svg>
                         </button>
-                        <div className="flex-1">
-                          <div className="text-sm font-medium text-slate-900">
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-medium text-slate-900 truncate">
                             {`${employee.first_name || ''} ${employee.last_name || ''}`.trim()}
                           </div>
-                          <div className="text-sm text-slate-500">
+                          <div className="text-sm text-slate-500 truncate">
                             {employee.designation} • {employee.department}
                           </div>
                         </div>
-                        <div className="flex gap-1 ml-2">
+                        <div className="flex-shrink-0 ml-2">
                           <button
                             onClick={(e) => {
                               e.stopPropagation()
@@ -853,7 +853,7 @@ const TimelineTable = ({
                       
                       return (
                         <tr key={projectId} className="bg-slate-25">
-                          <td className="px-6 py-2 text-sm text-slate-700 pl-12 border-r border-slate-200 sticky left-0 bg-white z-10 w-64">
+                          <td className="px-6 py-2 text-sm text-slate-700 pl-12 border-r border-slate-200 sticky left-0 bg-white z-10 w-80">
                             <div className="flex items-center">
                               <div className="w-2 h-2 bg-blue-500 rounded-full mr-2"></div>
                               {project.name}
@@ -910,6 +910,7 @@ const AllocationEditModal = ({
   projects, 
   employees, 
   weeklyAllocations, 
+  fetchProjects,
   onSave 
 }) => {
   const [allocations, setAllocations] = useState([])
@@ -944,7 +945,7 @@ const AllocationEditModal = ({
     }
   }, [editingAllocation])
 
-  const handleAddAllocation = () => {
+  const handleAddAllocation = async () => {
     if (newAllocation.project_id && newAllocation.allocation_percentage > 0) {
       const projectId = parseInt(newAllocation.project_id)
       
@@ -960,31 +961,71 @@ const AllocationEditModal = ({
       // Clear any previous error
       setDuplicateError('')
       
-      const project = projects.find(p => p.id === projectId)
-      const startDate = newAllocation.start_date || (editingAllocation.weekStart ? editingAllocation.weekStart.toISOString().split('T')[0] : '')
-      const endDate = newAllocation.end_date || (editingAllocation.weekEnd ? editingAllocation.weekEnd.toISOString().split('T')[0] : '')
-      
-      console.log('Adding allocation with dates:', { startDate, endDate, weekStart: editingAllocation.weekStart, weekEnd: editingAllocation.weekEnd })
-      
-      const newAlloc = {
-        id: Date.now(), // Temporary ID
-        project_id: projectId,
-        project_name: project ? project.name : 'Unknown Project',
-        allocation_percentage: parseInt(newAllocation.allocation_percentage),
-        role: newAllocation.role || 'Team Member',
-        start_date: startDate,
-        end_date: endDate,
-        employee_id: editingAllocation.employeeId
+      try {
+        const token = getCookie(TOKEN)
+        if (!token) {
+          alert('Authentication token not found')
+          return
+        }
+
+        const project = projects.find(p => p.id === projectId)
+        const startDate = newAllocation.start_date || (editingAllocation.weekStart ? editingAllocation.weekStart.toISOString().split('T')[0] : '')
+        const endDate = newAllocation.end_date || (editingAllocation.weekEnd ? editingAllocation.weekEnd.toISOString().split('T')[0] : '')
+        
+        console.log('Adding allocation with dates:', { startDate, endDate, weekStart: editingAllocation.weekStart, weekEnd: editingAllocation.weekEnd })
+        
+        const allocationPayload = {
+          employee_id: editingAllocation.employeeId,
+          project_id: projectId,
+          role: newAllocation.role || 'Team Member',
+          allocation_percentage: parseInt(newAllocation.allocation_percentage),
+          start_date: startDate,
+          end_date: endDate,
+          status: 'Active',
+          billable: true
+        }
+        
+        console.log('Sending allocation payload:', allocationPayload)
+
+        const response = await fetch(`${getApiBaseUrl()}/api/allocations`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(allocationPayload)
+        })
+
+        if (!response.ok) {
+          const errorData = await response.json()
+          console.error('Failed to save allocation:', errorData)
+          throw new Error(errorData.error || 'Failed to save allocation')
+        }
+
+        const createdAllocation = await response.json()
+        console.log('Allocation created successfully:', createdAllocation)
+        
+        // Reset form
+        setNewAllocation({
+          project_id: '',
+          allocation_percentage: 0,
+          role: '',
+          start_date: editingAllocation.weekStart ? editingAllocation.weekStart.toISOString().split('T')[0] : '',
+          end_date: editingAllocation.weekEnd ? editingAllocation.weekEnd.toISOString().split('T')[0] : '',
+          dynamicRange: ''
+        })
+        
+        alert('Allocation created successfully!')
+        
+        // Refresh the data
+        if (fetchProjects) {
+          await fetchProjects()
+        }
+        
+      } catch (error) {
+        console.error('Error creating allocation:', error)
+        alert('Error creating allocation: ' + error.message)
       }
-      
-      setAllocations(prev => [...prev, newAlloc])
-      setNewAllocation({
-        project_id: '',
-        allocation_percentage: 0,
-        role: '',
-        start_date: editingAllocation.weekStart ? editingAllocation.weekStart.toISOString().split('T')[0] : '',
-        end_date: editingAllocation.weekEnd ? editingAllocation.weekEnd.toISOString().split('T')[0] : ''
-      })
     }
   }
 
@@ -1083,9 +1124,144 @@ const AllocationEditModal = ({
               </svg>
             </button>
           </div>
-          
+           {/* Add New Allocation */}
+           <div className="border-t pt-6">
+             <h4 className="text-lg font-medium text-slate-900 mb-4">Add New Allocation</h4>
+             <div className="space-y-4">
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                 <div>
+                   <label className="block text-sm font-medium text-slate-700 mb-1">Project</label>
+                   <select 
+                     value={newAllocation.project_id}
+                     onChange={(e) => setNewAllocation({...newAllocation, project_id: e.target.value})}
+                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                   >
+                     <option value="">Select Project</option>
+                     {projects.map(project => (
+                       <option key={project.id} value={project.id}>{project.name}</option>
+                     ))}
+                   </select>
+                 </div>
+                 <div>
+                   <label className="block text-sm font-medium text-slate-700 mb-1">Allocation %</label>
+                   <input
+                     type="number"
+                     min="1"
+                     max="100"
+                     value={newAllocation.allocation_percentage}
+                     onChange={(e) => setNewAllocation({...newAllocation, allocation_percentage: parseInt(e.target.value) || 0})}
+                     placeholder="e.g., 40"
+                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                   />
+                 </div>
+                 <div>
+                   <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
+                   <input
+                     type="date"
+                     value={newAllocation.start_date}
+                     onChange={(e) => setNewAllocation({...newAllocation, start_date: e.target.value})}
+                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                   />
+                 </div>
+                 <div>
+                   <label className="block text-sm font-medium text-slate-700 mb-1">End Date</label>
+                   <input
+                     type="date"
+                     value={newAllocation.end_date}
+                     onChange={(e) => setNewAllocation({...newAllocation, end_date: e.target.value})}
+                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                   />
+                 </div>
+               </div>
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                 <div>
+                   <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
+                   <input
+                     type="text"
+                     value={newAllocation.role}
+                     onChange={(e) => setNewAllocation({...newAllocation, role: e.target.value})}
+                     placeholder="e.g., Developer, Designer"
+                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                   />
+                 </div>
+                 <div>
+                   <label className="block text-sm font-medium text-slate-700 mb-1">Dynamic Time Range</label>
+                   <select 
+                     value={newAllocation.dynamicRange || ''}
+                     onChange={(e) => {
+                       const range = e.target.value
+                       if (range && range !== 'custom') {
+                         const today = new Date()
+                         let endDate = new Date(today)
+                         
+                         switch (range) {
+                           case '1-week':
+                             endDate.setDate(today.getDate() + 7)
+                             break
+                           case '2-weeks':
+                             endDate.setDate(today.getDate() + 14)
+                             break
+                           case '1-month':
+                             endDate.setMonth(today.getMonth() + 1)
+                             break
+                           case '2-months':
+                             endDate.setMonth(today.getMonth() + 2)
+                             break
+                           case '3-months':
+                             endDate.setMonth(today.getMonth() + 3)
+                             break
+                           case '6-months':
+                             endDate.setMonth(today.getMonth() + 6)
+                             break
+                           case '1-year':
+                             endDate.setFullYear(today.getFullYear() + 1)
+                             break
+                         }
+                         
+                         setNewAllocation({
+                           ...newAllocation,
+                           start_date: today.toISOString().split('T')[0],
+                           end_date: endDate.toISOString().split('T')[0],
+                           dynamicRange: range
+                         })
+                       } else {
+                         setNewAllocation({...newAllocation, dynamicRange: range})
+                       }
+                     }}
+                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                   >
+                     <option value="">Select Duration</option>
+                     <option value="1-week">1 Week</option>
+                     <option value="2-weeks">2 Weeks</option>
+                     <option value="1-month">1 Month</option>
+                     <option value="2-months">2 Months</option>
+                     <option value="3-months">3 Months</option>
+                     <option value="6-months">6 Months</option>
+                     <option value="1-year">1 Year</option>
+                     <option value="custom">Custom Range</option>
+                   </select>
+                 </div>
+               </div>
+             </div>
+           </div>
+           
+           <div className="flex justify-end space-x-3 mt-6">
+             <button
+               onClick={onClose}
+               className="px-4 py-2 text-slate-600 hover:text-slate-800 transition-colors"
+             >
+               Cancel
+             </button>
+             <button
+               onClick={handleAddAllocation}
+               disabled={!newAllocation.project_id || newAllocation.allocation_percentage <= 0}
+               className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+             >
+               Create Allocation
+             </button>
+           </div>
           {/* Current Allocations */}
-          <div className="mb-6">
+          <div className="mb-6 mt-2">
             <h4 className="text-lg font-medium text-slate-900 mb-4">Current Allocations</h4>
             {employeeAllocations.length > 0 ? (
               <div className="space-y-3">
@@ -1101,32 +1277,111 @@ const AllocationEditModal = ({
                             {new Date(allocation.start_date).toLocaleDateString()} to {new Date(allocation.end_date).toLocaleDateString()}
                           </div>
                         </div>
-                        <div className="flex items-center space-x-2">
-                          <button
-                            onClick={() => {
-                              // Handle edit allocation
-                              alert('Edit allocation functionality would be implemented here')
-                            }}
-                            className="text-blue-600 hover:text-blue-800 transition-colors"
-                            title="Edit allocation"
-                          >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
-                            </svg>
-                          </button>
-                          <button
-                            onClick={() => {
-                              // Handle delete allocation
-                              alert('Delete allocation functionality would be implemented here')
-                            }}
-                            className="text-red-600 hover:text-red-800 transition-colors"
-                            title="Delete allocation"
-                          >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                            </svg>
-                          </button>
-                        </div>
+                         <div className="flex items-center space-x-2">
+                           <button
+                             onClick={async () => {
+                               // Handle edit allocation
+                               try {
+                                 const token = getCookie(TOKEN)
+                                 if (!token) {
+                                   alert('Authentication token not found')
+                                   return
+                                 }
+
+                                 const newProjectId = prompt('Enter new project ID (or press Cancel to keep current):', allocation.project_id)
+                                 if (newProjectId === null) return // User cancelled
+                                 
+                                 const newAllocationPercentage = prompt('Enter new allocation percentage (or press Cancel to keep current):', allocation.allocation_percentage)
+                                 if (newAllocationPercentage === null) return // User cancelled
+                                 
+                                 const newRole = prompt('Enter new role (or press Cancel to keep current):', allocation.role)
+                                 if (newRole === null) return // User cancelled
+
+                                 const updatedAllocation = {
+                                   employee_id: allocation.employee_id,
+                                   project_id: parseInt(newProjectId) || allocation.project_id,
+                                   allocation_percentage: parseInt(newAllocationPercentage) || allocation.allocation_percentage,
+                                   role: newRole || allocation.role,
+                                   start_date: allocation.start_date,
+                                   end_date: allocation.end_date,
+                                   status: 'Active',
+                                   billable: true
+                                 }
+
+                                 const response = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
+                                   method: 'PUT',
+                                   headers: {
+                                     'Authorization': `Bearer ${token}`,
+                                     'Content-Type': 'application/json'
+                                   },
+                                   body: JSON.stringify(updatedAllocation)
+                                 })
+
+                                 if (!response.ok) {
+                                   const errorData = await response.json()
+                                   throw new Error(errorData.error || 'Failed to update allocation')
+                                 }
+
+                                 alert('Allocation updated successfully!')
+                                 // Refresh the data
+                                 if (fetchProjects) {
+                                   await fetchProjects()
+                                 }
+                               } catch (error) {
+                                 console.error('Error updating allocation:', error)
+                                 alert('Error updating allocation: ' + error.message)
+                               }
+                             }}
+                             className="text-blue-600 hover:text-blue-800 transition-colors"
+                             title="Edit allocation"
+                           >
+                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                             </svg>
+                           </button>
+                           <button
+                             onClick={async () => {
+                               // Handle delete allocation
+                               if (!confirm('Are you sure you want to delete this allocation?')) return
+                               
+                               try {
+                                 const token = getCookie(TOKEN)
+                                 if (!token) {
+                                   alert('Authentication token not found')
+                                   return
+                                 }
+
+                                 const response = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
+                                   method: 'DELETE',
+                                   headers: {
+                                     'Authorization': `Bearer ${token}`,
+                                     'Content-Type': 'application/json'
+                                   }
+                                 })
+
+                                 if (!response.ok) {
+                                   const errorData = await response.json()
+                                   throw new Error(errorData.error || 'Failed to delete allocation')
+                                 }
+
+                                 alert('Allocation deleted successfully!')
+                                 // Refresh the data
+                                 if (fetchProjects) {
+                                   await fetchProjects()
+                                 }
+                               } catch (error) {
+                                 console.error('Error deleting allocation:', error)
+                                 alert('Error deleting allocation: ' + error.message)
+                               }
+                             }}
+                             className="text-red-600 hover:text-red-800 transition-colors"
+                             title="Delete allocation"
+                           >
+                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                             </svg>
+                           </button>
+                         </div>
                       </div>
                     </div>
                   )
@@ -1137,91 +1392,6 @@ const AllocationEditModal = ({
                 No allocations found for this employee
               </div>
             )}
-          </div>
-
-          {/* Add New Allocation */}
-          <div className="border-t pt-6">
-            <h4 className="text-lg font-medium text-slate-900 mb-4">Add New Allocation</h4>
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Project</label>
-                  <select className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                    <option value="">Select Project</option>
-                    {projects.map(project => (
-                      <option key={project.id} value={project.id}>{project.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Allocation %</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="100"
-                    placeholder="e.g., 40"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
-                  <input
-                    type="date"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">End Date</label>
-                  <input
-                    type="date"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
-                  <input
-                    type="text"
-                    placeholder="e.g., Developer, Designer"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Dynamic Time Range</label>
-                  <select className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                    <option value="">Select Duration</option>
-                    <option value="1-week">1 Week</option>
-                    <option value="2-weeks">2 Weeks</option>
-                    <option value="1-month">1 Month</option>
-                    <option value="2-months">2 Months</option>
-                    <option value="3-months">3 Months</option>
-                    <option value="6-months">6 Months</option>
-                    <option value="1-year">1 Year</option>
-                    <option value="custom">Custom Range</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-          </div>
-          
-          <div className="flex justify-end space-x-3 mt-6">
-            <button
-              onClick={onClose}
-              className="px-4 py-2 text-slate-600 hover:text-slate-800 transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={() => {
-                // Handle allocation creation
-                alert('Allocation creation functionality would be implemented here')
-                onClose()
-              }}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-            >
-              Create Allocation
-            </button>
           </div>
         </div>
       </div>
