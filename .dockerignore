@@ -144,3 +144,5 @@ docker-compose*
 # Cloud deployment
 .cloudbuild/
 deploy/
+
+backend/config/flask.env
