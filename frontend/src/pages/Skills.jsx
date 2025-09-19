@@ -127,7 +127,7 @@ const Skills = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50">
+      <div className="min-h-screen bg-slate-100">
         <Header />
         <div className="w-[90%] mx-auto px-6 py-8">
           <LoadingSpinner message="Loading skills data..." fullScreen={false} />

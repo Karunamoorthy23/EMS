@@ -454,3 +454,75 @@ def get_available_employees():
             'error': 'Error fetching available employees',
             'code': 'FETCH_ERROR'
         }), 500
+
+@allocation_bp.route('/utilization', methods=['GET'])
+@jwt_required()
+def get_utilization_data():
+    """Get utilization data for overall utilization tab"""
+    try:
+        logger.info('Utilization data request received')
+        # Query parameters for filtering
+        view_type = request.args.get('view_type', 'week')  # week, month, year
+        start_date = request.args.get('start_date')
+        end_date = request.args.get('end_date')
+        employee_id = request.args.get('employee_id')
+        project_id = request.args.get('project_id')
+        
+        # Build base query
+        query = ProjectAllocation.query.join(Employee).join(Project)
+        
+        # Apply filters
+        if employee_id:
+            query = query.filter(ProjectAllocation.employee_id == employee_id)
+        if project_id:
+            query = query.filter(ProjectAllocation.project_id == project_id)
+        if start_date:
+            query = query.filter(ProjectAllocation.start_date >= datetime.strptime(start_date, '%Y-%m-%d').date())
+        if end_date:
+            query = query.filter(ProjectAllocation.end_date <= datetime.strptime(end_date, '%Y-%m-%d').date())
+        
+        # Only get active allocations
+        query = query.filter(ProjectAllocation.status == 'Active')
+        
+        allocations = query.all()
+        
+        # Group allocations by employee and time period
+        utilization_data = {}
+        
+        for allocation in allocations:
+            employee_id = allocation.employee_id
+            if employee_id not in utilization_data:
+                utilization_data[employee_id] = {
+                    'employee_id': employee_id,
+                    'employee_name': f"{allocation.employee.first_name} {allocation.employee.last_name}",
+                    'employee_employee_id': allocation.employee.employee_id,
+                    'department': allocation.employee.department,
+                    'designation': allocation.employee.designation,
+                    'allocations': []
+                }
+            
+            utilization_data[employee_id]['allocations'].append({
+                'project_id': allocation.project_id,
+                'project_name': allocation.project.name,
+                'role': allocation.role,
+                'allocation_percentage': allocation.allocation_percentage,
+                'start_date': allocation.start_date.isoformat() if allocation.start_date else None,
+                'end_date': allocation.end_date.isoformat() if allocation.end_date else None,
+                'status': allocation.status
+            })
+        
+        result = {
+            'utilization_data': list(utilization_data.values()),
+            'total_employees': len(utilization_data),
+            'view_type': view_type
+        }
+        
+        logger.info(f'Returning utilization data for {len(utilization_data)} employees')
+        return jsonify(result)
+        
+    except Exception as e:
+        logger.error(f'Error fetching utilization data: {str(e)}')
+        return jsonify({
+            'error': 'Failed to fetch utilization data',
+            'code': 'FETCH_ERROR'
+        }), 500

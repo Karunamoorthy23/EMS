@@ -10,6 +10,7 @@ import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 import ProjectsTab from './tabs/ProjectsTab.jsx'
 import SixWeekForecastTab from './tabs/SixWeekForecastTab.jsx'
 import AllocationAnalysisTab from './tabs/AllocationAnalysisTab.jsx'
+import OverallUtilizationTab from './tabs/OverallUtilizationTab.jsx'
 
 // CSS for animations
 const animationStyles = `
@@ -43,7 +44,7 @@ const animationStyles = `
 
 const Projects = () => {
   const { isAuthenticated } = useAuth()
-  const [currentView, setCurrentView] = useState('projects') // 'projects', 'forecast', 'matrix', 'analytics'
+  const [currentView, setCurrentView] = useState('projects') // 'projects', 'forecast', 'matrix', 'analytics', 'utilization'
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [showFilters, setShowFilters] = useState(false)
@@ -351,6 +352,9 @@ const Projects = () => {
         <div style={{ display: currentView === 'analytics' ? 'block' : 'none' }}>
           <AllocationAnalysisTab {...commonProps} />
         </div>
+        <div style={{ display: currentView === 'utilization' ? 'block' : 'none' }}>
+          <OverallUtilizationTab {...commonProps} />
+        </div>
         <div style={{ display: currentView === 'matrix' ? 'block' : 'none' }}>
           <div className="p-6">
             <ResourceAllocationMatrix 
@@ -508,6 +512,21 @@ const Projects = () => {
             </svg>
             Allocation Analysis
           </button>
+
+          {/* Overall Utilization Tab */}
+          <button
+            onClick={() => handleTabSwitch('utilization')}
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+              currentView === 'utilization'
+                ? 'bg-white text-blue-600 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+            }`}
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+            </svg>
+            Overall Utilization
+          </button>
         </div>
 
         {/* Dynamic Content Section */}
@@ -527,6 +546,7 @@ const Projects = () => {
                       currentView === 'projects' ? "Search projects, clients, owners..." :
                       currentView === 'forecast' ? "Search employees, projects..." :
                       currentView === 'matrix' ? "Search resources..." :
+                      currentView === 'utilization' ? "Search employees, departments..." :
                       "Search allocations..."
                     }
                     value={searchTerm}
@@ -663,7 +683,7 @@ const Projects = () => {
                     </div>
                   </>
                 )}
-                {/* {currentView === 'analytics' && (
+                {currentView === 'analytics' && (
                   <>
                     <div className="bg-purple-50 rounded-lg px-4 py-2 border border-purple-200">
                       <div className="text-sm font-medium text-purple-600">Allocation Efficiency</div>
@@ -674,7 +694,7 @@ const Projects = () => {
                       <div className="text-lg font-bold text-indigo-900">3</div>
                     </div>
                   </>
-                )} */}
+                )}
               </div>
             </div>
           </div>
@@ -832,6 +852,61 @@ const Projects = () => {
                         <option value="">All Status</option>
                         <option value="available">Available</option>
                         <option value="allocated">Allocated</option>
+                      </select>
+                    </div>
+                  </>
+                )}
+
+                {currentView === 'utilization' && (
+                  <>
+                    {/* Department Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Department</label>
+                      <select 
+                        value={filters.department}
+                        onChange={(e) => setFilters({...filters, department: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Departments</option>
+                        {Array.from(new Set(employees.map(emp => emp.department).filter(Boolean)))
+                          .sort()
+                          .map(dept => (
+                            <option key={dept} value={dept}>{dept}</option>
+                          ))}
+                      </select>
+                    </div>
+
+                    {/* Role Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Role</label>
+                      <select 
+                        value={filters.role}
+                        onChange={(e) => setFilters({...filters, role: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Roles</option>
+                        {Array.from(new Set(employees.map(emp => emp.designation).filter(Boolean)))
+                          .sort()
+                          .map(role => (
+                            <option key={role} value={role}>{role}</option>
+                          ))}
+                      </select>
+                    </div>
+
+                    {/* Utilization Level Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Utilization Level</label>
+                      <select 
+                        value={filters.utilization}
+                        onChange={(e) => setFilters({...filters, utilization: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Levels</option>
+                        <option value="available">Available (0-40%)</option>
+                        <option value="low">Low (40-60%)</option>
+                        <option value="medium">Medium (60-80%)</option>
+                        <option value="high">High (80-100%)</option>
+                        <option value="over">Over-allocated (100%+)</option>
                       </select>
                     </div>
                   </>

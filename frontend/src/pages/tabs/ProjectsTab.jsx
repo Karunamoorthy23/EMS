@@ -727,11 +727,18 @@ const ProjectsTab = memo(({
             <tbody className="bg-white divide-y divide-slate-200">
               {filteredProjects.map((project) => (
                 <>
-                  <tr key={project.id} className="hover:bg-slate-50">
+                  <tr 
+                    key={project.id} 
+                    className="hover:bg-slate-50 cursor-pointer"
+                    onClick={() => handleProjectNameClick(project)}
+                  >
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="flex items-center">
                         <button
-                          onClick={() => toggleProjectAccordion(project.id)}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            toggleProjectAccordion(project.id)
+                          }}
                           className="mr-3 text-slate-400 hover:text-slate-600"
                         >
                           <svg 
@@ -744,12 +751,9 @@ const ProjectsTab = memo(({
                           </svg>
                         </button>
                         <div>
-                          <button
-                            onClick={() => handleProjectNameClick(project)}
-                            className="text-sm font-medium text-blue-600 hover:text-blue-800 cursor-pointer text-left"
-                          >
+                          <div className="text-sm font-medium text-blue-600 hover:text-blue-800">
                             {project.name}
-                          </button>
+                          </div>
                           <div className="text-sm text-slate-500">
                             {project.description || 'N/A'}
                           </div>
@@ -828,7 +832,10 @@ const ProjectsTab = memo(({
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                       <div className="flex items-center gap-2">
                         <button
-                          onClick={() => handleEditProject(project)}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleEditProject(project)
+                          }}
                           disabled={updatingProject || deletingProject}
                           className="text-blue-600 hover:text-blue-900 disabled:opacity-50 disabled:cursor-not-allowed"
                           title="Edit Project"
@@ -842,7 +849,10 @@ const ProjectsTab = memo(({
                           )}
                         </button>
                         <button
-                          onClick={() => handleDeleteProject(project.id)}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleDeleteProject(project.id)
+                          }}
                           disabled={updatingProject || deletingProject}
                           className="text-red-600 hover:text-red-900 disabled:opacity-50 disabled:cursor-not-allowed"
                           title="Delete Project"
