@@ -239,9 +239,10 @@ def get_project_team(project_id):
         # Fetch allocations with explicit query and error handling
         try:
             allocations = db.session.query(ProjectAllocation).filter(
-                ProjectAllocation.project_id == project_id
+                ProjectAllocation.project_id == project_id,
+                ProjectAllocation.status == 'Active'
             ).all()
-            logger.debug(f'Found {len(allocations)} allocations for project {project_id}')
+            logger.debug(f'Found {len(allocations)} active allocations for project {project_id}')
         except Exception as allocation_query_error:
             logger.error(f'Database error fetching allocations for project {project_id}: {str(allocation_query_error)}')
             # Return empty team if allocation query fails
