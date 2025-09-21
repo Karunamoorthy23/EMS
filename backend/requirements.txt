@@ -6,10 +6,10 @@ google-auth-oauthlib==1.1.0
 google-auth-httplib2==0.1.1
 python-dotenv==1.0.0
 gunicorn==21.2.0
-pandas==2.1.4
+pandas>=2.2.0
 openpyxl==3.1.2
 xlrd==2.0.1
 Werkzeug==3.0.1
 Flask-SQLAlchemy==3.0.3
-psycopg2-binary==2.9.8
+psycopg2-binary>=2.9.9
 

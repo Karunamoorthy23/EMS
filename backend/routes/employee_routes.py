@@ -36,17 +36,36 @@ def analyze_employee_data(processed_data):
     employee_ids = [emp.get('employee_id') for emp in processed_data if emp.get('employee_id')]
     emails = [emp.get('email') for emp in processed_data if emp.get('email')]
     
-    # Bulk query existing employees
+    # Bulk query existing employees with error handling
     existing_employees = {}
-    if employee_ids:
-        existing_by_id = Employee.query.filter(Employee.employee_id.in_(employee_ids)).all()
-        for emp in existing_by_id:
-            existing_employees[emp.employee_id] = emp
-    
-    if emails:
-        existing_by_email = Employee.query.filter(Employee.email.in_(emails)).all()
-        for emp in existing_by_email:
-            existing_employees[emp.email] = emp
+    try:
+        if employee_ids:
+            # Process in smaller chunks to avoid query size limits
+            chunk_size = 100
+            for i in range(0, len(employee_ids), chunk_size):
+                chunk = employee_ids[i:i + chunk_size]
+                existing_by_id = Employee.query.filter(Employee.employee_id.in_(chunk)).all()
+                for emp in existing_by_id:
+                    existing_employees[emp.employee_id] = emp
+        
+        if emails:
+            # Process in smaller chunks to avoid query size limits
+            chunk_size = 100
+            for i in range(0, len(emails), chunk_size):
+                chunk = emails[i:i + chunk_size]
+                existing_by_email = Employee.query.filter(Employee.email.in_(chunk)).all()
+                for emp in existing_by_email:
+                    existing_employees[emp.email] = emp
+    except Exception as e:
+        logger.error(f'Error querying existing employees: {str(e)}')
+        # Return empty analysis if query fails
+        return {
+            'new_employees': processed_data,
+            'potential_duplicates': [],
+            'perfect_matches': [],
+            'total_processed': len(processed_data),
+            'query_error': str(e)
+        }
     
     # Process each employee
     for employee_data in processed_data:
@@ -269,12 +288,28 @@ def bulk_import_employees():
             }), 400
         
         # Analyze the data and categorize employees
-        analysis_result = analyze_employee_data(processed_data)
+        try:
+            analysis_result = analyze_employee_data(processed_data)
+        except Exception as e:
+            logger.error(f'Error during analysis: {str(e)}')
+            return jsonify({
+                'error': 'Error analyzing data',
+                'code': 'ANALYSIS_ERROR',
+                'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+            }), 500
         
         if analyze_only:
             # Clean the analysis result to remove NaN values
-            cleaned_result = clean_data_for_json(analysis_result)
-            return jsonify(cleaned_result)
+            try:
+                cleaned_result = clean_data_for_json(analysis_result)
+                return jsonify(cleaned_result)
+            except Exception as e:
+                logger.error(f'Error cleaning analysis result: {str(e)}')
+                return jsonify({
+                    'error': 'Error processing analysis result',
+                    'code': 'CLEANUP_ERROR',
+                    'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+                }), 500
         
         # If not analyze-only, proceed with import based on user decisions
         import_decisions = {}
@@ -356,41 +391,64 @@ def bulk_import_employees():
                 import_errors.append(f"Error processing employee: {str(e)}")
                 continue
         
-        # Batch create new employees
+        # Batch create new employees in smaller chunks to avoid memory issues
         if employees_to_create:
+            batch_size = 50  # Process 50 employees at a time
+            total_created = 0
+            
+            for i in range(0, len(employees_to_create), batch_size):
+                batch = employees_to_create[i:i + batch_size]
+                try:
+                    for employee_data in batch:
+                        employee = Employee(**employee_data)
+                        db.session.add(employee)
+                    
+                    # Commit this batch
+                    db.session.commit()
+                    total_created += len(batch)
+                    logger.info(f'Batch {i//batch_size + 1}: Created {len(batch)} employees (Total: {total_created})')
+                    
+                except Exception as e:
+                    db.session.rollback()
+                    logger.error(f'Error in batch {i//batch_size + 1}: {str(e)}')
+                    import_errors.append(f"Error in batch {i//batch_size + 1}: {str(e)}")
+                    
+                    # Try individual creation for this batch
+                    for j, employee_data in enumerate(batch):
+                        try:
+                            employee = Employee(**employee_data)
+                            db.session.add(employee)
+                            db.session.commit()
+                            total_created += 1
+                            logger.info(f'Individual creation: Employee {i+j+1} created successfully')
+                        except Exception as individual_error:
+                            db.session.rollback()
+                            error_msg = f"Error creating employee {i+j+1}: {str(individual_error)}"
+                            logger.error(error_msg)
+                            import_errors.append(error_msg)
+            
+            imported_count = total_created
+        
+        # Handle updates (these are already applied to existing objects)
+        if employees_to_update:
             try:
-                for employee_data in employees_to_create:
-                    employee = Employee(**employee_data)
-                    db.session.add(employee)
-                logger.info(f'Batch creating {len(employees_to_create)} employees')
+                db.session.commit()
+                logger.info(f'Updated {len(employees_to_update)} employees')
             except Exception as e:
-                logger.error(f'Error batch creating employees: {str(e)}')
-                import_errors.append(f"Error batch creating employees: {str(e)}")
+                db.session.rollback()
+                logger.error(f'Error updating employees: {str(e)}')
+                import_errors.append(f"Error updating employees: {str(e)}")
         
-        # Updates are already applied to existing objects, just need to commit
+        logger.info(f'Bulk import completed: {imported_count} imported, {updated_count} updated, {skipped_count} skipped')
         
-        # Commit all changes
-        try:
-            db.session.commit()
-            logger.info(f'Bulk import completed: {imported_count} imported, {updated_count} updated, {skipped_count} skipped')
-            
-            return jsonify({
-                'message': 'Bulk import completed successfully',
-                'imported_count': imported_count,
-                'updated_count': updated_count,
-                'skipped_count': skipped_count,
-                'total_processed': len(processed_data),
-                'errors': import_errors if import_errors else None
-            })
-            
-        except Exception as e:
-            db.session.rollback()
-            logger.error(f'Database error during bulk import: {str(e)}')
-            return jsonify({
-                'error': 'Database error during import',
-                'code': 'DATABASE_ERROR',
-                'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
-            }), 500
+        return jsonify({
+            'message': 'Bulk import completed successfully',
+            'imported_count': imported_count,
+            'updated_count': updated_count,
+            'skipped_count': skipped_count,
+            'total_processed': len(processed_data),
+            'errors': import_errors if import_errors else None
+        })
         
     except Exception as e:
         logger.error(f'Bulk import error: {str(e)}')
