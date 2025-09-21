@@ -15,7 +15,8 @@ export default defineConfig({
     },
     allowedHosts: [
       'localhost',
-      'https://employee-app-475124303668.us-central1.run.app'
+      'https://employee-be-prod-475124303668.us-central1.run.app',
+      'https://employee-fe-prod-475124303668.us-central1.run.app'
     ]
   },
   build: {
