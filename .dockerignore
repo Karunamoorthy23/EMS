@@ -145,3 +145,8 @@ docker-compose*
 .cloudbuild/
 deploy/
 
+frontend/Dockerfile
+backend/Dockerfile
+
+frontend/.dockerignore
+backend/.dockerignore
