@@ -13,10 +13,15 @@ export default defineConfig({
       'Cross-Origin-Embedder-Policy': 'unsafe-none',
       'Cross-Origin-Resource-Policy': 'cross-origin'
     },
+    // allowedHosts: [
+    //   'localhost',
+    //   'https://employee-be-prod-475124303668.us-central1.run.app',
+    //   'https://employee-fe-prod-475124303668.us-central1.run.app'
+    // ]
     allowedHosts: [
       'localhost',
-      'https://employee-be-prod-475124303668.us-central1.run.app',
-      'https://employee-fe-prod-475124303668.us-central1.run.app'
+      'employee-be-prod-475124303668.us-central1.run.app',
+      'employee-fe-prod-475124303668.us-central1.run.app'
     ]
   },
   build: {
