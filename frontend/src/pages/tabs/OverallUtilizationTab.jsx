@@ -10,23 +10,27 @@ const Notification = ({ type, message, onClose, isVisible }) => {
   const bgColor = type === 'success' ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'
   const textColor = type === 'success' ? 'text-green-800' : 'text-red-800'
   const iconColor = type === 'success' ? 'text-green-400' : 'text-red-400'
+  const titleColor = type === 'success' ? 'text-green-900' : 'text-red-900'
 
   return (
     <div className={`fixed top-4 right-4 z-50 max-w-sm w-full bg-white border-l-4 ${bgColor} shadow-lg rounded-lg p-4 transform transition-all duration-300 ease-in-out`}>
       <div className="flex items-start">
         <div className="flex-shrink-0">
           {type === 'success' ? (
-            <svg className={`h-5 w-5 ${iconColor}`} fill="currentColor" viewBox="0 0 20 20">
+            <svg className={`h-6 w-6 ${iconColor}`} fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
             </svg>
           ) : (
-            <svg className={`h-5 w-5 ${iconColor}`} fill="currentColor" viewBox="0 0 20 20">
+            <svg className={`h-6 w-6 ${iconColor}`} fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
             </svg>
           )}
         </div>
         <div className="ml-3 w-0 flex-1">
-          <p className={`text-sm font-medium ${textColor}`}>
+          <p className={`text-sm font-semibold ${titleColor}`}>
+            {type === 'success' ? 'Success!' : 'Error'}
+          </p>
+          <p className={`text-sm ${textColor} mt-1`}>
             {message}
           </p>
         </div>
@@ -66,6 +70,7 @@ const OverallUtilizationTab = memo(({
   const [expandedEmployees, setExpandedEmployees] = useState(new Set())
   const [notification, setNotification] = useState({ isVisible: false, type: '', message: '' })
   const [isSaving, setIsSaving] = useState(false)
+  const [creatingAllocationFor, setCreatingAllocationFor] = useState(null) // Track which employee is having allocation created
 
   // Helper function to show notifications
   const showNotification = (type, message) => {
@@ -718,13 +723,18 @@ const OverallUtilizationTab = memo(({
         toggleDepartmentExpansion={toggleDepartmentExpansion}
         toggleEmployeeExpansion={toggleEmployeeExpansion}
         viewType={viewType}
+        creatingAllocationFor={creatingAllocationFor}
+        setCreatingAllocationFor={setCreatingAllocationFor}
       />
 
        {/* Allocation Editing Modal */}
        {editingAllocation && (
          <AllocationEditModal
            editingAllocation={editingAllocation}
-           onClose={() => setEditingAllocation(null)}
+           onClose={() => {
+             setEditingAllocation(null)
+             setCreatingAllocationFor(null)
+           }}
            setEditingAllocation={setEditingAllocation}
            projects={projects}
            employees={employees}
@@ -732,9 +742,29 @@ const OverallUtilizationTab = memo(({
            fetchProjects={fetchProjects}
            showNotification={showNotification}
            isSaving={isSaving}
+           setIsSaving={setIsSaving}
+           setExpandedDepartments={setExpandedDepartments}
+           setExpandedEmployees={setExpandedEmployees}
            onSave={async (updatedAllocations) => {
              // Handle saving allocations
              await handleSaveAllocations(updatedAllocations)
+             
+             // Auto-expand the employee's department and the employee itself
+             if (editingAllocation?.employee) {
+               const employee = editingAllocation.employee
+               const department = employee.department
+               
+               // Expand the department
+               setExpandedDepartments(prev => new Set([...prev, department]))
+               
+               // Expand the employee
+               setExpandedEmployees(prev => new Set([...prev, employee.id]))
+             }
+             
+             // Clear the creating state
+             setCreatingAllocationFor(null)
+             
+             // Close the modal
              setEditingAllocation(null)
            }}
          />
@@ -746,7 +776,7 @@ const OverallUtilizationTab = memo(({
 // Timeline Table Component
 const TimelineTable = ({ 
   employees, 
-  weeklyAllocations, 
+  weeklyAllocations,
   projects, 
   generateTimelinePeriods, 
   getEmployeeWeekAllocations, 
@@ -757,7 +787,9 @@ const TimelineTable = ({
   expandedEmployees,
   toggleDepartmentExpansion,
   toggleEmployeeExpansion,
-  viewType
+  viewType,
+  creatingAllocationFor,
+  setCreatingAllocationFor
 }) => {
   const periods = generateTimelinePeriods()
   const employeesByDept = getEmployeesByDepartment()
@@ -897,16 +929,28 @@ const TimelineTable = ({
                           <button
                             onClick={(e) => {
                               e.stopPropagation()
+                              setCreatingAllocationFor(employee.id)
                               onEditAllocation({ 
                                 isNewAllocation: true, 
                                 employeeId: employee.id,
                                 employee: employee 
                               })
                             }}
-                            className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors"
+                            disabled={creatingAllocationFor === employee.id}
+                            className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
                             title="Add Allocation"
                           >
-                            + Allocation
+                            {creatingAllocationFor === employee.id ? (
+                              <>
+                                <svg className="animate-spin h-3 w-3" fill="none" viewBox="0 0 24 24">
+                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                                Creating...
+                              </>
+                            ) : (
+                              '+ Allocation'
+                            )}
                           </button>
                       </div>
                           </div>
@@ -1010,6 +1054,9 @@ const AllocationEditModal = ({
   fetchProjects,
   showNotification,
   isSaving,
+  setIsSaving,
+  setExpandedDepartments,
+  setExpandedEmployees,
   onSave 
 }) => {
   const [allocations, setAllocations] = useState([])
@@ -1234,6 +1281,9 @@ const AllocationEditModal = ({
       // Clear any previous error
       setDuplicateError('')
       
+      // Set loading state
+      setIsSaving(true)
+      
       try {
         const token = getCookie(TOKEN)
         if (!token) {
@@ -1288,16 +1338,37 @@ const AllocationEditModal = ({
           dynamicRange: ''
         })
         
-        showNotification('success', 'Allocation created successfully!')
+        const projectForNotification = projects.find(p => p.id === projectId)
+        const projectName = projectForNotification ? projectForNotification.name : 'Unknown Project'
+        showNotification('success', `Allocation for ${projectName} created successfully!`)
         
         // Refresh the data
         if (fetchProjects) {
           await fetchProjects()
         }
         
+        // Auto-expand the employee's department and the employee itself
+        if (editingAllocation?.employee) {
+          const employee = editingAllocation.employee
+          const department = employee.department
+          
+          // Expand the department
+          setExpandedDepartments(prev => new Set([...prev, department]))
+          
+          // Expand the employee
+          setExpandedEmployees(prev => new Set([...prev, employee.id]))
+        }
+        
+        // Close the modal after successful creation
+        setTimeout(() => {
+          onClose()
+        }, 1000) // Small delay to show the success message
+        
       } catch (error) {
         console.error('Error creating allocation:', error)
         showNotification('error', 'Error creating allocation: ' + error.message)
+      } finally {
+        setIsSaving(false)
       }
     }
   }
