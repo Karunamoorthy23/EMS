@@ -74,6 +74,11 @@ const OverallUtilizationTab = memo(({
   const [isUpdatingAllocation, setIsUpdatingAllocation] = useState(false) // Track update allocation loading state
   const [deleteConfirmation, setDeleteConfirmation] = useState(null) // Track delete confirmation popup
   const [isDeletingAllocation, setIsDeletingAllocation] = useState(false) // Track delete allocation loading state
+  
+  // New state for custom employee selection
+  const [showCustomSelection, setShowCustomSelection] = useState(false)
+  const [selectedEmployeeIds, setSelectedEmployeeIds] = useState(new Set())
+  const [employeeSearchTerm, setEmployeeSearchTerm] = useState('')
 
   // Helper function to show notifications
   const showNotification = (type, message) => {
@@ -111,6 +116,9 @@ const OverallUtilizationTab = memo(({
     const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
     
     try {
+      // Custom employee selection filter - if employees are selected, only show those
+      const matchesCustomSelection = selectedEmployeeIds.size === 0 || selectedEmployeeIds.has(employee.id)
+      
       // Search term filter with null checks
       const matchesSearch = !searchTerm || 
         (fullName && fullName.toLowerCase().includes(searchTerm.toLowerCase())) ||
@@ -147,7 +155,7 @@ const OverallUtilizationTab = memo(({
           allocation && allocation.employee_id === employee.id && allocation.project_id === parseInt(filters.project)
         )
       
-      return matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject
+      return matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject
     } catch (error) {
       console.error('Error filtering employee:', employee, error)
       return false
@@ -747,8 +755,164 @@ const OverallUtilizationTab = memo(({
     )
   }
 
+  // Custom Selection Modal Component
+  const CustomSelectionModal = () => {
+    if (!showCustomSelection) return null
+
+    // Filter employees based on search term
+    const filteredEmployeesForSelection = employees.filter(employee => {
+      if (!employee || (!employee.first_name && !employee.last_name)) return false
+      const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
+      return !employeeSearchTerm || fullName.toLowerCase().includes(employeeSearchTerm.toLowerCase())
+    })
+
+    const toggleEmployeeSelection = (employeeId) => {
+      setSelectedEmployeeIds(prev => {
+        const newSet = new Set(prev)
+        if (newSet.has(employeeId)) {
+          newSet.delete(employeeId)
+        } else {
+          newSet.add(employeeId)
+        }
+        return newSet
+      })
+    }
+
+    const clearSelection = () => {
+      setSelectedEmployeeIds(new Set())
+    }
+
+    const selectAll = () => {
+      setSelectedEmployeeIds(new Set(filteredEmployeesForSelection.map(emp => emp.id)))
+    }
+
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="bg-white rounded-lg max-w-2xl w-full mx-4 max-h-[80vh] flex flex-col">
+          {/* Header */}
+          <div className="px-6 py-4 border-b border-slate-200">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-semibold text-slate-900">Custom Employee Selection</h3>
+              <button
+                onClick={() => setShowCustomSelection(false)}
+                className="text-slate-400 hover:text-slate-600 transition-colors"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              </button>
+            </div>
+            <p className="text-sm text-slate-600 mt-1">
+              Select specific employees to display in the utilization view
+            </p>
+          </div>
+
+          {/* Search Bar */}
+          <div className="px-6 py-4 border-b border-slate-200">
+            <div className="flex items-center bg-white border border-slate-300 rounded-lg px-3 py-2">
+              <svg className="w-4 h-4 text-slate-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+              </svg>
+              <input
+                type="text"
+                placeholder="Search employees..."
+                value={employeeSearchTerm}
+                onChange={(e) => setEmployeeSearchTerm(e.target.value)}
+                className="flex-1 outline-none text-sm"
+              />
+            </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="px-6 py-3 border-b border-slate-200 bg-slate-50">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={selectAll}
+                  className="px-3 py-1 text-sm text-blue-600 hover:text-blue-700 font-medium"
+                >
+                  Select All
+                </button>
+                <button
+                  onClick={clearSelection}
+                  className="px-3 py-1 text-sm text-red-600 hover:text-red-700 font-medium"
+                >
+                  Clear All
+                </button>
+              </div>
+              <div className="text-sm text-slate-600">
+                {selectedEmployeeIds.size} of {filteredEmployeesForSelection.length} selected
+              </div>
+            </div>
+          </div>
+
+          {/* Employee List */}
+          <div className="flex-1 overflow-y-auto px-6 py-4">
+            <div className="space-y-2">
+              {filteredEmployeesForSelection.map(employee => {
+                const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
+                const isSelected = selectedEmployeeIds.has(employee.id)
+                
+                return (
+                  <div
+                    key={employee.id}
+                    onClick={() => toggleEmployeeSelection(employee.id)}
+                    className={`flex items-center p-3 rounded-lg border cursor-pointer transition-all ${
+                      isSelected 
+                        ? 'bg-blue-50 border-blue-200' 
+                        : 'bg-white border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className={`w-5 h-5 rounded border-2 flex items-center justify-center mr-3 ${
+                      isSelected 
+                        ? 'bg-blue-600 border-blue-600' 
+                        : 'border-slate-300'
+                    }`}>
+                      {isSelected && (
+                        <svg className="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"/>
+                        </svg>
+                      )}
+                    </div>
+                    <div className="flex-1">
+                      <div className="font-medium text-slate-900">{fullName}</div>
+                      <div className="text-sm text-slate-500">
+                        {employee.designation} • {employee.department}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Footer */}
+          <div className="px-6 py-4 border-t border-slate-200 bg-slate-50">
+            <div className="flex justify-end space-x-3">
+              <button
+                onClick={() => setShowCustomSelection(false)}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => setShowCustomSelection(false)}
+                className="px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+              >
+                Apply Selection
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <>
+      {/* Custom Selection Modal */}
+      <CustomSelectionModal />
+
       {/* Notification */}
       <Notification
         type={notification.type}
@@ -817,6 +981,26 @@ const OverallUtilizationTab = memo(({
           
           {/* View Type Toggle and Navigation */}
           <div className="flex items-center gap-4">
+            {/* Custom Selection Button */}
+            <button
+              onClick={() => setShowCustomSelection(true)}
+              className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
+                selectedEmployeeIds.size > 0
+                  ? 'bg-blue-600 text-white border-blue-600'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/>
+              </svg>
+              Custom Selection
+              {selectedEmployeeIds.size > 0 && (
+                <span className="bg-white text-blue-600 px-2 py-0.5 rounded-full text-xs font-bold">
+                  {selectedEmployeeIds.size}
+                </span>
+              )}
+            </button>
+
             <div className="flex bg-slate-100 rounded-lg p-1">
               {['month', 'quarter'].map((type) => (
                 <button

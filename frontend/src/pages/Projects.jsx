@@ -909,6 +909,21 @@ const Projects = () => {
                         <option value="over">Over-allocated (100%+)</option>
                       </select>
                     </div>
+
+                    {/* Project Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Project</label>
+                      <select 
+                        value={filters.project}
+                        onChange={(e) => setFilters({...filters, project: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Projects</option>
+                        {projects.map(project => (
+                          <option key={project.id} value={project.id}>{project.name}</option>
+                        ))}
+                      </select>
+                    </div>
                   </>
                 )}
 

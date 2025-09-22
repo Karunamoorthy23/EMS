@@ -35,7 +35,31 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
                 alloc.status === 'Active' &&
                 isAllocationInCurrentWeek(alloc)
     )
-    return employeeAllocations.reduce((total, alloc) => total + alloc.allocation_percentage, 0)
+    
+    // Consolidate allocations by project - keep only the latest one for each project
+    const consolidatedAllocations = employeeAllocations.reduce((acc, allocation) => {
+      const existingAllocation = acc.find(accAlloc => accAlloc.project_id === allocation.project_id)
+      
+      if (!existingAllocation) {
+        // First allocation for this project
+        acc.push(allocation)
+      } else {
+        // Compare start dates to keep the latest allocation
+        const existingDate = new Date(existingAllocation.start_date)
+        const currentDate = new Date(allocation.start_date)
+        
+        if (currentDate > existingDate) {
+          // Replace with newer allocation
+          const index = acc.findIndex(accAlloc => accAlloc.project_id === allocation.project_id)
+          acc[index] = allocation
+        }
+      }
+      
+      return acc
+    }, [])
+    
+    // Sum all consolidated project allocations
+    return consolidatedAllocations.reduce((total, alloc) => total + alloc.allocation_percentage, 0)
   }
 
   // Filter employees based on search term and filters
@@ -182,22 +206,75 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
                 isAllocationInCurrentWeek(alloc)
     )
     
+    // Consolidate allocations by project - keep only the latest one for each project
+    const consolidatedAllocations = employeeAllocations.reduce((acc, allocation) => {
+      const existingAllocation = acc.find(accAlloc => accAlloc.project_id === allocation.project_id)
+      
+      if (!existingAllocation) {
+        // First allocation for this project
+        acc.push(allocation)
+      } else {
+        // Compare start dates to keep the latest allocation
+        const existingDate = new Date(existingAllocation.start_date)
+        const currentDate = new Date(allocation.start_date)
+        
+        if (currentDate > existingDate) {
+          // Replace with newer allocation
+          const index = acc.findIndex(accAlloc => accAlloc.project_id === allocation.project_id)
+          acc[index] = allocation
+        }
+      }
+      
+      return acc
+    }, [])
+    
+    // Sort by allocation percentage (descending)
+    const sortedAllocations = consolidatedAllocations
+      .sort((a, b) => b.allocation_percentage - a.allocation_percentage)
+    
     // Return the allocation at the specified slot index, or 0 if no allocation
-    if (employeeAllocations[projectSlotIndex]) {
-      return employeeAllocations[projectSlotIndex].allocation_percentage
+    if (sortedAllocations[projectSlotIndex]) {
+      return sortedAllocations[projectSlotIndex].allocation_percentage
     }
     return 0
   }
 
   // Get allocation details for a specific project slot
   const getEmployeeProjectAllocationDetails = (employeeId, projectSlotIndex) => {
+    // Get all active allocations for this employee in current week
     const employeeAllocations = allocations.filter(
       alloc => alloc.employee_id === employeeId && 
                 alloc.status === 'Active' &&
                 isAllocationInCurrentWeek(alloc)
     )
     
-    return employeeAllocations[projectSlotIndex] || null
+    // Consolidate allocations by project - keep only the latest one for each project
+    const consolidatedAllocations = employeeAllocations.reduce((acc, allocation) => {
+      const existingAllocation = acc.find(accAlloc => accAlloc.project_id === allocation.project_id)
+      
+      if (!existingAllocation) {
+        // First allocation for this project
+        acc.push(allocation)
+      } else {
+        // Compare start dates to keep the latest allocation
+        const existingDate = new Date(existingAllocation.start_date)
+        const currentDate = new Date(allocation.start_date)
+        
+        if (currentDate > existingDate) {
+          // Replace with newer allocation
+          const index = acc.findIndex(accAlloc => accAlloc.project_id === allocation.project_id)
+          acc[index] = allocation
+        }
+      }
+      
+      return acc
+    }, [])
+    
+    // Sort by allocation percentage (descending)
+    const sortedAllocations = consolidatedAllocations
+      .sort((a, b) => b.allocation_percentage - a.allocation_percentage)
+    
+    return sortedAllocations[projectSlotIndex] || null
   }
 
 
