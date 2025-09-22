@@ -6,6 +6,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 import logging
 from database.models import db, ProjectAllocation, Employee, Project
 from datetime import datetime, date
+from sqlalchemy.exc import IntegrityError
 
 logger = logging.getLogger(__name__)
 allocation_bp = Blueprint('allocations', __name__)
@@ -147,6 +148,76 @@ def migrate_allocation_constraint():
             'code': 'MIGRATION_ERROR'
         }), 500
 
+@allocation_bp.route('/migrate-constraint-active-only', methods=['POST'])
+@jwt_required()
+def migrate_allocation_constraint_active_only():
+    """Run migration to modify constraint to only apply to active allocations"""
+    try:
+        from sqlalchemy import text
+        from config.config import Config
+        
+        # Detect database type
+        db_url = Config.SQLALCHEMY_DATABASE_URI
+        is_postgresql = 'postgresql' in db_url.lower()
+        is_sqlite = 'sqlite' in db_url.lower()
+        
+        logger.info(f'Running active-only constraint migration on {db_url}')
+        logger.info(f'Database type: {"PostgreSQL" if is_postgresql else "SQLite" if is_sqlite else "Unknown"}')
+        
+        # Drop the existing constraint
+        try:
+            if is_postgresql:
+                # PostgreSQL syntax
+                db.session.execute(text("""
+                    ALTER TABLE project_allocations 
+                    DROP CONSTRAINT unique_employee_project_period
+                """))
+            else:
+                # SQLite syntax
+                db.session.execute(text("""
+                    DROP INDEX IF EXISTS unique_employee_project_period
+                """))
+            logger.info('Dropped existing unique_employee_project_period constraint')
+        except Exception as e:
+            logger.warning(f'Constraint may not exist or already dropped: {e}')
+        
+        # Add a new partial unique constraint that only applies to active allocations
+        try:
+            if is_postgresql:
+                # PostgreSQL syntax - partial unique index
+                db.session.execute(text("""
+                    CREATE UNIQUE INDEX unique_employee_project_period_active 
+                    ON project_allocations (employee_id, project_id, start_date, end_date) 
+                    WHERE status = 'Active'
+                """))
+            else:
+                # SQLite syntax - partial unique index
+                db.session.execute(text("""
+                    CREATE UNIQUE INDEX unique_employee_project_period_active 
+                    ON project_allocations (employee_id, project_id, start_date, end_date) 
+                    WHERE status = 'Active'
+                """))
+            logger.info('Added new partial unique constraint for active allocations only')
+        except Exception as e:
+            logger.warning(f'Constraint may already exist: {e}')
+        
+        db.session.commit()
+        
+        logger.info('Active-only allocation constraint migration completed successfully')
+        
+        return jsonify({
+            'message': 'Migration completed successfully. Unique constraint now only applies to active allocations.',
+            'success': True
+        }), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error running active-only allocation constraint migration: {str(e)}')
+        return jsonify({
+            'error': 'Migration failed',
+            'code': 'MIGRATION_ERROR'
+        }), 500
+
 @allocation_bp.route('', methods=['POST'])
 @jwt_required()
 def create_allocation():
@@ -188,22 +259,6 @@ def create_allocation():
         start_date = datetime.strptime(data['start_date'], '%Y-%m-%d').date()
         end_date = datetime.strptime(data['end_date'], '%Y-%m-%d').date() if data.get('end_date') and data['end_date'].strip() else None
         
-        # Check for existing active allocation for the same employee, project, and week
-        # If exists, deactivate the old one and create a new one
-        existing_allocation = ProjectAllocation.query.filter_by(
-            employee_id=data['employee_id'],
-            project_id=data['project_id'],
-            start_date=start_date,
-            end_date=end_date,
-            status='Active'
-        ).first()
-        
-        if existing_allocation:
-            # Deactivate the existing allocation by setting status to 'Inactive'
-            existing_allocation.status = 'Inactive'
-            db.session.commit()
-            logger.info(f'Deactivated existing allocation {existing_allocation.id} for employee {data["employee_id"]} and project {data["project_id"]}')
-        
         # Log the allocation being created for debugging
         logger.info(f'Creating allocation: employee_id={data["employee_id"]}, project_id={data["project_id"]}, start_date={start_date}, end_date={end_date}')
         
@@ -220,7 +275,52 @@ def create_allocation():
         )
         
         db.session.add(allocation)
-        db.session.commit()
+        
+        try:
+            db.session.commit()
+        except IntegrityError as db_error:
+            # Check if this is a unique constraint violation
+            if 'unique_employee_project_period' in str(db_error.orig) or 'duplicate key value violates unique constraint' in str(db_error.orig):
+                logger.info(f'Unique constraint violation detected, handling duplicate allocation')
+                db.session.rollback()
+                
+                # Find and deactivate any existing ACTIVE allocation
+                existing_allocation = ProjectAllocation.query.filter_by(
+                    employee_id=data['employee_id'],
+                    project_id=data['project_id'],
+                    start_date=start_date,
+                    end_date=end_date,
+                    status='Active'
+                ).first()
+                
+                if existing_allocation:
+                    # Set the existing allocation to inactive
+                    existing_allocation.status = 'Inactive'
+                    db.session.commit()
+                    logger.info(f'Set existing allocation {existing_allocation.id} to inactive for employee {data["employee_id"]} and project {data["project_id"]}')
+                    
+                    # Now create the new allocation
+                    allocation = ProjectAllocation(
+                        employee_id=data['employee_id'],
+                        project_id=data['project_id'],
+                        role=data['role'],
+                        allocation_percentage=data.get('allocation_percentage', 100),
+                        status='Active',
+                        start_date=start_date,
+                        end_date=end_date,
+                        billable=data.get('billable', True)
+                    )
+                    
+                    db.session.add(allocation)
+                    db.session.commit()
+                    logger.info(f'Created new allocation after setting existing one to inactive')
+                else:
+                    # This shouldn't happen, but handle it gracefully
+                    logger.error(f'Unique constraint violation but no existing allocation found')
+                    raise db_error
+            else:
+                # Re-raise if it's not a unique constraint violation
+                raise db_error
         
         # Refresh the allocation to get the related data
         db.session.refresh(allocation)
