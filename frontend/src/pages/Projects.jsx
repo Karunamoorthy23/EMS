@@ -44,7 +44,7 @@ const animationStyles = `
 
 const Projects = () => {
   const { isAuthenticated } = useAuth()
-  const [currentView, setCurrentView] = useState('utilization') // 'utilization', 'projects', 'forecast', 'matrix', 'analytics'
+  const [currentView, setCurrentView] = useState('projects') // 'projects', 'utilization', 'matrix', 'forecast', 'analytics'
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [showFilters, setShowFilters] = useState(false)
@@ -343,14 +343,11 @@ const Projects = () => {
   const renderTabContent = () => {
     return (
       <>
-        <div style={{ display: currentView === 'utilization' ? 'block' : 'none' }}>
-          <OverallUtilizationTab {...commonProps} />
-        </div>
         <div style={{ display: currentView === 'projects' ? 'block' : 'none' }}>
           <ProjectsTab {...commonProps} />
         </div>
-        <div style={{ display: currentView === 'forecast' ? 'block' : 'none' }}>
-          <SixWeekForecastTab {...commonProps} />
+        <div style={{ display: currentView === 'utilization' ? 'block' : 'none' }}>
+          <OverallUtilizationTab {...commonProps} />
         </div>
         <div style={{ display: currentView === 'matrix' ? 'block' : 'none' }}>
           <div className="p-6">
@@ -362,6 +359,9 @@ const Projects = () => {
               filters={filters}
             />
           </div>
+        </div>
+        <div style={{ display: currentView === 'forecast' ? 'block' : 'none' }}>
+          <SixWeekForecastTab {...commonProps} />
         </div>
         <div style={{ display: currentView === 'analytics' ? 'block' : 'none' }}>
           <AllocationAnalysisTab {...commonProps} />
@@ -453,21 +453,6 @@ const Projects = () => {
 
         {/* Navigation Tabs */}
         <div className="flex space-x-1 mb-8 bg-slate-100 p-1 rounded-lg">
-          {/* Utilization Forecast Tab */}
-          <button
-            onClick={() => handleTabSwitch('utilization')}
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
-              currentView === 'utilization'
-                ? 'bg-white text-blue-600 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
-            }`}
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
-            </svg>
-            Utilization Forecast
-          </button>
-
           {/* Projects Tab */}
           <button
             onClick={() => handleTabSwitch('projects')}
@@ -483,19 +468,19 @@ const Projects = () => {
             Projects
           </button>
 
-          {/* 6-week View Tab */}
+          {/* Utilization Forecast Tab */}
           <button
-            onClick={() => handleTabSwitch('forecast')}
+            onClick={() => handleTabSwitch('utilization')}
             className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
-              currentView === 'forecast'
+              currentView === 'utilization'
                 ? 'bg-white text-blue-600 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
             }`}
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
             </svg>
-            6-week View
+            Utilization Forecast
           </button>
 
           {/* Current Allocations Tab */}
@@ -511,6 +496,21 @@ const Projects = () => {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
             </svg>
             Current Allocations
+          </button>
+
+          {/* 6-week View Tab */}
+          <button
+            onClick={() => handleTabSwitch('forecast')}
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+              currentView === 'forecast'
+                ? 'bg-white text-blue-600 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+            }`}
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+            </svg>
+            6-week View
           </button>
 
           {/* Allocation Analysis(TBD) Tab */}
