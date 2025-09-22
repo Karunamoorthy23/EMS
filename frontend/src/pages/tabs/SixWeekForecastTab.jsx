@@ -120,7 +120,7 @@ const SixWeekForecastTab = memo(({
       return []
     }
     
-    return weeklyAllocations.filter(allocation => {
+    const weekAllocations = weeklyAllocations.filter(allocation => {
       if (!allocation || allocation.employee_id !== employeeId) return false
       
       try {
@@ -140,12 +140,38 @@ const SixWeekForecastTab = memo(({
         return false
       }
     })
+    
+    // Consolidate allocations by project - keep only the latest one for each project
+    const consolidatedAllocations = weekAllocations.reduce((acc, allocation) => {
+      const existingAllocation = acc.find(accAlloc => accAlloc.project_id === allocation.project_id)
+      
+      if (!existingAllocation) {
+        // First allocation for this project
+        acc.push(allocation)
+      } else {
+        // Compare start dates to keep the latest allocation
+        const existingDate = new Date(existingAllocation.start_date)
+        const currentDate = new Date(allocation.start_date)
+        
+        if (currentDate > existingDate) {
+          // Replace with newer allocation
+          const index = acc.findIndex(accAlloc => accAlloc.project_id === allocation.project_id)
+          acc[index] = allocation
+        }
+      }
+      
+      return acc
+    }, [])
+    
+    return consolidatedAllocations
   }
 
   // Calculate total allocation for an employee in a specific week
   const getEmployeeWeekTotal = (employeeId, weekStart, weekEnd) => {
     try {
       const weekAllocations = getEmployeeWeekAllocations(employeeId, weekStart, weekEnd)
+      
+      // weekAllocations are already consolidated by getEmployeeWeekAllocations
       return weekAllocations.reduce((total, allocation) => {
         const percentage = allocation.allocation_percentage || 0
         return total + (typeof percentage === 'number' ? percentage : 0)
