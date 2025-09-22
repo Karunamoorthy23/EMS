@@ -220,21 +220,26 @@ const OverallUtilizationTab = memo(({
         weeks: month2Weeks
       })
     } else if (viewType === 'quarter') {
-      // Generate 4 quarters starting from current quarter
-      const currentQuarter = Math.floor(today.getMonth() / 3)
+      // Generate current quarter only (3 months)
+      const currentQuarter = Math.floor(currentDate.getMonth() / 3)
+      const quarterStartMonth = currentQuarter * 3
+      const quarterStart = new Date(currentDate.getFullYear(), quarterStartMonth, 1)
+      const quarterEnd = new Date(currentDate.getFullYear(), quarterStartMonth + 3, 0)
       
-      for (let i = 0; i < 4; i++) {
-        const quarterStartMonth = (currentQuarter + i) * 3
-        const quarterStart = new Date(today.getFullYear(), quarterStartMonth, 1)
-        const quarterEnd = new Date(today.getFullYear(), quarterStartMonth + 3, 0)
+      // Generate weeks for each month in the quarter
+      for (let monthOffset = 0; monthOffset < 3; monthOffset++) {
+        const monthIndex = quarterStartMonth + monthOffset
+        const monthStart = new Date(currentDate.getFullYear(), monthIndex, 1)
+        const monthEnd = new Date(currentDate.getFullYear(), monthIndex + 1, 0)
         
-        // Generate weeks for this quarter (12 weeks)
+        // Generate weeks for this month
         const weeks = []
-        let weekStart = new Date(quarterStart)
+        let weekStart = new Date(monthStart)
         // Adjust to start of week (Sunday)
         weekStart.setDate(weekStart.getDate() - weekStart.getDay())
         
-        for (let w = 0; w < 12; w++) {
+        // Continue generating weeks until we reach the end of the month
+        while (weekStart <= monthEnd) {
           const weekEnd = new Date(weekStart)
           weekEnd.setDate(weekStart.getDate() + 6)
           
@@ -250,14 +255,14 @@ const OverallUtilizationTab = memo(({
           weekStart.setDate(weekStart.getDate() + 7)
         }
         
-        const startMonth = quarterStart.toLocaleDateString('en-US', { month: 'long' })
-        const endMonth = quarterEnd.toLocaleDateString('en-US', { month: 'long' })
+        const monthName = monthStart.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+        const quarterNumber = currentQuarter + 1
         
         periods.push({
-          start: quarterStart,
-          end: quarterEnd,
-          label: `${startMonth} - ${endMonth}`,
-          fullLabel: `${startMonth} ${today.getFullYear()} - ${endMonth} ${today.getFullYear()}`,
+          start: monthStart,
+          end: monthEnd,
+          label: monthName,
+          fullLabel: monthName,
           weeks: weeks
         })
       }
@@ -656,7 +661,15 @@ const OverallUtilizationTab = memo(({
                   const nextMonthStr = nextMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
                   return `${currentMonth} - ${nextMonthStr}`
                 })()}
-                {viewType === 'quarter' && `Q${Math.floor(currentDate.getMonth() / 3) + 1} ${currentDate.getFullYear()}`} 
+                {viewType === 'quarter' && (() => {
+                  const currentQuarter = Math.floor(currentDate.getMonth() / 3)
+                  const quarterStartMonth = currentQuarter * 3
+                  const quarterStart = new Date(currentDate.getFullYear(), quarterStartMonth, 1)
+                  const quarterEnd = new Date(currentDate.getFullYear(), quarterStartMonth + 3, 0)
+                  const startMonth = quarterStart.toLocaleDateString('en-US', { month: 'short' })
+                  const endMonth = quarterEnd.toLocaleDateString('en-US', { month: 'short' })
+                  return `Q${currentQuarter + 1} ${currentDate.getFullYear()} (${startMonth} - ${endMonth})`
+                })()} 
               </span>
               <button
                 onClick={() => navigatePeriod(1)}
@@ -1004,12 +1017,18 @@ const AllocationEditModal = ({
   const [deletedAllocationIds, setDeletedAllocationIds] = useState(new Set())
   const [newAllocation, setNewAllocation] = useState({
     project_id: '',
-    allocation_percentage: 0,
+    allocation_percentage: '',
     role: '',
     start_date: '',
     end_date: ''
   })
   const [duplicateError, setDuplicateError] = useState('')
+  
+  // Week selector state
+  const [startWeekMonth, setStartWeekMonth] = useState(new Date())
+  const [endWeekMonth, setEndWeekMonth] = useState(new Date())
+  const [selectedStartWeek, setSelectedStartWeek] = useState(null)
+  const [selectedEndWeek, setSelectedEndWeek] = useState(null)
 
   // Helper function to get week-specific allocation data
   const getWeekSpecificAllocation = (allocation, weekStart, weekEnd) => {
@@ -1033,6 +1052,88 @@ const AllocationEditModal = ({
       original_end_date: allocation.end_date,
       isPartialWeek: intersectionStart.getTime() !== allocationStart.getTime() || 
                      intersectionEnd.getTime() !== allocationEnd.getTime()
+    }
+  }
+
+  // Week utility functions
+  const getWeekNumber = (date) => {
+    const firstDayOfYear = new Date(date.getFullYear(), 0, 1)
+    const pastDaysOfYear = (date - firstDayOfYear) / 86400000
+    return Math.ceil((pastDaysOfYear + firstDayOfYear.getDay() + 1) / 7)
+  }
+
+  const getWeekStart = (date) => {
+    const weekStart = new Date(date)
+    weekStart.setDate(date.getDate() - date.getDay())
+    return weekStart
+  }
+
+  const getWeekEnd = (date) => {
+    const weekEnd = new Date(date)
+    weekEnd.setDate(date.getDate() + (6 - date.getDay()))
+    return weekEnd
+  }
+
+  const formatWeekDisplay = (weekStart) => {
+    const weekEnd = getWeekEnd(weekStart)
+    const weekNumber = getWeekNumber(weekStart)
+    const startMonth = weekStart.toLocaleDateString('en-US', { month: 'short' })
+    const startDay = weekStart.getDate()
+    const endMonth = weekEnd.toLocaleDateString('en-US', { month: 'short' })
+    const endDay = weekEnd.getDate()
+    
+    return `Week ${weekNumber} (${startMonth} ${startDay} – ${endMonth} ${endDay})`
+  }
+
+  const getWeeksInMonth = (date) => {
+    const year = date.getFullYear()
+    const month = date.getMonth()
+    const firstDay = new Date(year, month, 1)
+    const lastDay = new Date(year, month + 1, 0)
+    
+    const weeks = []
+    let currentWeekStart = getWeekStart(firstDay)
+    
+    while (currentWeekStart <= lastDay) {
+      const weekEnd = getWeekEnd(currentWeekStart)
+      // Only include weeks that have at least one day in the current month
+      if (weekEnd >= firstDay && currentWeekStart <= lastDay) {
+        weeks.push({
+          start: new Date(currentWeekStart),
+          end: new Date(weekEnd),
+          display: formatWeekDisplay(currentWeekStart)
+        })
+      }
+      currentWeekStart.setDate(currentWeekStart.getDate() + 7)
+    }
+    
+    return weeks
+  }
+
+  const navigateMonth = (currentMonth, direction, isStartWeek) => {
+    const newMonth = new Date(currentMonth)
+    newMonth.setMonth(currentMonth.getMonth() + direction)
+    
+    if (isStartWeek) {
+      setStartWeekMonth(newMonth)
+    } else {
+      setEndWeekMonth(newMonth)
+    }
+  }
+
+  const handleWeekSelection = (week, isStartWeek) => {
+    if (isStartWeek) {
+      setSelectedStartWeek(week)
+      setNewAllocation({
+        ...newAllocation,
+        start_date: week.start.toISOString().split('T')[0]
+      })
+    } else {
+      setSelectedEndWeek(week)
+      setNewAllocation({
+        ...newAllocation,
+        end_date: week.end.toISOString().split('T')[0]
+      })
     }
   }
 
@@ -1077,6 +1178,28 @@ const AllocationEditModal = ({
       const weekStart = editingAllocation.weekStart
       const weekEnd = editingAllocation.weekEnd
       console.log('Week dates:', { weekStart, weekEnd })
+      
+      // Initialize week selectors
+      if (weekStart) {
+        setStartWeekMonth(new Date(weekStart))
+        const startWeek = {
+          start: new Date(weekStart),
+          end: getWeekEnd(weekStart),
+          display: formatWeekDisplay(weekStart)
+        }
+        setSelectedStartWeek(startWeek)
+      }
+      
+      if (weekEnd) {
+        setEndWeekMonth(new Date(weekEnd))
+        const endWeek = {
+          start: getWeekStart(weekEnd),
+          end: new Date(weekEnd),
+          display: formatWeekDisplay(getWeekStart(weekEnd))
+        }
+        setSelectedEndWeek(endWeek)
+      }
+      
       setNewAllocation(prev => ({
         ...prev,
         start_date: weekStart ? weekStart.toISOString().split('T')[0] : '',
@@ -1086,7 +1209,7 @@ const AllocationEditModal = ({
   }, [editingAllocation])
 
   const handleAddAllocation = async () => {
-    if (newAllocation.project_id && newAllocation.allocation_percentage > 0) {
+    if (newAllocation.project_id && newAllocation.allocation_percentage && newAllocation.allocation_percentage > 0) {
       // Validate date range
       if (newAllocation.start_date && newAllocation.end_date) {
         const startDate = new Date(newAllocation.start_date)
@@ -1158,7 +1281,7 @@ const AllocationEditModal = ({
         // Reset form
         setNewAllocation({
           project_id: '',
-          allocation_percentage: 0,
+          allocation_percentage: '',
           role: '',
           start_date: editingAllocation.weekStart ? editingAllocation.weekStart.toISOString().split('T')[0] : '',
           end_date: editingAllocation.weekEnd ? editingAllocation.weekEnd.toISOString().split('T')[0] : '',
@@ -1502,7 +1625,7 @@ const AllocationEditModal = ({
   // State for editing existing allocation
   const [editForm, setEditForm] = useState({
     project_id: '',
-    allocation_percentage: 0,
+    allocation_percentage: '',
     role: '',
     start_date: '',
     end_date: ''
@@ -1618,7 +1741,7 @@ const AllocationEditModal = ({
                   min="1"
                   max="100"
                   value={editForm.allocation_percentage}
-                  onChange={(e) => setEditForm({...editForm, allocation_percentage: parseInt(e.target.value) || 0})}
+                  onChange={(e) => setEditForm({...editForm, allocation_percentage: e.target.value})}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -1729,28 +1852,100 @@ const AllocationEditModal = ({
                      min="1"
                      max="100"
                      value={newAllocation.allocation_percentage}
-                     onChange={(e) => setNewAllocation({...newAllocation, allocation_percentage: parseInt(e.target.value) || 0})}
+                     onChange={(e) => setNewAllocation({...newAllocation, allocation_percentage: e.target.value})}
                      placeholder="e.g., 40"
                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                    />
                  </div>
                  <div>
-                   <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
-                   <input
-                     type="date"
-                     value={newAllocation.start_date}
-                     onChange={(e) => setNewAllocation({...newAllocation, start_date: e.target.value})}
-                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                   />
+                   <label className="block text-sm font-medium text-slate-700 mb-1">Start Week</label>
+                   <div className="border border-slate-300 rounded-lg p-3 bg-white">
+                     <div className="flex items-center justify-between mb-2">
+                       <button
+                         type="button"
+                         onClick={() => navigateMonth(startWeekMonth, -1, true)}
+                         className="p-1 hover:bg-slate-100 rounded"
+                       >
+                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+                         </svg>
+                       </button>
+                       <span className="font-medium text-slate-700">
+                         {startWeekMonth.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
+                       </span>
+                       <button
+                         type="button"
+                         onClick={() => navigateMonth(startWeekMonth, 1, true)}
+                         className="p-1 hover:bg-slate-100 rounded"
+                       >
+                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                         </svg>
+                       </button>
+                     </div>
+                     <div className="space-y-1 max-h-32 overflow-y-auto">
+                       {getWeeksInMonth(startWeekMonth).map((week, index) => (
+                         <button
+                           key={index}
+                           type="button"
+                           onClick={() => handleWeekSelection(week, true)}
+                           className={`w-full text-left p-2 rounded text-sm transition-colors ${
+                             selectedStartWeek && 
+                             selectedStartWeek.start.getTime() === week.start.getTime()
+                               ? 'bg-blue-100 text-blue-700 border border-blue-300'
+                               : 'hover:bg-slate-50'
+                           }`}
+                         >
+                           {week.display}
+                         </button>
+                       ))}
+                     </div>
+                   </div>
                  </div>
                  <div>
-                   <label className="block text-sm font-medium text-slate-700 mb-1">End Date</label>
-                   <input
-                     type="date"
-                     value={newAllocation.end_date}
-                     onChange={(e) => setNewAllocation({...newAllocation, end_date: e.target.value})}
-                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                   />
+                   <label className="block text-sm font-medium text-slate-700 mb-1">End Week</label>
+                   <div className="border border-slate-300 rounded-lg p-3 bg-white">
+                     <div className="flex items-center justify-between mb-2">
+                       <button
+                         type="button"
+                         onClick={() => navigateMonth(endWeekMonth, -1, false)}
+                         className="p-1 hover:bg-slate-100 rounded"
+                       >
+                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+                         </svg>
+                       </button>
+                       <span className="font-medium text-slate-700">
+                         {endWeekMonth.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
+                       </span>
+                       <button
+                         type="button"
+                         onClick={() => navigateMonth(endWeekMonth, 1, false)}
+                         className="p-1 hover:bg-slate-100 rounded"
+                       >
+                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                         </svg>
+                       </button>
+                     </div>
+                     <div className="space-y-1 max-h-32 overflow-y-auto">
+                       {getWeeksInMonth(endWeekMonth).map((week, index) => (
+                         <button
+                           key={index}
+                           type="button"
+                           onClick={() => handleWeekSelection(week, false)}
+                           className={`w-full text-left p-2 rounded text-sm transition-colors ${
+                             selectedEndWeek && 
+                             selectedEndWeek.start.getTime() === week.start.getTime()
+                               ? 'bg-blue-100 text-blue-700 border border-blue-300'
+                               : 'hover:bg-slate-50'
+                           }`}
+                         >
+                           {week.display}
+                         </button>
+                       ))}
+                     </div>
+                   </div>
                  </div>
                </div>
                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1763,79 +1958,6 @@ const AllocationEditModal = ({
                      placeholder="e.g., Developer, Designer"
                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                    />
-                 </div>
-                 <div>
-                   <label className="block text-sm font-medium text-slate-700 mb-1">Dynamic Time Range</label>
-                   <select 
-                     value={newAllocation.dynamicRange || ''}
-                     onChange={(e) => {
-                       const range = e.target.value
-                       if (range && range !== 'custom') {
-                         const today = new Date()
-                         let endDate = new Date(today)
-                         
-                         switch (range) {
-                           case '1-week':
-                             endDate.setDate(today.getDate() + 7)
-                             break
-                           case '2-weeks':
-                             endDate.setDate(today.getDate() + 14)
-                             break
-                           case '1-month':
-                             endDate.setMonth(today.getMonth() + 1)
-                             break
-                           case '2-months':
-                             endDate.setMonth(today.getMonth() + 2)
-                             break
-                           case '3-months':
-                             endDate.setMonth(today.getMonth() + 3)
-                             break
-                           case '6-months':
-                             endDate.setMonth(today.getMonth() + 6)
-                             break
-                           case '1-year':
-                             endDate.setFullYear(today.getFullYear() + 1)
-                             break
-                         }
-                         
-                         // Ensure end_date is not before start_date
-                         const startDateStr = today.toISOString().split('T')[0]
-                         const endDateStr = endDate.toISOString().split('T')[0]
-                         
-                         if (endDateStr < startDateStr) {
-                           // If end date is before start date, set end date to start date + 1 day
-                           const correctedEndDate = new Date(today)
-                           correctedEndDate.setDate(today.getDate() + 1)
-                           setNewAllocation({
-                             ...newAllocation,
-                             start_date: startDateStr,
-                             end_date: correctedEndDate.toISOString().split('T')[0],
-                             dynamicRange: range
-                           })
-                         } else {
-                           setNewAllocation({
-                             ...newAllocation,
-                             start_date: startDateStr,
-                             end_date: endDateStr,
-                             dynamicRange: range
-                           })
-                         }
-                       } else {
-                         setNewAllocation({...newAllocation, dynamicRange: range})
-                       }
-                     }}
-                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                   >
-                     <option value="">Select Duration</option>
-                     <option value="1-week">1 Week</option>
-                     <option value="2-weeks">2 Weeks</option>
-                     <option value="1-month">1 Month</option>
-                     <option value="2-months">2 Months</option>
-                     <option value="3-months">3 Months</option>
-                     <option value="6-months">6 Months</option>
-                     <option value="1-year">1 Year</option>
-                     <option value="custom">Custom Range</option>
-                   </select>
                  </div>
                </div>
              </div>
@@ -1850,7 +1972,7 @@ const AllocationEditModal = ({
              </button>
              <button
                onClick={handleAddAllocation}
-               disabled={!newAllocation.project_id || newAllocation.allocation_percentage <= 0 || isSaving}
+               disabled={!newAllocation.project_id || !newAllocation.allocation_percentage || newAllocation.allocation_percentage <= 0 || isSaving}
                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
              >
                {isSaving && (
