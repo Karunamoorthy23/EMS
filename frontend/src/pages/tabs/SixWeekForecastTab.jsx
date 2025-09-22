@@ -242,8 +242,8 @@ const SixWeekForecastTab = memo(({
     document.body.removeChild(link)
   }
 
-  // Handle saving allocations to the database
-  const handleSaveAllocations = async (allocationData) => {
+  // COMMENTED OUT: Handle saving allocations to the database - Making forecast view-only
+  /* const handleSaveAllocations = async (allocationData) => {
     const token = getCookie(TOKEN)
     if (!token) {
       console.error('Authentication token not found')
@@ -372,7 +372,7 @@ const SixWeekForecastTab = memo(({
       console.error('Error saving allocations:', error)
       alert('Error saving allocations: ' + error.message)
     }
-  }
+  } */
 
   if (forecastLoading) {
     return (
@@ -451,25 +451,17 @@ const SixWeekForecastTab = memo(({
         getEmployeeWeekAllocations={getEmployeeWeekAllocations}
         getEmployeeWeekTotal={getEmployeeWeekTotal}
         getEmployeesByDepartment={getEmployeesByDepartment}
-        onEditAllocation={setEditingAllocation} // Set the editing allocation state
-        onDeleteAllocation={() => {}} // This will be handled by parent
+        onEditAllocation={setEditingAllocation} // Set the viewing allocation state
         expandedDepartments={expandedDepartments}
         toggleDepartmentExpansion={toggleDepartmentExpansion}
       />
 
-      {/* Allocation Editing Modal */}
+      {/* View-Only Allocation Modal */}
       {editingAllocation && (
-        <AllocationEditModal
+        <AllocationViewModal
           editingAllocation={editingAllocation}
           onClose={() => setEditingAllocation(null)}
           projects={projects}
-          employees={employees}
-          weeklyAllocations={weeklyAllocations}
-          onSave={async (updatedAllocations) => {
-            // Handle saving allocations
-            await handleSaveAllocations(updatedAllocations)
-            setEditingAllocation(null)
-          }}
         />
       )}
     </>
@@ -486,7 +478,6 @@ const WeeklyAllocationTable = ({
   getEmployeeWeekTotal, 
   getEmployeesByDepartment,
   onEditAllocation,
-  onDeleteAllocation,
   expandedDepartments,
   toggleDepartmentExpansion
 }) => {
@@ -513,19 +504,20 @@ const WeeklyAllocationTable = ({
   }
 
   const handleCellClick = (employeeId, weekStart, weekEnd) => {
-    // This will be handled by parent component
+    // View-only: Display allocations without edit capabilities
     const allocations = getEmployeeWeekAllocations(employeeId, weekStart, weekEnd)
     const employee = employees.find(emp => emp.id === employeeId)
     const week = weeks.find(w => w.start.getTime() === weekStart.getTime())
     
-    // Set the editing allocation data
+    // Set the viewing allocation data (no edit capabilities)
     onEditAllocation({
       employeeId,
       employee,
       week,
       allocations,
       weekStart,
-      weekEnd
+      weekEnd,
+      isViewOnly: true // Flag to indicate this is view-only
     })
   }
 
@@ -616,8 +608,8 @@ const WeeklyAllocationTable = ({
                           </div>
                           
                           {/* Total */}
-                          <div className="text-xs font-medium text-center pt-1 border-t border-slate-200">
-                            {weekTotal === 0 ? 'Add Project' : `Total: ${weekTotal}%`}
+                          <div className="text-xs font-medium text-center pt-1">
+                            {weekTotal === 0 ? 'No allocation' : `Total: ${weekTotal}%`}
                           </div>
                         </div>
                       </td>
@@ -634,7 +626,113 @@ const WeeklyAllocationTable = ({
   )
 }
 
-// Allocation Edit Modal Component
+// View-Only Allocation Modal Component
+const AllocationViewModal = ({ 
+  editingAllocation, 
+  onClose, 
+  projects
+}) => {
+  const getProjectName = (projectId) => {
+    const project = projects.find(p => p.id === projectId)
+    return project ? project.name : 'Unknown Project'
+  }
+
+  const getTotalAllocation = () => {
+    const allocations = editingAllocation.allocations || []
+    return allocations.reduce((total, alloc) => total + (alloc.allocation_percentage || 0), 0)
+  }
+
+  if (!editingAllocation) return null
+
+  const allocations = editingAllocation.allocations || []
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[80vh] overflow-y-auto">
+        <div className="flex justify-between items-center mb-6">
+          <div>
+            <h3 className="text-xl font-semibold text-slate-900">
+              View Allocations - {editingAllocation.employee?.first_name} {editingAllocation.employee?.last_name}
+            </h3>
+            <p className="text-slate-600 mt-1">
+              Week: {editingAllocation.week?.label} ({editingAllocation.week?.dateRange})
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-600 transition-colors"
+          >
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+
+        {/* Current Allocations */}
+        <div className="mb-6">
+          <h4 className="text-lg font-medium text-slate-900 mb-4">Current Allocations</h4>
+          {allocations.length > 0 ? (
+            <div className="space-y-3">
+              {allocations.map((allocation, index) => (
+                <div key={allocation.id} className="bg-slate-50 rounded-lg p-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex-1">
+                      <div className="font-medium text-slate-900">{getProjectName(allocation.project_id)}</div>
+                      <div className="text-sm text-slate-600">
+                        {allocation.role} • {allocation.allocation_percentage}% • 
+                        {allocation.start_date} to {allocation.end_date}
+                      </div>
+                    </div>
+                    <div className="text-sm text-slate-500">
+                      {allocation.allocation_percentage}%
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-8 text-slate-500">
+              <div className="text-lg font-medium mb-2">No allocations for this week</div>
+              <div className="text-sm">This employee has no project allocations for the selected week.</div>
+            </div>
+          )}
+          
+          {/* Total Allocation */}
+          <div className="mt-4 p-4 bg-blue-50 rounded-lg">
+            <div className="flex justify-between items-center">
+              <span className="font-medium text-slate-900">Total Allocation:</span>
+              <span className={`text-lg font-bold ${
+                getTotalAllocation() > 100 ? 'text-red-600' : 
+                getTotalAllocation() === 100 ? 'text-green-600' : 'text-blue-600'
+              }`}>
+                {getTotalAllocation()}%
+              </span>
+            </div>
+            {getTotalAllocation() > 100 && (
+              <p className="text-sm text-red-600 mt-2">⚠️ Employee is over-allocated</p>
+            )}
+            {getTotalAllocation() === 0 && (
+              <p className="text-sm text-slate-600 mt-2">Employee is available for new assignments</p>
+            )}
+          </div>
+        </div>
+
+        {/* Modal Actions */}
+        <div className="flex justify-end">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// COMMENTED OUT: Allocation Edit Modal Component - Making forecast view-only
+/*
 const AllocationEditModal = ({ 
   editingAllocation, 
   onClose, 
@@ -813,7 +911,6 @@ const AllocationEditModal = ({
           </button>
         </div>
 
-        {/* Current Allocations */}
         <div className="mb-6">
           <h4 className="text-lg font-medium text-slate-900 mb-4">Current Allocations</h4>
           {allocations.length > 0 ? (
@@ -835,7 +932,6 @@ const AllocationEditModal = ({
             </div>
           )}
           
-          {/* Total Allocation */}
           <div className="mt-4 p-4 bg-blue-50 rounded-lg">
             <div className="flex justify-between items-center">
               <span className="font-medium text-slate-900">Total Allocation:</span>
@@ -852,7 +948,6 @@ const AllocationEditModal = ({
           </div>
         </div>
 
-        {/* Add New Allocation */}
         <div className="mb-6">
           <h4 className="text-lg font-medium text-slate-900 mb-4">Add New Allocation</h4>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -926,7 +1021,6 @@ const AllocationEditModal = ({
           </div>
         </div>
 
-        {/* Modal Actions */}
         <div className="flex justify-end space-x-3">
           <button
             onClick={onClose}
@@ -952,8 +1046,10 @@ const AllocationEditModal = ({
     </div>
   )
 }
+*/
 
-// AllocationEditCard Component
+// COMMENTED OUT: AllocationEditCard Component - Making forecast view-only
+/*
 const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove }) => {
   const [isEditing, setIsEditing] = useState(false)
   const [editData, setEditData] = useState({
@@ -1096,6 +1192,7 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove })
     </div>
   )
 }
+*/
 
 SixWeekForecastTab.displayName = 'SixWeekForecastTab'
 
