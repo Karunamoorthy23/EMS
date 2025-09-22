@@ -71,6 +71,9 @@ const OverallUtilizationTab = memo(({
   const [notification, setNotification] = useState({ isVisible: false, type: '', message: '' })
   const [isSaving, setIsSaving] = useState(false)
   const [creatingAllocationFor, setCreatingAllocationFor] = useState(null) // Track which employee is having allocation created
+  const [isUpdatingAllocation, setIsUpdatingAllocation] = useState(false) // Track update allocation loading state
+  const [deleteConfirmation, setDeleteConfirmation] = useState(null) // Track delete confirmation popup
+  const [isDeletingAllocation, setIsDeletingAllocation] = useState(false) // Track delete allocation loading state
 
   // Helper function to show notifications
   const showNotification = (type, message) => {
@@ -157,6 +160,18 @@ const OverallUtilizationTab = memo(({
     const diff = date - start
     const oneWeek = 1000 * 60 * 60 * 24 * 7
     return Math.floor(diff / oneWeek) + 1
+  }
+
+  // Helper function to check if a week is the current week
+  const isCurrentWeek = (weekStart, weekEnd) => {
+    const today = new Date()
+    const currentWeekStart = new Date(today)
+    currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
+    const currentWeekEnd = new Date(currentWeekStart)
+    currentWeekEnd.setDate(currentWeekStart.getDate() + 6) // End of current week (Saturday)
+    
+    // Check if the week overlaps with the current week
+    return weekStart <= currentWeekEnd && weekEnd >= currentWeekStart
   }
 
   // Generate timeline periods based on view type
@@ -489,36 +504,160 @@ const OverallUtilizationTab = memo(({
       if (allocationData.updated && allocationData.updated.length > 0) {
         console.log('Saving updated allocations:', allocationData.updated)
         const updatePromises = allocationData.updated.map(async (allocation) => {
-          const allocationPayload = {
-            employee_id: allocation.employee_id,
-            project_id: allocation.project_id,
-            role: allocation.role,
-            allocation_percentage: allocation.allocation_percentage,
+          // Check if this is a weekly allocation update that needs splitting
+          console.log('Checking allocation for weekly update:', {
+            id: allocation.id,
+            original_start_date: allocation.original_start_date,
+            original_end_date: allocation.original_end_date,
             start_date: allocation.start_date,
             end_date: allocation.end_date,
-            status: 'Active',
-            billable: true
-          }
-          
-          console.log('Updating allocation payload:', allocationPayload)
-
-          const response = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
-            method: 'PUT',
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(allocationPayload)
+            hasOriginalDates: !!(allocation.original_start_date && allocation.original_end_date),
+            datesDiffer: allocation.original_start_date !== allocation.start_date || allocation.original_end_date !== allocation.end_date,
+            isPartialWeek: allocation.isPartialWeek
           })
+          
+          // Check if this is a weekly allocation that needs splitting
+          // We need to split if:
+          // 1. It has original dates (indicating it's a week-specific allocation)
+          // 2. The original dates are different from the current dates (indicating it spans multiple weeks)
+          // 3. It's marked as a partial week
+          if (allocation.original_start_date && allocation.original_end_date && 
+              allocation.isPartialWeek && 
+              (allocation.original_start_date !== allocation.start_date || allocation.original_end_date !== allocation.end_date)) {
+            
+            // This is a weekly allocation update - we need to split it
+            const originalStart = new Date(allocation.original_start_date)
+            const originalEnd = new Date(allocation.original_end_date)
+            const weekStart = new Date(allocation.start_date)
+            const weekEnd = new Date(allocation.end_date)
+            
+            console.log('Splitting weekly allocation update:', {
+              originalStart: originalStart.toISOString().split('T')[0],
+              originalEnd: originalEnd.toISOString().split('T')[0],
+              weekStart: weekStart.toISOString().split('T')[0],
+              weekEnd: weekEnd.toISOString().split('T')[0]
+            })
+            
+            // Create new allocations for the periods before and after the selected week
+            const newAllocations = []
+            
+            // Before the selected week
+            if (originalStart < weekStart) {
+              const beforeEnd = new Date(weekStart)
+              beforeEnd.setDate(beforeEnd.getDate() - 1)
+              
+              if (originalStart <= beforeEnd) {
+                newAllocations.push({
+                  employee_id: allocation.employee_id,
+                  project_id: allocation.project_id,
+                  role: allocation.role,
+                  allocation_percentage: allocation.original_allocation_percentage || allocation.allocation_percentage,
+                  start_date: originalStart.toISOString().split('T')[0],
+                  end_date: beforeEnd.toISOString().split('T')[0],
+                  status: 'Active',
+                  billable: allocation.billable
+                })
+              }
+            }
+            
+            // The selected week (with updated values)
+            newAllocations.push({
+              employee_id: allocation.employee_id,
+              project_id: allocation.project_id,
+              role: allocation.role,
+              allocation_percentage: allocation.allocation_percentage,
+              start_date: weekStart.toISOString().split('T')[0],
+              end_date: weekEnd.toISOString().split('T')[0],
+              status: 'Active',
+              billable: allocation.billable
+            })
+            
+            // After the selected week
+            if (originalEnd > weekEnd) {
+              const afterStart = new Date(weekEnd)
+              afterStart.setDate(afterStart.getDate() + 1)
+              
+              if (afterStart <= originalEnd) {
+                newAllocations.push({
+                  employee_id: allocation.employee_id,
+                  project_id: allocation.project_id,
+                  role: allocation.role,
+                  allocation_percentage: allocation.original_allocation_percentage || allocation.allocation_percentage,
+                  start_date: afterStart.toISOString().split('T')[0],
+                  end_date: originalEnd.toISOString().split('T')[0],
+                  status: 'Active',
+                  billable: allocation.billable
+                })
+              }
+            }
 
-          if (!response.ok) {
-            const errorData = await response.json()
-            console.error('Failed to update allocation:', errorData)
-            console.error('Update payload:', allocationPayload)
-            throw new Error(errorData.error || 'Failed to update allocation')
+            // Delete the original allocation
+            const deleteResponse = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
+              method: 'PUT',
+              headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({ status: 'Inactive' })
+            })
+
+            if (!deleteResponse.ok) {
+              throw new Error('Failed to delete original allocation')
+            }
+
+            // Create new allocations for all periods
+            const createPromises = newAllocations.map(async (newAlloc) => {
+              const createResponse = await fetch(`${getApiBaseUrl()}/api/allocations`, {
+                method: 'POST',
+                headers: {
+                  'Authorization': `Bearer ${token}`,
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(newAlloc)
+              })
+
+              if (!createResponse.ok) {
+                const errorData = await createResponse.json()
+                throw new Error(`Failed to create new allocation: ${errorData.error || 'Unknown error'}`)
+              }
+
+              return await createResponse.json()
+            })
+
+            return await Promise.all(createPromises)
+          } else {
+            // Regular allocation update (not weekly)
+            const allocationPayload = {
+              employee_id: allocation.employee_id,
+              project_id: allocation.project_id,
+              role: allocation.role,
+              allocation_percentage: allocation.allocation_percentage,
+              start_date: allocation.start_date,
+              end_date: allocation.end_date,
+              status: 'Active',
+              billable: true
+            }
+            
+            console.log('Updating allocation payload:', allocationPayload)
+
+            const response = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
+              method: 'PUT',
+              headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify(allocationPayload)
+            })
+
+            if (!response.ok) {
+              const errorData = await response.json()
+              console.error('Failed to update allocation:', errorData)
+              console.error('Update payload:', allocationPayload)
+              throw new Error(errorData.error || 'Failed to update allocation')
+            }
+
+            return await response.json()
           }
-
-          return await response.json()
         })
         promises.push(...updatePromises)
       }
@@ -617,6 +756,51 @@ const OverallUtilizationTab = memo(({
         isVisible={notification.isVisible}
         onClose={closeNotification}
       />
+
+      {/* Delete Confirmation Popup */}
+      {deleteConfirmation && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60]">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="flex-shrink-0 w-10 h-10 bg-red-100 rounded-full flex items-center justify-center">
+                <svg className="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"></path>
+                </svg>
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold text-gray-900">Delete Allocation</h3>
+                <p className="text-sm text-gray-500">This action cannot be undone.</p>
+              </div>
+            </div>
+            
+            <p className="text-gray-700 mb-6">
+              Are you sure you want to delete this allocation? This will set the allocation status to inactive.
+            </p>
+            
+            <div className="flex justify-end space-x-3">
+              <button
+                onClick={() => setDeleteConfirmation(null)}
+                className="px-4 py-2 text-gray-600 hover:text-gray-800 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={deleteConfirmation.onConfirm}
+                disabled={isDeletingAllocation}
+                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+              >
+                {isDeletingAllocation && (
+                  <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                )}
+                {isDeletingAllocation ? 'Deleting...' : 'Delete Allocation'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       
       {/* View-specific Header */}
       <div className="px-6 py-4 border-b border-slate-200">
@@ -725,6 +909,7 @@ const OverallUtilizationTab = memo(({
         viewType={viewType}
         creatingAllocationFor={creatingAllocationFor}
         setCreatingAllocationFor={setCreatingAllocationFor}
+        isCurrentWeek={isCurrentWeek}
       />
 
        {/* Allocation Editing Modal */}
@@ -743,8 +928,14 @@ const OverallUtilizationTab = memo(({
            showNotification={showNotification}
            isSaving={isSaving}
            setIsSaving={setIsSaving}
+           isUpdatingAllocation={isUpdatingAllocation}
+           setIsUpdatingAllocation={setIsUpdatingAllocation}
+           isDeletingAllocation={isDeletingAllocation}
+           setIsDeletingAllocation={setIsDeletingAllocation}
            setExpandedDepartments={setExpandedDepartments}
            setExpandedEmployees={setExpandedEmployees}
+           setDeleteConfirmation={setDeleteConfirmation}
+           getWeekNumber={getWeekNumber}
            onSave={async (updatedAllocations) => {
              // Handle saving allocations
              await handleSaveAllocations(updatedAllocations)
@@ -789,7 +980,8 @@ const TimelineTable = ({
   toggleEmployeeExpansion,
   viewType,
   creatingAllocationFor,
-  setCreatingAllocationFor
+  setCreatingAllocationFor,
+  isCurrentWeek
 }) => {
   const periods = generateTimelinePeriods()
   const employeesByDept = getEmployeesByDepartment()
@@ -861,12 +1053,21 @@ const TimelineTable = ({
             </th>
             {periods.map((period, periodIndex) => (
               <React.Fragment key={periodIndex}>
-                {period.weeks.map((week, weekIndex) => (
-                  <th key={weekIndex} className="px-2 py-2 text-center text-xs font-medium text-slate-500 uppercase tracking-wider border-r border-slate-200 w-24">
-                    <div>{week.label}</div>
-                    <div className="text-xs text-slate-400 mt-1">{week.dateRange}</div>
-                  </th>
-                ))}
+                {period.weeks.map((week, weekIndex) => {
+                  const isCurrent = isCurrentWeek(week.start, week.end)
+                  return (
+                    <th key={weekIndex} className={`px-2 py-2 text-center text-xs font-medium uppercase tracking-wider border-r border-slate-200 w-24 ${
+                      isCurrent 
+                        ? 'bg-blue-100 text-blue-800 border-blue-200' 
+                        : 'text-slate-500'
+                    }`}>
+                      <div className={isCurrent ? 'font-bold' : ''}>{week.label}</div>
+                      <div className={`text-xs mt-1 ${isCurrent ? 'text-blue-600' : 'text-slate-400'}`}>
+                        {week.dateRange}
+                      </div>
+                    </th>
+                  )
+                })}
               </React.Fragment>
                 ))}
               </tr>
@@ -959,11 +1160,18 @@ const TimelineTable = ({
                       <React.Fragment key={periodIndex}>
                         {period.weeks.map((week, weekIndex) => {
                           const weekTotal = getEmployeeWeekTotal(employee.id, week.start, week.end)
+                          const isCurrent = isCurrentWeek(week.start, week.end)
                           
                           return (
-                            <td key={weekIndex} className="px-2 py-3 text-center border-r border-slate-200 w-24">
+                            <td key={weekIndex} className={`px-2 py-3 text-center border-r border-slate-200 w-24 ${
+                              isCurrent ? 'bg-blue-50' : ''
+                            }`}>
                               <div 
-                                className={`inline-flex items-center px-3 py-2 rounded-full text-sm font-bold cursor-pointer hover:bg-blue-50 transition-colors ${getUtilizationColor(weekTotal)}`}
+                                className={`inline-flex items-center px-3 py-2 rounded-full text-sm font-bold cursor-pointer transition-colors ${
+                                  isCurrent 
+                                    ? 'shadow-md' 
+                                    : 'hover:bg-blue-50'
+                                } ${getUtilizationColor(weekTotal)}`}
                                 onClick={() => handleCellClick(employee.id, week.start, week.end, period, week)}
                               >
                                 {Math.round(weekTotal)}%
@@ -1005,19 +1213,30 @@ const TimelineTable = ({
                                 const weekAllocations = getEmployeeWeekAllocations(employee.id, week.start, week.end)
                                 const projectAllocation = weekAllocations.find(alloc => alloc.project_id === projectId)
                                 const allocation = projectAllocation?.allocation_percentage || 0
+                                const isCurrent = isCurrentWeek(week.start, week.end)
                                 
                                 return (
-                                  <td key={weekIndex} className="px-2 py-2 text-center border-r border-slate-200 w-24">
+                                  <td key={weekIndex} className={`px-2 py-2 text-center border-r border-slate-200 w-24 ${
+                                    isCurrent ? 'bg-blue-50' : ''
+                                  }`}>
                                     {allocation > 0 ? (
                                       <div 
-                                        className="text-sm px-2 py-1 rounded bg-blue-50 cursor-pointer hover:bg-blue-100 transition-colors"
+                                        className={`text-sm px-2 py-1 rounded cursor-pointer transition-colors ${
+                                          isCurrent 
+                                            ? 'bg-blue-100 shadow-sm' 
+                                            : 'bg-blue-50 hover:bg-blue-100'
+                                        }`}
                                         onClick={() => handleCellClick(employee.id, week.start, week.end, period, week)}
                                       >
                                         {allocation}%
                                       </div>
                                     ) : (
                                       <div 
-                                        className="text-sm text-slate-400 cursor-pointer hover:bg-blue-50 rounded px-2 py-1 transition-colors"
+                                        className={`text-sm text-slate-400 cursor-pointer rounded px-2 py-1 transition-colors ${
+                                          isCurrent 
+                                            ? 'bg-blue-50' 
+                                            : 'hover:bg-blue-50'
+                                        }`}
                                         onClick={() => handleCellClick(employee.id, week.start, week.end, period, week)}
                                       >
                                         -
@@ -1055,13 +1274,20 @@ const AllocationEditModal = ({
   showNotification,
   isSaving,
   setIsSaving,
+  isUpdatingAllocation,
+  setIsUpdatingAllocation,
+  isDeletingAllocation,
+  setIsDeletingAllocation,
   setExpandedDepartments,
   setExpandedEmployees,
+  setDeleteConfirmation,
+  getWeekNumber,
   onSave 
 }) => {
   const [allocations, setAllocations] = useState([])
   const [originalAllocations, setOriginalAllocations] = useState([])
   const [deletedAllocationIds, setDeletedAllocationIds] = useState(new Set())
+  const [pendingAllocations, setPendingAllocations] = useState([]) // New allocations waiting to be saved
   const [newAllocation, setNewAllocation] = useState({
     project_id: '',
     allocation_percentage: '',
@@ -1093,6 +1319,8 @@ const AllocationEditModal = ({
     
     return {
       ...allocation,
+      start_date: intersectionStart.toISOString().split('T')[0], // Set to week-specific start date
+      end_date: intersectionEnd.toISOString().split('T')[0],     // Set to week-specific end date
       week_start_date: intersectionStart.toISOString().split('T')[0],
       week_end_date: intersectionEnd.toISOString().split('T')[0],
       original_start_date: allocation.start_date,
@@ -1102,12 +1330,7 @@ const AllocationEditModal = ({
     }
   }
 
-  // Week utility functions
-  const getWeekNumber = (date) => {
-    const firstDayOfYear = new Date(date.getFullYear(), 0, 1)
-    const pastDaysOfYear = (date - firstDayOfYear) / 86400000
-    return Math.ceil((pastDaysOfYear + firstDayOfYear.getDay() + 1) / 7)
-  }
+  // Week utility functions (getWeekNumber is now passed as a prop from parent)
 
   const getWeekStart = (date) => {
     const weekStart = new Date(date)
@@ -1203,9 +1426,9 @@ const AllocationEditModal = ({
           // First allocation for this project
           acc.push(allocation)
         } else {
-          // Compare dates to keep the latest allocation
-          const existingDate = new Date(existingAllocation.start_date)
-          const currentDate = new Date(allocation.start_date)
+          // Compare original start dates to keep the latest allocation
+          const existingDate = new Date(existingAllocation.original_start_date)
+          const currentDate = new Date(allocation.original_start_date)
           
           if (currentDate > existingDate) {
             // Replace with newer allocation
@@ -1240,9 +1463,9 @@ const AllocationEditModal = ({
       if (weekEnd) {
         setEndWeekMonth(new Date(weekEnd))
         const endWeek = {
-          start: getWeekStart(weekEnd),
+          start: new Date(weekStart), // Use the same weekStart as the start week
           end: new Date(weekEnd),
-          display: formatWeekDisplay(getWeekStart(weekEnd))
+          display: formatWeekDisplay(weekStart) // Use weekStart for consistent display
         }
         setSelectedEndWeek(endWeek)
       }
@@ -1255,7 +1478,8 @@ const AllocationEditModal = ({
     }
   }, [editingAllocation])
 
-  const handleAddAllocation = async () => {
+  // Handle adding allocation for week-specific modal (preview system)
+  const handleAddAllocation = () => {
     if (newAllocation.project_id && newAllocation.allocation_percentage && newAllocation.allocation_percentage > 0) {
       // Validate date range
       if (newAllocation.start_date && newAllocation.end_date) {
@@ -1269,14 +1493,66 @@ const AllocationEditModal = ({
       }
       const projectId = parseInt(newAllocation.project_id)
       
-      // Check if project is already assigned to this employee
-      const isDuplicate = allocations.some(alloc => alloc.project_id === projectId)
+      // Check if project is already assigned to this employee (including pending allocations)
+      const isDuplicate = allocations.some(alloc => alloc.project_id === projectId) || 
+                         pendingAllocations.some(alloc => alloc.project_id === projectId)
       
       if (isDuplicate) {
         const project = projects.find(p => p.id === projectId)
         setDuplicateError(`Project "${project ? project.name : 'Unknown Project'}" is already assigned to this employee.`)
         return
       }
+      
+      // Clear any previous error
+      setDuplicateError('')
+      
+      // Create pending allocation object
+      const pendingAllocation = {
+        id: `pending_${Date.now()}`, // Temporary ID for pending allocations
+        employee_id: editingAllocation.employeeId,
+        project_id: projectId,
+        role: newAllocation.role || 'Team Member',
+        allocation_percentage: parseInt(newAllocation.allocation_percentage),
+        start_date: newAllocation.start_date || (editingAllocation.weekStart ? editingAllocation.weekStart.toISOString().split('T')[0] : ''),
+        end_date: newAllocation.end_date || (editingAllocation.weekEnd ? editingAllocation.weekEnd.toISOString().split('T')[0] : ''),
+        status: 'Active',
+        billable: true,
+        isPending: true // Flag to identify pending allocations
+      }
+      
+      // Add to pending allocations
+      setPendingAllocations(prev => [...prev, pendingAllocation])
+      
+      // Reset form
+      setNewAllocation({
+        project_id: '',
+        allocation_percentage: '',
+        role: '',
+        start_date: editingAllocation.weekStart ? editingAllocation.weekStart.toISOString().split('T')[0] : '',
+        end_date: editingAllocation.weekEnd ? editingAllocation.weekEnd.toISOString().split('T')[0] : '',
+        dynamicRange: ''
+      })
+      
+      const project = projects.find(p => p.id === projectId)
+      const projectName = project ? project.name : 'Unknown Project'
+      showNotification('success', `Allocation for ${projectName} added to preview. Click "Save Allocations" to confirm.`)
+    }
+  }
+
+  // Handle adding allocation for general allocation modal (direct save)
+  const handleAddGeneralAllocation = async () => {
+    if (newAllocation.project_id && newAllocation.allocation_percentage && newAllocation.allocation_percentage > 0) {
+      // Validate date range
+      if (newAllocation.start_date && newAllocation.end_date) {
+        const startDate = new Date(newAllocation.start_date)
+        const endDate = new Date(newAllocation.end_date)
+        
+        if (endDate < startDate) {
+          showNotification('error', 'End date cannot be before start date. Please correct the dates.')
+          return
+        }
+      }
+      const projectId = parseInt(newAllocation.project_id)
       
       // Clear any previous error
       setDuplicateError('')
@@ -1291,11 +1567,123 @@ const AllocationEditModal = ({
           return
         }
 
-        const project = projects.find(p => p.id === projectId)
-        const startDate = newAllocation.start_date || (editingAllocation.weekStart ? editingAllocation.weekStart.toISOString().split('T')[0] : '')
-        const endDate = newAllocation.end_date || (editingAllocation.weekEnd ? editingAllocation.weekEnd.toISOString().split('T')[0] : '')
+        // Find existing allocations for the same project and employee that overlap with the new date range
+        const newStartDate = new Date(newAllocation.start_date || (selectedStartWeek ? selectedStartWeek.start.toISOString().split('T')[0] : ''))
+        const newEndDate = new Date(newAllocation.end_date || (selectedEndWeek ? selectedEndWeek.end.toISOString().split('T')[0] : ''))
         
-        console.log('Adding allocation with dates:', { startDate, endDate, weekStart: editingAllocation.weekStart, weekEnd: editingAllocation.weekEnd })
+        const existingAllocations = weeklyAllocations.filter(allocation => {
+          if (allocation.employee_id !== editingAllocation.employeeId || 
+              allocation.project_id !== projectId ||
+              allocation.status !== 'Active' ||
+              deletedAllocationIds.has(allocation.id)) {
+            return false
+          }
+          
+          // Check if the existing allocation overlaps with the new date range
+          const existingStartDate = new Date(allocation.start_date)
+          const existingEndDate = new Date(allocation.end_date)
+          
+          // Two date ranges overlap if: start1 <= end2 AND start2 <= end1
+          return existingStartDate <= newEndDate && newStartDate <= existingEndDate
+        })
+
+        // Handle overlapping allocations by splitting them
+        const splitPromises = existingAllocations.map(async (existingAllocation) => {
+          const existingStartDate = new Date(existingAllocation.start_date)
+          const existingEndDate = new Date(existingAllocation.end_date)
+          
+          // Create new allocations for the non-overlapping parts
+          const newAllocations = []
+          
+          // Before the new range
+          if (existingStartDate < newStartDate) {
+            const beforeEndDate = new Date(newStartDate)
+            beforeEndDate.setDate(beforeEndDate.getDate() - 1)
+            
+            if (existingStartDate <= beforeEndDate) {
+              newAllocations.push({
+                employee_id: existingAllocation.employee_id,
+                project_id: existingAllocation.project_id,
+                role: existingAllocation.role,
+                allocation_percentage: existingAllocation.allocation_percentage,
+                start_date: existingStartDate.toISOString().split('T')[0],
+                end_date: beforeEndDate.toISOString().split('T')[0],
+                status: 'Active',
+                billable: existingAllocation.billable
+              })
+            }
+          }
+          
+          // After the new range
+          if (existingEndDate > newEndDate) {
+            const afterStartDate = new Date(newEndDate)
+            afterStartDate.setDate(afterStartDate.getDate() + 1)
+            
+            if (afterStartDate <= existingEndDate) {
+              newAllocations.push({
+                employee_id: existingAllocation.employee_id,
+                project_id: existingAllocation.project_id,
+                role: existingAllocation.role,
+                allocation_percentage: existingAllocation.allocation_percentage,
+                start_date: afterStartDate.toISOString().split('T')[0],
+                end_date: existingEndDate.toISOString().split('T')[0],
+                status: 'Active',
+                billable: existingAllocation.billable
+              })
+            }
+          }
+
+          // Delete the original allocation
+          const deleteResponse = await fetch(`${getApiBaseUrl()}/api/allocations/${existingAllocation.id}`, {
+            method: 'PUT',
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ status: 'Inactive' })
+          })
+
+          if (!deleteResponse.ok) {
+            const errorData = await deleteResponse.json()
+            console.error('Failed to delete existing allocation:', errorData)
+            throw new Error(`Failed to delete existing allocation: ${errorData.error || 'Unknown error'}`)
+          }
+
+          // Create new allocations for the non-overlapping parts
+          const createPromises = newAllocations.map(async (newAlloc) => {
+            const createResponse = await fetch(`${getApiBaseUrl()}/api/allocations`, {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify(newAlloc)
+            })
+
+            if (!createResponse.ok) {
+              const errorData = await createResponse.json()
+              console.error('Failed to create split allocation:', errorData)
+              throw new Error(`Failed to create split allocation: ${errorData.error || 'Unknown error'}`)
+            }
+
+            return await createResponse.json()
+          })
+
+          const createdAllocations = await Promise.all(createPromises)
+          return { deleted: existingAllocation, created: createdAllocations }
+        })
+
+        // Wait for all overlapping allocations to be processed
+        let splitResults = []
+        if (splitPromises.length > 0) {
+          splitResults = await Promise.all(splitPromises)
+          const totalDeleted = splitResults.length
+          const totalCreated = splitResults.reduce((sum, result) => sum + result.created.length, 0)
+          console.log(`Processed ${totalDeleted} overlapping allocation(s), created ${totalCreated} new allocation(s)`)
+        }
+
+        const startDate = newAllocation.start_date || (selectedStartWeek ? selectedStartWeek.start.toISOString().split('T')[0] : '')
+        const endDate = newAllocation.end_date || (selectedEndWeek ? selectedEndWeek.end.toISOString().split('T')[0] : '')
         
         const allocationPayload = {
           employee_id: editingAllocation.employeeId,
@@ -1308,8 +1696,6 @@ const AllocationEditModal = ({
           billable: true
         }
         
-        console.log('Sending allocation payload:', allocationPayload)
-
         const response = await fetch(`${getApiBaseUrl()}/api/allocations`, {
           method: 'POST',
           headers: {
@@ -1333,14 +1719,24 @@ const AllocationEditModal = ({
           project_id: '',
           allocation_percentage: '',
           role: '',
-          start_date: editingAllocation.weekStart ? editingAllocation.weekStart.toISOString().split('T')[0] : '',
-          end_date: editingAllocation.weekEnd ? editingAllocation.weekEnd.toISOString().split('T')[0] : '',
-          dynamicRange: ''
+          start_date: '',
+          end_date: ''
         })
         
-        const projectForNotification = projects.find(p => p.id === projectId)
-        const projectName = projectForNotification ? projectForNotification.name : 'Unknown Project'
-        showNotification('success', `Allocation for ${projectName} created successfully!`)
+        const project = projects.find(p => p.id === projectId)
+        const projectName = project ? project.name : 'Unknown Project'
+        
+        // Show appropriate success message
+        if (existingAllocations.length > 0) {
+          const totalCreated = splitResults.reduce((sum, result) => sum + result.created.length, 0)
+          if (totalCreated > 0) {
+            showNotification('success', `Allocation for ${projectName} updated successfully! (Split ${existingAllocations.length} existing allocation(s) and preserved ${totalCreated} non-overlapping part(s))`)
+          } else {
+            showNotification('success', `Allocation for ${projectName} updated successfully! (Replaced ${existingAllocations.length} existing allocation(s))`)
+          }
+        } else {
+          showNotification('success', `Allocation for ${projectName} created successfully!`)
+        }
         
         // Refresh the data
         if (fetchProjects) {
@@ -1376,13 +1772,6 @@ const AllocationEditModal = ({
   const handleRemoveAllocation = async (allocationId) => {
     const allocation = allocations.find(alloc => alloc.id === allocationId)
     if (!allocation) return
-
-    // Show confirmation dialog
-    const confirmMessage = allocation.isPartialWeek 
-      ? `This will remove the allocation for this week only (${allocation.week_start_date} to ${allocation.week_end_date}). The allocation will continue in other weeks. Continue?`
-      : `This will remove the allocation for this week. Continue?`
-    
-    if (!confirm(confirmMessage)) return
 
     // Check if this is a partial week allocation
     if (allocation.isPartialWeek) {
@@ -1488,6 +1877,9 @@ const AllocationEditModal = ({
           // Remove from local state
           setAllocations(prev => prev.filter(alloc => alloc.id !== allocationId))
           setDeletedAllocationIds(prev => new Set([...prev, allocationId]))
+          
+          // Close the modal after successful deletion
+          onClose()
           return
         }
 
@@ -1569,6 +1961,9 @@ const AllocationEditModal = ({
         setAllocations(prev => prev.filter(alloc => alloc.id !== allocationId))
         setDeletedAllocationIds(prev => new Set([...prev, allocationId]))
         
+        // Close the modal after successful deletion
+        onClose()
+        
       } catch (error) {
         console.error('Error removing week-specific allocation:', error)
         
@@ -1611,6 +2006,9 @@ const AllocationEditModal = ({
             setAllocations(prev => prev.filter(alloc => alloc.id !== allocationId))
             setDeletedAllocationIds(prev => new Set([...prev, allocationId]))
             
+            // Close the modal after successful deletion
+            onClose()
+            
           } catch (deleteError) {
             console.error('Error deleting entire allocation:', deleteError)
             showNotification('error', 'Error deleting allocation: ' + deleteError.message)
@@ -1633,9 +2031,19 @@ const AllocationEditModal = ({
     }
   }
 
-  const handleUpdateAllocation = (allocationId, updatedAllocation) => {
+  const handleUpdateAllocationLocal = (allocationId, updatedAllocation) => {
+    const allocation = allocations.find(alloc => alloc.id === allocationId)
+    if (!allocation) return
+
+    // For weekly allocation editing, we should just update the allocation in place
+    // The splitting logic should only happen when actually saving to the database
+    // Preserve the original allocation percentage for splitting logic
     setAllocations(prev => prev.map(alloc => 
-      alloc.id === allocationId ? { ...alloc, ...updatedAllocation } : alloc
+      alloc.id === allocationId ? { 
+        ...alloc, 
+        ...updatedAllocation,
+        original_allocation_percentage: alloc.original_allocation_percentage || alloc.allocation_percentage
+      } : alloc
     ))
   }
 
@@ -1669,13 +2077,19 @@ const AllocationEditModal = ({
         )
       })
 
+      // Include pending allocations as new allocations to be added
+      const allAddedAllocations = [...addedAllocations, ...pendingAllocations]
+
       await onSave({
-        added: addedAllocations,
+        added: allAddedAllocations,
         removed: removedAllocations,
         updated: updatedAllocations,
         unchanged: unchangedAllocations,
-        all: allocations
+        all: [...allocations, ...pendingAllocations]
       })
+      
+      // Clear pending allocations after successful save
+      setPendingAllocations([])
     } catch (error) {
       console.error('Error saving allocations:', error)
       showNotification('error', 'Error saving allocations: ' + error.message)
@@ -1683,7 +2097,9 @@ const AllocationEditModal = ({
   }
 
   const getTotalAllocation = () => {
-    return allocations.reduce((total, alloc) => total + (alloc.allocation_percentage || 0), 0)
+    const currentTotal = allocations.reduce((total, alloc) => total + (alloc.allocation_percentage || 0), 0)
+    const pendingTotal = pendingAllocations.reduce((total, alloc) => total + (alloc.allocation_percentage || 0), 0)
+    return currentTotal + pendingTotal
   }
 
   const getProjectName = (projectId) => {
@@ -1693,86 +2109,221 @@ const AllocationEditModal = ({
 
   if (!editingAllocation) return null
 
-  // State for editing existing allocation
+  // State for editing existing allocation (week-specific edit)
   const [editForm, setEditForm] = useState({
     project_id: '',
     allocation_percentage: '',
-    role: '',
-    start_date: '',
-    end_date: ''
+    role: ''
   })
 
-  // Initialize edit form when editing existing allocation
+  // Initialize edit form when editing existing allocation (week-specific edit)
   useEffect(() => {
     if (editingAllocation?.isEditingExisting && editingAllocation?.allocation) {
       setEditForm({
         project_id: editingAllocation.allocation.project_id,
         allocation_percentage: editingAllocation.allocation.allocation_percentage,
-        role: editingAllocation.allocation.role,
-        start_date: editingAllocation.allocation.start_date,
-        end_date: editingAllocation.allocation.end_date
+        role: editingAllocation.allocation.role
       })
     }
   }, [editingAllocation])
 
-  // Handle editing existing allocation
-  if (editingAllocation?.isEditingExisting) {
+  // Initialize edit form when editing full allocation
+  useEffect(() => {
+    if (editingAllocation?.isEditingFullAllocation && editingAllocation?.allocation) {
+      setEditForm({
+        project_id: editingAllocation.allocation.project_id,
+        allocation_percentage: editingAllocation.allocation.allocation_percentage,
+        role: editingAllocation.allocation.role
+      })
+    }
+  }, [editingAllocation])
 
-    const handleUpdateAllocation = async () => {
-      try {
-        // Validate date range
-        if (editForm.start_date && editForm.end_date) {
-          const startDate = new Date(editForm.start_date)
-          const endDate = new Date(editForm.end_date)
-          
-          if (endDate < startDate) {
-            showNotification('error', 'End date cannot be before start date. Please correct the dates.')
-            return
-          }
+  // Handle updating full allocation (entire allocation period)
+  const handleUpdateFullAllocation = async () => {
+    if (!editingAllocation?.isEditingFullAllocation) return
+    
+    setIsUpdatingAllocation(true)
+    try {
+      const token = getCookie(TOKEN)
+      if (!token) {
+        showNotification('error', 'Authentication token not found')
+        return
+      }
+
+      const allocation = editingAllocation.allocation
+      
+      // For full allocation editing, we simply update the entire allocation
+      const allocationPayload = {
+        employee_id: allocation.employee_id,
+        project_id: editForm.project_id,
+        role: editForm.role,
+        allocation_percentage: editForm.allocation_percentage,
+        start_date: allocation.start_date,
+        end_date: allocation.end_date,
+        status: 'Active',
+        billable: allocation.billable
+      }
+      
+      console.log('Updating full allocation payload:', allocationPayload)
+
+      const response = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(allocationPayload)
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json()
+        throw new Error(errorData.message || 'Failed to update allocation')
+      }
+
+      showNotification('success', 'Allocation updated successfully')
+      
+      // Close the modal
+      onClose()
+      
+      // Refresh the data
+      await fetchProjects()
+      
+    } catch (error) {
+      console.error('Error updating allocation:', error)
+      showNotification('error', error.message || 'Failed to update allocation')
+    } finally {
+      setIsUpdatingAllocation(false)
+    }
+  }
+
+  // Handle updating existing allocation (week-specific edit)
+  const handleUpdateAllocation = async () => {
+    if (!editingAllocation?.isEditingExisting) return
+    
+    setIsUpdatingAllocation(true)
+    try {
+      const token = getCookie(TOKEN)
+      if (!token) {
+        showNotification('error', 'Authentication token not found')
+        return
+      }
+
+      const allocation = editingAllocation.allocation
+      const weekStart = editingAllocation.weekStart
+      const weekEnd = editingAllocation.weekEnd
+      const originalStart = new Date(allocation.original_start_date || allocation.start_date)
+      const originalEnd = new Date(allocation.original_end_date || allocation.end_date)
+      
+      // For weekly allocation editing, we always need to split the allocation
+      // to ensure only the selected week is updated, regardless of whether it's a partial week or not
+      console.log('Updating weekly allocation:', {
+        originalStart: originalStart.toISOString().split('T')[0],
+        originalEnd: originalEnd.toISOString().split('T')[0],
+        weekStart: weekStart.toISOString().split('T')[0],
+        weekEnd: weekEnd.toISOString().split('T')[0]
+      })
+      
+      // Create new allocations for the periods before and after the selected week
+      const newAllocations = []
+      
+      // Before the selected week
+      if (originalStart < weekStart) {
+        const beforeEnd = new Date(weekStart)
+        beforeEnd.setDate(beforeEnd.getDate() - 1)
+        
+        if (originalStart <= beforeEnd) {
+          newAllocations.push({
+            employee_id: allocation.employee_id,
+            project_id: allocation.project_id,
+            role: allocation.role,
+            allocation_percentage: allocation.allocation_percentage,
+            start_date: originalStart.toISOString().split('T')[0],
+            end_date: beforeEnd.toISOString().split('T')[0],
+            status: 'Active',
+            billable: allocation.billable
+          })
         }
-
-        const token = getCookie(TOKEN)
-        if (!token) {
-          showNotification('error', 'Authentication token not found')
-          return
+      }
+      
+      // The selected week (with updated values)
+      newAllocations.push({
+        employee_id: allocation.employee_id,
+        project_id: parseInt(editForm.project_id),
+        role: editForm.role,
+        allocation_percentage: parseInt(editForm.allocation_percentage),
+        start_date: weekStart.toISOString().split('T')[0],
+        end_date: weekEnd.toISOString().split('T')[0],
+        status: 'Active',
+        billable: allocation.billable
+      })
+      
+      // After the selected week
+      if (originalEnd > weekEnd) {
+        const afterStart = new Date(weekEnd)
+        afterStart.setDate(afterStart.getDate() + 1)
+        
+        if (afterStart <= originalEnd) {
+          newAllocations.push({
+            employee_id: allocation.employee_id,
+            project_id: allocation.project_id,
+            role: allocation.role,
+            allocation_percentage: allocation.allocation_percentage,
+            start_date: afterStart.toISOString().split('T')[0],
+            end_date: originalEnd.toISOString().split('T')[0],
+            status: 'Active',
+            billable: allocation.billable
+          })
         }
+      }
 
-        const updatedAllocation = {
-          employee_id: editingAllocation.allocation.employee_id,
-          project_id: parseInt(editForm.project_id),
-          allocation_percentage: parseInt(editForm.allocation_percentage),
-          role: editForm.role,
-          start_date: editForm.start_date,
-          end_date: editForm.end_date,
-          status: 'Active',
-          billable: editingAllocation.allocation.billable
-        }
+      // Delete the original allocation
+      const deleteResponse = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ status: 'Inactive' })
+      })
 
-        const response = await fetch(`${getApiBaseUrl()}/api/allocations/${editingAllocation.allocation.id}`, {
-          method: 'PUT',
+      if (!deleteResponse.ok) {
+        throw new Error('Failed to delete original allocation')
+      }
+
+      // Create new allocations for all periods
+      for (const newAlloc of newAllocations) {
+        const createResponse = await fetch(`${getApiBaseUrl()}/api/allocations`, {
+          method: 'POST',
           headers: {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify(updatedAllocation)
+          body: JSON.stringify(newAlloc)
         })
 
-        if (!response.ok) {
-          const errorData = await response.json()
-          throw new Error(errorData.error || 'Failed to update allocation')
+        if (!createResponse.ok) {
+          const errorData = await createResponse.json()
+          throw new Error(`Failed to create new allocation: ${errorData.error || 'Unknown error'}`)
         }
-
-        showNotification('success', 'Allocation updated successfully!')
-        // Refresh the data
-        if (fetchProjects) {
-          await fetchProjects()
-        }
-        onClose()
-      } catch (error) {
-        console.error('Error updating allocation:', error)
-        showNotification('error', 'Error updating allocation: ' + error.message)
       }
+
+      showNotification('success', 'Allocation updated successfully for this week only!')
+      
+      // Refresh the data
+      if (fetchProjects) {
+        await fetchProjects()
+      }
+      onClose()
+    } catch (error) {
+      console.error('Error updating allocation:', error)
+      showNotification('error', 'Error updating allocation: ' + error.message)
+    } finally {
+      setIsUpdatingAllocation(false)
     }
+  }
+
+  // Handle editing existing allocation
+  if (editingAllocation?.isEditingExisting) {
 
     return (
       <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -1792,7 +2343,7 @@ const AllocationEditModal = ({
           </div>
 
           <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Project</label>
                 <select
@@ -1826,24 +2377,24 @@ const AllocationEditModal = ({
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
-                <input
-                  type="date"
-                  value={editForm.start_date}
-                  onChange={(e) => setEditForm({...editForm, start_date: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
+            </div>
+            
+            {/* Display current week period as read-only information */}
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                </svg>
+                <span className="font-medium text-blue-900">Week Period</span>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">End Date</label>
-                <input
-                  type="date"
-                  value={editForm.end_date}
-                  onChange={(e) => setEditForm({...editForm, end_date: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
+              <p className="text-sm text-blue-700">
+                This edit applies only to the current week: <strong>
+                  {editingAllocation.weekStart?.toLocaleDateString()} to {editingAllocation.weekEnd?.toLocaleDateString()}
+                </strong>
+              </p>
+              <p className="text-xs text-blue-600 mt-1">
+                The allocation dates remain unchanged for other weeks.
+              </p>
             </div>
           </div>
 
@@ -1856,16 +2407,122 @@ const AllocationEditModal = ({
             </button>
             <button
               onClick={handleUpdateAllocation}
-              disabled={isSaving}
+              disabled={isUpdatingAllocation}
               className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
             >
-              {isSaving && (
+              {isUpdatingAllocation && (
                 <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                 </svg>
               )}
-              {isSaving ? 'Updating...' : 'Update Allocation'}
+              {isUpdatingAllocation ? 'Updating...' : 'Update Allocation'}
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Handle editing full allocation (entire allocation period)
+  if (editingAllocation?.isEditingFullAllocation) {
+
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="bg-white rounded-lg p-6 w-full max-w-2xl">
+          <div className="flex justify-between items-center mb-6">
+            <h3 className="text-xl font-semibold text-slate-900">
+              Edit Allocation - {editingAllocation.employee?.first_name} {editingAllocation.employee?.last_name}
+            </h3>
+            <button
+              onClick={onClose}
+              className="text-slate-400 hover:text-slate-600 transition-colors"
+            >
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Project</label>
+                <select
+                  value={editForm.project_id}
+                  onChange={(e) => setEditForm({...editForm, project_id: e.target.value})}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  {projects.map(project => (
+                    <option key={project.id} value={project.id}>{project.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Allocation %</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="100"
+                  value={editForm.allocation_percentage}
+                  onChange={(e) => setEditForm({...editForm, allocation_percentage: e.target.value})}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
+                <input
+                  type="text"
+                  value={editForm.role}
+                  onChange={(e) => setEditForm({...editForm, role: e.target.value})}
+                  placeholder="e.g., Developer, Designer"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            </div>
+            
+            {/* Display allocation period as read-only information */}
+            <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                </svg>
+                <span className="font-medium text-green-900">Allocation Period</span>
+              </div>
+              <p className="text-sm text-green-700">
+                This edit applies to the entire allocation period: <strong>
+                  {new Date(editingAllocation.allocation.start_date).toLocaleDateString()} to {new Date(editingAllocation.allocation.end_date).toLocaleDateString()}
+                </strong>
+              </p>
+              <p className="text-xs text-green-600 mt-1">
+                All weeks in this period will be updated with the new values.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex justify-end space-x-3 mt-6">
+            <button
+              onClick={onClose}
+              className="px-4 py-2 text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleUpdateFullAllocation}
+              disabled={isUpdatingAllocation}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            >
+              {isUpdatingAllocation ? (
+                <>
+                  <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                  Updating...
+                </>
+              ) : (
+                'Update Allocation'
+              )}
             </button>
           </div>
         </div>
@@ -2042,7 +2699,7 @@ const AllocationEditModal = ({
                Cancel
              </button>
              <button
-               onClick={handleAddAllocation}
+               onClick={handleAddGeneralAllocation}
                disabled={!newAllocation.project_id || !newAllocation.allocation_percentage || newAllocation.allocation_percentage <= 0 || isSaving}
                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
              >
@@ -2108,72 +2765,89 @@ const AllocationEditModal = ({
                          <div className="flex items-center space-x-2">
                            <button
                              onClick={() => {
-                               // Open edit modal for this allocation
+                               // Open edit modal for the entire allocation (not week-specific)
                                setEditingAllocation({
-                                 isEditingExisting: true,
+                                 isEditingFullAllocation: true,
                                  allocation: allocation,
                                  employee: editingAllocation.employee
                                })
                              }}
                              className="text-blue-600 hover:text-blue-800 transition-colors"
-                             title="Edit allocation"
+                             title="Edit entire allocation"
                            >
                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                              </svg>
                            </button>
                            <button
-                             onClick={async () => {
-                               // Handle delete allocation (soft delete by setting status to Inactive)
-                               if (!confirm('Are you sure you want to delete this allocation?')) return
-                               
-                               try {
-                                 const token = getCookie(TOKEN)
-                                 if (!token) {
-                                   showNotification('error', 'Authentication token not found')
-                                   return
-                                 }
+                             onClick={() => {
+                               // Show delete confirmation popup instead of alert
+                               setDeleteConfirmation({
+                                 onConfirm: async () => {
+                                   setIsDeletingAllocation(true)
+                                   try {
+                                     const token = getCookie(TOKEN)
+                                     if (!token) {
+                                       showNotification('error', 'Authentication token not found')
+                                       return
+                                     }
 
-                                 // Update allocation status to 'Inactive' instead of deleting
-                                 const updatePayload = {
-                                   status: 'Inactive' // Only send status for soft delete
-                                 }
+                                     // Update allocation status to 'Inactive' instead of deleting
+                                     const updatePayload = {
+                                       status: 'Inactive' // Only send status for soft delete
+                                     }
 
-                                 console.log('Delete payload:', updatePayload)
-                                 
-                                 const response = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
-                                   method: 'PUT',
-                                   headers: {
-                                     'Authorization': `Bearer ${token}`,
-                                     'Content-Type': 'application/json'
-                                   },
-                                   body: JSON.stringify(updatePayload)
-                                 })
+                                     console.log('Delete payload:', updatePayload)
+                                     
+                                     const response = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
+                                       method: 'PUT',
+                                       headers: {
+                                         'Authorization': `Bearer ${token}`,
+                                         'Content-Type': 'application/json'
+                                       },
+                                       body: JSON.stringify(updatePayload)
+                                     })
 
-                                 if (!response.ok) {
-                                   const errorData = await response.json()
-                                   console.error('Delete allocation error:', errorData)
-                                   throw new Error(errorData.error || 'Failed to delete allocation')
-                                 }
+                                     if (!response.ok) {
+                                       const errorData = await response.json()
+                                       console.error('Delete allocation error:', errorData)
+                                       throw new Error(errorData.error || 'Failed to delete allocation')
+                                     }
 
-                                 showNotification('success', 'Allocation deleted successfully!')
-                                 // Add to deleted allocations set to hide from current allocations
-                                 setDeletedAllocationIds(prev => new Set([...prev, allocation.id]))
-                                 // Refresh the data
-                                 if (fetchProjects) {
-                                   await fetchProjects()
+                                     showNotification('success', 'Allocation deleted successfully!')
+                                     // Add to deleted allocations set to hide from current allocations
+                                     setDeletedAllocationIds(prev => new Set([...prev, allocation.id]))
+                                     // Refresh the data
+                                     if (fetchProjects) {
+                                       await fetchProjects()
+                                     }
+                                     // Close the confirmation popup
+                                     setDeleteConfirmation(null)
+                                   } catch (error) {
+                                     console.error('Error deleting allocation:', error)
+                                     showNotification('error', 'Error deleting allocation: ' + error.message)
+                                     // Close the confirmation popup even on error
+                                     setDeleteConfirmation(null)
+                                   } finally {
+                                     setIsDeletingAllocation(false)
+                                   }
                                  }
-                               } catch (error) {
-                                 console.error('Error deleting allocation:', error)
-                                 showNotification('error', 'Error deleting allocation: ' + error.message)
-                               }
+                               })
                              }}
-                             className="text-red-600 hover:text-red-800 transition-colors"
+                             disabled={isDeletingAllocation}
+                             className="text-red-600 hover:text-red-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
                              title="Delete allocation"
                            >
-                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                             </svg>
+                             {isDeletingAllocation ? (
+                               <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                               </svg>
+                             ) : (
+                               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                               </svg>
+                             )}
                            </button>
                          </div>
                                 </div>
@@ -2228,16 +2902,33 @@ const AllocationEditModal = ({
           <p className="text-sm text-slate-600 mb-4">
             Showing the latest allocation for each project that applies to the selected week. Multiple allocations for the same project are consolidated to show only the most recent one.
           </p>
-          {allocations.length > 0 ? (
+          {(allocations.length > 0 || pendingAllocations.length > 0) ? (
             <div className="space-y-3">
+              {/* Existing allocations */}
               {allocations.map((allocation, index) => (
                 <AllocationEditCard
                   key={allocation.id}
                   allocation={allocation}
                   index={index}
                   projects={projects}
-                  onUpdate={(updatedAllocation) => handleUpdateAllocation(allocation.id, updatedAllocation)}
+                  onUpdate={(updatedAllocation) => handleUpdateAllocationLocal(allocation.id, updatedAllocation)}
                   onRemove={() => handleRemoveAllocation(allocation.id)}
+                  setDeleteConfirmation={setDeleteConfirmation}
+                  isDeletingAllocation={isDeletingAllocation}
+                  setIsDeletingAllocation={setIsDeletingAllocation}
+                />
+              ))}
+              
+              {/* Pending allocations */}
+              {pendingAllocations.map((allocation, index) => (
+                <PendingAllocationCard
+                  key={allocation.id}
+                  allocation={allocation}
+                  index={index}
+                  projects={projects}
+                  onRemove={(allocationId) => {
+                    setPendingAllocations(prev => prev.filter(alloc => alloc.id !== allocationId))
+                  }}
                 />
               ))}
             </div>
@@ -2285,7 +2976,8 @@ const AllocationEditModal = ({
               >
                 <option value="">Select Project</option>
                 {projects.map(project => {
-                  const isAlreadyAssigned = allocations.some(alloc => alloc.project_id === project.id)
+                  const isAlreadyAssigned = allocations.some(alloc => alloc.project_id === project.id) ||
+                                           pendingAllocations.some(alloc => alloc.project_id === project.id)
                   return (
                     <option 
                       key={project.id} 
@@ -2333,16 +3025,10 @@ const AllocationEditModal = ({
             <div className="flex items-end">
               <button
                 onClick={handleAddAllocation}
-                disabled={!newAllocation.project_id || newAllocation.allocation_percentage <= 0 || duplicateError || isSaving}
+                disabled={!newAllocation.project_id || newAllocation.allocation_percentage <= 0 || duplicateError}
                 className="w-full bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
               >
-                {isSaving && (
-                  <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                  </svg>
-                )}
-                {isSaving ? 'Adding...' : 'Add Allocation'}
+                Add to Preview
               </button>
             </div>
             </div>
@@ -2358,7 +3044,7 @@ const AllocationEditModal = ({
           </button>
           <button
             onClick={handleSave}
-            disabled={isSaving}
+            disabled={isSaving || (allocations.length === 0 && pendingAllocations.length === 0)}
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
           >
             {isSaving && (
@@ -2367,7 +3053,7 @@ const AllocationEditModal = ({
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
               </svg>
             )}
-            {isSaving ? 'Saving...' : 'Save Allocations'}
+            {isSaving ? 'Saving...' : `Save Allocations${pendingAllocations.length > 0 ? ` (${pendingAllocations.length} pending)` : ''}`}
           </button>
           </div>
         </div>
@@ -2376,14 +3062,12 @@ const AllocationEditModal = ({
 }
 
 // AllocationEditCard Component
-const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove }) => {
+const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, setDeleteConfirmation, isDeletingAllocation, setIsDeletingAllocation }) => {
   const [isEditing, setIsEditing] = useState(false)
   const [editData, setEditData] = useState({
     project_id: allocation.project_id,
     allocation_percentage: allocation.allocation_percentage,
-    role: allocation.role,
-    start_date: allocation.start_date,
-    end_date: allocation.end_date
+    role: allocation.role
   })
 
   const handleSave = () => {
@@ -2395,9 +3079,7 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove })
     setEditData({
       project_id: allocation.project_id,
       allocation_percentage: allocation.allocation_percentage,
-      role: allocation.role,
-      start_date: allocation.start_date,
-      end_date: allocation.end_date
+      role: allocation.role
     })
     setIsEditing(false)
   }
@@ -2411,7 +3093,7 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove })
     <div className="bg-slate-50 rounded-lg p-4">
       {isEditing ? (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Project</label>
               <select
@@ -2447,26 +3129,19 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove })
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
-            
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
-              <input
-                type="date"
-                value={editData.start_date}
-                onChange={(e) => setEditData({...editData, start_date: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
+          </div>
+          
+          {/* Display current week period as read-only information */}
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+            <div className="flex items-center gap-2 mb-1">
+              <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+              </svg>
+              <span className="font-medium text-blue-900 text-sm">Week Period</span>
             </div>
-            
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">End Date</label>
-              <input
-                type="date"
-                value={editData.end_date}
-                onChange={(e) => setEditData({...editData, end_date: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
+            <p className="text-xs text-blue-700">
+              This edit applies only to the current week. The allocation dates remain unchanged for other weeks.
+            </p>
           </div>
           
           <div className="flex justify-end space-x-2">
@@ -2514,17 +3189,80 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove })
               </svg>
             </button>
             <button
-              onClick={() => onRemove(allocation.id)}
-              className="text-red-600 hover:text-red-800 transition-colors"
+              onClick={() => {
+                // Show delete confirmation popup instead of alert
+                setDeleteConfirmation({
+                  onConfirm: async () => {
+                    setIsDeletingAllocation(true)
+                    try {
+                      await onRemove(allocation.id)
+                      // Close the confirmation popup after successful deletion
+                      setDeleteConfirmation(null)
+                    } catch (error) {
+                      // Close the popup even on error
+                      setDeleteConfirmation(null)
+                    } finally {
+                      setIsDeletingAllocation(false)
+                    }
+                  }
+                })
+              }}
+              disabled={isDeletingAllocation}
+              className="text-red-600 hover:text-red-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
               title="Remove allocation for this week"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-              </svg>
+              {isDeletingAllocation ? (
+                <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+              ) : (
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                </svg>
+              )}
             </button>
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+// PendingAllocationCard Component
+const PendingAllocationCard = ({ allocation, index, projects, onRemove }) => {
+  const getProjectName = (projectId) => {
+    const project = projects.find(p => p.id === projectId)
+    return project ? project.name : 'Unknown Project'
+  }
+
+  return (
+    <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+      <div className="flex items-center justify-between">
+        <div className="flex-1">
+          <div className="flex items-center gap-2 mb-1">
+            <div className="font-medium text-slate-900">{getProjectName(allocation.project_id)}</div>
+            <span className="text-xs bg-yellow-200 text-yellow-800 px-2 py-1 rounded-full font-medium">
+              Pending
+            </span>
+          </div>
+          <div className="text-sm text-slate-600">
+            {allocation.role} • {allocation.allocation_percentage}% • 
+            {new Date(allocation.start_date).toLocaleDateString()} to {new Date(allocation.end_date).toLocaleDateString()}
+          </div>
+        </div>
+        <div className="flex items-center space-x-2">
+          <button
+            onClick={() => onRemove(allocation.id)}
+            className="text-red-600 hover:text-red-800 transition-colors flex items-center gap-1"
+            title="Remove pending allocation"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+            </svg>
+          </button>
+        </div>
+      </div>
     </div>
   )
 }

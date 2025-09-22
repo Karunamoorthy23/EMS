@@ -642,6 +642,20 @@ const ProjectsTab = memo(({
     }).format(amount)
   }
 
+  // Format description to limit words per line
+  const formatDescription = (description, wordsPerLine = 10) => {
+    if (!description) return 'N/A'
+    
+    const words = description.split(' ')
+    const lines = []
+    
+    for (let i = 0; i < words.length; i += wordsPerLine) {
+      lines.push(words.slice(i, i + wordsPerLine).join(' '))
+    }
+    
+    return lines
+  }
+
   if (loading) {
     return (
       <div className="flex justify-center items-center h-64">
@@ -755,7 +769,9 @@ const ProjectsTab = memo(({
                             {project.name}
                           </div>
                           <div className="text-sm text-slate-500">
-                            {project.description || 'N/A'}
+                            {formatDescription(project.description).map((line, index) => (
+                              <div key={index}>{line}</div>
+                            ))}
                           </div>
                         </div>
                       </div>
@@ -1277,7 +1293,11 @@ const ProjectEmployeesModal = ({ project, employees, onClose }) => {
         <div className="flex justify-between items-center mb-6">
           <div>
             <h3 className="text-xl font-semibold text-slate-900">{project.name}</h3>
-            <p className="text-slate-600 mt-1">{project.description}</p>
+            <div className="text-slate-600 mt-1">
+              {formatDescription(project.description).map((line, index) => (
+                <div key={index}>{line}</div>
+              ))}
+            </div>
           </div>
           <button
             onClick={onClose}
