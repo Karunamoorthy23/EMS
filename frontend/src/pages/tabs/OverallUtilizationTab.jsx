@@ -170,6 +170,15 @@ const OverallUtilizationTab = memo(({
     return Math.floor(diff / oneWeek) + 1
   }
 
+  // Helper function to format date in local timezone (fixes timezone shift issue)
+  const formatDateLocal = (date) => {
+    if (!date) return ''
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
+  }
+
   // Helper function to check if a week is the current week
   const isCurrentWeek = (weekStart, weekEnd) => {
     const today = new Date()
@@ -1120,6 +1129,7 @@ const OverallUtilizationTab = memo(({
            setExpandedEmployees={setExpandedEmployees}
            setDeleteConfirmation={setDeleteConfirmation}
            getWeekNumber={getWeekNumber}
+           formatDateLocal={formatDateLocal}
            onSave={async (updatedAllocations) => {
              // Handle saving allocations
              await handleSaveAllocations(updatedAllocations)
@@ -1466,6 +1476,7 @@ const AllocationEditModal = ({
   setExpandedEmployees,
   setDeleteConfirmation,
   getWeekNumber,
+  formatDateLocal,
   onSave 
 }) => {
   const [allocations, setAllocations] = useState([])
@@ -1514,16 +1525,7 @@ const AllocationEditModal = ({
     }
   }
 
-  // Week utility functions (getWeekNumber is now passed as a prop from parent)
-
-  // Helper function to format date in local timezone (fixes timezone shift issue)
-  const formatDateLocal = (date) => {
-    if (!date) return ''
-    const year = date.getFullYear()
-    const month = String(date.getMonth() + 1).padStart(2, '0')
-    const day = String(date.getDate()).padStart(2, '0')
-    return `${year}-${month}-${day}`
-  }
+  // Week utility functions (getWeekNumber and formatDateLocal are now passed as props from parent)
 
   const getWeekStart = (date) => {
     const weekStart = new Date(date)
