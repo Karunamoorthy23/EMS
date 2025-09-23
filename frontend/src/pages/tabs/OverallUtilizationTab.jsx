@@ -1734,6 +1734,30 @@ const AllocationEditModal = ({
 
   // Handle adding allocation for general allocation modal (direct save)
   const handleAddGeneralAllocation = async () => {
+    // Validate all required fields
+    const missingFields = []
+    
+    if (!newAllocation.project_id) {
+      missingFields.push('Project')
+    }
+    if (!newAllocation.allocation_percentage || newAllocation.allocation_percentage <= 0) {
+      missingFields.push('Allocation %')
+    }
+    if (!selectedStartWeek) {
+      missingFields.push('Start Week')
+    }
+    if (!selectedEndWeek) {
+      missingFields.push('End Week')
+    }
+    if (!newAllocation.role) {
+      missingFields.push('Role')
+    }
+    
+    if (missingFields.length > 0) {
+      alert(`Please fill in all required fields: ${missingFields.join(', ')}`)
+      return
+    }
+    
     if (newAllocation.project_id && newAllocation.allocation_percentage && newAllocation.allocation_percentage > 0) {
       // Validate date range
       if (newAllocation.start_date && newAllocation.end_date) {
@@ -2893,7 +2917,7 @@ const AllocationEditModal = ({
              </button>
              <button
                onClick={handleAddGeneralAllocation}
-               disabled={!newAllocation.project_id || !newAllocation.allocation_percentage || newAllocation.allocation_percentage <= 0 || isSaving}
+               disabled={isSaving}
                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
              >
                {isSaving && (
