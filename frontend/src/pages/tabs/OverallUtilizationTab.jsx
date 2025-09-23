@@ -560,8 +560,8 @@ const OverallUtilizationTab = memo(({
                   project_id: allocation.project_id,
                   role: allocation.role,
                   allocation_percentage: allocation.original_allocation_percentage || allocation.allocation_percentage,
-                  start_date: originalStart.toISOString().split('T')[0],
-                  end_date: beforeEnd.toISOString().split('T')[0],
+                  start_date: formatDateLocal(originalStart),
+                  end_date: formatDateLocal(beforeEnd),
                   status: 'Active',
                   billable: allocation.billable
                 })
@@ -574,8 +574,8 @@ const OverallUtilizationTab = memo(({
               project_id: allocation.project_id,
               role: allocation.role,
               allocation_percentage: allocation.allocation_percentage,
-              start_date: weekStart.toISOString().split('T')[0],
-              end_date: weekEnd.toISOString().split('T')[0],
+              start_date: formatDateLocal(weekStart),
+              end_date: formatDateLocal(weekEnd),
               status: 'Active',
               billable: allocation.billable
             })
@@ -591,8 +591,8 @@ const OverallUtilizationTab = memo(({
                   project_id: allocation.project_id,
                   role: allocation.role,
                   allocation_percentage: allocation.original_allocation_percentage || allocation.allocation_percentage,
-                  start_date: afterStart.toISOString().split('T')[0],
-                  end_date: originalEnd.toISOString().split('T')[0],
+                  start_date: formatDateLocal(afterStart),
+                  end_date: formatDateLocal(originalEnd),
                   status: 'Active',
                   billable: allocation.billable
                 })
@@ -1503,10 +1503,10 @@ const AllocationEditModal = ({
     
     return {
       ...allocation,
-      start_date: intersectionStart.toISOString().split('T')[0], // Set to week-specific start date
-      end_date: intersectionEnd.toISOString().split('T')[0],     // Set to week-specific end date
-      week_start_date: intersectionStart.toISOString().split('T')[0],
-      week_end_date: intersectionEnd.toISOString().split('T')[0],
+      start_date: formatDateLocal(intersectionStart), // Set to week-specific start date
+      end_date: formatDateLocal(intersectionEnd),     // Set to week-specific end date
+      week_start_date: formatDateLocal(intersectionStart),
+      week_end_date: formatDateLocal(intersectionEnd),
       original_start_date: allocation.start_date,
       original_end_date: allocation.end_date,
       isPartialWeek: intersectionStart.getTime() !== allocationStart.getTime() || 
@@ -1515,6 +1515,15 @@ const AllocationEditModal = ({
   }
 
   // Week utility functions (getWeekNumber is now passed as a prop from parent)
+
+  // Helper function to format date in local timezone (fixes timezone shift issue)
+  const formatDateLocal = (date) => {
+    if (!date) return ''
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
+  }
 
   const getWeekStart = (date) => {
     const weekStart = new Date(date)
@@ -1580,13 +1589,13 @@ const AllocationEditModal = ({
       setSelectedStartWeek(week)
       setNewAllocation({
         ...newAllocation,
-        start_date: week.start.toISOString().split('T')[0]
+        start_date: formatDateLocal(week.start)
       })
     } else {
       setSelectedEndWeek(week)
       setNewAllocation({
         ...newAllocation,
-        end_date: week.end.toISOString().split('T')[0]
+        end_date: formatDateLocal(week.end)
       })
     }
   }
@@ -1656,8 +1665,8 @@ const AllocationEditModal = ({
       
       setNewAllocation(prev => ({
         ...prev,
-        start_date: weekStart ? weekStart.toISOString().split('T')[0] : '',
-        end_date: weekEnd ? weekEnd.toISOString().split('T')[0] : ''
+        start_date: weekStart ? formatDateLocal(weekStart) : '',
+        end_date: weekEnd ? formatDateLocal(weekEnd) : ''
       }))
     }
   }, [editingAllocation])
@@ -1697,8 +1706,8 @@ const AllocationEditModal = ({
         project_id: projectId,
         role: newAllocation.role || 'Team Member',
         allocation_percentage: parseInt(newAllocation.allocation_percentage),
-        start_date: newAllocation.start_date || (editingAllocation.weekStart ? editingAllocation.weekStart.toISOString().split('T')[0] : ''),
-        end_date: newAllocation.end_date || (editingAllocation.weekEnd ? editingAllocation.weekEnd.toISOString().split('T')[0] : ''),
+        start_date: newAllocation.start_date || (editingAllocation.weekStart ? formatDateLocal(editingAllocation.weekStart) : ''),
+        end_date: newAllocation.end_date || (editingAllocation.weekEnd ? formatDateLocal(editingAllocation.weekEnd) : ''),
         status: 'Active',
         billable: true,
         isPending: true // Flag to identify pending allocations
@@ -1712,8 +1721,8 @@ const AllocationEditModal = ({
         project_id: '',
         allocation_percentage: '',
         role: '',
-        start_date: editingAllocation.weekStart ? editingAllocation.weekStart.toISOString().split('T')[0] : '',
-        end_date: editingAllocation.weekEnd ? editingAllocation.weekEnd.toISOString().split('T')[0] : '',
+        start_date: editingAllocation.weekStart ? formatDateLocal(editingAllocation.weekStart) : '',
+        end_date: editingAllocation.weekEnd ? formatDateLocal(editingAllocation.weekEnd) : '',
         dynamicRange: ''
       })
       
@@ -1752,8 +1761,8 @@ const AllocationEditModal = ({
         }
 
         // Find existing allocations for the same project and employee that overlap with the new date range
-        const newStartDate = new Date(newAllocation.start_date || (selectedStartWeek ? selectedStartWeek.start.toISOString().split('T')[0] : ''))
-        const newEndDate = new Date(newAllocation.end_date || (selectedEndWeek ? selectedEndWeek.end.toISOString().split('T')[0] : ''))
+        const newStartDate = new Date(newAllocation.start_date || (selectedStartWeek ? formatDateLocal(selectedStartWeek.start) : ''))
+        const newEndDate = new Date(newAllocation.end_date || (selectedEndWeek ? formatDateLocal(selectedEndWeek.end) : ''))
         
         const existingAllocations = weeklyAllocations.filter(allocation => {
           if (allocation.employee_id !== editingAllocation.employeeId || 
@@ -1790,8 +1799,8 @@ const AllocationEditModal = ({
                 project_id: existingAllocation.project_id,
                 role: existingAllocation.role,
                 allocation_percentage: existingAllocation.allocation_percentage,
-                start_date: existingStartDate.toISOString().split('T')[0],
-                end_date: beforeEndDate.toISOString().split('T')[0],
+                start_date: formatDateLocal(existingStartDate),
+                end_date: formatDateLocal(beforeEndDate),
                 status: 'Active',
                 billable: existingAllocation.billable
               })
@@ -1809,8 +1818,8 @@ const AllocationEditModal = ({
                 project_id: existingAllocation.project_id,
                 role: existingAllocation.role,
                 allocation_percentage: existingAllocation.allocation_percentage,
-                start_date: afterStartDate.toISOString().split('T')[0],
-                end_date: existingEndDate.toISOString().split('T')[0],
+                start_date: formatDateLocal(afterStartDate),
+                end_date: formatDateLocal(existingEndDate),
                 status: 'Active',
                 billable: existingAllocation.billable
               })
@@ -1866,8 +1875,8 @@ const AllocationEditModal = ({
           console.log(`Processed ${totalDeleted} overlapping allocation(s), created ${totalCreated} new allocation(s)`)
         }
 
-        const startDate = newAllocation.start_date || (selectedStartWeek ? selectedStartWeek.start.toISOString().split('T')[0] : '')
-        const endDate = newAllocation.end_date || (selectedEndWeek ? selectedEndWeek.end.toISOString().split('T')[0] : '')
+        const startDate = newAllocation.start_date || (selectedStartWeek ? formatDateLocal(selectedStartWeek.start) : '')
+        const endDate = newAllocation.end_date || (selectedEndWeek ? formatDateLocal(selectedEndWeek.end) : '')
         
         const allocationPayload = {
           employee_id: editingAllocation.employeeId,
@@ -1994,8 +2003,8 @@ const AllocationEditModal = ({
               project_id: allocation.project_id,
               role: allocation.role,
               allocation_percentage: allocation.allocation_percentage,
-              start_date: originalStart.toISOString().split('T')[0],
-              end_date: beforeEnd.toISOString().split('T')[0],
+              start_date: formatDateLocal(originalStart),
+              end_date: formatDateLocal(beforeEnd),
               status: 'Active',
               billable: allocation.billable
             })
@@ -2020,8 +2029,8 @@ const AllocationEditModal = ({
               project_id: allocation.project_id,
               role: allocation.role,
               allocation_percentage: allocation.allocation_percentage,
-              start_date: afterStart.toISOString().split('T')[0],
-              end_date: originalEnd.toISOString().split('T')[0],
+              start_date: formatDateLocal(afterStart),
+              end_date: formatDateLocal(originalEnd),
               status: 'Active',
               billable: allocation.billable
             })
@@ -2421,8 +2430,8 @@ const AllocationEditModal = ({
             project_id: allocation.project_id,
             role: allocation.role,
             allocation_percentage: allocation.allocation_percentage,
-            start_date: originalStart.toISOString().split('T')[0],
-            end_date: beforeEnd.toISOString().split('T')[0],
+            start_date: formatDateLocal(originalStart),
+            end_date: formatDateLocal(beforeEnd),
             status: 'Active',
             billable: allocation.billable
           })
@@ -2435,8 +2444,8 @@ const AllocationEditModal = ({
         project_id: parseInt(editForm.project_id),
         role: editForm.role,
         allocation_percentage: parseInt(editForm.allocation_percentage),
-        start_date: weekStart.toISOString().split('T')[0],
-        end_date: weekEnd.toISOString().split('T')[0],
+        start_date: formatDateLocal(weekStart),
+        end_date: formatDateLocal(weekEnd),
         status: 'Active',
         billable: allocation.billable
       })
@@ -2452,8 +2461,8 @@ const AllocationEditModal = ({
             project_id: allocation.project_id,
             role: allocation.role,
             allocation_percentage: allocation.allocation_percentage,
-            start_date: afterStart.toISOString().split('T')[0],
-            end_date: originalEnd.toISOString().split('T')[0],
+            start_date: formatDateLocal(afterStart),
+            end_date: formatDateLocal(originalEnd),
             status: 'Active',
             billable: allocation.billable
           })
