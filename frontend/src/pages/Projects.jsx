@@ -665,8 +665,30 @@ const Projects = () => {
                             const allocations = employeeAllocations[employee.id] || []
                             
                             if (allocations.length > 0) {
-                              // Calculate total allocation for this employee
-                              const totalAllocation = allocations.reduce((sum, alloc) => {
+                              // Consolidate allocations by project - keep only the latest one for each project
+                              const consolidatedAllocations = allocations.reduce((acc, allocation) => {
+                                const existingAllocation = acc.find(accAlloc => accAlloc.project_id === allocation.project_id)
+                                
+                                if (!existingAllocation) {
+                                  // First allocation for this project
+                                  acc.push(allocation)
+                                } else {
+                                  // Compare start dates to keep the latest allocation
+                                  const existingDate = new Date(existingAllocation.start_date)
+                                  const currentDate = new Date(allocation.start_date)
+                                  
+                                  if (currentDate > existingDate) {
+                                    // Replace with newer allocation
+                                    const index = acc.findIndex(accAlloc => accAlloc.project_id === allocation.project_id)
+                                    acc[index] = allocation
+                                  }
+                                }
+                                
+                                return acc
+                              }, [])
+                              
+                              // Calculate total allocation for this employee using consolidated allocations
+                              const totalAllocation = consolidatedAllocations.reduce((sum, alloc) => {
                                 return sum + (alloc.allocation_percentage || 0)
                               }, 0)
 
