@@ -5,8 +5,13 @@ import os
 import urllib.parse
 from datetime import timedelta
 from dotenv import load_dotenv
+from google.cloud.sql.connector import Connector, IPTypes
+import pg8000
+import sqlalchemy
 
 load_dotenv()
+connector = Connector()
+
 
 class Config:
     """Base configuration class"""
@@ -33,12 +38,59 @@ class Config:
     FRONTEND_ORIGINS = os.getenv('FRONTEND_ORIGINS', 'http://localhost:3000,http://localhost:5173,https://employee-app-475124303668.us-central1.run.app').split(',')
     
     # Database settings
-    SQLALCHEMY_DATABASE_URI = os.getenv('DATABASE_URL') or (
-        f"{os.getenv('DB_DRIVER', 'postgresql')}://{os.getenv('DB_USER')}:"
-        f"{urllib.parse.quote_plus(os.getenv('DB_PASSWORD', ''))}@{os.getenv('DB_HOST')}/{os.getenv('DB_NAME')}"
-        if all([os.getenv('DB_USER'), os.getenv('DB_PASSWORD'), os.getenv('DB_HOST'), os.getenv('DB_NAME')])
-        else 'sqlite:///app.db'
-    )
+    # SQLALCHEMY_DATABASE_URI = os.getenv('DATABASE_URL') or (
+    #     f"{os.getenv('DB_DRIVER', 'postgresql')}://{os.getenv('DB_USER')}:"
+    #     f"{urllib.parse.quote_plus(os.getenv('DB_PASSWORD', ''))}@{os.getenv('DB_HOST')}/{os.getenv('DB_NAME')}"
+    #     if all([os.getenv('DB_USER'), os.getenv('DB_PASSWORD'), os.getenv('DB_HOST'), os.getenv('DB_NAME')])
+    #     else 'sqlite:///app.db'
+    # )
+
+    DB_USER = os.environ["DB_USER"] 
+    DB_PASSWORD = os.environ["DB_PASSWORD"]
+    DB_NAME = os.environ["DB_NAME"]
+    INSTANCE_CONNECTION_NAME = os.environ["INSTANCE_CONNECTION_NAME"]
+    DB_DRIVER = os.environ.get("DB_DRIVER", "postgresql")
+
+    
+    # Google Cloud SQL connection setup
+    # @staticmethod
+    # def getconn() -> pg8000.dbapi.Connection:
+    #     """Create a connection to Google Cloud SQL"""
+    #     connector = Connector()
+    #     # ip_type = IPTypes.PUBLIC
+        
+    #     conn: pg8000.dbapi.Connection = connector.connect(
+    #         Config.INSTANCE_CONNECTION_NAME,
+    #         "pg8000",
+    #         user=Config.DB_USER,
+    #         password=Config.DB_PASSWORD,
+    #         db=Config.DB_NAME,
+    #         # ip_type=ip_type,
+    #     )
+    #     return conn
+
+    @staticmethod
+    def getconn() -> pg8000.dbapi.Connection:
+        """Return a connection to Cloud SQL using pg8000"""
+        conn = connector.connect(
+            os.environ["INSTANCE_CONNECTION_NAME"],
+            "pg8000",
+            user=os.environ["DB_USER"],
+            password=os.environ["DB_PASSWORD"],
+            db=os.environ["DB_NAME"]
+        )
+        return conn
+    # Set the database URI to use the pool
+    SQLALCHEMY_DATABASE_URI = "postgresql+pg8000://"
+    SQLALCHEMY_ENGINE_OPTIONS = {
+        'creator': getconn,
+        'pool_size': 5,
+        'max_overflow': 2,
+        'pool_pre_ping': True,
+        'pool_recycle': 300,
+    }
+
+
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     
     # File upload settings
