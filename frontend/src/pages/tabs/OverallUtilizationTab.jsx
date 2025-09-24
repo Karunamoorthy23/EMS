@@ -1,4 +1,4 @@
-import React, { useState, useEffect, memo } from 'react'
+import React, { useState, useEffect, memo, useRef } from 'react'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getCookie } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
@@ -79,6 +79,7 @@ const OverallUtilizationTab = memo(({
   const [showCustomSelection, setShowCustomSelection] = useState(false)
   const [selectedEmployeeIds, setSelectedEmployeeIds] = useState(new Set())
   const [employeeSearchTerm, setEmployeeSearchTerm] = useState('')
+  const searchInputRef = useRef(null)
 
   // Helper function to show notifications
   const showNotification = (type, message) => {
@@ -768,6 +769,13 @@ const OverallUtilizationTab = memo(({
   const CustomSelectionModal = () => {
     if (!showCustomSelection) return null
 
+    // Focus the search input when modal opens
+    useEffect(() => {
+      if (showCustomSelection && searchInputRef.current) {
+        searchInputRef.current.focus()
+      }
+    }, [showCustomSelection])
+
     // Filter employees based on search term
     const filteredEmployeesForSelection = employees.filter(employee => {
       if (!employee || (!employee.first_name && !employee.last_name)) return false
@@ -823,11 +831,16 @@ const OverallUtilizationTab = memo(({
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
               </svg>
               <input
+                ref={searchInputRef}
                 type="text"
                 placeholder="Search employees..."
                 value={employeeSearchTerm}
                 onChange={(e) => setEmployeeSearchTerm(e.target.value)}
+                onKeyDown={(e) => e.stopPropagation()}
+                onKeyUp={(e) => e.stopPropagation()}
+                onKeyPress={(e) => e.stopPropagation()}
                 className="flex-1 outline-none text-sm"
+                autoFocus
               />
             </div>
           </div>
@@ -992,7 +1005,10 @@ const OverallUtilizationTab = memo(({
           <div className="flex items-center gap-4">
             {/* Custom Selection Button */}
             <button
-              onClick={() => setShowCustomSelection(true)}
+              onClick={() => {
+                setEmployeeSearchTerm('')
+                setShowCustomSelection(true)
+              }}
               className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
                 selectedEmployeeIds.size > 0
                   ? 'bg-blue-600 text-white border-blue-600'

@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useRef, useEffect } from 'react'
 
 const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm, filters }) => {
   const [expandedDepartments, setExpandedDepartments] = useState(new Set())
@@ -7,6 +7,7 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
   const [showCustomSelection, setShowCustomSelection] = useState(false)
   const [selectedEmployeeIds, setSelectedEmployeeIds] = useState(new Set())
   const [employeeSearchTerm, setEmployeeSearchTerm] = useState('')
+  const searchInputRef = useRef(null)
 
   // Get current week date range
   const getCurrentWeekRange = () => {
@@ -422,6 +423,13 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
   const CustomSelectionModal = () => {
     if (!showCustomSelection) return null
 
+    // Focus the search input when modal opens
+    useEffect(() => {
+      if (showCustomSelection && searchInputRef.current) {
+        searchInputRef.current.focus()
+      }
+    }, [showCustomSelection])
+
     // Filter employees based on search term
     const filteredEmployeesForSelection = employees.filter(employee => {
       if (!employee || (!employee.first_name && !employee.last_name)) return false
@@ -477,11 +485,16 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
               </svg>
               <input
+                ref={searchInputRef}
                 type="text"
                 placeholder="Search employees..."
                 value={employeeSearchTerm}
                 onChange={(e) => setEmployeeSearchTerm(e.target.value)}
+                onKeyDown={(e) => e.stopPropagation()}
+                onKeyUp={(e) => e.stopPropagation()}
+                onKeyPress={(e) => e.stopPropagation()}
                 className="flex-1 outline-none text-sm"
+                autoFocus
               />
             </div>
           </div>
@@ -610,7 +623,10 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
               <div className="flex gap-2">
                 {/* Custom Selection Button */}
                 <button
-                  onClick={() => setShowCustomSelection(true)}
+                  onClick={() => {
+                    setEmployeeSearchTerm('')
+                    setShowCustomSelection(true)
+                  }}
                   className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
                     selectedEmployeeIds.size > 0
                       ? 'bg-blue-600 text-white border-blue-600'
