@@ -480,7 +480,7 @@ const Projects = () => {
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
             </svg>
-            Utilization Forecast
+            Allocations
           </button>
 
           {/* Current Allocations Tab */}
@@ -495,7 +495,7 @@ const Projects = () => {
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
             </svg>
-            Current Allocations
+            This Week
           </button>
 
           {/* 6-week View Tab */}
@@ -510,7 +510,7 @@ const Projects = () => {
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
             </svg>
-            6-week View
+            6-weeks
           </button>
 
           {/* Allocation Analysis(TBD) Tab */}
@@ -876,6 +876,21 @@ const Projects = () => {
                         <option value="allocated">Allocated</option>
                       </select>
                     </div>
+
+                    {/* Project Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Project</label>
+                      <select 
+                        value={filters.project}
+                        onChange={(e) => setFilters({...filters, project: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Projects</option>
+                        {projects.map(project => (
+                          <option key={project.id} value={project.id}>{project.name}</option>
+                        ))}
+                      </select>
+                    </div>
                   </>
                 )}
 
@@ -915,20 +930,17 @@ const Projects = () => {
                       </select>
                     </div>
 
-                    {/* Utilization Level Filter */}
+                    {/* Allocation Status Filter */}
                     <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Utilization Level</label>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Allocation Status</label>
                       <select 
-                        value={filters.utilization}
-                        onChange={(e) => setFilters({...filters, utilization: e.target.value})}
+                        value={filters.allocation_status}
+                        onChange={(e) => setFilters({...filters, allocation_status: e.target.value})}
                         className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                       >
-                        <option value="">All Levels</option>
-                        <option value="available">Available (0-40%)</option>
-                        <option value="low">Low (40-60%)</option>
-                        <option value="medium">Medium (60-80%)</option>
-                        <option value="high">High (80-100%)</option>
-                        <option value="over">Over-allocated (100%+)</option>
+                        <option value="">All Status</option>
+                        <option value="Available">Available</option>
+                        <option value="Allocated">Allocated</option>
                       </select>
                     </div>
 
