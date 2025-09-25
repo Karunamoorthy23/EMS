@@ -644,7 +644,7 @@ const ProjectsTab = memo(({
 
   // Format description to limit words per line
   const formatDescription = (description, wordsPerLine = 10) => {
-    if (!description) return 'N/A'
+    if (!description) return ['N/A']
     
     const words = description.split(' ')
     const lines = []
