@@ -268,20 +268,67 @@ const EmployeeDirectory = ({
     setSortConfig({ key, direction })
   }
 
+  // Get all active projects for an employee (for export purposes)
+  const getEmployeeAllActiveProjects = (employeeId) => {
+    if (!weeklyAllocations || !Array.isArray(weeklyAllocations)) return []
+    
+    const employeeAllocations = weeklyAllocations.filter(
+      alloc => alloc.employee_id === employeeId && 
+                alloc.status === 'Active'
+    )
+    
+    // Get unique projects with their allocation percentages
+    const projectMap = new Map()
+    employeeAllocations.forEach(allocation => {
+      const projectId = allocation.project_id
+      const project = projects.find(p => p.id === projectId)
+      if (project) {
+        if (projectMap.has(projectId)) {
+          // Add to existing allocation percentage
+          projectMap.get(projectId).allocation_percentage += allocation.allocation_percentage || 0
+        } else {
+          projectMap.set(projectId, {
+            ...project,
+            allocation_percentage: allocation.allocation_percentage || 0
+          })
+        }
+      }
+    })
+    
+    return Array.from(projectMap.values())
+  }
+
   // Handle export functionality
   const handleExport = () => {
-    const exportData = filteredAndSortedEmployees.map(employee => ({
-      'Employee ID': employee.employee_id || employee.employeeId || employee.id,
-      'Name': `${employee.first_name || employee.firstName || ''} ${employee.last_name || employee.lastName || ''}`.trim(),
-      'Email': employee.email || 'N/A',
-      'Department': employee.department || 'N/A',
-      'Role': employee.designation || employee.title || 'N/A',
-      'Manager': 'N/A',
-      'Billing Rate': '$0/hr',
-      'Skills': 'N/A',
-      'Projects': 'N/A',
-      'Status': 'Active'
-    }))
+    console.log('Export data debug:', {
+      weeklyAllocations: weeklyAllocations?.length || 0,
+      projects: projects?.length || 0,
+      employees: filteredAndSortedEmployees?.length || 0
+    })
+    
+    const exportData = filteredAndSortedEmployees.map(employee => {
+      // Get all active projects for this employee (not just current week)
+      const activeProjects = getEmployeeAllActiveProjects(employee.id)
+      const projectNames = activeProjects.map(p => p.name).join('; ')
+      
+      console.log(`Employee ${employee.id} (${employee.first_name} ${employee.last_name}):`, {
+        activeProjects: activeProjects.length,
+        projectNames: projectNames || 'No projects'
+      })
+      
+      return {
+        'Employee ID': employee.employee_id || employee.employeeId || employee.id,
+        'Name': `${employee.first_name || employee.firstName || ''} ${employee.last_name || employee.lastName || ''}`.trim(),
+        'Email': employee.email || 'N/A',
+        'Department': employee.department || 'N/A',
+        'Role': employee.designation || employee.title || 'N/A',
+        'Manager': employee.reporting_manager_name || 'N/A',
+        'Billing Rate': employee.billing_rate_per_hour ? `$${employee.billing_rate_per_hour}/hr` : 'N/A',
+        'Skills': 'N/A',
+        'Projects': projectNames || 'N/A',
+        'Status': employee.employee_status || 'N/A'
+      }
+    })
 
     // Convert to CSV
     const headers = Object.keys(exportData[0] || {})
