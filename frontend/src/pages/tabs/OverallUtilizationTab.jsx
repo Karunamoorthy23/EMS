@@ -959,6 +959,26 @@ const OverallUtilizationTab = memo(({
               </div>
             </div>
             
+            {/* Allocation Period Warning */}
+            {deleteConfirmation.allocation && (
+              <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <svg className="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                  </svg>
+                  <span className="font-medium text-red-900">Allocation Period</span>
+                </div>
+                <p className="text-sm text-red-700">
+                  This will delete the entire allocation period: <strong>
+                    {new Date(deleteConfirmation.allocation.start_date).toLocaleDateString()} to {new Date(deleteConfirmation.allocation.end_date).toLocaleDateString()}
+                  </strong>
+                </p>
+                <p className="text-xs text-red-600 mt-1">
+                  All weeks in this period will be removed.
+                </p>
+              </div>
+            )}
+            
             <p className="text-gray-700 mb-6">
               Are you sure you want to delete this allocation? This will set the allocation status to inactive.
             </p>
@@ -3016,7 +3036,7 @@ const AllocationEditModal = ({
                            </button>
                            <button
                              onClick={() => {
-                               // Show delete confirmation popup instead of alert
+                               // Show delete confirmation popup with allocation period warning
                                setDeleteConfirmation({
                                  onConfirm: async () => {
                                    setIsDeletingAllocation(true)
@@ -3066,7 +3086,8 @@ const AllocationEditModal = ({
                                    } finally {
                                      setIsDeletingAllocation(false)
                                    }
-                                 }
+                                 },
+                                 allocation: allocation // Pass allocation data for the confirmation message
                                })
                              }}
                              disabled={isDeletingAllocation}
