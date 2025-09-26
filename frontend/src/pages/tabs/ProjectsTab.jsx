@@ -1003,21 +1003,23 @@ const ProjectsTab = memo(({
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Start Date <span className="text-red-500">*</span></label>
                   <input
                     type="date"
                     value={newProject.start_date}
                     onChange={(e) => setNewProject({...newProject, start_date: e.target.value})}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">End Date</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">End Date <span className="text-red-500">*</span></label>
                   <input
                     type="date"
                     value={newProject.end_date}
                     onChange={(e) => setNewProject({...newProject, end_date: e.target.value})}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
                   />
                 </div>
               </div>
@@ -1034,7 +1036,7 @@ const ProjectsTab = memo(({
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Total Budget ($)</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Total Budget ($) <span className="text-red-500">*</span></label>
                   <input
                     type="number"
                     min="0"
@@ -1043,10 +1045,11 @@ const ProjectsTab = memo(({
                     onChange={(e) => setNewProject({...newProject, budget: parseFloat(e.target.value) || ''})}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="Enter total budget"
+                    required
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Spent Budget ($)</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Spent Budget ($) <span className="text-red-500">*</span></label>
                   <input
                     type="number"
                     min="0"
@@ -1055,6 +1058,7 @@ const ProjectsTab = memo(({
                     onChange={(e) => setNewProject({...newProject, spent_budget: parseFloat(e.target.value) || 0})}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="Enter spent amount"
+                    required
                   />
                 </div>
               </div>
@@ -1176,21 +1180,23 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Start Date <span className="text-red-500">*</span></label>
               <input
                 type="date"
                 value={editData.start_date}
                 onChange={(e) => setEditData({...editData, start_date: e.target.value})}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                required
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">End Date</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">End Date <span className="text-red-500">*</span></label>
               <input
                 type="date"
                 value={editData.end_date}
                 onChange={(e) => setEditData({...editData, end_date: e.target.value})}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                required
               />
             </div>
           </div>
@@ -1219,7 +1225,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Total Budget ($)</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Total Budget ($) <span className="text-red-500">*</span></label>
               <input
                 type="number"
                 min="0"
@@ -1228,10 +1234,11 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                 onChange={(e) => setEditData({...editData, budget: parseFloat(e.target.value) || ''})}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="Enter total budget"
+                required
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Spent Budget ($)</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Spent Budget ($) <span className="text-red-500">*</span></label>
               <input
                 type="number"
                 min="0"
@@ -1240,6 +1247,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                 onChange={(e) => setEditData({...editData, spent_budget: parseFloat(e.target.value) || 0})}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="Enter spent amount"
+                required
               />
             </div>
           </div>
