@@ -67,7 +67,7 @@ def create_project():
             }), 400
         
         # Validate required fields
-        required_fields = ['name', 'start_date']
+        required_fields = ['name']
         for field in required_fields:
             if not data.get(field):
                 return jsonify({
@@ -84,13 +84,35 @@ def create_project():
                     'code': 'PROJECT_MANAGER_NOT_FOUND'
                 }), 404
         
+        # Parse start_date - handle 'N/A' or empty values
+        start_date = None
+        if data.get('start_date') and data['start_date'].strip() and data['start_date'] != 'N/A':
+            try:
+                start_date = datetime.strptime(data['start_date'], '%Y-%m-%d').date()
+            except ValueError:
+                return jsonify({
+                    'error': 'Invalid start_date format. Expected YYYY-MM-DD or N/A',
+                    'code': 'INVALID_START_DATE_FORMAT'
+                }), 400
+        
+        # Parse end_date - handle 'N/A' or empty values
+        end_date = None
+        if data.get('end_date') and data['end_date'].strip() and data['end_date'] != 'N/A':
+            try:
+                end_date = datetime.strptime(data['end_date'], '%Y-%m-%d').date()
+            except ValueError:
+                return jsonify({
+                    'error': 'Invalid end_date format. Expected YYYY-MM-DD or N/A',
+                    'code': 'INVALID_END_DATE_FORMAT'
+                }), 400
+
         # Create project
         project = Project(
             name=data['name'],
             description=data.get('description'),
             status=data.get('status', 'Planning'),
-            start_date=datetime.strptime(data['start_date'], '%Y-%m-%d').date(),
-            end_date=datetime.strptime(data['end_date'], '%Y-%m-%d').date() if data.get('end_date') and data['end_date'].strip() else None,
+            start_date=start_date,
+            end_date=end_date,
             estimated_team_size=data.get('estimated_team_size', 1),
             progress_percentage=data.get('progress_percentage', 0),
             budget=data.get('budget'),

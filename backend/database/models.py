@@ -157,7 +157,7 @@ class Project(db.Model):
     name = db.Column(db.String(255), nullable=False)
     description = db.Column(db.Text, nullable=True)
     status = db.Column(db.String(50), nullable=False, default='Planning')
-    start_date = db.Column(db.Date, nullable=False)
+    start_date = db.Column(db.Date, nullable=True)
     end_date = db.Column(db.Date, nullable=True)
     estimated_team_size = db.Column(db.Integer, default=1)
     progress_percentage = db.Column(db.Integer, default=0)
