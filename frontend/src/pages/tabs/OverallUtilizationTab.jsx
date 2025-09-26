@@ -2979,14 +2979,19 @@ const AllocationEditModal = ({
                   
                   // Create month keys for the date range
                   const currentDate = new Date(startDate)
+                  // Start from the first day of the month containing the start date
+                  currentDate.setDate(1)
+                  
                   while (currentDate <= endDate) {
                     const monthKey = currentDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
                     if (!groups[monthKey]) {
                       groups[monthKey] = []
                     }
                     groups[monthKey].push(allocation)
+                    
+                    // Move to the first day of the next month
                     currentDate.setMonth(currentDate.getMonth() + 1)
-                    currentDate.setDate(1) // Reset to first day of month
+                    currentDate.setDate(1)
                   }
                   
                   return groups
