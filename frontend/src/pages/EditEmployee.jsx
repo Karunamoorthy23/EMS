@@ -218,7 +218,7 @@ const EditEmployee = () => {
             </div>
             <div className="flex items-center gap-2 text-sm">
               <span className="text-slate-500 font-medium">Employee ID:</span>
-              <span className="text-slate-900 font-semibold font-mono">{employee.id}</span>
+              <span className="text-slate-900 font-semibold font-mono">{employee.employee_id}</span>
             </div>
           </div>
           
@@ -296,7 +296,7 @@ const EditEmployee = () => {
                     className="input-field"
                   />
                 </div>
-                <div>
+                {/* <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-2">Address</label>
                   <input 
                     type="text" 
@@ -305,7 +305,7 @@ const EditEmployee = () => {
                     onChange={handleInputChange}
                     className="input-field"
                   />
-                </div>
+                </div> */}
               </div>
             </div>
 
@@ -320,18 +320,18 @@ const EditEmployee = () => {
                 <h2 className="section-title">Job Information</h2>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
+                <div>Title
                   <label className="block text-sm font-semibold text-slate-700 mb-2">Employee ID</label>
                   <input 
                     type="text" 
-                    value={employee.id}
+                    value={employee.employee_id}
                     className="input-field bg-slate-100 font-mono font-semibold text-slate-600" 
                     disabled 
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-2">
-                    Title <span className="text-red-500">*</span>
+                    Role <span className="text-red-500">*</span>
                   </label>
                   <input 
                     type="text" 
@@ -405,6 +405,7 @@ const EditEmployee = () => {
                     onChange={handleInputChange}
                     className="select-field"
                   >
+                    <option value="">Select employment type</option>
                     <option value="Full-time">Full-time</option>
                     <option value="Part-time">Part-time</option>
                     <option value="Contract">Contract</option>
@@ -423,7 +424,7 @@ const EditEmployee = () => {
                     className="input-field"
                   />
                 </div>
-                <div>
+                {/* <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-2">Salary</label>
                   <input 
                     type="text" 
@@ -432,7 +433,7 @@ const EditEmployee = () => {
                     onChange={handleInputChange}
                     className="input-field"
                   />
-                </div>
+                </div> */}
               </div>
             </div>
 
