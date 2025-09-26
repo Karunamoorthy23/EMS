@@ -1279,7 +1279,7 @@ const EmployeeDirectory = ({
                   
                   {/* Title/Designation */}
                   <div>
-                    <label className="block text-sm font-medium text-slate-600">Title</label>
+                    <label className="block text-sm font-medium text-slate-600">Role</label>
                     {isEditing ? (
                       <input
                         type="text"
