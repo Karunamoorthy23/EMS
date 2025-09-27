@@ -66,7 +66,9 @@ const Projects = () => {
     time_period: '',
     efficiency: '',
     analysis_type: '',
-    metric: ''
+    metric: '',
+    // Utilization filters
+    utilization_percentage: ''
   })
 
   // Shared state for all tabs
@@ -958,6 +960,23 @@ const Projects = () => {
                         ))}
                       </select>
                     </div>
+
+                    {/* Utilization Percentage Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Utilization Percentage</label>
+                      <select 
+                        value={filters.utilization_percentage}
+                        onChange={(e) => setFilters({...filters, utilization_percentage: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Ranges</option>
+                        <option value="0-25">0–25%</option>
+                        <option value="26-50">26–50%</option>
+                        <option value="51-75">51–75%</option>
+                        <option value="76-100">76–100%</option>
+                        <option value="100+">100+%</option>
+                      </select>
+                    </div>
                   </>
                 )}
 
@@ -1036,7 +1055,8 @@ const Projects = () => {
                     status: '', department: '', project_manager: '',
                     role: '', allocation_status: '', project: '',
                     resource_type: '', utilization: '', availability: '', skill_level: '',
-                    time_period: '', efficiency: '', analysis_type: '', metric: ''
+                    time_period: '', efficiency: '', analysis_type: '', metric: '',
+                    utilization_percentage: ''
                   })}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
                 >

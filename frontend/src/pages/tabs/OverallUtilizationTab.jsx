@@ -117,6 +117,9 @@ const OverallUtilizationTab = memo(({
     const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
     
     try {
+      // Employee status filter - only show active employees
+      const isActiveEmployee = (employee.employee_status || 'Active') === 'Active'
+      
       // Custom employee selection filter - if employees are selected, only show those
       const matchesCustomSelection = selectedEmployeeIds.size === 0 || selectedEmployeeIds.has(employee.id)
       
@@ -156,7 +159,46 @@ const OverallUtilizationTab = memo(({
           allocation && allocation.employee_id === employee.id && allocation.project_id === parseInt(filters.project)
         )
       
-      return matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject
+      // Utilization percentage filter
+      const matchesUtilizationPercentage = !filters.utilization_percentage || (() => {
+        // Calculate total allocation for the employee
+        const employeeAllocations = weeklyAllocations.filter(allocation => 
+          allocation && allocation.employee_id === employee.id && allocation.status === 'Active'
+        )
+        
+        // Group allocations by project to avoid double counting
+        const projectAllocations = {}
+        employeeAllocations.forEach(allocation => {
+          const projectId = allocation.project_id
+          if (!projectAllocations[projectId] || 
+              new Date(allocation.start_date) > new Date(projectAllocations[projectId].start_date)) {
+            projectAllocations[projectId] = allocation
+          }
+        })
+        
+        // Calculate total utilization percentage
+        const totalUtilization = Object.values(projectAllocations).reduce((total, allocation) => {
+          return total + (allocation.allocation_percentage || 0)
+        }, 0)
+        
+        // Check if total utilization matches the selected range
+        switch (filters.utilization_percentage) {
+          case '0-25':
+            return totalUtilization >= 0 && totalUtilization <= 25
+          case '26-50':
+            return totalUtilization >= 26 && totalUtilization <= 50
+          case '51-75':
+            return totalUtilization >= 51 && totalUtilization <= 75
+          case '76-100':
+            return totalUtilization >= 76 && totalUtilization <= 100
+          case '100+':
+            return totalUtilization > 100
+          default:
+            return true
+        }
+      })()
+      
+      return isActiveEmployee && matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesUtilizationPercentage
     } catch (error) {
       console.error('Error filtering employee:', employee, error)
       return false
@@ -776,9 +818,14 @@ const OverallUtilizationTab = memo(({
       }
     }, [showCustomSelection])
 
-    // Filter employees based on search term
+    // Filter employees based on search term and status
     const filteredEmployeesForSelection = employees.filter(employee => {
       if (!employee || (!employee.first_name && !employee.last_name)) return false
+      
+      // Only show active employees
+      const isActiveEmployee = (employee.employee_status || 'Active') === 'Active'
+      if (!isActiveEmployee) return false
+      
       const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
       return !employeeSearchTerm || fullName.toLowerCase().includes(employeeSearchTerm.toLowerCase())
     })
