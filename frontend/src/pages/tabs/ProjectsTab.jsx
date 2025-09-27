@@ -52,6 +52,10 @@ const ProjectsTab = memo(({
   const [creatingProject, setCreatingProject] = useState(false)
   const [updatingProject, setUpdatingProject] = useState(false)
   const [deletingProject, setDeletingProject] = useState(false)
+  const [movingProject, setMovingProject] = useState(false)
+  
+  // State for managing active/archived tabs
+  const [activeTab, setActiveTab] = useState('active') // 'active' or 'archive'
 
   // Calculate average utilization for a project
   const calculateProjectAvgUtilization = (projectId) => {
@@ -432,7 +436,8 @@ const ProjectsTab = memo(({
         progress_percentage: newProject.progress_percentage || 0,
         budget: newProject.budget || null,
         spent_budget: newProject.spent_budget || 0,
-        project_manager_id: newProject.project_manager_id || null
+        project_manager_id: newProject.project_manager_id || null,
+        project_tab: 'active' // New projects are always created as active
       }
 
       console.log('Sending project data:', projectData)
@@ -553,6 +558,42 @@ const ProjectsTab = memo(({
     }
   }
 
+  const handleMoveProject = async (projectId, newTab) => {
+    const token = getCookie(TOKEN)
+    if (!token) {
+      console.error('Authentication token not found')
+      return
+    }
+
+    setMovingProject(true)
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/projects/${projectId}/move`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ project_tab: newTab })
+      })
+      
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        console.error('Move project failed:', errorData)
+        throw new Error(errorData.error || 'Failed to move project')
+      }
+      
+      // Refresh projects data without page refresh
+      if (fetchProjects) {
+        await fetchProjects()
+      }
+    } catch (err) {
+      console.error('Error moving project:', err)
+      alert(`Error moving project: ${err.message}`)
+    } finally {
+      setMovingProject(false)
+    }
+  }
+
   const handleProjectClick = async (project) => {
     // Validate project before processing
     if (!project || !project.id) {
@@ -607,11 +648,16 @@ const ProjectsTab = memo(({
   }
 
 
-  // Filter projects based on search term, status, and additional filters
+
+  // Filter projects based on search term, status, additional filters, and project tab
   const filteredProjects = projects.filter(project => {
     const matchesSearch = project.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          (project.description && project.description.toLowerCase().includes(searchTerm.toLowerCase()))
     const matchesStatus = statusFilter === 'All' || project.status === statusFilter
+    
+    // Handle project_tab filtering - if project_tab is not set, treat as 'active' for backward compatibility
+    const projectTab = project.project_tab || 'active'
+    const matchesProjectTab = projectTab === activeTab
     
     // Additional filters - fix the filter logic
     const matchesDepartment = !filters.department || project.department === filters.department
@@ -624,7 +670,7 @@ const ProjectsTab = memo(({
     // Date range filters
     const matchesDateRange = true // Will implement date range filtering if needed
     
-    return matchesSearch && matchesStatus && matchesDepartment && matchesProjectManager && matchesFilterStatus && matchesDateRange
+    return matchesSearch && matchesStatus && matchesProjectTab && matchesDepartment && matchesProjectManager && matchesFilterStatus && matchesDateRange
   })
 
   // Get project statistics
@@ -632,6 +678,10 @@ const ProjectsTab = memo(({
   const activeProjects = projects.filter(p => p.status === 'Active').length
   const planningProjects = projects.filter(p => p.status === 'Planning').length
   const completedProjects = projects.filter(p => p.status === 'Completed').length
+  
+  // Get tab-based statistics - handle backward compatibility for projects without project_tab
+  const activeTabProjects = projects.filter(p => (p.project_tab || 'active') === 'active').length
+  const archivedTabProjects = projects.filter(p => p.project_tab === 'archive').length
 
   // Calculate budget statistics from actual database values
   const totalBudget = projects.reduce((sum, project) => {
@@ -708,10 +758,39 @@ const ProjectsTab = memo(({
       {/* View-specific Header */}
       <div className="px-6 py-4 border-b border-slate-200">
         <div className="flex justify-between items-center">
-          <h2 className="text-xl font-semibold text-slate-900">Active Projects ({filteredProjects.length} projects)</h2>
+          <div className="flex items-center gap-6">
+            <h2 className="text-xl font-semibold text-slate-900">
+              {activeTab === 'active' ? 'Active' : 'Archived'} Projects ({filteredProjects.length} projects)
+            </h2>
+            
+            {/* Tab Navigation */}
+            <div className="flex bg-slate-100 rounded-lg p-1">
+              <button
+                onClick={() => setActiveTab('active')}
+                className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                  activeTab === 'active'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Active ({activeTabProjects})
+              </button>
+              <button
+                onClick={() => setActiveTab('archive')}
+                className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                  activeTab === 'archive'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Archived ({archivedTabProjects})
+              </button>
+            </div>
+          </div>
+          
           <button
             onClick={() => setShowCreateModal(true)}
-            disabled={creatingProject || updatingProject || deletingProject}
+            disabled={creatingProject || updatingProject || deletingProject || movingProject}
             className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {creatingProject ? (
@@ -875,7 +954,7 @@ const ProjectsTab = memo(({
                             e.stopPropagation()
                             handleEditProject(project)
                           }}
-                          disabled={updatingProject || deletingProject}
+                          disabled={updatingProject || deletingProject || movingProject}
                           className="text-blue-600 hover:text-blue-900 disabled:opacity-50 disabled:cursor-not-allowed"
                           title="Edit Project"
                         >
@@ -887,12 +966,56 @@ const ProjectsTab = memo(({
                             </svg>
                           )}
                         </button>
+                        
+                        {/* Move to Archive/Restore Button */}
+                        {activeTab === 'active' ? (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              if (window.confirm('Are you sure you want to archive this project?')) {
+                                handleMoveProject(project.id, 'archive')
+                              }
+                            }}
+                            disabled={updatingProject || deletingProject || movingProject}
+                            className="text-orange-600 hover:text-orange-900 disabled:opacity-50 disabled:cursor-not-allowed"
+                            title="Archive Project"
+                          >
+                            {movingProject ? (
+                              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-orange-600"></div>
+                            ) : (
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 8l6 6m0 0l6-6m-6 6V4"/>
+                              </svg>
+                            )}
+                          </button>
+                        ) : (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              if (window.confirm('Are you sure you want to restore this project to active?')) {
+                                handleMoveProject(project.id, 'active')
+                              }
+                            }}
+                            disabled={updatingProject || deletingProject || movingProject}
+                            className="text-green-600 hover:text-green-900 disabled:opacity-50 disabled:cursor-not-allowed"
+                            title="Restore Project"
+                          >
+                            {movingProject ? (
+                              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-green-600"></div>
+                            ) : (
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                              </svg>
+                            )}
+                          </button>
+                        )}
+                        
                         <button
                           onClick={(e) => {
                             e.stopPropagation()
                             handleDeleteProject(project.id)
                           }}
-                          disabled={updatingProject || deletingProject}
+                          disabled={updatingProject || deletingProject || movingProject}
                           className="text-red-600 hover:text-red-900 disabled:opacity-50 disabled:cursor-not-allowed"
                           title="Delete Project"
                         >
@@ -955,13 +1078,17 @@ const ProjectsTab = memo(({
             <svg className="mx-auto h-12 w-12 text-slate-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
             </svg>
-            <h3 className="text-lg font-medium text-slate-900 mb-2">No projects found</h3>
+            <h3 className="text-lg font-medium text-slate-900 mb-2">
+              {activeTab === 'active' ? 'No active projects found' : 'No archived projects found'}
+            </h3>
             <p className="text-slate-500 mb-4">
               {searchTerm || statusFilter !== 'All' 
                 ? 'Try adjusting your search or filter criteria.' 
-                : 'Get started by creating your first project.'}
+                : activeTab === 'active' 
+                  ? 'Get started by creating your first project.'
+                  : 'No projects have been archived yet.'}
             </p>
-            {!searchTerm && statusFilter === 'All' && (
+            {!searchTerm && statusFilter === 'All' && activeTab === 'active' && (
               <button
                 onClick={() => setShowCreateModal(true)}
                 className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"

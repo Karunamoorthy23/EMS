@@ -18,6 +18,7 @@ def get_projects():
         # Query parameters for filtering
         status = request.args.get('status')
         project_manager_id = request.args.get('project_manager_id')
+        project_tab = request.args.get('project_tab')  # No default - return all projects if not specified
         
         query = Project.query
         
@@ -25,6 +26,8 @@ def get_projects():
             query = query.filter(Project.status == status)
         if project_manager_id:
             query = query.filter(Project.project_manager_id == project_manager_id)
+        if project_tab:
+            query = query.filter(Project.project_tab == project_tab)
         
         projects = query.order_by(Project.created_at.desc()).all()
         
@@ -120,7 +123,8 @@ def create_project():
             project_manager_id=data.get('project_manager_id'),
             client=data.get('client'),
             spent_budget=data.get('spent_budget'),
-            project_type=data.get('project_type')
+            project_type=data.get('project_type'),
+            project_tab=data.get('project_tab', 'active')
         )
         
         db.session.add(project)
@@ -368,6 +372,46 @@ def get_project_team(project_id):
             'details': error_msg if logger.level <= logging.DEBUG else None
         }), 500
 
+@project_bp.route('/<int:project_id>/move', methods=['PUT'])
+@jwt_required()
+def move_project(project_id):
+    """Move a project between active and archived tabs"""
+    try:
+        project = Project.query.get_or_404(project_id)
+        data = request.get_json()
+        
+        if not data or 'project_tab' not in data:
+            return jsonify({
+                'error': 'project_tab is required',
+                'code': 'MISSING_PROJECT_TAB'
+            }), 400
+        
+        new_tab = data['project_tab']
+        if new_tab not in ['active', 'archive']:
+            return jsonify({
+                'error': 'project_tab must be either "active" or "archive"',
+                'code': 'INVALID_PROJECT_TAB'
+            }), 400
+        
+        # Update project tab
+        project.project_tab = new_tab
+        db.session.commit()
+        
+        logger.info(f'Project {project_id} moved to {new_tab} tab')
+        
+        return jsonify({
+            'message': f'Project moved to {new_tab} tab successfully',
+            'project': project.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error moving project {project_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error moving project',
+            'code': 'MOVE_ERROR'
+        }), 500
+
 @project_bp.route('/stats', methods=['GET'])
 @jwt_required()
 def get_project_stats():
@@ -384,6 +428,10 @@ def get_project_stats():
         medium_priority = Project.query.filter(Project.priority == 'Medium').count()
         low_priority = Project.query.filter(Project.priority == 'Low').count()
         
+        # Get projects by tab
+        active_tab_projects = Project.query.filter(Project.project_tab == 'active').count()
+        archived_tab_projects = Project.query.filter(Project.project_tab == 'archive').count()
+        
         return jsonify({
             'total_projects': total_projects,
             'active_projects': active_projects,
@@ -392,7 +440,9 @@ def get_project_stats():
             'on_hold_projects': on_hold_projects,
             'high_priority_projects': high_priority,
             'medium_priority_projects': medium_priority,
-            'low_priority_projects': low_priority
+            'low_priority_projects': low_priority,
+            'active_tab_projects': active_tab_projects,
+            'archived_tab_projects': archived_tab_projects
         })
     except Exception as e:
         logger.error(f'Error fetching project stats: {str(e)}')

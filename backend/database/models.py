@@ -169,6 +169,7 @@ class Project(db.Model):
     client = db.Column(db.String(100), nullable=True)  # Client/customer name
     spent_budget = db.Column(db.Numeric(12, 2), nullable=True)  # Amount already spent
     project_type = db.Column(db.String(50), nullable=True)  # Type of project
+    project_tab = db.Column(db.String(20), nullable=False, default='active')  # active or archive
     
     # System fields
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -194,6 +195,7 @@ class Project(db.Model):
             'client': self.client,
             'spent_budget': float(self.spent_budget) if self.spent_budget else None,
             'project_type': self.project_type,
+            'project_tab': self.project_tab or 'active',
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }

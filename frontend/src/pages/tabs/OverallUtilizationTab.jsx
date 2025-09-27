@@ -117,6 +117,9 @@ const OverallUtilizationTab = memo(({
     const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
     
     try {
+      // Employee status filter - only show active employees
+      const isActiveEmployee = (employee.employee_status || 'Active') === 'Active'
+      
       // Custom employee selection filter - if employees are selected, only show those
       const matchesCustomSelection = selectedEmployeeIds.size === 0 || selectedEmployeeIds.has(employee.id)
       
@@ -156,7 +159,46 @@ const OverallUtilizationTab = memo(({
           allocation && allocation.employee_id === employee.id && allocation.project_id === parseInt(filters.project)
         )
       
-      return matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject
+      // Utilization percentage filter
+      const matchesUtilizationPercentage = !filters.utilization_percentage || (() => {
+        // Calculate total allocation for the employee
+        const employeeAllocations = weeklyAllocations.filter(allocation => 
+          allocation && allocation.employee_id === employee.id && allocation.status === 'Active'
+        )
+        
+        // Group allocations by project to avoid double counting
+        const projectAllocations = {}
+        employeeAllocations.forEach(allocation => {
+          const projectId = allocation.project_id
+          if (!projectAllocations[projectId] || 
+              new Date(allocation.start_date) > new Date(projectAllocations[projectId].start_date)) {
+            projectAllocations[projectId] = allocation
+          }
+        })
+        
+        // Calculate total utilization percentage
+        const totalUtilization = Object.values(projectAllocations).reduce((total, allocation) => {
+          return total + (allocation.allocation_percentage || 0)
+        }, 0)
+        
+        // Check if total utilization matches the selected range
+        switch (filters.utilization_percentage) {
+          case '0-25':
+            return totalUtilization >= 0 && totalUtilization <= 25
+          case '26-50':
+            return totalUtilization >= 26 && totalUtilization <= 50
+          case '51-75':
+            return totalUtilization >= 51 && totalUtilization <= 75
+          case '76-100':
+            return totalUtilization >= 76 && totalUtilization <= 100
+          case '100+':
+            return totalUtilization > 100
+          default:
+            return true
+        }
+      })()
+      
+      return isActiveEmployee && matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesUtilizationPercentage
     } catch (error) {
       console.error('Error filtering employee:', employee, error)
       return false
@@ -776,9 +818,14 @@ const OverallUtilizationTab = memo(({
       }
     }, [showCustomSelection])
 
-    // Filter employees based on search term
+    // Filter employees based on search term and status
     const filteredEmployeesForSelection = employees.filter(employee => {
       if (!employee || (!employee.first_name && !employee.last_name)) return false
+      
+      // Only show active employees
+      const isActiveEmployee = (employee.employee_status || 'Active') === 'Active'
+      if (!isActiveEmployee) return false
+      
       const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
       return !employeeSearchTerm || fullName.toLowerCase().includes(employeeSearchTerm.toLowerCase())
     })
@@ -1528,6 +1575,10 @@ const AllocationEditModal = ({
   })
   const [duplicateError, setDuplicateError] = useState('')
   
+  // State for project search
+  const [projectSearchTerm, setProjectSearchTerm] = useState('')
+  const [showProjectDropdown, setShowProjectDropdown] = useState(false)
+  
   // Week selector state
   const [startWeekMonth, setStartWeekMonth] = useState(new Date())
   const [endWeekMonth, setEndWeekMonth] = useState(new Date())
@@ -1638,6 +1689,20 @@ const AllocationEditModal = ({
     }
   }
 
+  // Handle clicking outside to close dropdown
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (showProjectDropdown && !event.target.closest('.project-dropdown-container')) {
+        setShowProjectDropdown(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [showProjectDropdown])
+
   // Initialize allocations when modal opens
   useEffect(() => {
     if (editingAllocation) {
@@ -1706,6 +1771,10 @@ const AllocationEditModal = ({
         start_date: weekStart ? formatDateLocal(weekStart) : '',
         end_date: weekEnd ? formatDateLocal(weekEnd) : ''
       }))
+      
+      // Reset search state
+      setProjectSearchTerm('')
+      setShowProjectDropdown(false)
     }
   }, [editingAllocation])
 
@@ -1763,6 +1832,10 @@ const AllocationEditModal = ({
         end_date: editingAllocation.weekEnd ? formatDateLocal(editingAllocation.weekEnd) : '',
         dynamicRange: ''
       })
+      
+      // Reset search state
+      setProjectSearchTerm('')
+      setShowProjectDropdown(false)
       
       const project = projects.find(p => p.id === projectId)
       const projectName = project ? project.name : 'Unknown Project'
@@ -1977,6 +2050,10 @@ const AllocationEditModal = ({
           start_date: '',
           end_date: ''
         })
+        
+        // Reset search state
+        setProjectSearchTerm('')
+        setShowProjectDropdown(false)
         
         const project = projects.find(p => p.id === projectId)
         const projectName = project ? project.name : 'Unknown Project'
@@ -2280,6 +2357,8 @@ const AllocationEditModal = ({
 
   const handleProjectChange = (projectId) => {
     setNewAllocation({...newAllocation, project_id: projectId})
+    setProjectSearchTerm('')
+    setShowProjectDropdown(false)
     // Clear duplicate error when user changes project selection
     if (duplicateError) {
       setDuplicateError('')
@@ -2360,6 +2439,40 @@ const AllocationEditModal = ({
   const getProjectName = (projectId) => {
     const project = projects.find(p => p.id === projectId)
     return project ? project.name : 'Unknown Project'
+  }
+
+  // Filter projects based on search term
+  const getFilteredProjects = () => {
+    if (!projectSearchTerm.trim()) {
+      return projects
+    }
+    return projects.filter(project => 
+      project.name.toLowerCase().includes(projectSearchTerm.toLowerCase())
+    )
+  }
+
+  // Handle project selection
+  const handleProjectSelect = (projectId) => {
+    setNewAllocation({...newAllocation, project_id: projectId})
+    setProjectSearchTerm('')
+    setShowProjectDropdown(false)
+    // Clear duplicate error when user changes project selection
+    if (duplicateError) {
+      setDuplicateError('')
+    }
+  }
+
+  // Handle project search input change
+  const handleProjectSearchChange = (value) => {
+    setProjectSearchTerm(value)
+    setShowProjectDropdown(true)
+    // Clear project selection if search doesn't match current selection
+    if (newAllocation.project_id) {
+      const selectedProject = projects.find(p => p.id === newAllocation.project_id)
+      if (!selectedProject || !selectedProject.name.toLowerCase().includes(value.toLowerCase())) {
+        setNewAllocation({...newAllocation, project_id: ''})
+      }
+    }
   }
 
   if (!editingAllocation) return null
@@ -2815,19 +2928,65 @@ const AllocationEditModal = ({
              <h4 className="text-lg font-medium text-slate-900 mb-4">Add New Allocation</h4>
              <div className="space-y-4">
                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                 <div>
-                   <label className="block text-sm font-medium text-slate-700 mb-1">Project</label>
-                   <select 
-                     value={newAllocation.project_id}
-                     onChange={(e) => setNewAllocation({...newAllocation, project_id: e.target.value})}
-                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                   >
-                     <option value="">Select Project</option>
-                     {projects.map(project => (
-                       <option key={project.id} value={project.id}>{project.name}</option>
-                     ))}
-                   </select>
-                 </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Project</label>
+              <div className="relative project-dropdown-container">
+                <input
+                  type="text"
+                  value={projectSearchTerm || (newAllocation.project_id ? getProjectName(newAllocation.project_id) : '')}
+                  onChange={(e) => handleProjectSearchChange(e.target.value)}
+                  onFocus={() => setShowProjectDropdown(true)}
+                  placeholder="Search projects..."
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
+                    duplicateError 
+                      ? 'border-red-300 focus:ring-red-500' 
+                      : 'border-slate-300 focus:ring-blue-500'
+                  }`}
+                />
+                {showProjectDropdown && (
+                  <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                    {getFilteredProjects().length > 0 ? (
+                      getFilteredProjects().map(project => {
+                        const isAlreadyAssigned = allocations.some(alloc => alloc.project_id === project.id) ||
+                                                 pendingAllocations.some(alloc => alloc.project_id === project.id)
+                        return (
+                          <button
+                            key={project.id}
+                            type="button"
+                            onClick={() => handleProjectSelect(project.id)}
+                            disabled={isAlreadyAssigned}
+                            className={`w-full text-left px-3 py-2 hover:bg-slate-50 transition-colors ${
+                              isAlreadyAssigned 
+                                ? 'text-slate-400 cursor-not-allowed bg-slate-50' 
+                                : 'text-slate-900'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <span>{project.name}</span>
+                              {isAlreadyAssigned && (
+                                <span className="text-xs text-slate-500">Already Assigned</span>
+                              )}
+                            </div>
+                          </button>
+                        )
+                      })
+                    ) : (
+                      <div className="px-3 py-2 text-slate-500 text-sm">
+                        No projects found matching "{projectSearchTerm}"
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+              {duplicateError && (
+                <p className="text-red-600 text-sm mt-1 flex items-center gap-1">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                  </svg>
+                  {duplicateError}
+                </p>
+              )}
+            </div>
                  <div>
                    <label className="block text-sm font-medium text-slate-700 mb-1">Allocation %</label>
                    <input
@@ -3226,30 +3385,54 @@ const AllocationEditModal = ({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Project</label>
-              <select
-                value={newAllocation.project_id}
-                onChange={(e) => handleProjectChange(e.target.value)}
-                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
-                  duplicateError 
-                    ? 'border-red-300 focus:ring-red-500' 
-                    : 'border-slate-300 focus:ring-blue-500'
-                }`}
-              >
-                <option value="">Select Project</option>
-                {projects.map(project => {
-                  const isAlreadyAssigned = allocations.some(alloc => alloc.project_id === project.id) ||
-                                           pendingAllocations.some(alloc => alloc.project_id === project.id)
-                  return (
-                    <option 
-                      key={project.id} 
-                      value={project.id}
-                      disabled={isAlreadyAssigned}
-                    >
-                      {project.name}{isAlreadyAssigned ? ' (Already Assigned)' : ''}
-                    </option>
-                  )
-                })}
-              </select>
+              <div className="relative project-dropdown-container">
+                <input
+                  type="text"
+                  value={projectSearchTerm || (newAllocation.project_id ? getProjectName(newAllocation.project_id) : '')}
+                  onChange={(e) => handleProjectSearchChange(e.target.value)}
+                  onFocus={() => setShowProjectDropdown(true)}
+                  placeholder="Search projects..."
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
+                    duplicateError 
+                      ? 'border-red-300 focus:ring-red-500' 
+                      : 'border-slate-300 focus:ring-blue-500'
+                  }`}
+                />
+                {showProjectDropdown && (
+                  <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                    {getFilteredProjects().length > 0 ? (
+                      getFilteredProjects().map(project => {
+                        const isAlreadyAssigned = allocations.some(alloc => alloc.project_id === project.id) ||
+                                                 pendingAllocations.some(alloc => alloc.project_id === project.id)
+                        return (
+                          <button
+                            key={project.id}
+                            type="button"
+                            onClick={() => handleProjectSelect(project.id)}
+                            disabled={isAlreadyAssigned}
+                            className={`w-full text-left px-3 py-2 hover:bg-slate-50 transition-colors ${
+                              isAlreadyAssigned 
+                                ? 'text-slate-400 cursor-not-allowed bg-slate-50' 
+                                : 'text-slate-900'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <span>{project.name}</span>
+                              {isAlreadyAssigned && (
+                                <span className="text-xs text-slate-500">Already Assigned</span>
+                              )}
+                            </div>
+                          </button>
+                        )
+                      })
+                    ) : (
+                      <div className="px-3 py-2 text-slate-500 text-sm">
+                        No projects found matching "{projectSearchTerm}"
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
               {duplicateError && (
                 <p className="text-red-600 text-sm mt-1 flex items-center gap-1">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
