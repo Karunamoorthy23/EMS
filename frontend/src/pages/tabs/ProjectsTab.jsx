@@ -56,6 +56,10 @@ const ProjectsTab = memo(({
   
   // State for managing active/archived tabs
   const [activeTab, setActiveTab] = useState('active') // 'active' or 'archive'
+  
+  // State for confirmation modal
+  const [showConfirmModal, setShowConfirmModal] = useState(false)
+  const [confirmAction, setConfirmAction] = useState(null) // { type: 'archive'|'restore', project: projectObject }
 
   // Calculate average utilization for a project
   const calculateProjectAvgUtilization = (projectId) => {
@@ -594,6 +598,27 @@ const ProjectsTab = memo(({
     }
   }
 
+  const handleConfirmMove = (project, actionType) => {
+    setConfirmAction({ type: actionType, project })
+    setShowConfirmModal(true)
+  }
+
+  const executeMoveAction = async () => {
+    if (!confirmAction) return
+    
+    const newTab = confirmAction.type === 'archive' ? 'archive' : 'active'
+    await handleMoveProject(confirmAction.project.id, newTab)
+    
+    // Close modal
+    setShowConfirmModal(false)
+    setConfirmAction(null)
+  }
+
+  const cancelMoveAction = () => {
+    setShowConfirmModal(false)
+    setConfirmAction(null)
+  }
+
   const handleProjectClick = async (project) => {
     // Validate project before processing
     if (!project || !project.id) {
@@ -972,9 +997,7 @@ const ProjectsTab = memo(({
                           <button
                             onClick={(e) => {
                               e.stopPropagation()
-                              if (window.confirm('Are you sure you want to archive this project?')) {
-                                handleMoveProject(project.id, 'archive')
-                              }
+                              handleConfirmMove(project, 'archive')
                             }}
                             disabled={updatingProject || deletingProject || movingProject}
                             className="text-orange-600 hover:text-orange-900 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -992,9 +1015,7 @@ const ProjectsTab = memo(({
                           <button
                             onClick={(e) => {
                               e.stopPropagation()
-                              if (window.confirm('Are you sure you want to restore this project to active?')) {
-                                handleMoveProject(project.id, 'active')
-                              }
+                              handleConfirmMove(project, 'restore')
                             }}
                             disabled={updatingProject || deletingProject || movingProject}
                             className="text-green-600 hover:text-green-900 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1277,6 +1298,82 @@ const ProjectsTab = memo(({
           employees={projectTeamMembers[selectedProject.id] || []}
           onClose={() => setSelectedProject(null)}
         />
+      )}
+
+      {/* Confirmation Modal */}
+      {showConfirmModal && confirmAction && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
+            <div className="flex items-center mb-4">
+              <div className={`flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center ${
+                confirmAction.type === 'archive' 
+                  ? 'bg-orange-100' 
+                  : 'bg-green-100'
+              }`}>
+                {confirmAction.type === 'archive' ? (
+                  <svg className="w-6 h-6 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 8l6 6m0 0l6-6m-6 6V4"/>
+                  </svg>
+                ) : (
+                  <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                  </svg>
+                )}
+              </div>
+              <div className="ml-4">
+                <h3 className="text-lg font-medium text-slate-900">
+                  {confirmAction.type === 'archive' ? 'Archive Project' : 'Restore Project'}
+                </h3>
+                <p className="text-sm text-slate-500">
+                  {confirmAction.type === 'archive' 
+                    ? 'This project will be moved to the archive section.' 
+                    : 'This project will be moved back to the active section.'}
+                </p>
+              </div>
+            </div>
+            
+            <div className="bg-slate-50 rounded-lg p-4 mb-6">
+              <h4 className="font-medium text-slate-900 mb-1">{confirmAction.project.name}</h4>
+              <p className="text-sm text-slate-600">
+                {confirmAction.project.description || 'No description available'}
+              </p>
+              <div className="mt-2 flex items-center gap-4 text-sm text-slate-500">
+                <span>Status: {confirmAction.project.status}</span>
+                <span>Progress: {confirmAction.project.progress_percentage}%</span>
+              </div>
+            </div>
+            
+            <div className="flex justify-end space-x-3">
+              <button
+                onClick={cancelMoveAction}
+                disabled={movingProject}
+                className="px-4 py-2 text-slate-600 hover:text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={executeMoveAction}
+                disabled={movingProject}
+                className={`px-4 py-2 rounded-lg text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 ${
+                  confirmAction.type === 'archive'
+                    ? 'bg-orange-600 hover:bg-orange-700'
+                    : 'bg-green-600 hover:bg-green-700'
+                }`}
+              >
+                {movingProject ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                    {confirmAction.type === 'archive' ? 'Archiving...' : 'Restoring...'}
+                  </>
+                ) : (
+                  <>
+                    {confirmAction.type === 'archive' ? 'Archive Project' : 'Restore Project'}
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   )
