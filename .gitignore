@@ -148,3 +148,4 @@ backend/database/SCHEMA_MERGE_SUMMARY.md
 # ===========================================
 .local/
 backend/config/flask.env
+tests/
