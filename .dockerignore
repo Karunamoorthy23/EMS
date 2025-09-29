@@ -150,3 +150,4 @@ backend/Dockerfile
 
 frontend/.dockerignore
 backend/.dockerignore
+Release_Guides/
