@@ -206,7 +206,10 @@ const OverallUtilizationTab = memo(({
         }
       })()
       
-      return isActiveEmployee && matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesProjectType && matchesUtilizationPercentage
+      // Location filter
+      const matchesLocation = !filters.work_location_state || employee.work_location_state === filters.work_location_state
+      
+      return isActiveEmployee && matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesProjectType && matchesUtilizationPercentage && matchesLocation
     } catch (error) {
       console.error('Error filtering employee:', employee, error)
       return false

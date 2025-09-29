@@ -69,7 +69,8 @@ const Projects = () => {
     analysis_type: '',
     metric: '',
     // Utilization filters
-    utilization_percentage: ''
+    utilization_percentage: '',
+    work_location_state: ''
   })
 
   // Shared state for all tabs
@@ -1047,6 +1048,23 @@ const Projects = () => {
                           ))}
                       </select>
                     </div>
+
+                    {/* Location Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Location</label>
+                      <select 
+                        value={filters.work_location_state}
+                        onChange={(e) => setFilters({...filters, work_location_state: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Locations</option>
+                        {Array.from(new Set(employees.map(emp => emp.work_location_state).filter(Boolean)))
+                          .sort()
+                          .map(location => (
+                            <option key={location} value={location}>{location}</option>
+                          ))}
+                      </select>
+                    </div>
                   </>
                 )}
 
@@ -1143,7 +1161,7 @@ const Projects = () => {
                     role: '', allocation_status: '', project: '',
                     resource_type: '', utilization: '', availability: '', skill_level: '',
                     time_period: '', efficiency: '', analysis_type: '', metric: '',
-                    utilization_percentage: ''
+                    utilization_percentage: '', work_location_state: ''
                   })}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
                 >

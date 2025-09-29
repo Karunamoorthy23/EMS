@@ -60,6 +60,11 @@ const ProjectsTab = memo(({
   // State for confirmation modal
   const [showConfirmModal, setShowConfirmModal] = useState(false)
   const [confirmAction, setConfirmAction] = useState(null) // { type: 'archive'|'restore', project: projectObject }
+  
+  // State for context menu
+  const [showContextMenu, setShowContextMenu] = useState(false)
+  const [contextMenuPosition, setContextMenuPosition] = useState({ x: 0, y: 0 })
+  const [contextMenuProject, setContextMenuProject] = useState(null)
 
   // Calculate average utilization for a project
   const calculateProjectAvgUtilization = (projectId) => {
@@ -674,6 +679,40 @@ const ProjectsTab = memo(({
     navigate(`/project/${project.id}`)
   }
 
+  // Context menu handlers
+  const handleRightClick = (e, project) => {
+    e.preventDefault()
+    e.stopPropagation()
+    
+    setContextMenuPosition({ x: e.clientX, y: e.clientY })
+    setContextMenuProject(project)
+    setShowContextMenu(true)
+  }
+
+  const handleOpenInNewTab = () => {
+    if (contextMenuProject) {
+      const projectUrl = `/project/${contextMenuProject.id}`
+      window.open(projectUrl, '_blank')
+    }
+    setShowContextMenu(false)
+    setContextMenuProject(null)
+  }
+
+  const handleClickOutside = (e) => {
+    if (showContextMenu && !e.target.closest('.context-menu')) {
+      setShowContextMenu(false)
+      setContextMenuProject(null)
+    }
+  }
+
+  // Add click outside listener
+  useEffect(() => {
+    if (showContextMenu) {
+      document.addEventListener('click', handleClickOutside)
+      return () => document.removeEventListener('click', handleClickOutside)
+    }
+  }, [showContextMenu])
+
 
 
   // Filter projects based on search term, status, additional filters, and project tab
@@ -746,7 +785,7 @@ const ProjectsTab = memo(({
   }
 
   // Format description to limit words per line
-  const formatDescription = (description, wordsPerLine = 10) => {
+  const formatDescription = (description, wordsPerLine = 5) => {
     if (!description) return ['N/A']
     
     const words = description.split(' ')
@@ -877,8 +916,9 @@ const ProjectsTab = memo(({
                     key={project.id} 
                     className="hover:bg-slate-50 cursor-pointer"
                     onClick={() => handleProjectNameClick(project)}
+                    onContextMenu={(e) => handleRightClick(e, project)}
                   >
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="pl-6 pr-1 py-4 whitespace-nowrap">
                       <div className="flex items-center">
                         <button
                           onClick={(e) => {
@@ -1395,6 +1435,27 @@ const ProjectsTab = memo(({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Context Menu */}
+      {showContextMenu && contextMenuProject && (
+        <div 
+          className="context-menu fixed bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-50 min-w-[160px]"
+          style={{
+            left: contextMenuPosition.x,
+            top: contextMenuPosition.y,
+          }}
+        >
+          <button
+            onClick={handleOpenInNewTab}
+            className="w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 flex items-center gap-2"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
+            </svg>
+            Open in New Tab
+          </button>
         </div>
       )}
     </>
