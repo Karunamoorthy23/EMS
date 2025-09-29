@@ -441,6 +441,7 @@ const ProjectsTab = memo(({
         budget: newProject.budget || null,
         spent_budget: newProject.spent_budget || 0,
         project_manager_id: newProject.project_manager_id || null,
+        project_type: newProject.project_type || null,
         project_tab: 'active' // New projects are always created as active
       }
 
@@ -471,7 +472,8 @@ const ProjectsTab = memo(({
         progress_percentage: 0,
         budget: '',
         spent_budget: 0,
-        project_manager_id: null
+        project_manager_id: null,
+        project_type: ''
       })
       setShowCreateModal(false)
       
@@ -692,10 +694,13 @@ const ProjectsTab = memo(({
     // Status filter from filters object (different from statusFilter)
     const matchesFilterStatus = !filters.status || project.status === filters.status
     
+    // Project type filter
+    const matchesProjectType = !filters.project_type || project.project_type === filters.project_type
+    
     // Date range filters
     const matchesDateRange = true // Will implement date range filtering if needed
     
-    return matchesSearch && matchesStatus && matchesProjectTab && matchesDepartment && matchesProjectManager && matchesFilterStatus && matchesDateRange
+    return matchesSearch && matchesStatus && matchesProjectTab && matchesDepartment && matchesProjectManager && matchesFilterStatus && matchesProjectType && matchesDateRange
   })
 
   // Get project statistics
@@ -1183,6 +1188,23 @@ const ProjectsTab = memo(({
                   ))}
                 </select>
               </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  Project Type <span className="text-slate-400 text-sm">(Optional)</span>
+                </label>
+                <select
+                  value={newProject.project_type || ''}
+                  onChange={(e) => setNewProject({...newProject, project_type: e.target.value})}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">Select Project Type (Optional)</option>
+                  <option value="Customer Projects">Customer Projects</option>
+                  <option value="POC">POC</option>
+                  <option value="Demo">Demo</option>
+                  <option value="Capability">Capability</option>
+                  <option value="Internal">Internal</option>
+                </select>
+              </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
@@ -1441,6 +1463,21 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                   {employee.first_name} {employee.last_name} - {employee.designation}
                 </option>
               ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Project Type</label>
+            <select
+              value={editData.project_type || ''}
+              onChange={(e) => setEditData({...editData, project_type: e.target.value})}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="">Select Project Type</option>
+              <option value="Customer Projects">Customer Project</option>
+              <option value="POC">POC</option>
+              <option value="Demo">Demo</option>
+              <option value="Capability">Capability</option>
+              <option value="Internal">Internal</option>
             </select>
           </div>
           <div className="grid grid-cols-2 gap-4">

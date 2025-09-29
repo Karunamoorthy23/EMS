@@ -86,7 +86,15 @@ const SixWeekForecastTab = memo(({
           allocation && allocation.employee_id === employee.id && allocation.project_id === parseInt(filters.project)
         )
       
-      return matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject
+      // Project type filter - check if employee is allocated to projects of the selected type
+      const matchesProjectType = !filters.project_type || 
+        weeklyAllocations.some(allocation => {
+          if (!allocation || allocation.employee_id !== employee.id) return false
+          const project = projects.find(p => p.id === allocation.project_id)
+          return project && project.project_type === filters.project_type
+        })
+      
+      return matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesProjectType
     } catch (error) {
       console.error('Error filtering employee:', employee, error)
       return false

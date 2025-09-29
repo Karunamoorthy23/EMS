@@ -169,6 +169,23 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
       if (!hasProjectAllocation) return false
     }
 
+    // Project type filter
+    if (filters.project_type) {
+      const employeeAllocations = allocations.filter(
+        alloc => alloc.employee_id === employee.id && 
+                  alloc.status === 'Active' &&
+                  isAllocationInCurrentWeek(alloc)
+      )
+      
+      // Check if employee has any allocation to projects of the selected type
+      const hasProjectTypeAllocation = employeeAllocations.some(allocation => {
+        const project = projects.find(p => p.id === allocation.project_id)
+        return project && project.project_type === filters.project_type
+      })
+      
+      if (!hasProjectTypeAllocation) return false
+    }
+
     return matchesCustomSelection
   })
 

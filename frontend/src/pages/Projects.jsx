@@ -53,6 +53,7 @@ const Projects = () => {
     status: '',
     department: '',
     project_manager: '',
+    project_type: '',
     // Forecast filters
     role: '',
     allocation_status: '',
@@ -95,7 +96,8 @@ const Projects = () => {
     progress_percentage: 0,
     budget: '',
     spent_budget: 0,
-    project_manager_id: null
+    project_manager_id: null,
+    project_type: ''
   })
 
   // Fetch individual API with detailed error handling
@@ -777,6 +779,23 @@ const Projects = () => {
                           ))}
                       </select>
                     </div>
+
+                    {/* Project Type Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Project Type</label>
+                      <select 
+                        value={filters.project_type}
+                        onChange={(e) => setFilters({...filters, project_type: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Types</option>
+                        {Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
+                          .sort()
+                          .map(type => (
+                            <option key={type} value={type}>{type}</option>
+                          ))}
+                      </select>
+                    </div>
                   </>
                 )}
 
@@ -843,7 +862,24 @@ const Projects = () => {
                           <option key={project.id} value={project.id}>{project.name}</option>
                         ))}
                       </select>
-                </div>
+                    </div>
+
+                    {/* Project Type Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Project Type</label>
+                      <select 
+                        value={filters.project_type}
+                        onChange={(e) => setFilters({...filters, project_type: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Types</option>
+                        {Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
+                          .sort()
+                          .map(type => (
+                            <option key={type} value={type}>{type}</option>
+                          ))}
+                      </select>
+                    </div>
                   </>
                 )}
 
@@ -891,6 +927,23 @@ const Projects = () => {
                         {projects.map(project => (
                           <option key={project.id} value={project.id}>{project.name}</option>
                         ))}
+                      </select>
+                    </div>
+
+                    {/* Project Type Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Project Type</label>
+                      <select 
+                        value={filters.project_type}
+                        onChange={(e) => setFilters({...filters, project_type: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Types</option>
+                        {Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
+                          .sort()
+                          .map(type => (
+                            <option key={type} value={type}>{type}</option>
+                          ))}
                       </select>
                     </div>
                   </>
@@ -977,6 +1030,23 @@ const Projects = () => {
                         <option value="100+">100+%</option>
                       </select>
                     </div>
+
+                    {/* Project Type Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Project Type</label>
+                      <select 
+                        value={filters.project_type}
+                        onChange={(e) => setFilters({...filters, project_type: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Types</option>
+                        {Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
+                          .sort()
+                          .map(type => (
+                            <option key={type} value={type}>{type}</option>
+                          ))}
+                      </select>
+                    </div>
                   </>
                 )}
 
@@ -1044,6 +1114,23 @@ const Projects = () => {
                         <option value="quality">Quality</option>
                       </select>
                     </div>
+
+                    {/* Project Type Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Project Type</label>
+                      <select 
+                        value={filters.project_type}
+                        onChange={(e) => setFilters({...filters, project_type: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Types</option>
+                        {Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
+                          .sort()
+                          .map(type => (
+                            <option key={type} value={type}>{type}</option>
+                          ))}
+                      </select>
+                    </div>
                   </>
                 )}
               </div>
@@ -1052,7 +1139,7 @@ const Projects = () => {
               <div className="mt-4 flex justify-end">
                 <button
                   onClick={() => setFilters({
-                    status: '', department: '', project_manager: '',
+                    status: '', department: '', project_manager: '', project_type: '',
                     role: '', allocation_status: '', project: '',
                     resource_type: '', utilization: '', availability: '', skill_level: '',
                     time_period: '', efficiency: '', analysis_type: '', metric: '',
