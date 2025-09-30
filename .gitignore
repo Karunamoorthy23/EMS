@@ -151,3 +151,6 @@ backend/config/flask.env
 
 tests/
 Release_Guides/
+
+Deployment_Run_Book_v1.5.0.md
+Release_Checklist_v1.5.0.md

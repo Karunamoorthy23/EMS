@@ -311,17 +311,15 @@ const OverallUtilizationTab = memo(({
         weeks: month2Weeks
       })
     } else if (viewType === 'quarter') {
-      // Generate current quarter only (3 months)
-      const currentQuarter = Math.floor(currentDate.getMonth() / 3)
-      const quarterStartMonth = currentQuarter * 3
-      const quarterStart = new Date(currentDate.getFullYear(), quarterStartMonth, 1)
-      const quarterEnd = new Date(currentDate.getFullYear(), quarterStartMonth + 3, 0)
+      // Generate rolling 3-month view starting from current month
+      const currentMonth = currentDate.getMonth()
+      const currentYear = currentDate.getFullYear()
       
-      // Generate weeks for each month in the quarter
+      // Generate weeks for each of the 3 months
       for (let monthOffset = 0; monthOffset < 3; monthOffset++) {
-        const monthIndex = quarterStartMonth + monthOffset
-        const monthStart = new Date(currentDate.getFullYear(), monthIndex, 1)
-        const monthEnd = new Date(currentDate.getFullYear(), monthIndex + 1, 0)
+        const monthIndex = currentMonth + monthOffset
+        const monthStart = new Date(currentYear, monthIndex, 1)
+        const monthEnd = new Date(currentYear, monthIndex + 1, 0)
         
         // Generate weeks for this month
         const weeks = []
@@ -347,7 +345,6 @@ const OverallUtilizationTab = memo(({
         }
         
         const monthName = monthStart.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-        const quarterNumber = currentQuarter + 1
         
         periods.push({
           start: monthStart,
@@ -471,7 +468,8 @@ const OverallUtilizationTab = memo(({
     if (viewType === 'month') {
       newDate.setMonth(newDate.getMonth() + direction)
     } else if (viewType === 'quarter') {
-      newDate.setMonth(newDate.getMonth() + (direction * 3))
+      // For rolling 3-month view, navigate by 1 month at a time
+      newDate.setMonth(newDate.getMonth() + direction)
     }
     setCurrentDate(newDate)
   }
@@ -1138,13 +1136,13 @@ const OverallUtilizationTab = memo(({
                   return `${currentMonth} - ${nextMonthStr}`
                 })()}
                 {viewType === 'quarter' && (() => {
-                  const currentQuarter = Math.floor(currentDate.getMonth() / 3)
-                  const quarterStartMonth = currentQuarter * 3
-                  const quarterStart = new Date(currentDate.getFullYear(), quarterStartMonth, 1)
-                  const quarterEnd = new Date(currentDate.getFullYear(), quarterStartMonth + 3, 0)
-                  const startMonth = quarterStart.toLocaleDateString('en-US', { month: 'short' })
-                  const endMonth = quarterEnd.toLocaleDateString('en-US', { month: 'short' })
-                  return `Q${currentQuarter + 1} ${currentDate.getFullYear()} (${startMonth} - ${endMonth})`
+                  const currentMonth = currentDate.getMonth()
+                  const currentYear = currentDate.getFullYear()
+                  const startMonth = new Date(currentYear, currentMonth, 1)
+                  const endMonth = new Date(currentYear, currentMonth + 2, 1)
+                  const startMonthStr = startMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+                  const endMonthStr = endMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+                  return `${startMonthStr} - ${endMonthStr}`
                 })()} 
               </span>
               <button
