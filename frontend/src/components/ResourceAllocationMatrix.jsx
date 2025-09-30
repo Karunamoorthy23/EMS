@@ -152,35 +152,60 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
       }
     }
 
-    // Project filter
-    if (filters.project) {
-      const projectId = parseInt(filters.project)
+    // Project filter - support both old single-value and new multi-select (utilization and matrix views)
+    if (filters.project || (filters.selected_projects && filters.selected_projects.length > 0) || (filters.selected_projects_matrix && filters.selected_projects_matrix.length > 0)) {
       const employeeAllocations = allocations.filter(
         alloc => alloc.employee_id === employee.id && 
                   alloc.status === 'Active' &&
                   isAllocationInCurrentWeek(alloc)
       )
       
-      // Check if employee has any allocation to the selected project
-      const hasProjectAllocation = employeeAllocations.some(allocation => 
-        allocation.project_id === projectId
-      )
+      // Check if employee has any allocation to the selected project(s)
+      const hasProjectAllocation = employeeAllocations.some(allocation => {
+        // Support old single project filter
+        if (filters.project) {
+          return allocation.project_id === parseInt(filters.project)
+        }
+        // Support new multi-select project filter (utilization view)
+        if (filters.selected_projects && filters.selected_projects.length > 0) {
+          return filters.selected_projects.includes(allocation.project_id)
+        }
+        // Support new multi-select project filter (matrix view)
+        if (filters.selected_projects_matrix && filters.selected_projects_matrix.length > 0) {
+          return filters.selected_projects_matrix.includes(allocation.project_id)
+        }
+        return false
+      })
       
       if (!hasProjectAllocation) return false
     }
 
-    // Project type filter
-    if (filters.project_type) {
+    // Project type filter - support both old single-value and new multi-select (utilization and matrix views)
+    if (filters.project_type || (filters.selected_project_types && filters.selected_project_types.length > 0) || (filters.selected_project_types_matrix && filters.selected_project_types_matrix.length > 0)) {
       const employeeAllocations = allocations.filter(
         alloc => alloc.employee_id === employee.id && 
                   alloc.status === 'Active' &&
                   isAllocationInCurrentWeek(alloc)
       )
       
-      // Check if employee has any allocation to projects of the selected type
+      // Check if employee has any allocation to projects of the selected type(s)
       const hasProjectTypeAllocation = employeeAllocations.some(allocation => {
         const project = projects.find(p => p.id === allocation.project_id)
-        return project && project.project_type === filters.project_type
+        if (!project) return false
+        
+        // Support old single project type filter
+        if (filters.project_type) {
+          return project.project_type === filters.project_type
+        }
+        // Support new multi-select project type filter (utilization view)
+        if (filters.selected_project_types && filters.selected_project_types.length > 0) {
+          return filters.selected_project_types.includes(project.project_type)
+        }
+        // Support new multi-select project type filter (matrix view)
+        if (filters.selected_project_types_matrix && filters.selected_project_types_matrix.length > 0) {
+          return filters.selected_project_types_matrix.includes(project.project_type)
+        }
+        return false
       })
       
       if (!hasProjectTypeAllocation) return false

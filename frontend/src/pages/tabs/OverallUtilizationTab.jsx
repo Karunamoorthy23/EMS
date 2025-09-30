@@ -130,8 +130,14 @@ const OverallUtilizationTab = memo(({
         (employee.department && employee.department.toLowerCase().includes(searchTerm.toLowerCase()))
       
       // Forecast-specific filters with safety checks
-      const matchesDepartment = !filters.department || employee.department === filters.department
-      const matchesRole = !filters.role || employee.designation === filters.role
+      // Support both old single-value and new multi-select department filters
+      const matchesDepartment = (!filters.selected_departments || filters.selected_departments.length === 0) && 
+        (!filters.department || employee.department === filters.department) ||
+        (filters.selected_departments && filters.selected_departments.includes(employee.department))
+      // Support both old single-value and new multi-select role filters
+      const matchesRole = (!filters.selected_roles || filters.selected_roles.length === 0) && 
+        (!filters.role || employee.designation === filters.role) ||
+        (filters.selected_roles && filters.selected_roles.includes(employee.designation))
       const matchesAllocationStatus = !filters.allocation_status || (() => {
         // Get current week for allocation status calculation
         const today = new Date()
@@ -154,18 +160,28 @@ const OverallUtilizationTab = memo(({
             return true
         }
       })()
-      const matchesProject = !filters.project || 
-        weeklyAllocations.some(allocation => 
+      // Support both old single-value and new multi-select project filters
+      const matchesProject = (!filters.selected_projects || filters.selected_projects.length === 0) && 
+        (!filters.project || weeklyAllocations.some(allocation => 
           allocation && allocation.employee_id === employee.id && allocation.project_id === parseInt(filters.project)
-        )
+        )) ||
+        (filters.selected_projects && weeklyAllocations.some(allocation => 
+          allocation && allocation.employee_id === employee.id && 
+          filters.selected_projects.includes(allocation.project_id)
+        ))
       
-      // Project type filter - check if employee is allocated to projects of the selected type
-      const matchesProjectType = !filters.project_type || 
-        weeklyAllocations.some(allocation => {
+      // Project type filter - support both old single-value and new multi-select
+      const matchesProjectType = (!filters.selected_project_types || filters.selected_project_types.length === 0) && 
+        (!filters.project_type || weeklyAllocations.some(allocation => {
           if (!allocation || allocation.employee_id !== employee.id) return false
           const project = projects.find(p => p.id === allocation.project_id)
           return project && project.project_type === filters.project_type
-        })
+        })) ||
+        (filters.selected_project_types && weeklyAllocations.some(allocation => {
+          if (!allocation || allocation.employee_id !== employee.id) return false
+          const project = projects.find(p => p.id === allocation.project_id)
+          return project && filters.selected_project_types.includes(project.project_type)
+        }))
       
       // Utilization percentage filter
       const matchesUtilizationPercentage = !filters.utilization_percentage || (() => {
@@ -206,8 +222,10 @@ const OverallUtilizationTab = memo(({
         }
       })()
       
-      // Location filter
-      const matchesLocation = !filters.work_location_state || employee.work_location_state === filters.work_location_state
+      // Location filter - support both old single-value and new multi-select
+      const matchesLocation = (!filters.selected_locations || filters.selected_locations.length === 0) && 
+        (!filters.work_location_state || employee.work_location_state === filters.work_location_state) ||
+        (filters.selected_locations && filters.selected_locations.includes(employee.work_location_state))
       
       return isActiveEmployee && matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesProjectType && matchesUtilizationPercentage && matchesLocation
     } catch (error) {

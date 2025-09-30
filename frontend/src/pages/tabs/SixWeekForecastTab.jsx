@@ -57,8 +57,18 @@ const SixWeekForecastTab = memo(({
         (employee.department && employee.department.toLowerCase().includes(searchTerm.toLowerCase()))
       
       // Forecast-specific filters with safety checks
-      const matchesDepartment = !filters.department || employee.department === filters.department
-      const matchesRole = !filters.role || employee.designation === filters.role
+      // Support both old single-value and new multi-select department filters (utilization and forecast views)
+      const matchesDepartment = (!filters.selected_departments || filters.selected_departments.length === 0) && 
+        (!filters.selected_departments_forecast || filters.selected_departments_forecast.length === 0) &&
+        (!filters.department || employee.department === filters.department) ||
+        (filters.selected_departments && filters.selected_departments.includes(employee.department)) ||
+        (filters.selected_departments_forecast && filters.selected_departments_forecast.includes(employee.department))
+      // Support both old single-value and new multi-select role filters (utilization and forecast views)
+      const matchesRole = (!filters.selected_roles || filters.selected_roles.length === 0) && 
+        (!filters.selected_roles_forecast || filters.selected_roles_forecast.length === 0) &&
+        (!filters.role || employee.designation === filters.role) ||
+        (filters.selected_roles && filters.selected_roles.includes(employee.designation)) ||
+        (filters.selected_roles_forecast && filters.selected_roles_forecast.includes(employee.designation))
       const matchesAllocationStatus = !filters.allocation_status || (() => {
         // Get current week for allocation status calculation
         const today = new Date()
@@ -81,18 +91,39 @@ const SixWeekForecastTab = memo(({
             return true
         }
       })()
-      const matchesProject = !filters.project || 
-        weeklyAllocations.some(allocation => 
+      // Support both old single-value and new multi-select project filters (utilization and forecast views)
+      const matchesProject = (!filters.selected_projects || filters.selected_projects.length === 0) && 
+        (!filters.selected_projects_forecast || filters.selected_projects_forecast.length === 0) &&
+        (!filters.project || weeklyAllocations.some(allocation => 
           allocation && allocation.employee_id === employee.id && allocation.project_id === parseInt(filters.project)
-        )
+        )) ||
+        (filters.selected_projects && weeklyAllocations.some(allocation => 
+          allocation && allocation.employee_id === employee.id && 
+          filters.selected_projects.includes(allocation.project_id)
+        )) ||
+        (filters.selected_projects_forecast && weeklyAllocations.some(allocation => 
+          allocation && allocation.employee_id === employee.id && 
+          filters.selected_projects_forecast.includes(allocation.project_id)
+        ))
       
-      // Project type filter - check if employee is allocated to projects of the selected type
-      const matchesProjectType = !filters.project_type || 
-        weeklyAllocations.some(allocation => {
+      // Project type filter - support both old single-value and new multi-select (utilization and forecast views)
+      const matchesProjectType = (!filters.selected_project_types || filters.selected_project_types.length === 0) && 
+        (!filters.selected_project_types_forecast || filters.selected_project_types_forecast.length === 0) &&
+        (!filters.project_type || weeklyAllocations.some(allocation => {
           if (!allocation || allocation.employee_id !== employee.id) return false
           const project = projects.find(p => p.id === allocation.project_id)
           return project && project.project_type === filters.project_type
-        })
+        })) ||
+        (filters.selected_project_types && weeklyAllocations.some(allocation => {
+          if (!allocation || allocation.employee_id !== employee.id) return false
+          const project = projects.find(p => p.id === allocation.project_id)
+          return project && filters.selected_project_types.includes(project.project_type)
+        })) ||
+        (filters.selected_project_types_forecast && weeklyAllocations.some(allocation => {
+          if (!allocation || allocation.employee_id !== employee.id) return false
+          const project = projects.find(p => p.id === allocation.project_id)
+          return project && filters.selected_project_types_forecast.includes(project.project_type)
+        }))
       
       return matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesProjectType
     } catch (error) {
