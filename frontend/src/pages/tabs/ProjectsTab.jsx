@@ -784,18 +784,10 @@ const ProjectsTab = memo(({
     }).format(amount)
   }
 
-  // Format description to limit words per line
-  const formatDescription = (description, wordsPerLine = 5) => {
-    if (!description) return ['N/A']
-    
-    const words = description.split(' ')
-    const lines = []
-    
-    for (let i = 0; i < words.length; i += wordsPerLine) {
-      lines.push(words.slice(i, i + wordsPerLine).join(' '))
-    }
-    
-    return lines
+  // Format description to display with fixed width
+  const formatDescription = (description) => {
+    if (!description) return 'N/A'
+    return description
   }
 
   if (loading) {
@@ -918,14 +910,14 @@ const ProjectsTab = memo(({
                     onClick={() => handleProjectNameClick(project)}
                     onContextMenu={(e) => handleRightClick(e, project)}
                   >
-                    <td className="pl-6 pr-1 py-4 whitespace-nowrap">
+                    <td className="pl-6 pr-1 py-4">
                       <div className="flex items-center">
                         <button
                           onClick={(e) => {
                             e.stopPropagation()
                             toggleProjectAccordion(project.id)
                           }}
-                          className="mr-3 text-slate-400 hover:text-slate-600"
+                          className="mr-3 text-slate-400 hover:text-slate-600 flex-shrink-0"
                         >
                           <svg 
                             className={`w-4 h-4 transform transition-transform ${expandedProjects.has(project.id) ? 'rotate-90' : ''}`} 
@@ -936,14 +928,12 @@ const ProjectsTab = memo(({
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
                           </svg>
                         </button>
-                        <div>
-                          <div className="text-sm font-medium text-blue-600 hover:text-blue-800">
+                        <div className="w-[250px] min-w-[250px]">
+                          <div className="text-sm font-medium text-blue-600 hover:text-blue-800 truncate">
                             {project.name}
                           </div>
-                          <div className="text-sm text-slate-500">
-                            {formatDescription(project.description).map((line, index) => (
-                              <div key={index}>{line}</div>
-                            ))}
+                          <div className="text-sm text-slate-500 break-words">
+                            {formatDescription(project.description)}
                           </div>
                         </div>
                       </div>
@@ -1661,9 +1651,7 @@ const ProjectEmployeesModal = ({ project, employees, onClose }) => {
           <div>
             <h3 className="text-xl font-semibold text-slate-900">{project.name}</h3>
             <div className="text-slate-600 mt-1">
-              {formatDescription(project.description).map((line, index) => (
-                <div key={index}>{line}</div>
-              ))}
+              {formatDescription(project.description)}
             </div>
           </div>
           <button
