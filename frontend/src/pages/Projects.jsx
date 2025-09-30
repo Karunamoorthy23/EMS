@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import Header from '../components/Header.jsx'
 import ResourceAllocationMatrix from '../components/ResourceAllocationMatrix.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
@@ -42,6 +42,206 @@ const animationStyles = `
   }
 `
 
+// Multi-Select Component
+const MultiSelect = ({ 
+  label, 
+  options, 
+  selectedValues, 
+  onSelectionChange, 
+  placeholder = "Select options...",
+  searchPlaceholder = "Filter options..."
+}) => {
+  const [isOpen, setIsOpen] = useState(false)
+  const [searchTerm, setSearchTerm] = useState('')
+  const dropdownRef = useRef(null)
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsOpen(false)
+        setSearchTerm('')
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  // Filter options based on search term
+  const filteredOptions = options.filter(option =>
+    option.label.toLowerCase().includes(searchTerm.toLowerCase())
+  )
+
+  // Handle option selection
+  const handleOptionToggle = (value) => {
+    const newSelection = selectedValues.includes(value)
+      ? selectedValues.filter(v => v !== value)
+      : [...selectedValues, value]
+    
+    // Ensure no duplicates
+    const uniqueSelection = [...new Set(newSelection)]
+    onSelectionChange(uniqueSelection)
+  }
+
+  // Handle select all
+  const handleSelectAll = () => {
+    const filteredValues = filteredOptions.map(opt => opt.value)
+    const allFilteredSelected = filteredValues.every(value => selectedValues.includes(value))
+    
+    if (allFilteredSelected) {
+      // Deselect all filtered options
+      onSelectionChange(selectedValues.filter(v => !filteredValues.includes(v)))
+    } else {
+      // Select all filtered options
+      const newSelection = [...new Set([...selectedValues, ...filteredValues])]
+      onSelectionChange(newSelection)
+    }
+  }
+
+  // Get display text for selected values
+  const getDisplayText = () => {
+    if (selectedValues.length === 0) return placeholder
+    if (selectedValues.length === 1) {
+      const option = options.find(opt => opt.value === selectedValues[0])
+      return option ? option.label : placeholder
+    }
+    return `${selectedValues.length} selected`
+  }
+
+  // Check if all filtered options are selected
+  const allFilteredSelected = filteredOptions.length > 0 && 
+    filteredOptions.every(opt => selectedValues.includes(opt.value))
+
+  return (
+    <div className="relative" ref={dropdownRef}>
+      <label className="block text-sm font-medium text-slate-700 mb-2">{label}</label>
+      
+      {/* Trigger Button */}
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white text-left flex items-center justify-between"
+      >
+        <span className="text-black">
+          {getDisplayText()}
+        </span>
+        <svg 
+          className={`w-4 h-4 text-black transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
+          fill="none" 
+          stroke="currentColor" 
+          viewBox="0 0 24 24"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+        </svg>
+      </button>
+
+      {/* Selected Tags */}
+      {selectedValues.length > 0 && (
+        <div className="flex flex-wrap gap-1 mt-2">
+          {selectedValues.map(value => {
+            const option = options.find(opt => opt.value === value)
+            if (!option) return null
+            
+            return (
+              <span
+                key={value}
+                className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-md"
+              >
+                {option.label}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleOptionToggle(value)
+                  }}
+                  className="text-blue-600 hover:text-blue-800"
+                >
+                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                </button>
+              </span>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Dropdown */}
+      {isOpen && (
+        <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-hidden">
+          {/* Search Input */}
+          <div className="p-3 border-b border-slate-200">
+            <div className="relative">
+              <input
+                type="text"
+                placeholder={searchPlaceholder}
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full px-3 py-2 pl-8 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                onClick={(e) => e.stopPropagation()}
+              />
+              <svg className="absolute left-2 top-2.5 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+              </svg>
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2 top-2.5 w-4 h-4 text-gray-400 hover:text-gray-600"
+                >
+                  <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Select All Option */}
+          {filteredOptions.length > 0 && (
+            <div className="p-2 border-b border-slate-200">
+              <label className="flex items-center gap-2 px-2 py-1 hover:bg-gray-50 rounded cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allFilteredSelected}
+                  onChange={handleSelectAll}
+                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span className="text-sm font-medium text-black">
+                  {allFilteredSelected ? 'Deselect All' : 'Select All'}
+                </span>
+              </label>
+            </div>
+          )}
+
+          {/* Options List */}
+          <div className="max-h-40 overflow-y-auto">
+            {filteredOptions.length === 0 ? (
+              <div className="px-3 py-2 text-sm text-gray-500">No options found</div>
+            ) : (
+              filteredOptions.map(option => (
+                <label
+                  key={option.value}
+                  className="flex items-center gap-2 px-3 py-2 hover:bg-gray-50 cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedValues.includes(option.value)}
+                    onChange={() => handleOptionToggle(option.value)}
+                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span className="text-sm text-black">{option.label}</span>
+                </label>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const Projects = () => {
   const { isAuthenticated } = useAuth()
   const [currentView, setCurrentView] = useState('projects') // 'projects', 'utilization', 'matrix', 'forecast', 'analytics'
@@ -70,7 +270,23 @@ const Projects = () => {
     metric: '',
     // Utilization filters
     utilization_percentage: '',
-    work_location_state: ''
+    work_location_state: '',
+    // Multi-select filters for utilization
+    selected_departments: [],
+    selected_projects: [],
+    selected_roles: [],
+    selected_project_types: [],
+    selected_locations: [],
+    // Multi-select filters for projects view
+    selected_project_types_projects: [],
+    // Multi-select filters for matrix view
+    selected_projects_matrix: [],
+    selected_project_types_matrix: [],
+    // Multi-select filters for forecast view
+    selected_departments_forecast: [],
+    selected_roles_forecast: [],
+    selected_projects_forecast: [],
+    selected_project_types_forecast: []
   })
 
   // Shared state for all tabs
@@ -564,7 +780,9 @@ const Projects = () => {
                     <button
                   onClick={() => setShowFilters(!showFilters)}
                   className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
-                    showFilters || Object.values(filters).some(filter => filter !== '')
+                    showFilters || Object.values(filters).some(filter => 
+                      Array.isArray(filter) ? filter.length > 0 : filter !== ''
+                    )
                           ? 'bg-blue-600 text-white border-blue-600'
                           : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                       }`}
@@ -573,9 +791,13 @@ const Projects = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
                   </svg>
                   Filters
-                  {/* {Object.values(filters).filter(filter => filter !== '').length > 0 && (
+                  {/* {Object.values(filters).filter(filter => 
+                    Array.isArray(filter) ? filter.length > 0 : filter !== ''
+                  ).length > 0 && (
                     <span className="bg-white text-blue-600 px-2 py-0.5 rounded-full text-xs font-bold">
-                      {Object.values(filters).filter(filter => filter !== '').length}
+                      {Object.values(filters).filter(filter => 
+                        Array.isArray(filter) ? filter.length > 0 : filter !== ''
+                      ).length}
                     </span>
                   )} */}
                   <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -781,60 +1003,45 @@ const Projects = () => {
                       </select>
                     </div>
 
-                    {/* Project Type Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Project Type</label>
-                      <select 
-                        value={filters.project_type}
-                        onChange={(e) => setFilters({...filters, project_type: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All Types</option>
-                        {Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
-                          .sort()
-                          .map(type => (
-                            <option key={type} value={type}>{type}</option>
-                          ))}
-                      </select>
-                    </div>
+                    {/* Project Type Multi-Select Filter */}
+                    <MultiSelect
+                      label="Project Type"
+                      options={Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
+                        .sort()
+                        .map(type => ({ value: type, label: type }))}
+                      selectedValues={filters.selected_project_types_projects}
+                      onSelectionChange={(values) => setFilters({...filters, selected_project_types_projects: values})}
+                      placeholder="All Types"
+                      searchPlaceholder="Filter project types..."
+                    />
                   </>
                 )}
 
                 {currentView === 'forecast' && (
                   <>
-                    {/* Employee Department Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Department</label>
-                      <select 
-                        value={filters.department}
-                        onChange={(e) => setFilters({...filters, department: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All Departments</option>
-                        {Array.from(new Set(employees.map(emp => emp.department).filter(Boolean)))
-                          .sort()
-                          .map(dept => (
-                            <option key={dept} value={dept}>{dept}</option>
-                          ))}
-                      </select>
-                    </div>
+                    {/* Department Multi-Select Filter */}
+                    <MultiSelect
+                      label="Department"
+                      options={Array.from(new Set(employees.map(emp => emp.department).filter(Boolean)))
+                        .sort()
+                        .map(dept => ({ value: dept, label: dept }))}
+                      selectedValues={filters.selected_departments_forecast}
+                      onSelectionChange={(values) => setFilters({...filters, selected_departments_forecast: values})}
+                      placeholder="All Departments"
+                      searchPlaceholder="Filter departments..."
+                    />
 
-                    {/* Role Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Role</label>
-                      <select 
-                        value={filters.role}
-                        onChange={(e) => setFilters({...filters, role: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All Roles</option>
-                        {Array.from(new Set(employees.map(emp => emp.designation).filter(Boolean)))
-                          .sort()
-                          .map(role => (
-                            <option key={role} value={role}>{role}</option>
-                          ))}
-                      </select>
-                    </div>
+                    {/* Role Multi-Select Filter */}
+                    <MultiSelect
+                      label="Role"
+                      options={Array.from(new Set(employees.map(emp => emp.designation).filter(Boolean)))
+                        .sort()
+                        .map(role => ({ value: role, label: role }))}
+                      selectedValues={filters.selected_roles_forecast}
+                      onSelectionChange={(values) => setFilters({...filters, selected_roles_forecast: values})}
+                      placeholder="All Roles"
+                      searchPlaceholder="Filter roles..."
+                    />
 
                     {/* Allocation Status Filter */}
                     <div>
@@ -850,37 +1057,27 @@ const Projects = () => {
                       </select>
                     </div>
 
-                    {/* Project Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Project</label>
-                      <select 
-                        value={filters.project}
-                        onChange={(e) => setFilters({...filters, project: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All Projects</option>
-                        {projects.map(project => (
-                          <option key={project.id} value={project.id}>{project.name}</option>
-                        ))}
-                      </select>
-                    </div>
+                    {/* Project Multi-Select Filter */}
+                    <MultiSelect
+                      label="Project"
+                      options={projects.map(project => ({ value: project.id, label: project.name }))}
+                      selectedValues={filters.selected_projects_forecast}
+                      onSelectionChange={(values) => setFilters({...filters, selected_projects_forecast: values})}
+                      placeholder="All Projects"
+                      searchPlaceholder="Filter projects..."
+                    />
 
-                    {/* Project Type Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Project Type</label>
-                      <select 
-                        value={filters.project_type}
-                        onChange={(e) => setFilters({...filters, project_type: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All Types</option>
-                        {Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
-                          .sort()
-                          .map(type => (
-                            <option key={type} value={type}>{type}</option>
-                          ))}
-                      </select>
-                    </div>
+                    {/* Project Type Multi-Select Filter */}
+                    <MultiSelect
+                      label="Project Type"
+                      options={Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
+                        .sort()
+                        .map(type => ({ value: type, label: type }))}
+                      selectedValues={filters.selected_project_types_forecast}
+                      onSelectionChange={(values) => setFilters({...filters, selected_project_types_forecast: values})}
+                      placeholder="All Types"
+                      searchPlaceholder="Filter project types..."
+                    />
                   </>
                 )}
 
@@ -916,75 +1113,55 @@ const Projects = () => {
                       </select>
                     </div>
 
-                    {/* Project Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Project</label>
-                      <select 
-                        value={filters.project}
-                        onChange={(e) => setFilters({...filters, project: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All Projects</option>
-                        {projects.map(project => (
-                          <option key={project.id} value={project.id}>{project.name}</option>
-                        ))}
-                      </select>
-                    </div>
+                    {/* Project Multi-Select Filter */}
+                    <MultiSelect
+                      label="Project"
+                      options={projects.map(project => ({ value: project.id, label: project.name }))}
+                      selectedValues={filters.selected_projects_matrix}
+                      onSelectionChange={(values) => setFilters({...filters, selected_projects_matrix: values})}
+                      placeholder="All Projects"
+                      searchPlaceholder="Filter projects..."
+                    />
 
-                    {/* Project Type Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Project Type</label>
-                      <select 
-                        value={filters.project_type}
-                        onChange={(e) => setFilters({...filters, project_type: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All Types</option>
-                        {Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
-                          .sort()
-                          .map(type => (
-                            <option key={type} value={type}>{type}</option>
-                          ))}
-                      </select>
-                    </div>
+                    {/* Project Type Multi-Select Filter */}
+                    <MultiSelect
+                      label="Project Type"
+                      options={Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
+                        .sort()
+                        .map(type => ({ value: type, label: type }))}
+                      selectedValues={filters.selected_project_types_matrix}
+                      onSelectionChange={(values) => setFilters({...filters, selected_project_types_matrix: values})}
+                      placeholder="All Types"
+                      searchPlaceholder="Filter project types..."
+                    />
                   </>
                 )}
 
                 {currentView === 'utilization' && (
                   <>
-                    {/* Department Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Department</label>
-                      <select 
-                        value={filters.department}
-                        onChange={(e) => setFilters({...filters, department: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All Departments</option>
-                        {Array.from(new Set(employees.map(emp => emp.department).filter(Boolean)))
-                          .sort()
-                          .map(dept => (
-                            <option key={dept} value={dept}>{dept}</option>
-                          ))}
-                      </select>
-                    </div>
+                    {/* Department Multi-Select Filter */}
+                    <MultiSelect
+                      label="Department"
+                      options={Array.from(new Set(employees.map(emp => emp.department).filter(Boolean)))
+                        .sort()
+                        .map(dept => ({ value: dept, label: dept }))}
+                      selectedValues={filters.selected_departments}
+                      onSelectionChange={(values) => setFilters({...filters, selected_departments: values})}
+                      placeholder="All Departments"
+                      searchPlaceholder="Filter departments..."
+                    />
 
-                    {/* Role Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Role</label>
-                      <select 
-                        value={filters.role}
-                        onChange={(e) => setFilters({...filters, role: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All Roles</option>
-                        {Array.from(new Set(employees.map(emp => emp.designation).filter(Boolean)))
-                          .sort()
-                          .map(role => (
-                            <option key={role} value={role}>{role}</option>
-                          ))}
-                      </select>
-                    </div>
+                    {/* Role Multi-Select Filter */}
+                    <MultiSelect
+                      label="Role"
+                      options={Array.from(new Set(employees.map(emp => emp.designation).filter(Boolean)))
+                        .sort()
+                        .map(role => ({ value: role, label: role }))}
+                      selectedValues={filters.selected_roles}
+                      onSelectionChange={(values) => setFilters({...filters, selected_roles: values})}
+                      placeholder="All Roles"
+                      searchPlaceholder="Filter roles..."
+                    />
 
                     {/* Allocation Status Filter */}
                     <div>
@@ -1000,20 +1177,15 @@ const Projects = () => {
                       </select>
                     </div>
 
-                    {/* Project Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Project</label>
-                      <select 
-                        value={filters.project}
-                        onChange={(e) => setFilters({...filters, project: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All Projects</option>
-                        {projects.map(project => (
-                          <option key={project.id} value={project.id}>{project.name}</option>
-                        ))}
-                      </select>
-                    </div>
+                    {/* Project Multi-Select Filter */}
+                    <MultiSelect
+                      label="Project"
+                      options={projects.map(project => ({ value: project.id, label: project.name }))}
+                      selectedValues={filters.selected_projects}
+                      onSelectionChange={(values) => setFilters({...filters, selected_projects: values})}
+                      placeholder="All Projects"
+                      searchPlaceholder="Filter projects..."
+                    />
 
                     {/* Utilization Percentage Filter */}
                     <div>
@@ -1032,39 +1204,29 @@ const Projects = () => {
                       </select>
                     </div>
 
-                    {/* Project Type Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Project Type</label>
-                      <select 
-                        value={filters.project_type}
-                        onChange={(e) => setFilters({...filters, project_type: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All Types</option>
-                        {Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
-                          .sort()
-                          .map(type => (
-                            <option key={type} value={type}>{type}</option>
-                          ))}
-                      </select>
-                    </div>
+                    {/* Project Type Multi-Select Filter */}
+                    <MultiSelect
+                      label="Project Type"
+                      options={Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
+                        .sort()
+                        .map(type => ({ value: type, label: type }))}
+                      selectedValues={filters.selected_project_types}
+                      onSelectionChange={(values) => setFilters({...filters, selected_project_types: values})}
+                      placeholder="All Types"
+                      searchPlaceholder="Filter project types..."
+                    />
 
-                    {/* Location Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Location</label>
-                      <select 
-                        value={filters.work_location_state}
-                        onChange={(e) => setFilters({...filters, work_location_state: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All Locations</option>
-                        {Array.from(new Set(employees.map(emp => emp.work_location_state).filter(Boolean)))
-                          .sort()
-                          .map(location => (
-                            <option key={location} value={location}>{location}</option>
-                          ))}
-                      </select>
-                    </div>
+                    {/* Location Multi-Select Filter */}
+                    <MultiSelect
+                      label="Location"
+                      options={Array.from(new Set(employees.map(emp => emp.work_location_state).filter(Boolean)))
+                        .sort()
+                        .map(location => ({ value: location, label: location }))}
+                      selectedValues={filters.selected_locations}
+                      onSelectionChange={(values) => setFilters({...filters, selected_locations: values})}
+                      placeholder="All Locations"
+                      searchPlaceholder="Filter locations..."
+                    />
                   </>
                 )}
 
@@ -1161,7 +1323,13 @@ const Projects = () => {
                     role: '', allocation_status: '', project: '',
                     resource_type: '', utilization: '', availability: '', skill_level: '',
                     time_period: '', efficiency: '', analysis_type: '', metric: '',
-                    utilization_percentage: '', work_location_state: ''
+                    utilization_percentage: '', work_location_state: '',
+                    selected_departments: [], selected_projects: [],
+                    selected_roles: [], selected_project_types: [], selected_locations: [],
+                    selected_project_types_projects: [],
+                    selected_projects_matrix: [], selected_project_types_matrix: [],
+                    selected_departments_forecast: [], selected_roles_forecast: [],
+                    selected_projects_forecast: [], selected_project_types_forecast: []
                   })}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
                 >

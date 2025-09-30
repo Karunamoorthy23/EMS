@@ -733,8 +733,10 @@ const ProjectsTab = memo(({
     // Status filter from filters object (different from statusFilter)
     const matchesFilterStatus = !filters.status || project.status === filters.status
     
-    // Project type filter
-    const matchesProjectType = !filters.project_type || project.project_type === filters.project_type
+    // Project type filter - support both old single-value and new multi-select
+    const matchesProjectType = (!filters.selected_project_types_projects || filters.selected_project_types_projects.length === 0) && 
+      (!filters.project_type || project.project_type === filters.project_type) ||
+      (filters.selected_project_types_projects && filters.selected_project_types_projects.includes(project.project_type))
     
     // Date range filters
     const matchesDateRange = true // Will implement date range filtering if needed
