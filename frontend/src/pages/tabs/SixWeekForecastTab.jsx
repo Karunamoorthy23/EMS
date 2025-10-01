@@ -125,7 +125,15 @@ const SixWeekForecastTab = memo(({
           return project && filters.selected_project_types_forecast.includes(project.project_type)
         }))
       
-      return matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesProjectType
+      // Practice filter - multi-select (forecast view)
+      const matchesPractice = (!filters.selected_practices_forecast || filters.selected_practices_forecast.length === 0) ||
+        (filters.selected_practices_forecast && weeklyAllocations.some(allocation => {
+          if (!allocation || allocation.employee_id !== employee.id) return false
+          const project = projects.find(p => p.id === allocation.project_id)
+          return project && filters.selected_practices_forecast.includes(project.practice)
+        }))
+      
+      return matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesProjectType && matchesPractice
     } catch (error) {
       console.error('Error filtering employee:', employee, error)
       return false

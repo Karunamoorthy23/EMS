@@ -279,14 +279,19 @@ const Projects = () => {
     selected_locations: [],
     // Multi-select filters for projects view
     selected_project_types_projects: [],
+    selected_practices_projects: [],
     // Multi-select filters for matrix view
     selected_projects_matrix: [],
     selected_project_types_matrix: [],
+    selected_practices_matrix: [],
     // Multi-select filters for forecast view
     selected_departments_forecast: [],
     selected_roles_forecast: [],
     selected_projects_forecast: [],
-    selected_project_types_forecast: []
+    selected_project_types_forecast: [],
+    selected_practices_forecast: [],
+    // Multi-select filters for utilization view
+    selected_practices_utilization: []
   })
 
   // Shared state for all tabs
@@ -314,7 +319,9 @@ const Projects = () => {
     budget: '',
     spent_budget: 0,
     project_manager_id: null,
-    project_type: ''
+    project_type: '',
+    practice: '',
+    practice_other: ''
   })
 
   // Fetch individual API with detailed error handling
@@ -1014,6 +1021,18 @@ const Projects = () => {
                       placeholder="All Types"
                       searchPlaceholder="Filter project types..."
                     />
+
+                    {/* Practice Multi-Select Filter */}
+                    <MultiSelect
+                      label="Practice"
+                      options={Array.from(new Set(projects.map(project => project.practice).filter(Boolean)))
+                        .sort()
+                        .map(practice => ({ value: practice, label: practice }))}
+                      selectedValues={filters.selected_practices_projects}
+                      onSelectionChange={(values) => setFilters({...filters, selected_practices_projects: values})}
+                      placeholder="All Practices"
+                      searchPlaceholder="Filter practices..."
+                    />
                   </>
                 )}
 
@@ -1078,6 +1097,18 @@ const Projects = () => {
                       placeholder="All Types"
                       searchPlaceholder="Filter project types..."
                     />
+
+                    {/* Practice Multi-Select Filter */}
+                    <MultiSelect
+                      label="Practice"
+                      options={Array.from(new Set(projects.map(project => project.practice).filter(Boolean)))
+                        .sort()
+                        .map(practice => ({ value: practice, label: practice }))}
+                      selectedValues={filters.selected_practices_forecast}
+                      onSelectionChange={(values) => setFilters({...filters, selected_practices_forecast: values})}
+                      placeholder="All Practices"
+                      searchPlaceholder="Filter practices..."
+                    />
                   </>
                 )}
 
@@ -1133,6 +1164,18 @@ const Projects = () => {
                       onSelectionChange={(values) => setFilters({...filters, selected_project_types_matrix: values})}
                       placeholder="All Types"
                       searchPlaceholder="Filter project types..."
+                    />
+
+                    {/* Practice Multi-Select Filter */}
+                    <MultiSelect
+                      label="Practice"
+                      options={Array.from(new Set(projects.map(project => project.practice).filter(Boolean)))
+                        .sort()
+                        .map(practice => ({ value: practice, label: practice }))}
+                      selectedValues={filters.selected_practices_matrix}
+                      onSelectionChange={(values) => setFilters({...filters, selected_practices_matrix: values})}
+                      placeholder="All Practices"
+                      searchPlaceholder="Filter practices..."
                     />
                   </>
                 )}
@@ -1214,6 +1257,18 @@ const Projects = () => {
                       onSelectionChange={(values) => setFilters({...filters, selected_project_types: values})}
                       placeholder="All Types"
                       searchPlaceholder="Filter project types..."
+                    />
+
+                    {/* Practice Multi-Select Filter */}
+                    <MultiSelect
+                      label="Practice"
+                      options={Array.from(new Set(projects.map(project => project.practice).filter(Boolean)))
+                        .sort()
+                        .map(practice => ({ value: practice, label: practice }))}
+                      selectedValues={filters.selected_practices_utilization}
+                      onSelectionChange={(values) => setFilters({...filters, selected_practices_utilization: values})}
+                      placeholder="All Practices"
+                      searchPlaceholder="Filter practices..."
                     />
 
                     {/* Location Multi-Select Filter */}
@@ -1326,10 +1381,11 @@ const Projects = () => {
                     utilization_percentage: '', work_location_state: '',
                     selected_departments: [], selected_projects: [],
                     selected_roles: [], selected_project_types: [], selected_locations: [],
-                    selected_project_types_projects: [],
-                    selected_projects_matrix: [], selected_project_types_matrix: [],
+                    selected_project_types_projects: [], selected_practices_projects: [],
+                    selected_projects_matrix: [], selected_project_types_matrix: [], selected_practices_matrix: [],
                     selected_departments_forecast: [], selected_roles_forecast: [],
-                    selected_projects_forecast: [], selected_project_types_forecast: []
+                    selected_projects_forecast: [], selected_project_types_forecast: [], selected_practices_forecast: [],
+                    selected_practices_utilization: []
                   })}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
                 >
