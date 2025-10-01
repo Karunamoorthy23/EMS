@@ -183,6 +183,14 @@ const OverallUtilizationTab = memo(({
           return project && filters.selected_project_types.includes(project.project_type)
         }))
       
+      // Practice filter - multi-select
+      const matchesPractice = (!filters.selected_practices_utilization || filters.selected_practices_utilization.length === 0) ||
+        (filters.selected_practices_utilization && weeklyAllocations.some(allocation => {
+          if (!allocation || allocation.employee_id !== employee.id) return false
+          const project = projects.find(p => p.id === allocation.project_id)
+          return project && filters.selected_practices_utilization.includes(project.practice)
+        }))
+      
       // Utilization percentage filter
       const matchesUtilizationPercentage = !filters.utilization_percentage || (() => {
         // Calculate total allocation for the employee
@@ -227,7 +235,7 @@ const OverallUtilizationTab = memo(({
         (!filters.work_location_state || employee.work_location_state === filters.work_location_state) ||
         (filters.selected_locations && filters.selected_locations.includes(employee.work_location_state))
       
-      return isActiveEmployee && matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesProjectType && matchesUtilizationPercentage && matchesLocation
+      return isActiveEmployee && matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesProjectType && matchesPractice && matchesUtilizationPercentage && matchesLocation
     } catch (error) {
       console.error('Error filtering employee:', employee, error)
       return false

@@ -211,6 +211,25 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
       if (!hasProjectTypeAllocation) return false
     }
 
+    // Practice filter - multi-select (matrix view)
+    if (filters.selected_practices_matrix && filters.selected_practices_matrix.length > 0) {
+      const employeeAllocations = allocations.filter(
+        alloc => alloc.employee_id === employee.id && 
+                  alloc.status === 'Active' &&
+                  isAllocationInCurrentWeek(alloc)
+      )
+      
+      // Check if employee has any allocation to projects of the selected practice(s)
+      const hasPracticeAllocation = employeeAllocations.some(allocation => {
+        const project = projects.find(p => p.id === allocation.project_id)
+        if (!project || !project.practice) return false
+        
+        return filters.selected_practices_matrix.includes(project.practice)
+      })
+      
+      if (!hasPracticeAllocation) return false
+    }
+
     return matchesCustomSelection
   })
 

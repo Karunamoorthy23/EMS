@@ -447,6 +447,7 @@ const ProjectsTab = memo(({
         spent_budget: newProject.spent_budget || 0,
         project_manager_id: newProject.project_manager_id || null,
         project_type: newProject.project_type || null,
+        practice: newProject.practice === 'Others' ? newProject.practice_other : newProject.practice || null,
         project_tab: 'active' // New projects are always created as active
       }
 
@@ -478,7 +479,9 @@ const ProjectsTab = memo(({
         budget: '',
         spent_budget: 0,
         project_manager_id: null,
-        project_type: ''
+        project_type: '',
+        practice: '',
+        practice_other: ''
       })
       setShowCreateModal(false)
       
@@ -507,13 +510,19 @@ const ProjectsTab = memo(({
 
     setUpdatingProject(true)
     try {
+      // Handle practice field - use custom value if "Others" is selected
+      const processedData = {
+        ...updatedData,
+        practice: updatedData.practice === 'Others' ? updatedData.practice_other : updatedData.practice
+      }
+      
       const response = await fetch(`${getApiBaseUrl()}/api/projects/${id}`, {
         method: 'PUT',
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify(updatedData)
+        body: JSON.stringify(processedData)
       })
       
       if (!response.ok) {
@@ -738,10 +747,15 @@ const ProjectsTab = memo(({
       (!filters.project_type || project.project_type === filters.project_type) ||
       (filters.selected_project_types_projects && filters.selected_project_types_projects.includes(project.project_type))
     
+    // Practice filter - multi-select
+    const matchesPractice = !filters.selected_practices_projects || 
+      filters.selected_practices_projects.length === 0 ||
+      (filters.selected_practices_projects && project.practice && filters.selected_practices_projects.includes(project.practice))
+    
     // Date range filters
     const matchesDateRange = true // Will implement date range filtering if needed
     
-    return matchesSearch && matchesStatus && matchesProjectTab && matchesDepartment && matchesProjectManager && matchesFilterStatus && matchesProjectType && matchesDateRange
+    return matchesSearch && matchesStatus && matchesProjectTab && matchesDepartment && matchesProjectManager && matchesFilterStatus && matchesProjectType && matchesPractice && matchesDateRange
   })
 
   // Get project statistics
@@ -1237,6 +1251,33 @@ const ProjectsTab = memo(({
                   <option value="Internal">Internal</option>
                 </select>
               </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  Practice <span className="text-slate-400 text-sm">(Optional)</span>
+                </label>
+                <select
+                  value={newProject.practice || ''}
+                  onChange={(e) => setNewProject({...newProject, practice: e.target.value})}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">Select Practice (Optional)</option>
+                  <option value="Digital">Digital</option>
+                  <option value="Elastic">Elastic</option>
+                  <option value="Data Engineering">Data Engineering</option>
+                  <option value="ML">ML</option>
+                  <option value="Agents">Agents</option>
+                  <option value="Others">Others</option>
+                </select>
+                {newProject.practice === 'Others' && (
+                  <input
+                    type="text"
+                    value={newProject.practice_other || ''}
+                    onChange={(e) => setNewProject({...newProject, practice_other: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mt-2"
+                    placeholder="Enter custom practice name"
+                  />
+                )}
+              </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
@@ -1456,9 +1497,17 @@ const ProjectsTab = memo(({
 
 // Edit Project Modal Component
 const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, employees, updatingProject }) => {
+  // Define the predefined practice options
+  const predefinedPractices = ['Digital', 'Elastic', 'Data Engineering', 'ML', 'Agents']
+  
+  // Check if the current practice is in the predefined list
+  const isCustomPractice = project.practice && !predefinedPractices.includes(project.practice)
+  
   const [editData, setEditData] = useState({ 
     ...project,
-    spent_budget: project.spent_budget || 0
+    spent_budget: project.spent_budget || 0,
+    practice: isCustomPractice ? 'Others' : project.practice || '',
+    practice_other: isCustomPractice ? project.practice : ''
   })
 
   const handleSave = () => {
@@ -1532,6 +1581,31 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
               <option value="Capability">Capability</option>
               <option value="Internal">Internal</option>
             </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Practice</label>
+            <select
+              value={editData.practice || ''}
+              onChange={(e) => setEditData({...editData, practice: e.target.value})}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="">Select Practice</option>
+              <option value="Digital">Digital</option>
+              <option value="Elastic">Elastic</option>
+              <option value="Data Engineering">Data Engineering</option>
+              <option value="ML">ML</option>
+              <option value="Agents">Agents</option>
+              <option value="Others">Others</option>
+            </select>
+            {editData.practice === 'Others' && (
+              <input
+                type="text"
+                value={editData.practice_other || ''}
+                onChange={(e) => setEditData({...editData, practice_other: e.target.value})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mt-2"
+                placeholder="Enter custom practice name"
+              />
+            )}
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
