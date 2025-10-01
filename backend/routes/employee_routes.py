@@ -124,7 +124,7 @@ def compare_employee_data(existing_employee, import_data):
         'first_name', 'last_name', 'email', 'mobile_number', 'designation',
         'department', 'work_location_state', 'employment_type', 'date_of_joining',
         'reporting_manager_name', 'project_manager_id', 'hourly_rate', 'currency',
-        'ask_me_about', 'skills', 'date_of_exit'
+        'ask_me_about', 'skills', 'date_of_exit', 'city', 'state', 'country'
     ]
     
     for field in fields_to_compare:
@@ -147,11 +147,16 @@ def compare_employee_data(existing_employee, import_data):
 
 def normalize_value_for_comparison(value):
     """Normalize values for comparison"""
-    if value is None or value == '':
+    if value is None:
         return None
     if isinstance(value, str):
-        return value.strip()
-    # Handle NaN values from pandas
+        value = value.strip()
+        # Treat empty strings as None
+        if value == '':
+            return None
+        # Keep all other string values as-is (including "N/A", "XYZ", etc.)
+        return value
+    # Handle NaN values from pandas - treat as None (empty)
     if hasattr(value, '__class__') and value.__class__.__name__ == 'float' and str(value) == 'nan':
         return None
     return value
@@ -174,7 +179,10 @@ def get_field_display_name(field):
         'currency': 'Currency',
         'ask_me_about': 'Expertise',
         'skills': 'Skills',
-        'date_of_exit': 'Exit Date'
+        'date_of_exit': 'Exit Date',
+        'city': 'City',
+        'state': 'State',
+        'country': 'Country'
     }
     return field_names.get(field, field.replace('_', ' ').title())
 
@@ -187,7 +195,7 @@ def calculate_match_percentage(existing_employee, import_data):
         'first_name', 'last_name', 'email', 'mobile_number', 'designation',
         'department', 'work_location_state', 'employment_type', 'date_of_joining',
         'reporting_manager_name', 'project_manager_id', 'hourly_rate', 'currency',
-        'ask_me_about', 'skills', 'date_of_exit'
+        'ask_me_about', 'skills', 'date_of_exit', 'city', 'state', 'country'
     ]
     
     for field in fields_to_compare:

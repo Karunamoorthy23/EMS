@@ -29,6 +29,9 @@ EXCEL_TO_DB_MAPPING = {
     'Designation': 'designation',
     'Zoho Role': 'zoho_role',
     'Work Location (State)': 'work_location_state',
+    'City': 'city',
+    'State': 'state', 
+    'Country': 'country',
     'Employee Status': 'employee_status',
     'Employment Type': 'employment_type',
     'Onboarding Status': 'onboarding_status',
@@ -57,6 +60,8 @@ EXCEL_TO_DB_MAPPING = {
     # 'Emergency Contact (phone)': 'emergency_contact_phone',  # Not in current DB schema
     # 'Emergency Contact Person': 'emergency_contact_person',   # Not in current DB schema
     # 'Emergency Contact Relationship': 'emergency_contact_relationship', # Not in current DB schema
+    # Add these lines to the EXCEL_TO_DB_MAPPING dictionary (around line 35, after work_location_state)
+   
 }
 
 # Fields that require special handling during import
@@ -142,6 +147,21 @@ VALIDATION_RULES = {
         'required': False,
         'type': 'string',
         'allowed_values': ['Single', 'Married', 'Divorced', 'Widowed']
+    },
+    'city': {
+    'required': False,
+    'type': 'string',
+    'max_length': 100
+    },
+    'state': {
+        'required': False,
+        'type': 'string',
+        'max_length': 100
+    },
+    'country': {
+        'required': False,
+        'type': 'string',
+        'max_length': 100
     }
 }
 
@@ -168,6 +188,9 @@ OPTIONAL_FIELDS = [
     'designation',
     'zoho_role',
     'work_location_state',
+    'city',
+    'state',
+    'country',
     'employee_status',
     'employment_type',
     'onboarding_status',
@@ -223,7 +246,10 @@ FIELD_DESCRIPTIONS = {
     'aadhaar': 'Aadhaar number',
     'pan': 'PAN number',
     'reporting_manager_name': 'Name of reporting manager (stored as text)',
-    'project_manager_id': 'Name of project manager (will be resolved to ID)'
+    'project_manager_id': 'Name of project manager (will be resolved to ID)',
+    'city': 'City name',
+    'state': 'State/Province name',
+    'country': 'Country name',
 }
 
 # Excel columns that should be removed/ignored (not needed for database)

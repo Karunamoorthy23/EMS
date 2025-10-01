@@ -326,18 +326,9 @@ def process_excel_data(df):
         
         # Handle department resolution - if department is provided, resolve to department_id
         if row_data.get('department') and not row_data.get('department_id'):
-            department_id = resolve_department_name_to_id(row_data['department'])
-            if department_id:
-                row_data['department_id'] = department_id
-                # If the original department was 'nan' or empty, set the department name to 'NaN'
-                if (pd.isna(row_data['department']) or 
-                    row_data['department'] == '' or 
-                    row_data['department'] is None or
-                    str(row_data['department']).lower() in ['nan', 'none', 'null', '']):
-                    row_data['department'] = 'NaN'
-            else:
-                # This should rarely happen now since we create departments as needed
-                row_errors.append(f"Row {row_index + 2}: Could not resolve department '{row_data['department']}'")
+            # Skip department resolution during analysis to avoid database transaction issues
+            # Just keep the department name as is for now
+            pass
         
         # Validate the row data
         validation_errors = validate_employee_data(row_data, row_index)

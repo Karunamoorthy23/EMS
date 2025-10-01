@@ -69,6 +69,10 @@ class Employee(db.Model):
     designation = db.Column(db.String(100), nullable=True)
     zoho_role = db.Column(db.String(100), nullable=True)
     work_location_state = db.Column(db.String(50), nullable=True)
+    # Location Information
+    city = db.Column(db.String(100), nullable=True)
+    state = db.Column(db.String(100), nullable=True)
+    country = db.Column(db.String(100), nullable=True)
     employee_status = db.Column(db.String(50), nullable=True)
     employment_type = db.Column(db.String(50), nullable=True)
     onboarding_status = db.Column(db.String(50), nullable=True)
@@ -131,6 +135,9 @@ class Employee(db.Model):
             'designation': self.designation,
             'zoho_role': self.zoho_role,
             'work_location_state': self.work_location_state,
+            'city': self.city,
+            'state': self.state,
+            'country': self.country,
             'employee_status': self.employee_status,
             'employment_type': self.employment_type,
             'onboarding_status': self.onboarding_status,
