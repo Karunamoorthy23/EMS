@@ -24,7 +24,8 @@ def log_response_info(response):
         'http://localhost:3000',
         'http://localhost:5173',
         'https://employee-app-475124303668.us-central1.run.app',
-        'https://employee-fe-prod-475124303668.us-central1.run.app'
+        'https://employee-fe-prod-475124303668.us-central1.run.app',
+        'https://iapps.squareshift.co/'
     ]
     
     if origin in allowed_origins:
