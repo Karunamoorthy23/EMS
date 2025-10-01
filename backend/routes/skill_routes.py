@@ -17,12 +17,14 @@ def get_skills():
         # Query parameters for filtering
         category = request.args.get('category')
         
+        # Use more efficient query with limit to prevent large datasets
         query = Skill.query
         
         if category:
             query = query.filter(Skill.skill_category == category)
         
-        skills = query.order_by(Skill.skill_name).all()
+        # Add limit to prevent timeout with very large datasets
+        skills = query.order_by(Skill.skill_name).limit(1000).all()
         
         return jsonify({
             'skills': [skill.to_dict() for skill in skills],
@@ -59,7 +61,7 @@ def create_skill():
                 }), 400
         
         # Validate skill category
-        valid_categories = ['Hard Skill', 'Soft Skill', 'Certification']
+        valid_categories = ['Hard Skill', 'Soft Skill']
         if data['skill_category'] not in valid_categories:
             return jsonify({
                 'error': f'skill_category must be one of: {", ".join(valid_categories)}',
@@ -81,7 +83,8 @@ def create_skill():
         # Create new skill
         skill = Skill(
             skill_name=data['skill_name'],
-            skill_category=data['skill_category']
+            skill_category=data['skill_category'],
+            parent_skill=data.get('parent_skill', '')
         )
         db.session.add(skill)
         db.session.commit()
@@ -118,7 +121,7 @@ def update_skill(skill_id):
         
         # Validate skill category if provided
         if 'skill_category' in data:
-            valid_categories = ['Hard Skill', 'Soft Skill', 'Certification']
+            valid_categories = ['Hard Skill', 'Soft Skill']
             if data['skill_category'] not in valid_categories:
                 return jsonify({
                     'error': f'skill_category must be one of: {", ".join(valid_categories)}',

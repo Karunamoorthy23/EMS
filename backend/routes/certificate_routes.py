@@ -1,0 +1,330 @@
+"""
+Certificate management routes
+"""
+from flask import Blueprint, request, jsonify, current_app, send_file, abort
+from flask_jwt_extended import jwt_required
+import logging
+import os
+import uuid
+from datetime import datetime, date
+from werkzeug.utils import secure_filename
+from database.models import db, Certificate, Employee
+
+logger = logging.getLogger(__name__)
+certificate_bp = Blueprint('certificates', __name__)
+
+# Configuration for file uploads
+ALLOWED_EXTENSIONS = {'pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx'}
+MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
+
+def allowed_file(filename):
+    """Check if file extension is allowed"""
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+def get_file_extension(filename):
+    """Get file extension from filename"""
+    return filename.rsplit('.', 1)[1].lower() if '.' in filename else ''
+
+@certificate_bp.route('', methods=['GET'])
+@jwt_required()
+def get_certificates():
+    """Get all certificates with optional filtering"""
+    try:
+        # Query parameters for filtering
+        emp_id = request.args.get('emp_id')
+        certificate_name = request.args.get('certificate_name')
+        
+        query = Certificate.query
+        
+        if emp_id:
+            query = query.filter(Certificate.emp_id == emp_id)
+        
+        if certificate_name:
+            query = query.filter(Certificate.certificate_name.ilike(f'%{certificate_name}%'))
+        
+        certificates = query.order_by(Certificate.upload_date.desc()).all()
+        
+        return jsonify({
+            'certificates': [cert.to_dict() for cert in certificates],
+            'total': len(certificates)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching certificates: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching certificates',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('', methods=['POST'])
+@jwt_required()
+def create_certificate():
+    """Create a new certificate"""
+    try:
+        # Check if request has file
+        if 'certificate_file' not in request.files:
+            return jsonify({
+                'error': 'No file provided',
+                'code': 'NO_FILE'
+            }), 400
+        
+        file = request.files['certificate_file']
+        if file.filename == '':
+            return jsonify({
+                'error': 'No file selected',
+                'code': 'NO_FILE_SELECTED'
+            }), 400
+        
+        if not allowed_file(file.filename):
+            return jsonify({
+                'error': f'File type not allowed. Allowed types: {", ".join(ALLOWED_EXTENSIONS)}',
+                'code': 'INVALID_FILE_TYPE'
+            }), 400
+        
+        # Get form data
+        data = request.form
+        emp_id = data.get('emp_id')
+        certificate_name = data.get('certificate_name')
+        
+        if not emp_id or not certificate_name:
+            return jsonify({
+                'error': 'emp_id and certificate_name are required',
+                'code': 'MISSING_REQUIRED_FIELDS'
+            }), 400
+        
+        # Verify employee exists
+        employee = Employee.query.get(emp_id)
+        if not employee:
+            return jsonify({
+                'error': 'Employee not found',
+                'code': 'EMPLOYEE_NOT_FOUND'
+            }), 404
+        
+        # Create upload directory if it doesn't exist
+        upload_folder = os.path.join(current_app.root_path, 'uploads', 'certificates')
+        os.makedirs(upload_folder, exist_ok=True)
+        
+        # Debug: Log the upload folder path
+        logger.info(f'Upload folder: {upload_folder}')
+        logger.info(f'Upload folder exists: {os.path.exists(upload_folder)}')
+        
+        # Generate unique filename
+        file_extension = get_file_extension(file.filename)
+        unique_filename = f"{uuid.uuid4()}.{file_extension}"
+        file_path = os.path.join(upload_folder, unique_filename)
+        
+        # Save file
+        file.save(file_path)
+        
+        # Get file size
+        file_size = os.path.getsize(file_path)
+        
+        # Create certificate record
+        certificate = Certificate(
+            emp_id=int(emp_id),
+            certificate_name=certificate_name,
+            certificate_url=f"/uploads/certificates/{unique_filename}",
+            file_name=secure_filename(file.filename),
+            file_extension=file_extension,
+            file_size=file_size,
+            issued_by=data.get('issued_by'),
+            certificate_number=data.get('certificate_number'),
+            notes=data.get('notes')
+        )
+        
+        # Handle expiry date
+        if data.get('expiry_date'):
+            try:
+                certificate.expiry_date = datetime.strptime(data.get('expiry_date'), '%Y-%m-%d').date()
+            except ValueError:
+                return jsonify({
+                    'error': 'Invalid expiry date format. Use YYYY-MM-DD',
+                    'code': 'INVALID_DATE_FORMAT'
+                }), 400
+        
+        db.session.add(certificate)
+        db.session.commit()
+        
+        logger.info(f'Certificate {certificate.certificate_name} created successfully for employee {emp_id}')
+        
+        return jsonify({
+            'message': 'Certificate uploaded successfully',
+            'certificate': certificate.to_dict()
+        }), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error creating certificate: {str(e)}')
+        return jsonify({
+            'error': 'Error creating certificate',
+            'code': 'CREATE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/<int:certificate_id>', methods=['GET'])
+@jwt_required()
+def get_certificate(certificate_id):
+    """Get a specific certificate"""
+    try:
+        certificate = Certificate.query.get_or_404(certificate_id)
+        return jsonify({
+            'certificate': certificate.to_dict()
+        })
+    except Exception as e:
+        logger.error(f'Error fetching certificate {certificate_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching certificate',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/<int:certificate_id>', methods=['PUT'])
+@jwt_required()
+def update_certificate(certificate_id):
+    """Update a certificate"""
+    try:
+        certificate = Certificate.query.get_or_404(certificate_id)
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({
+                'error': 'No data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Update certificate fields
+        for field, value in data.items():
+            if hasattr(certificate, field) and field not in ['certificate_id', 'created_at', 'updated_at']:
+                if field == 'expiry_date' and value:
+                    try:
+                        setattr(certificate, field, datetime.strptime(value, '%Y-%m-%d').date())
+                    except ValueError:
+                        return jsonify({
+                            'error': 'Invalid expiry date format. Use YYYY-MM-DD',
+                            'code': 'INVALID_DATE_FORMAT'
+                        }), 400
+                else:
+                    setattr(certificate, field, value)
+        
+        db.session.commit()
+        logger.info(f'Certificate {certificate_id} updated successfully')
+        
+        return jsonify({
+            'message': 'Certificate updated successfully',
+            'certificate': certificate.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error updating certificate {certificate_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error updating certificate',
+            'code': 'UPDATE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/<int:certificate_id>', methods=['DELETE'])
+@jwt_required()
+def delete_certificate(certificate_id):
+    """Delete a certificate"""
+    try:
+        certificate = Certificate.query.get_or_404(certificate_id)
+        
+        # Delete the physical file if it exists
+        if certificate.certificate_url:
+            file_path = os.path.join(current_app.root_path, certificate.certificate_url.lstrip('/'))
+            if os.path.exists(file_path):
+                try:
+                    os.remove(file_path)
+                except OSError as e:
+                    logger.warning(f'Could not delete file {file_path}: {str(e)}')
+        
+        db.session.delete(certificate)
+        db.session.commit()
+        
+        logger.info(f'Certificate {certificate_id} deleted successfully')
+        
+        return jsonify({
+            'message': 'Certificate deleted successfully'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error deleting certificate {certificate_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error deleting certificate',
+            'code': 'DELETE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/employee/<int:emp_id>', methods=['GET'])
+@jwt_required()
+def get_employee_certificates(emp_id):
+    """Get all certificates for a specific employee"""
+    try:
+        # Verify employee exists
+        employee = Employee.query.get(emp_id)
+        if not employee:
+            return jsonify({
+                'error': 'Employee not found',
+                'code': 'EMPLOYEE_NOT_FOUND'
+            }), 404
+        
+        certificates = Certificate.query.filter_by(emp_id=emp_id).order_by(Certificate.upload_date.desc()).all()
+        
+        return jsonify({
+            'certificates': [cert.to_dict() for cert in certificates],
+            'total': len(certificates),
+            'employee': {
+                'id': employee.id,
+                'name': f"{employee.first_name} {employee.last_name}",
+                'email': employee.email
+            }
+        })
+    except Exception as e:
+        logger.error(f'Error fetching certificates for employee {emp_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching employee certificates',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/<int:certificate_id>/download', methods=['GET'])
+@jwt_required()
+def download_certificate(certificate_id):
+    """Download a certificate file"""
+    try:
+        certificate = Certificate.query.get_or_404(certificate_id)
+        
+        # Check if file exists
+        if not certificate.certificate_url:
+            return jsonify({
+                'error': 'Certificate file not found',
+                'code': 'FILE_NOT_FOUND'
+            }), 404
+        
+        # Get the file path
+        file_path = os.path.join(current_app.config['UPLOAD_FOLDER'], 'certificates', certificate.file_name)
+        
+        # Check if file exists on disk
+        if not os.path.exists(file_path):
+            return jsonify({
+                'error': 'Certificate file not found on disk',
+                'code': 'FILE_NOT_FOUND'
+            }), 404
+        
+        # Send the file with proper headers for download
+        return send_file(
+            file_path,
+            as_attachment=True,
+            download_name=f"{certificate.certificate_name}.{certificate.file_extension}",
+            mimetype='application/octet-stream'
+        )
+        
+    except Exception as e:
+        logger.error(f'Error downloading certificate {certificate_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error downloading certificate',
+            'code': 'DOWNLOAD_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500

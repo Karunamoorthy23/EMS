@@ -5,8 +5,8 @@ Run this script to create tables and seed initial data
 """
 
 from app import app
-from .models import db, User, Employee, Project, ProjectAllocation
-from datetime import date
+from .models import db, User, Employee, Project, ProjectAllocation, Skill, EmployeeSkill, Certificate
+from datetime import date, datetime
 
 def init_database():
     """Initialize database with tables and seed data"""
@@ -14,7 +14,7 @@ def init_database():
         # Create all tables
         print("Creating database tables...")
         db.create_all()
-        print("✓ Tables created successfully")
+        print("[OK] Tables created successfully")
         
         # Check if admin user already exists
         admin_user = User.query.filter_by(email='admin@squareshift.co').first()
@@ -27,9 +27,9 @@ def init_database():
             )
             admin_user.set_password('admin123')
             db.session.add(admin_user)
-            print("✓ Admin user created")
+            print("[OK] Admin user created")
         else:
-            print("✓ Admin user already exists")
+            print("[OK] Admin user already exists")
         
         # Check if demo user already exists
         demo_user = User.query.filter_by(email='demo@squareshift.co').first()
@@ -42,9 +42,9 @@ def init_database():
             )
             demo_user.set_password('demo123')
             db.session.add(demo_user)
-            print("✓ Demo user created")
+            print("[OK] Demo user created")
         else:
-            print("✓ Demo user already exists")
+            print("[OK] Demo user already exists")
         
         # Create sample employees with comprehensive data
         sample_employees = [
@@ -142,9 +142,9 @@ def init_database():
             if not existing_emp:
                 employee = Employee(**emp_data)
                 db.session.add(employee)
-                print(f"✓ Employee {emp_data['employee_id']} created")
+                print(f"[OK] Employee {emp_data['employee_id']} created")
             else:
-                print(f"✓ Employee {emp_data['employee_id']} already exists")
+                print(f"[OK] Employee {emp_data['employee_id']} already exists")
         
         # Commit employees before creating allocations
         db.session.commit()
@@ -198,9 +198,9 @@ def init_database():
             if not existing_project:
                 project = Project(**project_data)
                 db.session.add(project)
-                print(f"✓ Project {project_data['name']} created")
+                print(f"[OK] Project {project_data['name']} created")
             else:
-                print(f"✓ Project {project_data['name']} already exists")
+                print(f"[OK] Project {project_data['name']} already exists")
         
         # Commit projects before creating allocations
         db.session.commit()
@@ -253,13 +253,46 @@ def init_database():
             if not existing_allocation:
                 allocation = ProjectAllocation(**allocation_data)
                 db.session.add(allocation)
-                print(f"✓ Allocation created for employee {allocation_data['employee_id']}")
+                print(f"[OK] Allocation created for employee {allocation_data['employee_id']}")
             else:
-                print(f"✓ Allocation for employee {allocation_data['employee_id']} already exists")
+                print(f"[OK] Allocation for employee {allocation_data['employee_id']} already exists")
+        
+        # Create sample skills with parent categories
+        sample_skills = [
+        ]
+        
+        for skill_data in sample_skills:
+            existing_skill = Skill.query.filter_by(
+                skill_name=skill_data['skill_name'],
+                skill_category=skill_data['skill_category']
+            ).first()
+            if not existing_skill:
+                skill = Skill(**skill_data)
+                db.session.add(skill)
+                print(f"[OK] Skill {skill_data['skill_name']} created")
+            else:
+                print(f"[OK] Skill {skill_data['skill_name']} already exists")
+        
+        # Create sample certificates
+        sample_certificates = [
+        ]
+        
+        for cert_data in sample_certificates:
+            if cert_data['emp_id']:  # Only create if employee exists
+                existing_cert = Certificate.query.filter_by(
+                    certificate_name=cert_data['certificate_name'],
+                    emp_id=cert_data['emp_id']
+                ).first()
+                if not existing_cert:
+                    certificate = Certificate(**cert_data)
+                    db.session.add(certificate)
+                    print(f"[OK] Certificate {cert_data['certificate_name']} created for employee {cert_data['emp_id']}")
+                else:
+                    print(f"[OK] Certificate {cert_data['certificate_name']} already exists for employee {cert_data['emp_id']}")
         
         # Commit all changes
         db.session.commit()
-        print("\n🎉 Database initialization completed successfully!")
+        print("\n[SUCCESS] Database initialization completed successfully!")
         print("\nDefault login credentials:")
         print("Admin: admin@squareshift.co / admin123")
         print("Demo: demo@squareshift.co / demo123")

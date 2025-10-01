@@ -33,7 +33,7 @@ const baseURL = getBaseURL();
 
 const apiClient = axios.create({
   baseURL: baseURL,
-  timeout: 10000,
+  timeout: 30000, // Increased timeout to 30 seconds
   headers: {
     'Content-Type': 'application/json',
   },
