@@ -278,12 +278,14 @@ class Skill(db.Model):
     skill_id = db.Column(db.Integer, primary_key=True)
     skill_name = db.Column(db.String(100), nullable=False)
     skill_category = db.Column(db.String(50), nullable=False)
+    parent_skill = db.Column(db.String(100), nullable=True)
     
     def to_dict(self):
         return {
             'skill_id': self.skill_id,
             'skill_name': self.skill_name,
-            'skill_category': self.skill_category
+            'skill_category': self.skill_category,
+            'parent_skill': self.parent_skill
         }
 
 class EmployeeSkill(db.Model):
@@ -351,5 +353,46 @@ class ProjectBudgetBreakdown(db.Model):
             'allocated_budget': float(self.allocated_budget) if self.allocated_budget else None,
             'spent_budget': float(self.spent_budget) if self.spent_budget else None,
             'percentage_of_total': float(self.percentage_of_total) if self.percentage_of_total else None
+        }
+
+class Certificate(db.Model):
+    __tablename__ = 'certificates'
+    
+    certificate_id = db.Column(db.Integer, primary_key=True)
+    emp_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    certificate_name = db.Column(db.String(200), nullable=False)
+    certificate_url = db.Column(db.String(500), nullable=True)  # File path/URL
+    file_name = db.Column(db.String(255), nullable=True)  # Original filename
+    file_extension = db.Column(db.String(10), nullable=True)  # File extension
+    file_size = db.Column(db.Integer, nullable=True)  # File size in bytes
+    issued_by = db.Column(db.String(200), nullable=True)  # Issuing authority
+    certificate_number = db.Column(db.String(100), nullable=True)  # Certificate number
+    expiry_date = db.Column(db.Date, nullable=True)  # Expiry date
+    notes = db.Column(db.Text, nullable=True)  # Additional notes
+    
+    # System fields
+    upload_date = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    employee = db.relationship('Employee', foreign_keys=[emp_id], backref='certificates')
+    
+    def to_dict(self):
+        return {
+            'certificate_id': self.certificate_id,
+            'emp_id': self.emp_id,
+            'certificate_name': self.certificate_name,
+            'certificate_url': self.certificate_url,
+            'file_name': self.file_name,
+            'file_extension': self.file_extension,
+            'file_size': self.file_size,
+            'issued_by': self.issued_by,
+            'certificate_number': self.certificate_number,
+            'expiry_date': self.expiry_date.isoformat() if self.expiry_date else None,
+            'notes': self.notes,
+            'upload_date': self.upload_date.isoformat() if self.upload_date else None,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }
 
