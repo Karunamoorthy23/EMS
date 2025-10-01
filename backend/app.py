@@ -28,6 +28,7 @@ from routes.department_routes import department_bp
 from routes.skill_routes import skill_bp
 from routes.employee_skill_routes import employee_skill_bp
 from routes.project_budget_routes import budget_bp
+from routes.certificate_routes import certificate_bp
 
 # Import middlewares
 from middlewares.error_handlers import register_error_handlers, register_jwt_error_handlers
@@ -68,6 +69,7 @@ def create_app(config_name=None):
     app.register_blueprint(skill_bp, url_prefix='/api/skills')
     app.register_blueprint(employee_skill_bp, url_prefix='/api/employee-skills')
     app.register_blueprint(budget_bp, url_prefix='/api/project-budgets')
+    app.register_blueprint(certificate_bp, url_prefix='/api/certificates')
     
     # Root route - serve frontend or API info
     @app.route('/')
@@ -98,10 +100,45 @@ def create_app(config_name=None):
                     'skills': '/api/skills/*',
                     'employee-skills': '/api/employee-skills/*',
                     'project-budgets': '/api/project-budgets/*',
+                    'certificates': '/api/certificates/*',
                     'user': '/api/user/*'
                 },
                 'documentation': 'This is the backend API for the Employee Management System'
             })
+    
+    # Serve uploaded certificate files
+    @app.route('/uploads/certificates/<filename>')
+    def serve_certificate(filename):
+        """Serve uploaded certificate files"""
+        from flask import send_from_directory, abort, current_app
+        import os
+        
+        uploads_dir = os.path.join(os.path.dirname(__file__), 'uploads', 'certificates')
+        file_path = os.path.join(uploads_dir, filename)
+        
+        # Debug logging
+        current_app.logger.info(f'Serving certificate: {filename}')
+        current_app.logger.info(f'Uploads directory: {uploads_dir}')
+        current_app.logger.info(f'File path: {file_path}')
+        current_app.logger.info(f'File exists: {os.path.exists(file_path)}')
+        
+        if os.path.exists(file_path):
+            # Determine MIME type based on file extension
+            file_extension = filename.split('.')[-1].lower()
+            mime_types = {
+                'pdf': 'application/pdf',
+                'jpg': 'image/jpeg',
+                'jpeg': 'image/jpeg',
+                'png': 'image/png',
+                'doc': 'application/msword',
+                'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            }
+            mimetype = mime_types.get(file_extension, 'application/octet-stream')
+            
+            return send_from_directory(uploads_dir, filename, mimetype=mimetype)
+        else:
+            current_app.logger.error(f'Certificate file not found: {file_path}')
+            abort(404)
     
     # Serve static files from frontend build
     @app.route('/<path:filename>')
