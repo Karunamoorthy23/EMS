@@ -602,7 +602,7 @@ const Projects = () => {
     return (
       <div className="min-h-screen bg-slate-100">
         <Header />
-        <div className="w-[90%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <LoadingSpinner message="Loading projects..." fullScreen={false} />
         </div>
       </div>
@@ -613,7 +613,7 @@ const Projects = () => {
     return (
       <div className="min-h-screen bg-slate-100">
         <Header />
-        <div className="w-[90%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="bg-red-50 border border-red-200 rounded-lg p-4">
             <div className="text-red-800">Error: {error}</div>
             <button 
@@ -670,7 +670,7 @@ const Projects = () => {
       <style>{animationStyles}</style>
       <Header />
       
-      <div className="w-[90%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Partial Loading Warning */}
         <PartialLoadingWarning />
         {/* Header Section */}

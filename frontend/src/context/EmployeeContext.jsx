@@ -373,6 +373,17 @@ export const EmployeeProvider = ({ children }) => {
           }
         })
       }
+      if (filters.status) {
+        filtered = filtered.filter(emp => {
+          try {
+            const status = emp.employee_status || emp.status || 'Active'
+            return status === filters.status
+          } catch (error) {
+            console.warn('Error filtering by status:', emp, error)
+            return false
+          }
+        })
+      }
 
       return filtered
     } catch (error) {
