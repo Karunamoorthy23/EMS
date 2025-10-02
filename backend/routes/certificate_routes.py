@@ -9,6 +9,7 @@ import uuid
 from datetime import datetime, date
 from werkzeug.utils import secure_filename
 from database.models import db, Certificate, Employee
+from utils.gcs_utils import gcs_manager
 
 logger = logging.getLogger(__name__)
 certificate_bp = Blueprint('certificates', __name__)
@@ -100,33 +101,26 @@ def create_certificate():
                 'code': 'EMPLOYEE_NOT_FOUND'
             }), 404
         
-        # Create upload directory if it doesn't exist
-        upload_folder = os.path.join(current_app.root_path, 'uploads', 'certificates')
-        os.makedirs(upload_folder, exist_ok=True)
-        
-        # Debug: Log the upload folder path
-        logger.info(f'Upload folder: {upload_folder}')
-        logger.info(f'Upload folder exists: {os.path.exists(upload_folder)}')
-        
-        # Generate unique filename
-        file_extension = get_file_extension(file.filename)
-        unique_filename = f"{uuid.uuid4()}.{file_extension}"
-        file_path = os.path.join(upload_folder, unique_filename)
-        
-        # Save file
-        file.save(file_path)
-        
-        # Get file size
-        file_size = os.path.getsize(file_path)
+        # Upload file to Google Cloud Storage
+        try:
+            upload_result = gcs_manager.upload_file(file, folder_path="uploads/certificates")
+            logger.info(f'File uploaded to GCS: {upload_result["public_url"]}')
+        except Exception as e:
+            logger.error(f'Failed to upload file to GCS: {str(e)}')
+            return jsonify({
+                'error': 'Failed to upload file to cloud storage',
+                'code': 'UPLOAD_ERROR',
+                'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+            }), 500
         
         # Create certificate record
         certificate = Certificate(
             emp_id=int(emp_id),
             certificate_name=certificate_name,
-            certificate_url=f"/uploads/certificates/{unique_filename}",
+            certificate_url=upload_result['public_url'],  # Store GCS public URL
             file_name=secure_filename(file.filename),
-            file_extension=file_extension,
-            file_size=file_size,
+            file_extension=upload_result['file_extension'],
+            file_size=upload_result['file_size'],
             issued_by=data.get('issued_by'),
             certificate_number=data.get('certificate_number'),
             notes=data.get('notes')
@@ -230,14 +224,25 @@ def delete_certificate(certificate_id):
     try:
         certificate = Certificate.query.get_or_404(certificate_id)
         
-        # Delete the physical file if it exists
+        # Delete the file from Google Cloud Storage if it exists
         if certificate.certificate_url:
-            file_path = os.path.join(current_app.root_path, certificate.certificate_url.lstrip('/'))
-            if os.path.exists(file_path):
-                try:
-                    os.remove(file_path)
-                except OSError as e:
-                    logger.warning(f'Could not delete file {file_path}: {str(e)}')
+            try:
+                # Extract blob path from GCS URL
+                if 'storage.googleapis.com' in certificate.certificate_url:
+                    # Extract path from GCS URL: https://storage.googleapis.com/bucket/path
+                    url_parts = certificate.certificate_url.split('/')
+                    if len(url_parts) >= 5:
+                        blob_path = '/'.join(url_parts[4:])  # Everything after bucket name
+                        gcs_manager.delete_file(blob_path)
+                        logger.info(f'File deleted from GCS: {blob_path}')
+                else:
+                    # Fallback for local files (legacy support)
+                    file_path = os.path.join(current_app.root_path, certificate.certificate_url.lstrip('/'))
+                    if os.path.exists(file_path):
+                        os.remove(file_path)
+                        logger.info(f'Local file deleted: {file_path}')
+            except Exception as e:
+                logger.warning(f'Could not delete file {certificate.certificate_url}: {str(e)}')
         
         db.session.delete(certificate)
         db.session.commit()
@@ -303,23 +308,60 @@ def download_certificate(certificate_id):
                 'code': 'FILE_NOT_FOUND'
             }), 404
         
-        # Get the file path
-        file_path = os.path.join(current_app.config['UPLOAD_FOLDER'], 'certificates', certificate.file_name)
-        
-        # Check if file exists on disk
-        if not os.path.exists(file_path):
-            return jsonify({
-                'error': 'Certificate file not found on disk',
-                'code': 'FILE_NOT_FOUND'
-            }), 404
-        
-        # Send the file with proper headers for download
-        return send_file(
-            file_path,
-            as_attachment=True,
-            download_name=f"{certificate.certificate_name}.{certificate.file_extension}",
-            mimetype='application/octet-stream'
-        )
+        # Handle Google Cloud Storage URLs
+        if 'storage.googleapis.com' in certificate.certificate_url:
+            try:
+                # Extract blob path from GCS URL
+                url_parts = certificate.certificate_url.split('/')
+                if len(url_parts) >= 5:
+                    blob_path = '/'.join(url_parts[4:])  # Everything after bucket name
+                    file_content = gcs_manager.download_file(blob_path)
+                    
+                    if file_content is None:
+                        return jsonify({
+                            'error': 'Certificate file not found in cloud storage',
+                            'code': 'FILE_NOT_FOUND'
+                        }), 404
+                    
+                    # Create a temporary file-like object
+                    from io import BytesIO
+                    file_obj = BytesIO(file_content)
+                    
+                    return send_file(
+                        file_obj,
+                        as_attachment=True,
+                        download_name=f"{certificate.certificate_name}.{certificate.file_extension}",
+                        mimetype='application/octet-stream'
+                    )
+                else:
+                    return jsonify({
+                        'error': 'Invalid certificate URL format',
+                        'code': 'INVALID_URL'
+                    }), 400
+            except Exception as e:
+                logger.error(f'Error downloading from GCS: {str(e)}')
+                return jsonify({
+                    'error': 'Error downloading certificate from cloud storage',
+                    'code': 'DOWNLOAD_ERROR'
+                }), 500
+        else:
+            # Fallback for local files (legacy support)
+            file_path = os.path.join(current_app.config['UPLOAD_FOLDER'], 'certificates', certificate.file_name)
+            
+            # Check if file exists on disk
+            if not os.path.exists(file_path):
+                return jsonify({
+                    'error': 'Certificate file not found on disk',
+                    'code': 'FILE_NOT_FOUND'
+                }), 404
+            
+            # Send the file with proper headers for download
+            return send_file(
+                file_path,
+                as_attachment=True,
+                download_name=f"{certificate.certificate_name}.{certificate.file_extension}",
+                mimetype='application/octet-stream'
+            )
         
     except Exception as e:
         logger.error(f'Error downloading certificate {certificate_id}: {str(e)}')

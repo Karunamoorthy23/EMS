@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 import Header from '../components/Header.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
-import apiClient from '../utils/auth.js'
+import apiClient, { uploadFile } from '../utils/auth.js'
 
 const Skills = () => {
   const { user } = useAuth()
@@ -47,9 +47,11 @@ const Skills = () => {
   const [isUpdatingSkill, setIsUpdatingSkill] = useState(false)
   const [isCreatingEmployeeSkill, setIsCreatingEmployeeSkill] = useState(false)
   const [isUpdatingEmployeeSkill, setIsUpdatingEmployeeSkill] = useState(false)
+  const [isDeletingEmployeeSkill, setIsDeletingEmployeeSkill] = useState(false)
   const [isUploadingCertificate, setIsUploadingCertificate] = useState(false)
   const [isDeletingCertificate, setIsDeletingCertificate] = useState(false)
   const [isDownloadingCertificate, setIsDownloadingCertificate] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(0)
   
   // Certificate search state
   const [certificateSearchTerm, setCertificateSearchTerm] = useState('')
@@ -86,6 +88,11 @@ const Skills = () => {
   
   // Helper function to get the full certificate URL
   const getCertificateUrl = (certificateUrl) => {
+    // If it's already a full URL (Google Cloud Storage), return as is
+    if (certificateUrl.startsWith('http://') || certificateUrl.startsWith('https://')) {
+      return certificateUrl
+    }
+    // Otherwise, construct the backend URL for local files
     const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:5000'
     return `${baseUrl}${certificateUrl}`
   }
@@ -304,11 +311,7 @@ const Skills = () => {
           formData.append('certificate_name', certificationName)
           formData.append('certificate_file', employeeSkillForm.certification_file)
           
-          const certResponse = await apiClient.post('/api/certificates', formData, {
-            headers: {
-              'Content-Type': 'multipart/form-data'
-            }
-          })
+          const certResponse = await uploadFile('/api/certificates', formData)
           
           setCertificates([...certificates, certResponse.data.certificate])
         } catch (certErr) {
@@ -390,11 +393,7 @@ const Skills = () => {
           formData.append('certificate_name', certificationName)
           formData.append('certificate_file', employeeSkillForm.certification_file)
           
-          const certResponse = await apiClient.post('/api/certificates', formData, {
-            headers: {
-              'Content-Type': 'multipart/form-data'
-            }
-          })
+          const certResponse = await uploadFile('/api/certificates', formData)
           
           setCertificates([...certificates, certResponse.data.certificate])
         } catch (certErr) {
@@ -428,11 +427,21 @@ const Skills = () => {
   const handleDeleteEmployeeSkill = async (employeeSkillId) => {
     if (window.confirm('Are you sure you want to delete this employee skill?')) {
       try {
+        setIsDeletingEmployeeSkill(true)
+        setError(null) // Clear any previous errors
+        
         await apiClient.delete(`/api/employee-skills/${employeeSkillId}`)
         setEmployeeSkills(employeeSkills.filter(es => es.employee_skill_id !== employeeSkillId))
+        
+        // Close the modal after successful deletion
+        setShowEmployeeSkillModal(false)
+        setEditingEmployeeSkill(null)
       } catch (err) {
         console.error('Error deleting employee skill:', err)
-        setError('Failed to delete employee skill')
+        const errorMessage = err.response?.data?.error || err.message || 'Failed to delete employee skill'
+        setError(errorMessage)
+      } finally {
+        setIsDeletingEmployeeSkill(false)
       }
     }
   }
@@ -478,6 +487,7 @@ const Skills = () => {
     try {
       setIsUploadingCertificate(true)
       setError(null) // Clear any previous errors
+      setUploadProgress(0) // Reset progress
       
       // Determine the certificate name based on selection
       const certificateName = certificateForm.selected_skill === 'Others' 
@@ -490,17 +500,24 @@ const Skills = () => {
         return
       }
       
+      // Check file size (10MB limit)
+      const maxSize = 10 * 1024 * 1024 // 10MB in bytes
+      if (certificateForm.certificate_file.size > maxSize) {
+        setError('File size too large. Please select a file smaller than 10MB.')
+        setIsUploadingCertificate(false)
+        return
+      }
+      
       // Create FormData for file upload
       const formData = new FormData()
       formData.append('emp_id', selectedEmployeeForCert.id)
       formData.append('certificate_name', certificateName)
       formData.append('certificate_file', certificateForm.certificate_file)
       
-      // Upload certificate to API
-      const response = await apiClient.post('/api/certificates', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data'
-        }
+      // Upload certificate to API with progress tracking
+      const response = await uploadFile('/api/certificates', formData, (progressEvent) => {
+        const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total)
+        setUploadProgress(percentCompleted)
       })
       
       // Add new certificate to state
@@ -514,10 +531,21 @@ const Skills = () => {
         custom_certificate_name: ''
       })
       setShowCertificateUploadModal(false)
+      setUploadProgress(0) // Reset progress
     } catch (err) {
       console.error('Error uploading certificate:', err)
-      const errorMessage = err.response?.data?.error || err.message || 'Failed to upload certificate'
+      let errorMessage = 'Failed to upload certificate'
+      
+      if (err.code === 'ECONNABORTED') {
+        errorMessage = 'Upload timeout. Please try again with a smaller file or check your connection.'
+      } else if (err.response?.data?.error) {
+        errorMessage = err.response.data.error
+      } else if (err.message) {
+        errorMessage = err.message
+      }
+      
       setError(errorMessage)
+      setUploadProgress(0) // Reset progress on error
     } finally {
       setIsUploadingCertificate(false)
     }
@@ -529,6 +557,13 @@ const Skills = () => {
       ...certificateForm,
       certificate_file: file
     })
+    
+    // Clear any previous file size errors
+    if (file && file.size > 10 * 1024 * 1024) {
+      setError('File size too large. Please select a file smaller than 10MB.')
+    } else {
+      setError(null)
+    }
   }
 
   const handleEmployeeSkillFileChange = (e) => {
@@ -665,6 +700,7 @@ const Skills = () => {
     setError(null) // Clear any previous errors
     setIsCreatingEmployeeSkill(false)
     setIsUpdatingEmployeeSkill(false)
+    setIsDeletingEmployeeSkill(false)
     setShowEmployeeSkillModal(true)
   }
 
@@ -910,7 +946,7 @@ const Skills = () => {
                         {[...new Set(skills.map(skill => skill.parent_skill).filter(Boolean))].map(parentSkill => (
                           <option key={parentSkill} value={parentSkill}>{parentSkill}</option>
                         ))}
-                        <option value="Others">Others (No Parent)</option>
+                        <option value="Others">Others</option>
                       </select>
                     </div>
                     
@@ -1587,10 +1623,24 @@ const Skills = () => {
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="">Select Parent Category</option>
-                    <option value="Others">Others (No Parent)</option>
-                    {[...new Set(skills.map(skill => skill.parent_skill).filter(Boolean))].map(parentSkill => (
-                      <option key={parentSkill} value={parentSkill}>{parentSkill}</option>
-                    ))}
+                    <option value="Web Development">Web Development</option>
+                    <option value="Mobile Development">Mobile Development</option>
+                    <option value="Database Management">Database Management</option>
+                    <option value="Elastic">Elastic</option>
+                    <option value="Networking">Networking</option>
+                    <option value="Security">Security</option>
+                    <option value="Cloud Computing">Cloud Computing</option>
+                    <option value="AI/ML">AI/ML</option>
+                    <option value="DevOps">DevOps</option>
+                    <option value="Data Science">Data Science</option>
+                    <option value="Blockchain">Blockchain</option>
+                    <option value="Cybersecurity">Cybersecurity</option>
+                    <option value="Game Development">Game Development</option>
+                    <option value="Blockchain">Blockchain</option>
+                    <option value="Data Engineering">Data Engineering</option>
+                    <option value="Data Analysis">Data Analysis</option>
+                    <option value="Data Visualization">Data Visualization</option>
+                    <option value="Others">Others</option>
                   </select>
                 </div>
                 <div className="flex gap-3 justify-end">
@@ -1788,6 +1838,7 @@ const Skills = () => {
                       setError(null)
                       setIsCreatingEmployeeSkill(false)
                       setIsUpdatingEmployeeSkill(false)
+                      setIsDeletingEmployeeSkill(false)
                     }}
                     className="px-4 py-2 text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50"
                   >
@@ -1797,9 +1848,20 @@ const Skills = () => {
                     <button
                       type="button"
                       onClick={() => handleDeleteEmployeeSkill(editingEmployeeSkill.employee_skill_id)}
-                      className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+                      disabled={isDeletingEmployeeSkill}
+                      className={`px-4 py-2 text-white rounded-lg flex items-center gap-2 ${
+                        isDeletingEmployeeSkill
+                          ? 'bg-red-400 cursor-not-allowed'
+                          : 'bg-red-600 hover:bg-red-700'
+                      }`}
                     >
-                      Delete
+                      {isDeletingEmployeeSkill && (
+                        <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                      )}
+                      {isDeletingEmployeeSkill ? 'Deleting...' : 'Delete'}
                     </button>
                   )}
                   <button
@@ -1879,10 +1941,32 @@ const Skills = () => {
                     accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     required
+                    disabled={isUploadingCertificate}
                   />
                   <p className="text-xs text-slate-500 mt-1">
-                    Supported formats: PDF, JPG, PNG, DOC, DOCX
+                    Supported formats: PDF, JPG, PNG, DOC, DOCX (Max 10MB)
                   </p>
+                  {certificateForm.certificate_file && (
+                    <p className="text-xs text-slate-600 mt-1">
+                      Selected: {certificateForm.certificate_file.name} ({(certificateForm.certificate_file.size / 1024 / 1024).toFixed(2)} MB)
+                    </p>
+                  )}
+                  
+                  {/* Upload Progress Bar */}
+                  {isUploadingCertificate && (
+                    <div className="mt-3">
+                      <div className="flex justify-between text-sm text-slate-600 mb-1">
+                        <span>Uploading...</span>
+                        <span>{uploadProgress}%</span>
+                      </div>
+                      <div className="w-full bg-slate-200 rounded-full h-2">
+                        <div 
+                          className="bg-blue-600 h-2 rounded-full transition-all duration-300 ease-out"
+                          style={{ width: `${uploadProgress}%` }}
+                        ></div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex gap-3 justify-end">

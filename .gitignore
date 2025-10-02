@@ -153,6 +153,7 @@ tests/
 Release_Guides/
 backend/uploads
 backend/database/add_performance_indexes.sql
+backend/setup_gcs.py
 
 Deployment_Run_Book_v1.5.0.md
 Release_Checklist_v1.5.0.md

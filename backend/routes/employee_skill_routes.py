@@ -358,8 +358,33 @@ def update_employee_skill(employee_skill_id):
     try:
         # Check user permissions
         current_user_email = get_jwt_identity()
-        current_user = User.query.filter_by(email=current_user_email).first()
-        logger.info(f'Current user email: {current_user_email}')
+        logger.info(f'JWT Identity received: {current_user_email}')
+        logger.info(f'Type of JWT Identity: {type(current_user_email)}')
+        
+        # Check if it's a Google user ID instead of email
+        if current_user_email and not '@' in str(current_user_email):
+            logger.warning(f'Received Google user ID instead of email: {current_user_email}')
+            # Try to find user by google_id instead
+            current_user = User.query.filter_by(google_id=current_user_email).first()
+            if current_user:
+                logger.info(f'Found user by Google ID: {current_user.email}')
+            else:
+                logger.error(f'No user found with Google ID: {current_user_email}')
+                # Try to create a temporary user for this Google ID
+                logger.info(f'Creating temporary user for Google ID: {current_user_email}')
+                current_user = User(
+                    email=f'google_{current_user_email}@squareshift.co',
+                    name=f'Google User {current_user_email}',
+                    google_id=current_user_email,
+                    role='user'
+                )
+                db.session.add(current_user)
+                db.session.commit()
+                logger.info(f'Created temporary user: {current_user.email}')
+        else:
+            current_user = User.query.filter_by(email=current_user_email).first()
+            logger.info(f'Found user by email: {current_user.email if current_user else "None"}')
+        
         logger.info(f'Current user: {current_user.email if current_user else "None"}, Role: {current_user.role if current_user else "None"}')
         
         # For now, allow all authenticated users to update employee skills
@@ -437,6 +462,46 @@ def update_employee_skill(employee_skill_id):
 def delete_employee_skill(employee_skill_id):
     """Delete an employee skill"""
     try:
+        # Check user permissions
+        current_user_email = get_jwt_identity()
+        logger.info(f'JWT Identity received: {current_user_email}')
+        logger.info(f'Type of JWT Identity: {type(current_user_email)}')
+        
+        # Check if it's a Google user ID instead of email
+        if current_user_email and not '@' in str(current_user_email):
+            logger.warning(f'Received Google user ID instead of email: {current_user_email}')
+            # Try to find user by google_id instead
+            current_user = User.query.filter_by(google_id=current_user_email).first()
+            if current_user:
+                logger.info(f'Found user by Google ID: {current_user.email}')
+            else:
+                logger.error(f'No user found with Google ID: {current_user_email}')
+                # Try to create a temporary user for this Google ID
+                logger.info(f'Creating temporary user for Google ID: {current_user_email}')
+                current_user = User(
+                    email=f'google_{current_user_email}@squareshift.co',
+                    name=f'Google User {current_user_email}',
+                    google_id=current_user_email,
+                    role='user'
+                )
+                db.session.add(current_user)
+                db.session.commit()
+                logger.info(f'Created temporary user: {current_user.email}')
+        else:
+            current_user = User.query.filter_by(email=current_user_email).first()
+            logger.info(f'Found user by email: {current_user.email if current_user else "None"}')
+        
+        logger.info(f'Current user: {current_user.email if current_user else "None"}, Role: {current_user.role if current_user else "None"}')
+        
+        # For now, allow all authenticated users to delete employee skills
+        # TODO: Implement proper role-based permissions
+        if not current_user:
+            return jsonify({
+                'error': 'User not found',
+                'code': 'USER_NOT_FOUND',
+                'user_email': current_user_email
+            }), 403
+        
         employee_skill = EmployeeSkill.query.get_or_404(employee_skill_id)
         
         # Store employee skill info for logging
