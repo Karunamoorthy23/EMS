@@ -110,11 +110,15 @@ class DevelopmentConfig(Config):
     """Development configuration"""
     DEBUG = True
     FLASK_ENV = 'development'
+    # Enable detailed error responses in development
+    SHOW_DETAILED_ERRORS = True
 
 class ProductionConfig(Config):
     """Production configuration"""
     DEBUG = False
     FLASK_ENV = 'production'
+    # Never show detailed errors in production
+    SHOW_DETAILED_ERRORS = False
     SESSION_COOKIE_SECURE = True
     SESSION_COOKIE_SAMESITE = 'Strict'
 
