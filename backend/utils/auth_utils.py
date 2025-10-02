@@ -14,12 +14,7 @@ logger = logging.getLogger(__name__)
 ALLOWED_DOMAIN = os.getenv('ALLOWED_DOMAIN', '@squareshift.co')
 GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID')
 
-# Mock user database for email/password authentication
-MOCK_USERS = [
-    {'email': 'admin@squareshift.co', 'password': 'admin123', 'name': 'Admin User', 'role': 'admin'},
-    {'email': 'user@squareshift.co', 'password': 'user123', 'name': 'Regular User', 'role': 'user'},
-    {'email': 'demo@squareshift.co', 'password': 'demo123', 'name': 'Demo User', 'role': 'demo'},
-]
+# Database-based authentication (no mock users)
 
 def validate_email_domain(email):
     """Validate if email domain is allowed"""
@@ -63,10 +58,16 @@ def verify_google_token(token):
         raise e
 
 def authenticate_user(email, password):
-    """Authenticate user with email and password"""
-    for user in MOCK_USERS:
-        if user['email'].lower() == email.lower() and user['password'] == password:
-            return user
+    """Authenticate user with email and password using database"""
+    from database.models import User
+    
+    user = User.query.filter_by(email=email.lower()).first()
+    if user and user.check_password(password):
+        return {
+            'email': user.email,
+            'name': user.name,
+            'role': user.role
+        }
     return None
 
 
