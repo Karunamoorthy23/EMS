@@ -790,7 +790,7 @@ const Skills = () => {
     return (
       <div className="min-h-screen bg-slate-100">
         <Header />
-        <div className="w-[90%] mx-auto px-6 py-8">
+        <div className="w-[97%] mx-auto px-6 py-8">
           <LoadingSpinner message="Loading skills data..." fullScreen={false} />
         </div>
       </div>
@@ -801,7 +801,7 @@ const Skills = () => {
     return (
       <div className="min-h-screen bg-slate-50">
         <Header />
-        <div className="w-[90%] mx-auto px-6 py-8">
+        <div className="w-[97%] mx-auto px-6 py-8">
           <div className="card p-6 bg-red-50 border-red-200">
             <p className="text-red-800 font-medium">{error}</p>
           </div>
@@ -814,7 +814,7 @@ const Skills = () => {
     <div className="min-h-screen bg-slate-50">
       <Header />
       
-      <div className="w-[90%] mx-auto px-6 py-8">
+      <div className="w-[97%] mx-auto px-6 py-8">
         {/* Page Header */}
         <div className="mb-8 animate-fade-in">
           <h1 className="page-title">Skills & Certifications Matrix</h1>

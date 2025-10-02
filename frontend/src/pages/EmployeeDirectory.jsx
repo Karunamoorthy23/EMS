@@ -19,7 +19,8 @@ const EmployeeDirectory = ({
     department: '',
     location: '',
     role: '',
-    project: ''
+    project: '',
+    status: 'Active'
   })
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
   const [showFilters, setShowFilters] = useState(false)
@@ -180,8 +181,11 @@ const EmployeeDirectory = ({
   const uniqueLocations = [...new Set(allEmployees.map(emp => emp.work_location_state || emp.location).filter(Boolean))]
   const uniqueRoles = ['Manager', 'Director', 'Senior', 'Junior']
 
-  // Count active filters
-  const activeFiltersCount = Object.values(filters).filter(value => value !== '').length
+  // Count active filters (excluding status when it's set to default 'Active')
+  const activeFiltersCount = Object.entries(filters).filter(([key, value]) => {
+    if (key === 'status') return value !== '' && value !== 'Active'
+    return value !== ''
+  }).length
 
   // Filter and sort employees
   const filteredAndSortedEmployees = useMemo(() => {
@@ -377,7 +381,9 @@ const EmployeeDirectory = ({
     setFilters({
       department: '',
       location: '',
-      role: ''
+      role: '',
+      project: '',
+      status: 'Active'
     })
     setSortConfig({ key: null, direction: 'asc' })
   }
@@ -581,7 +587,7 @@ const EmployeeDirectory = ({
     <div className={embedded ? "" : "min-h-screen bg-slate-100 font-sans"}>
       {!embedded && <Header />}
       
-      <main className={embedded ? "" : "max-w-[90%] mx-auto px-4 sm:px-6 lg:px-8 py-8"}>
+      <main className={embedded ? "" : "max-w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8"}>
         {!embedded && (
           <div className="mb-8 animate-fade-in">
             <h1 className="page-title">Employee Directory</h1>
@@ -813,6 +819,23 @@ const EmployeeDirectory = ({
                       {uniqueRoles.map(role => (
                         <option key={role} value={role}>{role}</option>
                       ))}
+                    </select>
+                  </div>
+                  
+                  {/* Status Filter */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">Status</label>
+                    <select 
+                      value={filters.status}
+                      onChange={(e) => setFilters({...filters, status: e.target.value})}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">All Status</option>
+                      <option value="Active">Active</option>
+                      <option value="Inactive">Inactive</option>
+                      <option value="On Leave">On Leave</option>
+                      <option value="Resigned">Resigned</option>
+                      <option value="Terminated">Terminated</option>
                     </select>
                   </div>
                   

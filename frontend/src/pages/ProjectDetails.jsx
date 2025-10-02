@@ -288,7 +288,7 @@ const ProjectDetails = () => {
     return (
       <div className="min-h-screen bg-slate-100">
         <Header />
-        <div className="w-[90%] mx-auto px-6 py-8">
+        <div className="w-[97%] mx-auto px-6 py-8">
           <LoadingSpinner message="Loading project details..." size="medium" />
         </div>
       </div>
@@ -318,7 +318,7 @@ const ProjectDetails = () => {
     <div className="min-h-screen bg-slate-100">
       <Header />
       
-      <div className="w-[90%] mx-auto px-6 py-6">
+      <div className="w-[97%] mx-auto px-6 py-6">
         {/* Back Button */}
         <div className="mb-6">
           <button
