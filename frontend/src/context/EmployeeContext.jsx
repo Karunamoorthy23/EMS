@@ -97,7 +97,7 @@ export const EmployeeProvider = ({ children }) => {
           mobile_number: employeeData.phone || null,
           designation: employeeData.title || null,
           department: employeeData.department || null,
-          work_location_state: employeeData.location || null,
+          city: employeeData.location || null,
           employment_type: employeeData.employmentType || null,
           date_of_joining: employeeData.hireDate || null,
           employee_id: employeeData.employeeId,
@@ -319,7 +319,7 @@ export const EmployeeProvider = ({ children }) => {
             const employeeId = (emp.employee_id || emp.employeeId || emp.id || '').toString()
             const department = (emp.department || '').toString()
             const designation = (emp.designation || emp.title || '').toString()
-            const location = (emp.work_location_state || emp.location || '').toString()
+            const location = (emp.city || emp.location || '').toString()
             
             const matches = 
               firstName.toLowerCase().includes(searchLower) ||
@@ -354,7 +354,7 @@ export const EmployeeProvider = ({ children }) => {
       if (filters.location) {
         filtered = filtered.filter(emp => {
           try {
-            const location = emp.work_location_state || emp.location
+            const location = emp.city || emp.location
             return location && location === filters.location
           } catch (error) {
             console.warn('Error filtering by location:', emp, error)
@@ -434,7 +434,7 @@ export const EmployeeProvider = ({ children }) => {
   const getWorkLocations = async () => {
     if (!isAuthenticated()) {
       // Return mock locations when not authenticated
-      return [...new Set(employees.map(emp => emp.work_location_state || emp.location).filter(Boolean))]
+      return [...new Set(employees.map(emp => emp.city || emp.location).filter(Boolean))]
     }
     
     const token = getCookie(TOKEN)

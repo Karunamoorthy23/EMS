@@ -178,7 +178,7 @@ const EmployeeDirectory = ({
   
   // Get unique values for filter dropdowns
   const uniqueDepartments = [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))]
-  const uniqueLocations = [...new Set(allEmployees.map(emp => emp.work_location_state || emp.location).filter(Boolean))]
+  const uniqueLocations = [...new Set(allEmployees.map(emp => emp.city || emp.location).filter(Boolean))]
   const uniqueRoles = ['Manager', 'Director', 'Senior', 'Junior']
 
   // Count active filters (excluding status when it's set to default 'Active')
@@ -362,17 +362,27 @@ const EmployeeDirectory = ({
       return experience
     }
     
-    // Handle numeric format (months)
-    const months = Number(experience)
-    if (isNaN(months)) return 'N/A'
+    // Handle numeric format
+    const value = Number(experience)
+    if (isNaN(value)) return 'N/A'
     
-    const years = months / 12
-    if (years < 1) {
-      return `${months} months`
-    } else if (years === Math.floor(years)) {
-      return `${Math.floor(years)} years`
+    // If value is less than 1.0, treat as months (multiply by 100)
+    if (value < 1.0) {
+      const months = Math.round(value * 100)
+      return `${months} month${months !== 1 ? 's' : ''}`
     } else {
-      return `${years.toFixed(1)} years`
+      // If value is 1.0 or above, treat as years
+      // Remove trailing zeros but keep .10 format
+      const formatted = value.toFixed(2)
+      if (formatted.endsWith('.00')) {
+        return `${Math.floor(value)} years`
+      } else if (formatted.endsWith('0') && !formatted.endsWith('.10')) {
+        return `${parseFloat(formatted)} years`
+      } else if (formatted.endsWith('.01')) {
+        return `${(Math.floor(value) + 0.1).toFixed(1)} years`
+      } else {
+        return `${formatted} years`
+      }
     }
   }
 
@@ -406,7 +416,7 @@ const EmployeeDirectory = ({
       dateOfBirth: employee.dateOfBirth || employee.date_of_birth || '',
       title: employee.title || employee.designation || '',
       department: employee.department || '',
-      location: employee.location || employee.work_location_state || '',
+      location: employee.location || employee.city || '',
       manager: employee.manager || '',
       employmentType: employee.employmentType || employee.employment_type || 'Full-time',
       hireDate: employee.hireDate || employee.date_of_joining || '',
@@ -453,7 +463,7 @@ const EmployeeDirectory = ({
       date_of_birth: editFormData.dateOfBirth,
       designation: editFormData.title,
       department: editFormData.department,
-      work_location_state: editFormData.location,
+      city: editFormData.location,
       employment_type: editFormData.employmentType,
       date_of_joining: editFormData.hireDate,
       employee_status: editFormData.employeeStatus
@@ -486,7 +496,7 @@ const EmployeeDirectory = ({
         dateOfBirth: selectedEmployee.dateOfBirth || selectedEmployee.date_of_birth || '',
         title: selectedEmployee.title || selectedEmployee.designation || '',
         department: selectedEmployee.department || '',
-        location: selectedEmployee.location || selectedEmployee.work_location_state || '',
+        location: selectedEmployee.location || selectedEmployee.city || '',
         manager: selectedEmployee.manager || '',
         employmentType: selectedEmployee.employmentType || selectedEmployee.employment_type || 'Full-time',
         hireDate: selectedEmployee.hireDate || selectedEmployee.date_of_joining || '',
@@ -940,6 +950,15 @@ const EmployeeDirectory = ({
                       </div>
                     </th>
                     <th className="text-left py-3 px-4 font-semibold text-slate-700">Manager</th>
+                    <th 
+                      className="text-left py-3 px-4 font-semibold text-slate-700 cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                      onClick={() => handleSort('total_experience')}
+                    >
+                      <div className="flex items-center gap-2">
+                        Experience
+                        <SortIcon column="total_experience" />
+                      </div>
+                    </th>
                     <th className="text-left py-3 px-4 font-semibold text-slate-700">Billing Rate</th>
                     <th className="text-left py-3 px-4 font-semibold text-slate-700">Skills</th>
                     <th className="text-left py-3 px-4 font-semibold text-slate-700">Projects</th>
@@ -1002,6 +1021,9 @@ const EmployeeDirectory = ({
                           <td className="py-3 px-4 text-slate-700">{employee.designation || employee.title || 'N/A'}</td>
                           <td className="py-3 px-4 text-slate-600">
                             {employee.reporting_manager_name || employee.manager || 'N/A'}
+                          </td>
+                          <td className="py-3 px-4 text-slate-600">
+                            {formatExperience(employee.total_experience)}
                           </td>
                           <td className="py-3 px-4 text-slate-600">$0/hr</td>
                           <td className="py-3 px-4 text-slate-600">N/A</td>
@@ -1349,7 +1371,7 @@ const EmployeeDirectory = ({
                         ))}
                       </select>
                     ) : (
-                      <p className="text-slate-900">{selectedEmployee.work_location_state || selectedEmployee.location || 'N/A'}</p>
+                      <p className="text-slate-900">{selectedEmployee.city || selectedEmployee.location || 'N/A'}</p>
                     )}
                   </div>
 

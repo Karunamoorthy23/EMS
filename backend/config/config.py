@@ -35,7 +35,7 @@ class Config:
     ALLOWED_DOMAIN = os.getenv('ALLOWED_DOMAIN', '@squareshift.co')
     
     # CORS settings
-    FRONTEND_ORIGINS = os.getenv('FRONTEND_ORIGINS', 'http://localhost:3000,http://localhost:5173,https://employee-app-475124303668.us-central1.run.app,https://iapps.squareshift.co').split(',')
+    FRONTEND_ORIGINS = os.getenv('FRONTEND_ORIGINS', 'http://localhost:3000,http://localhost:5173,https://employee-app-475124303668.us-central1.run.app,https://iapps.squareshift.co,https://t-iapps.squareshift.co').split(',')
     
     # Database settings
     # SQLALCHEMY_DATABASE_URI = os.getenv('DATABASE_URL') or (

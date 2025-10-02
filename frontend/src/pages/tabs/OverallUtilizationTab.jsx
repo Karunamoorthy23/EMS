@@ -231,9 +231,9 @@ const OverallUtilizationTab = memo(({
       })()
       
       // Location filter - support both old single-value and new multi-select
-      const matchesLocation = (!filters.selected_locations || filters.selected_locations.length === 0) && 
-        (!filters.work_location_state || employee.work_location_state === filters.work_location_state) ||
-        (filters.selected_locations && filters.selected_locations.includes(employee.work_location_state))
+      const employeeLocation = employee.city || employee.work_location_state
+      const matchesLocation = (!filters.selected_locations || filters.selected_locations.length === 0) || 
+        (filters.selected_locations && filters.selected_locations.includes(employeeLocation))
       
       return isActiveEmployee && matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesProjectType && matchesPractice && matchesUtilizationPercentage && matchesLocation
     } catch (error) {

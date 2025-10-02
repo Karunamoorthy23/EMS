@@ -61,7 +61,7 @@ class Employee(db.Model):
     gender = db.Column(db.String(20), nullable=True)
     marital_status = db.Column(db.String(20), nullable=True)
     blood_group = db.Column(db.String(10), nullable=True)
-    age = db.Column(db.Integer, nullable=True)
+    age = db.Column(db.Numeric(5, 2), nullable=True)  # Allow 2 decimal places like 1.25, 2.00
     
     # Work Information
     department = db.Column(db.String(100), nullable=True)
@@ -82,8 +82,8 @@ class Employee(db.Model):
     date_of_exit = db.Column(db.Date, nullable=True)
     
     # Experience and Skills
-    current_experience = db.Column(db.Numeric(6, 0), nullable=True)  # Months (e.g., 24 for 2 years)
-    total_experience = db.Column(db.Numeric(6, 0), nullable=True)  # Months (e.g., 60 for 5 years)
+    current_experience = db.Column(db.Numeric(6, 2), nullable=True)  # Store exactly as input with 2 decimal places (e.g., 1.25, 2.00)
+    total_experience = db.Column(db.Numeric(6, 2), nullable=True)  # Store exactly as input with 2 decimal places (e.g., 1.25, 2.00)
     expertise = db.Column(db.Text, nullable=True)  # Ask me about / Expertise field
     
     # NEW COLUMNS FROM HTML SCHEMA

@@ -30,7 +30,7 @@ const EditEmployee = () => {
   // Get unique values for dropdowns from existing employees
   const allEmployees = getAllEmployees()
   const departments = [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))]
-  const locations = [...new Set(allEmployees.map(emp => emp.location || emp.work_location_state).filter(Boolean))]
+  const locations = [...new Set(allEmployees.map(emp => emp.location || emp.city).filter(Boolean))]
   const managers = allEmployees.filter(emp => {
     const title = emp.title || emp.designation || ''
     return title.includes('Manager') || title.includes('Director') || title.includes('VP')
@@ -51,7 +51,7 @@ const EditEmployee = () => {
         dateOfBirth: emp.dateOfBirth || emp.date_of_birth || '',
         title: emp.title || emp.designation || '',
         department: emp.department || '',
-        location: emp.location || emp.work_location_state || '',
+        location: emp.location || emp.city || '',
         manager: emp.manager || emp.reporting_manager_name || '',
         employmentType: emp.employmentType || emp.employment_type || 'Full-time',
         hireDate: emp.hireDate || emp.date_of_joining || '',
@@ -160,7 +160,7 @@ const EditEmployee = () => {
       date_of_birth: formData.dateOfBirth,
       designation: formData.title,
       department: formData.department,
-      work_location_state: formData.location,
+      city: formData.location,
       employment_type: formData.employmentType,
       date_of_joining: formData.hireDate,
       reporting_manager_name: formData.manager || null
