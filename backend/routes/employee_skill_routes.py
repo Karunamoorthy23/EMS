@@ -5,6 +5,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 import logging
 from database.models import db, EmployeeSkill, Employee, Skill, User
+from utils.error_utils import create_error_response, log_error_with_context, is_development_mode
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -99,12 +100,14 @@ def get_employee_skills():
             'total': len(employee_skills_with_details)
         })
     except Exception as e:
-        logger.error(f'Error fetching employee skills: {str(e)}')
-        return jsonify({
-            'error': 'Error fetching employee skills',
-            'code': 'FETCH_ERROR',
-            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
-        }), 500
+        log_error_with_context(e, "fetching employee skills")
+        error_response = create_error_response(
+            'Unable to fetch employee skills',
+            'FETCH_ERROR',
+            exception=e,
+            include_details=True
+        )
+        return jsonify(error_response), 500
 
 @employee_skill_bp.route('/<int:employee_skill_id>', methods=['GET'])
 @jwt_required()
@@ -122,12 +125,14 @@ def get_employee_skill(employee_skill_id):
         
         return jsonify({'employee_skill': emp_skill_dict})
     except Exception as e:
-        logger.error(f'Error fetching employee skill {employee_skill_id}: {str(e)}')
-        return jsonify({
-            'error': 'Employee skill not found',
-            'code': 'EMPLOYEE_SKILL_NOT_FOUND',
-            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
-        }), 404
+        log_error_with_context(e, f"fetching employee skill {employee_skill_id}")
+        error_response = create_error_response(
+            'Employee skill not found',
+            'EMPLOYEE_SKILL_NOT_FOUND',
+            exception=e,
+            include_details=True
+        )
+        return jsonify(error_response), 404
 
 @employee_skill_bp.route('/test-create', methods=['POST'])
 def test_create_employee_skill():
@@ -455,12 +460,14 @@ def delete_employee_skill(employee_skill_id):
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error deleting employee skill {employee_skill_id}: {str(e)}')
-        return jsonify({
-            'error': 'Error deleting employee skill',
-            'code': 'DELETE_ERROR',
-            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
-        }), 500
+        log_error_with_context(e, f"deleting employee skill {employee_skill_id}")
+        error_response = create_error_response(
+            'Unable to delete employee skill',
+            'DELETE_ERROR',
+            exception=e,
+            include_details=True
+        )
+        return jsonify(error_response), 500
 
 @employee_skill_bp.route('/employee/<int:employee_id>', methods=['GET'])
 @jwt_required()

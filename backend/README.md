@@ -22,7 +22,7 @@ A robust Python Flask backend implementing Google OAuth SSO authentication for t
 - **Health Check** - `/health` - Server health monitoring
 
 ### Development Features
-- **Mock User Database** - Pre-configured test users
+- **Database Authentication** - Secure user authentication with hashed passwords
 - **Comprehensive Logging** - Request/response logging
 - **Error Handling** - Detailed error responses
 - **Configuration Management** - Environment-based settings
@@ -146,16 +146,16 @@ curl -X GET http://localhost:8080/validate \
   -H "Authorization: Bearer YOUR_JWT_TOKEN"
 ```
 
-## 🔐 Mock Users
+## 🔐 Database Users
 
-The backend includes pre-configured test users:
+The backend uses secure database authentication with pre-configured test users:
 
 | Email | Password | Role | Department |
 |-------|----------|------|------------|
 | admin@squareshift.co | admin123 | admin | Administration |
-| user@squareshift.co | user123 | user | Engineering |
 | demo@squareshift.co | demo123 | demo | Demo |
-| manager@squareshift.co | manager123 | manager | Management |
+
+**Note**: Passwords are securely hashed in the database. Run `python database/init_db.py` to initialize the database with these users.
 
 ## 📡 API Documentation
 
@@ -312,9 +312,10 @@ For production deployment:
    FRONTEND_ORIGINS=https://your-app-domain.com
    ```
 
-3. **Database (when implementing):**
+3. **Database:**
    ```env
    DATABASE_URL=postgresql://user:pass@host:port/dbname
+   # Or use SQLite for development (default)
    ```
 
 ## 🚀 Deployment
@@ -403,14 +404,14 @@ python -m pytest test_auth.py -v --cov=app
 
 This Flask backend provides a solid foundation. Consider adding:
 
-1. **Database Integration** - Replace mock users with SQLAlchemy/PostgreSQL
-2. **Redis Caching** - Token blacklisting and session management
-3. **Rate Limiting** - API request rate limiting
-4. **Logging** - Structured logging with rotation
-5. **Monitoring** - Health checks and metrics
-6. **Additional SSO** - Microsoft, SAML providers
-7. **Role-Based Access Control** - Fine-grained permissions
-8. **API Documentation** - Swagger/OpenAPI integration
+1. **Redis Caching** - Token blacklisting and session management
+2. **Rate Limiting** - API request rate limiting
+3. **Logging** - Structured logging with rotation
+4. **Monitoring** - Health checks and metrics
+5. **Additional SSO** - Microsoft, SAML providers
+6. **Role-Based Access Control** - Fine-grained permissions
+7. **API Documentation** - Swagger/OpenAPI integration
+8. **Production Database** - PostgreSQL for production deployment
 
 ## 📚 Dependencies
 
