@@ -22,7 +22,8 @@ export default defineConfig({
       'localhost',
       'employee-be-prod-475124303668.us-central1.run.app',
       'employee-fe-prod-475124303668.us-central1.run.app',
-      'iapps.squareshift.co'
+      'iapps.squareshift.co',
+      't-iapps.squareshift.co'
     ]
   },
   build: {

@@ -950,6 +950,15 @@ const EmployeeDirectory = ({
                       </div>
                     </th>
                     <th className="text-left py-3 px-4 font-semibold text-slate-700">Manager</th>
+                    <th 
+                      className="text-left py-3 px-4 font-semibold text-slate-700 cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                      onClick={() => handleSort('total_experience')}
+                    >
+                      <div className="flex items-center gap-2">
+                        Experience
+                        <SortIcon column="total_experience" />
+                      </div>
+                    </th>
                     <th className="text-left py-3 px-4 font-semibold text-slate-700">Billing Rate</th>
                     <th className="text-left py-3 px-4 font-semibold text-slate-700">Skills</th>
                     <th className="text-left py-3 px-4 font-semibold text-slate-700">Projects</th>
@@ -1012,6 +1021,9 @@ const EmployeeDirectory = ({
                           <td className="py-3 px-4 text-slate-700">{employee.designation || employee.title || 'N/A'}</td>
                           <td className="py-3 px-4 text-slate-600">
                             {employee.reporting_manager_name || employee.manager || 'N/A'}
+                          </td>
+                          <td className="py-3 px-4 text-slate-600">
+                            {formatExperience(employee.total_experience)}
                           </td>
                           <td className="py-3 px-4 text-slate-600">$0/hr</td>
                           <td className="py-3 px-4 text-slate-600">N/A</td>
