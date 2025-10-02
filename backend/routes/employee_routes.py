@@ -122,9 +122,10 @@ def compare_employee_data(existing_employee, import_data):
     # Fields to compare
     fields_to_compare = [
         'first_name', 'last_name', 'email', 'mobile_number', 'designation',
-        'department', 'work_location_state', 'employment_type', 'date_of_joining',
+        'department', 'city', 'employment_type', 'date_of_joining',
         'reporting_manager_name', 'project_manager_id', 'hourly_rate', 'currency',
-        'ask_me_about', 'skills', 'date_of_exit', 'city', 'state', 'country'
+        'ask_me_about', 'skills', 'date_of_exit', 'state', 'country',
+        'age', 'current_experience', 'total_experience'
     ]
     
     for field in fields_to_compare:
@@ -159,6 +160,12 @@ def normalize_value_for_comparison(value):
     # Handle NaN values from pandas - treat as None (empty)
     if hasattr(value, '__class__') and value.__class__.__name__ == 'float' and str(value) == 'nan':
         return None
+    # Handle numeric values (age, experience) - convert to float for consistent comparison
+    if isinstance(value, (int, float)) or (hasattr(value, '__class__') and 'Decimal' in str(value.__class__)):
+        try:
+            return float(value)
+        except (ValueError, TypeError):
+            return value
     return value
 
 def get_field_display_name(field):
@@ -170,7 +177,7 @@ def get_field_display_name(field):
         'mobile_number': 'Phone',
         'designation': 'Role',
         'department': 'Department',
-        'work_location_state': 'Location',
+        'city': 'Location',
         'employment_type': 'Employment Type',
         'date_of_joining': 'Hire Date',
         'reporting_manager_name': 'Manager',
@@ -180,9 +187,11 @@ def get_field_display_name(field):
         'ask_me_about': 'Expertise',
         'skills': 'Skills',
         'date_of_exit': 'Exit Date',
-        'city': 'City',
         'state': 'State',
-        'country': 'Country'
+        'country': 'Country',
+        'age': 'Age',
+        'current_experience': 'Current Experience',
+        'total_experience': 'Total Experience'
     }
     return field_names.get(field, field.replace('_', ' ').title())
 
@@ -193,9 +202,10 @@ def calculate_match_percentage(existing_employee, import_data):
     
     fields_to_compare = [
         'first_name', 'last_name', 'email', 'mobile_number', 'designation',
-        'department', 'work_location_state', 'employment_type', 'date_of_joining',
+        'department', 'city', 'employment_type', 'date_of_joining',
         'reporting_manager_name', 'project_manager_id', 'hourly_rate', 'currency',
-        'ask_me_about', 'skills', 'date_of_exit', 'city', 'state', 'country'
+        'ask_me_about', 'skills', 'date_of_exit', 'state', 'country',
+        'age', 'current_experience', 'total_experience'
     ]
     
     for field in fields_to_compare:
@@ -723,16 +733,24 @@ def get_employee_roles():
 @employee_bp.route('/locations', methods=['GET'])
 @jwt_required()
 def get_work_locations():
-    """Get unique work locations from work_location_state field"""
+    """Get unique work locations from city field with work_location_state fallback"""
     try:
-        # Get unique work locations from employees table
-        locations = db.session.query(Employee.work_location_state).filter(
-            Employee.work_location_state.isnot(None),
-            Employee.work_location_state != ''
+        # Get unique work locations from employees table, prioritizing city field
+        # First try to get from city field
+        city_locations = db.session.query(Employee.city).filter(
+            Employee.city.isnot(None),
+            Employee.city != ''
         ).distinct().all()
         
-        # Extract location names and sort them alphabetically
-        location_list = sorted([location[0] for location in locations if location[0]], key=str.lower)
+        # If no city locations found, fallback to work_location_state
+        if not city_locations:
+            fallback_locations = db.session.query(Employee.work_location_state).filter(
+                Employee.work_location_state.isnot(None),
+                Employee.work_location_state != ''
+            ).distinct().all()
+            location_list = sorted([location[0] for location in fallback_locations if location[0]], key=str.lower)
+        else:
+            location_list = sorted([location[0] for location in city_locations if location[0]], key=str.lower)
         
         return jsonify({
             'locations': location_list,

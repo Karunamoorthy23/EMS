@@ -270,7 +270,7 @@ const Projects = () => {
     metric: '',
     // Utilization filters
     utilization_percentage: '',
-    work_location_state: '',
+    city: '',
     // Multi-select filters for utilization
     selected_departments: [],
     selected_projects: [],
@@ -1274,7 +1274,7 @@ const Projects = () => {
                     {/* Location Multi-Select Filter */}
                     <MultiSelect
                       label="Location"
-                      options={Array.from(new Set(employees.map(emp => emp.work_location_state).filter(Boolean)))
+                      options={Array.from(new Set(employees.map(emp => emp.city || emp.work_location_state).filter(Boolean)))
                         .sort()
                         .map(location => ({ value: location, label: location }))}
                       selectedValues={filters.selected_locations}
@@ -1378,7 +1378,7 @@ const Projects = () => {
                     role: '', allocation_status: '', project: '',
                     resource_type: '', utilization: '', availability: '', skill_level: '',
                     time_period: '', efficiency: '', analysis_type: '', metric: '',
-                    utilization_percentage: '', work_location_state: '',
+                    utilization_percentage: '', city: '',
                     selected_departments: [], selected_projects: [],
                     selected_roles: [], selected_project_types: [], selected_locations: [],
                     selected_project_types_projects: [], selected_practices_projects: [],

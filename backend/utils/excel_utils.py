@@ -61,64 +61,37 @@ def parse_integer(value):
     except:
         return None
 
-def parse_age_from_text(value):
-    """Parse age from text format like '11 year(s) 10 month(s)' or '2 year(s)'"""
+def parse_age_simple(value):
+    """Parse age value exactly as it comes in - no complex processing"""
     if pd.isna(value) or value == '':
         return None
     
     try:
+        # Handle spaces around decimal point (e.g., "26 . 5" -> "26.5")
         if isinstance(value, str):
-            # Check if it contains year/month text
-            if 'year' in value.lower() or 'month' in value.lower():
-                # Extract years and months from text
-                years_match = re.search(r'(\d+)\s*year', value.lower())
-                months_match = re.search(r'(\d+)\s*month', value.lower())
-                
-                years = int(years_match.group(1)) if years_match else 0
-                months = int(months_match.group(1)) if months_match else 0
-                
-                # Convert to total months
-                total_months = years * 12 + months
-                
-                # Convert months to years for age (assuming age should be in years)
-                age_in_years = total_months / 12
-                return int(age_in_years) if age_in_years > 0 else None
-            else:
-                # Try to extract just the number
-                cleaned = ''.join(c for c in value if c.isdigit())
-                return int(cleaned) if cleaned else None
-        return int(value)
+            # Remove spaces around decimal point
+            cleaned_value = value.replace(' . ', '.').replace(' .', '.').replace('. ', '.')
+            float_value = float(cleaned_value)
+        else:
+            float_value = float(value)
+        return float_value
     except:
         return None
 
-def parse_experience_from_text(value):
-    """Parse experience from text format like '11 year(s) 10 month(s)' or '2 year(s)' and convert to months"""
+def parse_experience_simple(value):
+    """Parse experience value exactly as it comes in - no complex processing or conversion"""
     if pd.isna(value) or value == '':
         return None
     
     try:
+        # Handle spaces around decimal point (e.g., "26 . 5" -> "26.5")
         if isinstance(value, str):
-            # Check if it contains year/month text
-            if 'year' in value.lower() or 'month' in value.lower():
-                # Extract years and months from text
-                years_match = re.search(r'(\d+)\s*year', value.lower())
-                months_match = re.search(r'(\d+)\s*month', value.lower())
-                
-                years = int(years_match.group(1)) if years_match else 0
-                months = int(months_match.group(1)) if months_match else 0
-                
-                # Convert to total months
-                total_months = years * 12 + months
-                return Decimal(str(total_months))
-            else:
-                # Try to parse as a number and assume it's years, convert to months
-                try:
-                    years_value = float(value)
-                    return Decimal(str(int(years_value * 12)))
-                except:
-                    return None
-        # If it's already a number, assume it's years and convert to months
-        return Decimal(str(int(float(value) * 12)))
+            # Remove spaces around decimal point
+            cleaned_value = value.replace(' . ', '.').replace(' .', '.').replace('. ', '.')
+            float_value = float(cleaned_value)
+        else:
+            float_value = float(value)
+        return float_value
     except:
         return None
 
@@ -309,10 +282,10 @@ def process_excel_data(df):
                         value = parse_numeric(value)
                     elif handler == 'parse_integer':
                         value = parse_integer(value)
-                    elif handler == 'parse_age_from_text':
-                        value = parse_age_from_text(value)
-                    elif handler == 'parse_experience_from_text':
-                        value = parse_experience_from_text(value)
+                    elif handler == 'parse_age_simple':
+                        value = parse_age_simple(value)
+                    elif handler == 'parse_experience_simple':
+                        value = parse_experience_simple(value)
                     elif handler == 'lookup_employee_by_name_or_id':
                         value = lookup_employee_by_name_or_id(value)
                     elif handler == 'resolve_manager_name':

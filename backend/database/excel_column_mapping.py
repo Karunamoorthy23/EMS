@@ -69,9 +69,9 @@ SPECIAL_HANDLING_FIELDS = {
     'date_of_birth': 'parse_date',
     'date_of_joining': 'parse_date',
     'date_of_exit': 'parse_date',
-    'current_experience': 'parse_numeric',
-    'total_experience': 'parse_numeric',
-    'age': 'parse_numeric',
+    'current_experience': 'parse_experience_simple',
+    'total_experience': 'parse_experience_simple',
+    'age': 'parse_age_simple',
     'project_manager_id': 'resolve_manager_name',    # Custom handler to resolve name to ID
 }
 
