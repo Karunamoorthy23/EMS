@@ -15,6 +15,7 @@ psycopg2-binary>=2.9.9
 pg8000==1.31.5
 SQLAlchemy>=2.0.0
 cloud-sql-python-connector==1.4.3
+google-cloud-storage==2.10.0
 
 
 

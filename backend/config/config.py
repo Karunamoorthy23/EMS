@@ -98,6 +98,11 @@ class Config:
     MAX_CONTENT_LENGTH = int(os.getenv('MAX_CONTENT_LENGTH', 10 * 1024 * 1024))  # 10MB
     UPLOAD_FOLDER = os.getenv('UPLOAD_FOLDER', 'uploads')
     
+    # Google Cloud Storage settings
+    GCS_BUCKET_NAME = os.getenv('GCS_BUCKET_NAME', 'employee_management_bucket')
+    GCS_PROJECT_ID = os.getenv('GCS_PROJECT_ID', 'internal-automation-pocs')
+    # Note: GOOGLE_APPLICATION_CREDENTIALS is optional when using Application Default Credentials
+    
     # Logging settings
     LOG_LEVEL = os.getenv('LOG_LEVEL', 'INFO')
     

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 import Header from '../components/Header.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
-import apiClient from '../utils/auth.js'
+import apiClient, { uploadFile } from '../utils/auth.js'
 
 const Skills = () => {
   const { user } = useAuth()
@@ -16,6 +16,8 @@ const Skills = () => {
   const [skillLevelFilter, setSkillLevelFilter] = useState('All Categories')
   const [categoryFilter, setCategoryFilter] = useState('All Categories')
   const [certificateFilter, setCertificateFilter] = useState('All Skills')
+  const [skillsFilter, setSkillsFilter] = useState('All Skills')
+  const [certificatesFilter, setCertificatesFilter] = useState('All Certificates')
   
   // Tab state
   const [activeTab, setActiveTab] = useState('skills-management')
@@ -25,10 +27,17 @@ const Skills = () => {
   const [parentSkillFilter, setParentSkillFilter] = useState('All Categories')
   const [viewMode, setViewMode] = useState('grid') // 'grid' or 'list'
   
+  // Certificate Management tab states
+  const [certificateSearchTerm, setCertificateSearchTerm] = useState('')
+  const [certificateCategoryFilter, setCertificateCategoryFilter] = useState('All Categories')
+  const [certificateDifficultyFilter, setCertificateDifficultyFilter] = useState('All Difficulties')
+  const [certificateViewMode, setCertificateViewMode] = useState('grid') // 'grid' or 'list'
+  
   // Accordion states for skill categories
   const [accordionState, setAccordionState] = useState({
     hardSkills: true,
-    softSkills: true
+    softSkills: true,
+    certificatesList: true
   })
   
   // Modal states
@@ -36,8 +45,10 @@ const Skills = () => {
   const [showEmployeeSkillModal, setShowEmployeeSkillModal] = useState(false)
   const [showCertificateUploadModal, setShowCertificateUploadModal] = useState(false)
   const [showCertificateViewModal, setShowCertificateViewModal] = useState(false)
+  const [showCertificateManagementModal, setShowCertificateManagementModal] = useState(false)
   const [editingSkill, setEditingSkill] = useState(null)
   const [editingEmployeeSkill, setEditingEmployeeSkill] = useState(null)
+  const [editingCertificate, setEditingCertificate] = useState(null)
   const [selectedEmployee, setSelectedEmployee] = useState(null)
   const [selectedSkill, setSelectedSkill] = useState(null)
   const [selectedEmployeeForCert, setSelectedEmployeeForCert] = useState(null)
@@ -47,12 +58,15 @@ const Skills = () => {
   const [isUpdatingSkill, setIsUpdatingSkill] = useState(false)
   const [isCreatingEmployeeSkill, setIsCreatingEmployeeSkill] = useState(false)
   const [isUpdatingEmployeeSkill, setIsUpdatingEmployeeSkill] = useState(false)
+  const [isDeletingEmployeeSkill, setIsDeletingEmployeeSkill] = useState(false)
   const [isUploadingCertificate, setIsUploadingCertificate] = useState(false)
   const [isDeletingCertificate, setIsDeletingCertificate] = useState(false)
   const [isDownloadingCertificate, setIsDownloadingCertificate] = useState(false)
+  const [isCreatingCertificate, setIsCreatingCertificate] = useState(false)
+  const [isUpdatingCertificate, setIsUpdatingCertificate] = useState(false)
+  const [isUpdatingCertificateSelection, setIsUpdatingCertificateSelection] = useState({})
+  const [uploadProgress, setUploadProgress] = useState(0)
   
-  // Certificate search state
-  const [certificateSearchTerm, setCertificateSearchTerm] = useState('')
   
   // Form states
   const [skillForm, setSkillForm] = useState({
@@ -81,11 +95,28 @@ const Skills = () => {
     custom_certificate_name: ''
   })
   
+  // Certificate management form state
+  const [certificateManagementForm, setCertificateManagementForm] = useState({
+    certificate_name: '',
+    certificate_category: 'Web Development',
+    difficulty_level: 'Easy',
+    issued_by: ''
+  })
+  
   // Certificates state - loaded from API
   const [certificates, setCertificates] = useState([])
   
+  // Employee certificates state for matrix
+  const [employeeCertificates, setEmployeeCertificates] = useState({})
+  const [employeeCertificateAssignments, setEmployeeCertificateAssignments] = useState([])
+  
   // Helper function to get the full certificate URL
   const getCertificateUrl = (certificateUrl) => {
+    // If it's already a full URL (Google Cloud Storage), return as is
+    if (certificateUrl.startsWith('http://') || certificateUrl.startsWith('https://')) {
+      return certificateUrl
+    }
+    // Otherwise, construct the backend URL for local files
     const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:5000'
     return `${baseUrl}${certificateUrl}`
   }
@@ -96,6 +127,8 @@ const Skills = () => {
     }
   }, [user])
 
+
+
   const fetchData = async (retryCount = 0) => {
     setLoading(true)
     setError(null)
@@ -103,11 +136,12 @@ const Skills = () => {
       console.log(`Starting data fetch... (attempt ${retryCount + 1})`)
       
       // Fetch all data in parallel with individual error handling
-      const [employeesResponse, skillsResponse, employeeSkillsResponse, certificatesResponse] = await Promise.allSettled([
+      const [employeesResponse, skillsResponse, employeeSkillsResponse, certificatesResponse, employeeCertificatesResponse] = await Promise.allSettled([
         apiClient.get('/api/employees'),
         apiClient.get('/api/skills'),
         apiClient.get('/api/employee-skills'),
-        apiClient.get('/api/certificates')
+        apiClient.get('/api/certificates/management'),
+        apiClient.get('/api/certificates/employee-certificates')
       ])
       
       // Handle employees response
@@ -144,6 +178,26 @@ const Skills = () => {
       } else {
         console.error('Failed to fetch certificates:', certificatesResponse.reason)
         setError('Failed to load certificates data')
+      }
+      
+      // Handle employee certificates response
+      if (employeeCertificatesResponse.status === 'fulfilled') {
+        console.log('Fetched employee certificates:', employeeCertificatesResponse.value.data.employee_certificates?.length || 0, 'assignments')
+        const assignments = employeeCertificatesResponse.value.data.employee_certificates || []
+        setEmployeeCertificateAssignments(assignments)
+        
+        // Convert assignments to the format expected by the matrix
+        const certificateMap = {}
+        assignments.forEach(assignment => {
+          if (!certificateMap[assignment.emp_id]) {
+            certificateMap[assignment.emp_id] = {}
+          }
+          certificateMap[assignment.emp_id][assignment.certificate_id] = true
+        })
+        setEmployeeCertificates(certificateMap)
+      } else {
+        console.error('Failed to fetch employee certificates:', employeeCertificatesResponse.reason)
+        setError('Failed to load employee certificates data')
       }
       
       console.log('Data fetch completed')
@@ -256,6 +310,147 @@ const Skills = () => {
     }
   }
 
+  // Certificate management functions
+  const handleCreateCertificate = async (e) => {
+    e.preventDefault()
+    if (isCreatingCertificate) return // Prevent multiple submissions
+    
+    console.log('Form submitted with data:', certificateManagementForm)
+    
+    try {
+      setIsCreatingCertificate(true)
+      
+      // Check for duplicate certificate name
+      const existingCertificate = certificates.find(cert => 
+        cert.certificate_name.toLowerCase() === certificateManagementForm.certificate_name.toLowerCase()
+      )
+      
+      if (existingCertificate) {
+        alert(`Certificate "${certificateManagementForm.certificate_name}" already exists!`)
+        return
+      }
+      
+      console.log('Sending certificate data:', certificateManagementForm)
+      const response = await apiClient.post('/api/certificates/management', certificateManagementForm)
+      setCertificates([...certificates, response.data.certificate])
+      setCertificateManagementForm({
+        certificate_name: '',
+        certificate_category: 'Web Development',
+        difficulty_level: 'Easy',
+        issued_by: ''
+      })
+      setShowCertificateManagementModal(false)
+    } catch (err) {
+      console.error('Error creating certificate:', err)
+      const errorMessage = err.response?.data?.error || err.message || 'Failed to create certificate'
+      setError(errorMessage)
+    } finally {
+      setIsCreatingCertificate(false)
+    }
+  }
+
+  const handleUpdateCertificate = async (e) => {
+    e.preventDefault()
+    if (isUpdatingCertificate) return // Prevent multiple submissions
+    
+    try {
+      setIsUpdatingCertificate(true)
+      
+      // Check for duplicate certificate name (excluding current certificate)
+      const existingCertificate = certificates.find(cert => 
+        cert.certificate_name.toLowerCase() === certificateManagementForm.certificate_name.toLowerCase() &&
+        cert.certificate_id !== editingCertificate.certificate_id
+      )
+      
+      if (existingCertificate) {
+        alert(`Certificate "${certificateManagementForm.certificate_name}" already exists!`)
+        return
+      }
+      
+      const response = await apiClient.put(`/api/certificates/management/${editingCertificate.certificate_id}`, certificateManagementForm)
+      setCertificates(certificates.map(cert => 
+        cert.certificate_id === editingCertificate.certificate_id ? response.data.certificate : cert
+      ))
+      setEditingCertificate(null)
+      setCertificateManagementForm({
+        certificate_name: '',
+        certificate_category: 'Web Development',
+        difficulty_level: 'Easy',
+        issued_by: ''
+      })
+      setShowCertificateManagementModal(false)
+    } catch (err) {
+      console.error('Error updating certificate:', err)
+      const errorMessage = err.response?.data?.error || err.message || 'Failed to update certificate'
+      setError(errorMessage)
+    } finally {
+      setIsUpdatingCertificate(false)
+    }
+  }
+
+  const handleDeleteCertificateManagement = async (certificateId) => {
+    if (window.confirm('Are you sure you want to delete this certificate?')) {
+      try {
+        await apiClient.delete(`/api/certificates/management/${certificateId}`)
+        setCertificates(certificates.filter(cert => cert.certificate_id !== certificateId))
+      } catch (err) {
+        console.error('Error deleting certificate:', err)
+        setError('Failed to delete certificate')
+      }
+    }
+  }
+
+  // Handle certificate selection in matrix
+  const handleCertificateSelection = async (employeeId, certificateId, isSelected) => {
+    const loadingKey = `${employeeId}-${certificateId}`
+    
+    try {
+      // Set loading state for this specific checkbox
+      setIsUpdatingCertificateSelection(prev => ({
+        ...prev,
+        [loadingKey]: true
+      }))
+      
+      if (isSelected) {
+        // Assign certificate
+        await apiClient.post('/api/certificates/employee-certificates', {
+          emp_id: employeeId,
+          certificate_id: certificateId
+        })
+      } else {
+        // Unassign certificate
+        await apiClient.delete(`/api/certificates/employee-certificates/${employeeId}/${certificateId}`)
+      }
+      
+      // Update local state
+      setEmployeeCertificates(prev => ({
+        ...prev,
+        [employeeId]: {
+          ...prev[employeeId],
+          [certificateId]: isSelected
+        }
+      }))
+      
+      console.log(`Certificate ${certificateId} ${isSelected ? 'assigned to' : 'unassigned from'} employee ${employeeId}`)
+    } catch (error) {
+      console.error('Error updating certificate assignment:', error)
+      // Revert the checkbox state on error
+      setEmployeeCertificates(prev => ({
+        ...prev,
+        [employeeId]: {
+          ...prev[employeeId],
+          [certificateId]: !isSelected
+        }
+      }))
+    } finally {
+      // Clear loading state
+      setIsUpdatingCertificateSelection(prev => ({
+        ...prev,
+        [loadingKey]: false
+      }))
+    }
+  }
+
   // Employee skill management functions
   const handleCreateEmployeeSkill = async (e) => {
     e.preventDefault()
@@ -304,11 +499,7 @@ const Skills = () => {
           formData.append('certificate_name', certificationName)
           formData.append('certificate_file', employeeSkillForm.certification_file)
           
-          const certResponse = await apiClient.post('/api/certificates', formData, {
-            headers: {
-              'Content-Type': 'multipart/form-data'
-            }
-          })
+          const certResponse = await uploadFile('/api/certificates', formData)
           
           setCertificates([...certificates, certResponse.data.certificate])
         } catch (certErr) {
@@ -390,11 +581,7 @@ const Skills = () => {
           formData.append('certificate_name', certificationName)
           formData.append('certificate_file', employeeSkillForm.certification_file)
           
-          const certResponse = await apiClient.post('/api/certificates', formData, {
-            headers: {
-              'Content-Type': 'multipart/form-data'
-            }
-          })
+          const certResponse = await uploadFile('/api/certificates', formData)
           
           setCertificates([...certificates, certResponse.data.certificate])
         } catch (certErr) {
@@ -428,11 +615,21 @@ const Skills = () => {
   const handleDeleteEmployeeSkill = async (employeeSkillId) => {
     if (window.confirm('Are you sure you want to delete this employee skill?')) {
       try {
+        setIsDeletingEmployeeSkill(true)
+        setError(null) // Clear any previous errors
+        
         await apiClient.delete(`/api/employee-skills/${employeeSkillId}`)
         setEmployeeSkills(employeeSkills.filter(es => es.employee_skill_id !== employeeSkillId))
+        
+        // Close the modal after successful deletion
+        setShowEmployeeSkillModal(false)
+        setEditingEmployeeSkill(null)
       } catch (err) {
         console.error('Error deleting employee skill:', err)
-        setError('Failed to delete employee skill')
+        const errorMessage = err.response?.data?.error || err.message || 'Failed to delete employee skill'
+        setError(errorMessage)
+      } finally {
+        setIsDeletingEmployeeSkill(false)
       }
     }
   }
@@ -478,6 +675,7 @@ const Skills = () => {
     try {
       setIsUploadingCertificate(true)
       setError(null) // Clear any previous errors
+      setUploadProgress(0) // Reset progress
       
       // Determine the certificate name based on selection
       const certificateName = certificateForm.selected_skill === 'Others' 
@@ -490,17 +688,24 @@ const Skills = () => {
         return
       }
       
+      // Check file size (10MB limit)
+      const maxSize = 10 * 1024 * 1024 // 10MB in bytes
+      if (certificateForm.certificate_file.size > maxSize) {
+        setError('File size too large. Please select a file smaller than 10MB.')
+        setIsUploadingCertificate(false)
+        return
+      }
+      
       // Create FormData for file upload
       const formData = new FormData()
       formData.append('emp_id', selectedEmployeeForCert.id)
       formData.append('certificate_name', certificateName)
       formData.append('certificate_file', certificateForm.certificate_file)
       
-      // Upload certificate to API
-      const response = await apiClient.post('/api/certificates', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data'
-        }
+      // Upload certificate to API with progress tracking
+      const response = await uploadFile('/api/certificates', formData, (progressEvent) => {
+        const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total)
+        setUploadProgress(percentCompleted)
       })
       
       // Add new certificate to state
@@ -514,10 +719,21 @@ const Skills = () => {
         custom_certificate_name: ''
       })
       setShowCertificateUploadModal(false)
+      setUploadProgress(0) // Reset progress
     } catch (err) {
       console.error('Error uploading certificate:', err)
-      const errorMessage = err.response?.data?.error || err.message || 'Failed to upload certificate'
+      let errorMessage = 'Failed to upload certificate'
+      
+      if (err.code === 'ECONNABORTED') {
+        errorMessage = 'Upload timeout. Please try again with a smaller file or check your connection.'
+      } else if (err.response?.data?.error) {
+        errorMessage = err.response.data.error
+      } else if (err.message) {
+        errorMessage = err.message
+      }
+      
       setError(errorMessage)
+      setUploadProgress(0) // Reset progress on error
     } finally {
       setIsUploadingCertificate(false)
     }
@@ -529,6 +745,13 @@ const Skills = () => {
       ...certificateForm,
       certificate_file: file
     })
+    
+    // Clear any previous file size errors
+    if (file && file.size > 10 * 1024 * 1024) {
+      setError('File size too large. Please select a file smaller than 10MB.')
+    } else {
+      setError(null)
+    }
   }
 
   const handleEmployeeSkillFileChange = (e) => {
@@ -665,7 +888,20 @@ const Skills = () => {
     setError(null) // Clear any previous errors
     setIsCreatingEmployeeSkill(false)
     setIsUpdatingEmployeeSkill(false)
+    setIsDeletingEmployeeSkill(false)
     setShowEmployeeSkillModal(true)
+  }
+
+
+
+  const clearAllFilters = () => {
+    setDepartmentFilter('All Departments')
+    setCategoryFilter('All Categories')
+    setSkillLevelFilter('All Categories')
+    setCertificateFilter('All Skills')
+    setSkillsFilter('All Skills')
+    setCertificatesFilter('All Certificates')
+    setSearchTerm('')
   }
 
   // Filter employees based on search, department, certificate, and skill level
@@ -676,7 +912,31 @@ const Skills = () => {
     const matchesDepartment = departmentFilter === 'All Departments' || 
                              employee.department === departmentFilter
     
-    // Filter by certificate if selected
+    // Filter by selected skill - show employees who have the selected skill
+    let matchesSelectedSkill = true
+    if (skillsFilter !== 'All Skills') {
+      const skill = skills.find(s => s.skill_name === skillsFilter)
+      matchesSelectedSkill = skill && employeeSkills.some(es => 
+        es.emp_id === employee.id && es.skill_id === skill.skill_id
+      )
+    }
+    
+    // Filter by selected certificate - show only employees who have the selected certificate (checked box)
+    let matchesSelectedCertificate = true
+    if (certificatesFilter !== 'All Certificates') {
+      // Find the certificate by name
+      const selectedCertificate = certificates.find(cert => cert.certificate_name === certificatesFilter)
+      
+      if (selectedCertificate) {
+        // Check if employee has this certificate assigned (checked box in matrix)
+        matchesSelectedCertificate = employeeCertificates[employee.id]?.[selectedCertificate.certificate_id] || false
+      } else {
+        // If certificate not found, don't show any employees
+        matchesSelectedCertificate = false
+      }
+    }
+    
+    // Filter by certificate if selected (legacy single select)
     let matchesCertificate = true
     if (certificateFilter !== 'All Skills') {
       // Check if employee has the skill certificate
@@ -705,7 +965,7 @@ const Skills = () => {
       matchesSkillLevel = employeeHasSkillAtLevel
     }
     
-    return matchesSearch && matchesDepartment && matchesCertificate && matchesSkillLevel
+    return matchesSearch && matchesDepartment && matchesCertificate && matchesSkillLevel && matchesSelectedSkill && matchesSelectedCertificate
   })
 
   // Filter skills based on category and skill level
@@ -752,6 +1012,34 @@ const Skills = () => {
   }
   
   const filteredSkillsForManagement = getFilteredSkillsForManagement()
+  
+  // Filter certificates for Certificate Management tab
+  const getFilteredCertificatesForManagement = () => {
+    let filtered = certificates
+    
+    // Filter by search term
+    if (certificateSearchTerm.trim()) {
+      filtered = filtered.filter(cert =>
+        cert.certificate_name.toLowerCase().includes(certificateSearchTerm.toLowerCase()) ||
+        (cert.issued_by && cert.issued_by.toLowerCase().includes(certificateSearchTerm.toLowerCase())) ||
+        (cert.description && cert.description.toLowerCase().includes(certificateSearchTerm.toLowerCase()))
+      )
+    }
+    
+    // Filter by category
+    if (certificateCategoryFilter !== 'All Categories') {
+      filtered = filtered.filter(cert => cert.certificate_category === certificateCategoryFilter)
+    }
+    
+    // Filter by difficulty
+    if (certificateDifficultyFilter !== 'All Difficulties') {
+      filtered = filtered.filter(cert => cert.difficulty_level === certificateDifficultyFilter)
+    }
+    
+    return filtered
+  }
+  
+  const filteredCertificatesForManagement = getFilteredCertificatesForManagement()
 
   // Get unique departments for filter dropdown
   const departments = ['All Departments', ...new Set(employees.map(emp => emp.department))]
@@ -841,6 +1129,21 @@ const Skills = () => {
                 </div>
               </button>
               <button
+                onClick={() => setActiveTab('certificate-management')}
+                className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
+                  activeTab === 'certificate-management'
+                    ? 'border-blue-500 text-blue-600'
+                    : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                  </svg>
+                  Certificate Management
+                </div>
+              </button>
+              <button
                 onClick={() => setActiveTab('skills-matrix')}
                 className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
                   activeTab === 'skills-matrix'
@@ -852,7 +1155,7 @@ const Skills = () => {
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
                   </svg>
-                  Skills Matrix
+                  Skills & Certificates Matrix
                 </div>
               </button>
             </nav>
@@ -907,10 +1210,25 @@ const Skills = () => {
                         className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
                       >
                         <option value="All Categories">All Categories</option>
-                        {[...new Set(skills.map(skill => skill.parent_skill).filter(Boolean))].map(parentSkill => (
-                          <option key={parentSkill} value={parentSkill}>{parentSkill}</option>
-                        ))}
-                        <option value="Others">Others (No Parent)</option>
+                        <option value="Web Development">Web Development</option>
+                        <option value="Backend Development">Backend Development</option>
+                    <option value="Mobile Development">Mobile Development</option>
+                    <option value="Database Management">Database Management</option>
+                    <option value="Elastic">Elastic</option>
+                    <option value="Networking">Networking</option>
+                    <option value="Security">Security</option>
+                    <option value="Cloud Technologies">Cloud Technologies</option>
+                    <option value="AI/ML">AI/ML</option>
+                    <option value="Data Engineering">Data Engineering</option>
+                    <option value="Data Science">Data Science</option>
+                    <option value="Blockchain">Blockchain</option>
+                    <option value="Cybersecurity">Cybersecurity</option>
+                    <option value="Game Development">Game Development</option>
+                    <option value="Blockchain">Blockchain</option>
+                    <option value="Data Engineering">Data Engineering</option>
+                    <option value="Data Visualization">Data Visualization</option>
+                    <option value="Soft Skills">Soft Skills</option>
+                    <option value="Others">Others</option>
                       </select>
                     </div>
                     
@@ -1070,6 +1388,315 @@ const Skills = () => {
           </div>
         )}
 
+        {activeTab === 'certificate-management' && (
+          <div className="animate-fade-in">
+            {/* Certificate Management Section */}
+            <div className="card p-6 mb-6">
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-lg font-semibold text-slate-900">Certificate Management</h3>
+                <button 
+                  onClick={() => {
+                    setEditingCertificate(null)
+                    setCertificateManagementForm({
+                      certificate_name: '',
+                      certificate_category: 'Web Development',
+                      difficulty_level: 'Easy',
+                      issued_by: '',
+                      certificate_number: '',
+                      issue_date: '',
+                      expiry_date: ''
+                    })
+                    setIsCreatingCertificate(false)
+                    setIsUpdatingCertificate(false)
+                    setShowCertificateManagementModal(true)
+                  }}
+                  className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-all duration-200 flex items-center gap-2"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                  </svg>
+                  Add Certificate
+                </button>
+              </div>
+              
+              {/* Search and Filter Controls */}
+              <div className="mb-6 space-y-4">
+                <div className="flex flex-col gap-4">
+                  {/* Search Box */}
+                  <div className="flex-1">
+                    <input
+                      type="text"
+                      placeholder="Search certificates..."
+                      value={certificateSearchTerm}
+                      onChange={(e) => setCertificateSearchTerm(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                    />
+                  </div>
+                  
+                  {/* Filters and View Toggle */}
+                  <div className="flex flex-col sm:flex-row gap-4 items-stretch sm:items-center">
+                    {/* Category Filter */}
+                    <div className="flex-1 sm:w-64">
+                      <select
+                        value={certificateCategoryFilter}
+                        onChange={(e) => setCertificateCategoryFilter(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                      >
+                        <option value="All Categories">All Categories</option>
+                        <option value="Web Development">Web Development</option>
+                        <option value="Backend Development">Backend Development</option>
+                        <option value="Mobile Development">Mobile Development</option>
+                        <option value="Database Management">Database Management</option>
+                        <option value="Elastic">Elastic</option>
+                        <option value="Networking">Networking</option>
+                        <option value="Security">Security</option>
+                        <option value="Cloud Technologies">Cloud Technologies</option>
+                        <option value="AI/ML">AI/ML</option>
+                        <option value="Data Science">Data Science</option>
+                        <option value="Blockchain">Blockchain</option>
+                        <option value="Cybersecurity">Cybersecurity</option>
+                        <option value="Game Development">Game Development</option>
+                        <option value="Data Engineering">Data Engineering</option>
+                        <option value="Data Visualization">Data Visualization</option>
+                        <option value="Others">Others</option>
+                      </select>
+                    </div>
+                    
+                    {/* Difficulty Filter */}
+                    <div className="flex-1 sm:w-48">
+                      <select
+                        value={certificateDifficultyFilter}
+                        onChange={(e) => setCertificateDifficultyFilter(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                      >
+                        <option value="All Difficulties">All Difficulties</option>
+                        <option value="Easy">Easy</option>
+                        <option value="Medium">Medium</option>
+                        <option value="Tough">Tough</option>
+                      </select>
+                    </div>
+                    
+                    {/* View Toggle Buttons */}
+                    <div className="flex items-center gap-2 self-center sm:self-auto">
+                      <button
+                        onClick={() => setCertificateViewMode('grid')}
+                        className={`p-2 rounded-lg transition-all duration-200 ${
+                          certificateViewMode === 'grid'
+                            ? 'bg-blue-600 text-white shadow-md'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                        title="Grid View"
+                      >
+                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                          <path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                        </svg>
+                      </button>
+                      <button
+                        onClick={() => setCertificateViewMode('list')}
+                        className={`p-2 rounded-lg transition-all duration-200 ${
+                          certificateViewMode === 'list'
+                            ? 'bg-blue-600 text-white shadow-md'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                        title="List View"
+                      >
+                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z" clipRule="evenodd" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              {filteredCertificatesForManagement.length > 0 ? (
+                certificateViewMode === 'grid' ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {filteredCertificatesForManagement.map(certificate => (
+                      <div key={certificate.certificate_id} className="border border-slate-200 rounded-lg p-4 hover:shadow-md transition-shadow">
+                        <div className="flex justify-between items-start mb-2">
+                          <h4 className="font-semibold text-slate-900">{certificate.certificate_name}</h4>
+                          <div className="flex gap-1">
+                            <button
+                              onClick={() => {
+                                setEditingCertificate(certificate)
+                                setCertificateManagementForm({
+                                  certificate_name: certificate.certificate_name,
+                                  certificate_category: certificate.certificate_category || 'Web Development',
+                                  difficulty_level: certificate.difficulty_level || 'Easy',
+                                  issued_by: certificate.issued_by || '',
+                                  certificate_number: certificate.certificate_number || '',
+                                  issue_date: certificate.issue_date || '',
+                                  expiry_date: certificate.expiry_date || '',
+                                })
+                                setIsCreatingCertificate(false)
+                                setIsUpdatingCertificate(false)
+                                setShowCertificateManagementModal(true)
+                              }}
+                              className="text-blue-600 hover:text-blue-800 text-sm"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              onClick={() => handleDeleteCertificateManagement(certificate.certificate_id)}
+                              className="text-red-600 hover:text-red-800 text-sm ml-2"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                            certificate.certificate_category === 'Web Development' ? 'bg-blue-100 text-blue-800' :
+                            certificate.certificate_category === 'Mobile Development' ? 'bg-green-100 text-green-800' :
+                            certificate.certificate_category === 'Database Management' ? 'bg-purple-100 text-purple-800' :
+                            certificate.certificate_category === 'Elastic' ? 'bg-yellow-100 text-yellow-800' :
+                            certificate.certificate_category === 'Networking' ? 'bg-red-100 text-red-800' :
+                            certificate.certificate_category === 'Security' ? 'bg-cyan-100 text-cyan-800' :
+                            certificate.certificate_category === 'Cloud Technologies' ? 'bg-orange-100 text-orange-800' :
+                            certificate.certificate_category === 'AI/ML' ? 'bg-pink-100 text-pink-800' :
+                            certificate.certificate_category === 'Data Science' ? 'bg-indigo-100 text-indigo-800' :
+                            certificate.certificate_category === 'Blockchain' ? 'bg-teal-100 text-teal-800' :
+                            certificate.certificate_category === 'Cybersecurity' ? 'bg-rose-100 text-rose-800' :
+                            certificate.certificate_category === 'Game Development' ? 'bg-violet-100 text-violet-800' :
+                            certificate.certificate_category === 'Data Engineering' ? 'bg-emerald-100 text-emerald-800' :
+                            certificate.certificate_category === 'Data Visualization' ? 'bg-amber-100 text-amber-800' :
+                            'bg-gray-100 text-gray-800'
+                          }`}>
+                            {certificate.certificate_category}
+                          </span>
+                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                            certificate.difficulty_level === 'Easy' ? 'bg-green-100 text-green-800' :
+                            certificate.difficulty_level === 'Medium' ? 'bg-yellow-100 text-yellow-800' :
+                            certificate.difficulty_level === 'Tough' ? 'bg-red-100 text-red-800' :
+                            'bg-gray-100 text-gray-800'
+                          }`}>
+                            {certificate.difficulty_level || 'Easy'}
+                          </span>
+                          <span className="text-sm text-slate-500">
+                            {certificate.issued_by ? `by ${certificate.issued_by}` : 'No issuer'}
+                          </span>
+                        </div>
+                        {certificate.description && (
+                          <div className="mt-2">
+                            <span className="text-xs text-slate-500">{certificate.description}</span>
+                          </div>
+                        )}
+                        {certificate.expiry_date && (
+                          <div className="mt-2">
+                            <span className="text-xs text-slate-500">
+                              Expires: {new Date(certificate.expiry_date).toLocaleDateString()}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {filteredCertificatesForManagement.map(certificate => (
+                      <div key={certificate.certificate_id} className="border border-slate-200 rounded-lg p-4 hover:shadow-md transition-shadow">
+                        <div className="flex justify-between items-center">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-4">
+                              <h6 className="font-semibold text-slate-900 text-lg">{certificate.certificate_name}</h6>
+                              <span className={`px-3 py-1 rounded-full text-sm font-medium ${
+                                certificate.certificate_category === 'Web Development' ? 'bg-blue-100 text-blue-800' :
+                                certificate.certificate_category === 'Mobile Development' ? 'bg-green-100 text-green-800' :
+                                certificate.certificate_category === 'Database Management' ? 'bg-purple-100 text-purple-800' :
+                                certificate.certificate_category === 'Elastic' ? 'bg-yellow-100 text-yellow-800' :
+                                certificate.certificate_category === 'Networking' ? 'bg-red-100 text-red-800' :
+                                certificate.certificate_category === 'Security' ? 'bg-cyan-100 text-cyan-800' :
+                                certificate.certificate_category === 'Cloud Technologies' ? 'bg-orange-100 text-orange-800' :
+                                certificate.certificate_category === 'AI/ML' ? 'bg-pink-100 text-pink-800' :
+                                certificate.certificate_category === 'Data Science' ? 'bg-indigo-100 text-indigo-800' :
+                                certificate.certificate_category === 'Blockchain' ? 'bg-teal-100 text-teal-800' :
+                                certificate.certificate_category === 'Cybersecurity' ? 'bg-rose-100 text-rose-800' :
+                                certificate.certificate_category === 'Game Development' ? 'bg-violet-100 text-violet-800' :
+                                certificate.certificate_category === 'Data Engineering' ? 'bg-emerald-100 text-emerald-800' :
+                                certificate.certificate_category === 'Data Visualization' ? 'bg-amber-100 text-amber-800' :
+                                'bg-gray-100 text-gray-800'
+                              }`}>
+                                {certificate.certificate_category}
+                              </span>
+                              <span className={`px-3 py-1 rounded-full text-sm font-medium ${
+                                certificate.difficulty_level === 'Easy' ? 'bg-green-100 text-green-800' :
+                                certificate.difficulty_level === 'Medium' ? 'bg-yellow-100 text-yellow-800' :
+                                certificate.difficulty_level === 'Tough' ? 'bg-red-100 text-red-800' :
+                                'bg-gray-100 text-gray-800'
+                              }`}>
+                                {certificate.difficulty_level || 'Easy'}
+                              </span>
+                              <span className="text-sm text-slate-500">
+                                {certificate.issued_by ? `by ${certificate.issued_by}` : 'No issuer'}
+                              </span>
+                              {certificate.certificate_number && (
+                                <span className="text-sm text-slate-600 bg-slate-100 px-2 py-1 rounded">
+                                  #{certificate.certificate_number}
+                                </span>
+                              )}
+                              {certificate.expiry_date && (
+                                <span className="text-sm text-slate-600 bg-slate-100 px-2 py-1 rounded">
+                                  Expires: {new Date(certificate.expiry_date).toLocaleDateString()}
+                                </span>
+                              )}
+                            </div>
+                            {certificate.description && (
+                              <div className="mt-2">
+                                <span className="text-sm text-slate-600">{certificate.description}</span>
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() => {
+                                setEditingCertificate(certificate)
+                                setCertificateManagementForm({
+                                  certificate_name: certificate.certificate_name,
+                                  certificate_category: certificate.certificate_category || 'Web Development',
+                                  difficulty_level: certificate.difficulty_level || 'Easy',
+                                  issued_by: certificate.issued_by || '',
+                                  certificate_number: certificate.certificate_number || '',
+                                  issue_date: certificate.issue_date || '',
+                                  expiry_date: certificate.expiry_date || '',
+                                })
+                                setIsCreatingCertificate(false)
+                                setIsUpdatingCertificate(false)
+                                setShowCertificateManagementModal(true)
+                              }}
+                              className="px-3 py-1 text-blue-600 hover:text-blue-800 text-sm border border-blue-200 rounded hover:bg-blue-50"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              onClick={() => handleDeleteCertificateManagement(certificate.certificate_id)}
+                              className="px-3 py-1 text-red-600 hover:text-red-800 text-sm border border-red-200 rounded hover:bg-red-50"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              ) : (
+                <div className="text-center py-8 text-slate-500">
+                  <svg className="w-12 h-12 mx-auto mb-4 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                  </svg>
+                  <p className="text-lg font-medium mb-2">No certificates found</p>
+                  <p className="text-sm">
+                    {certificateSearchTerm.trim() || certificateCategoryFilter !== 'All Categories' 
+                      ? 'Try adjusting your search or filter criteria.' 
+                      : 'No certificates have been created yet.'}
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {activeTab === 'skills-matrix' && (
           <div className="animate-fade-in">
         {/* Header Bar */}
@@ -1119,7 +1746,7 @@ const Skills = () => {
             </div>
             
             {/* Filter Controls */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 relative" style={{ zIndex: 100000 }}>
               <select
                 value={departmentFilter}
                 onChange={(e) => setDepartmentFilter(e.target.value)}
@@ -1128,17 +1755,6 @@ const Skills = () => {
                 {departments.map(dept => (
                   <option key={dept} value={dept}>{dept}</option>
                 ))}
-              </select>
-              
-              <select
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
-              >
-                <option value="All Categories">All Categories</option>
-                <option value="Hard Skill">Hard Skills</option>
-                <option value="Soft Skill">Soft Skills</option>
-                <option value="Certification">Certifications</option>
               </select>
               
               <select
@@ -1153,25 +1769,30 @@ const Skills = () => {
                 <option value="Expert">Expert</option>
               </select>
               
+              {/* Skills Single-Select Filter */}
               <select
-                value={certificateFilter}
-                onChange={(e) => setCertificateFilter(e.target.value)}
+                value={skillsFilter}
+                onChange={(e) => setSkillsFilter(e.target.value)}
                 className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
               >
-                <option value="All Skills">All Certificates</option>
+                <option value="All Skills">All Skills</option>
                 {skills.map(skill => (
-                  <option key={skill.skill_id} value={skill.skill_name}>
-                    {skill.skill_name} Certificate
+                  <option key={skill.skill_id} value={skill.skill_name}>{skill.skill_name}</option>
+                ))}
+              </select>
+              
+              {/* Certificates Single-Select Filter */}
+              <select
+                value={certificatesFilter}
+                onChange={(e) => setCertificatesFilter(e.target.value)}
+                className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+              >
+                <option value="All Certificates">All Certificates</option>
+                {certificates.map(certificate => (
+                  <option key={certificate.certificate_id} value={certificate.certificate_name}>
+                    {certificate.certificate_name}
                   </option>
                 ))}
-                {/* Add unique uploaded certificates */}
-                {[...new Set(certificates.map(cert => cert.certificate_name))]
-                  .filter(certName => !skills.some(skill => skill.skill_name === certName))
-                  .map(certName => (
-                    <option key={certName} value={certName}>
-                      {certName} Certificate
-                    </option>
-                  ))}
               </select>
             </div>
             
@@ -1180,16 +1801,12 @@ const Skills = () => {
               categoryFilter !== 'All Categories' || 
               skillLevelFilter !== 'All Categories' || 
               certificateFilter !== 'All Skills' || 
+              skillsFilter !== 'All Skills' ||
+              certificatesFilter !== 'All Certificates' ||
               searchTerm.trim()) && (
               <div className="flex justify-center mt-3">
                 <button
-                  onClick={() => {
-                    setDepartmentFilter('All Departments')
-                    setCategoryFilter('All Categories')
-                    setSkillLevelFilter('All Categories')
-                    setCertificateFilter('All Skills')
-                    setSearchTerm('')
-                  }}
+                  onClick={clearAllFilters}
                   className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-200 transition-all duration-200 flex items-center gap-2"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1276,7 +1893,7 @@ const Skills = () => {
                     </th>
                   
                   {/* Hard Skills Category Header */}
-                  {filteredSkills.filter(s => s.skill_category === 'Hard Skill').length > 0 && (
+                  {(categoryFilter === 'All Categories' || categoryFilter === 'Hard Skill') && filteredSkills.filter(s => s.skill_category === 'Hard Skill').length > 0 && (
                     <>
                       <th 
                         className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200"
@@ -1308,7 +1925,7 @@ const Skills = () => {
                   )}
                   
                   {/* Soft Skills Category Header */}
-                  {filteredSkills.filter(s => s.skill_category === 'Soft Skill').length > 0 && (
+                  {(categoryFilter === 'All Categories' || categoryFilter === 'Soft Skill') && filteredSkills.filter(s => s.skill_category === 'Soft Skill').length > 0 && (
                     <>
                       <th 
                         className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200"
@@ -1339,10 +1956,42 @@ const Skills = () => {
                     </>
                   )}
                   
+                  {/* Certificates List Category Header */}
+                  {(categoryFilter === 'All Categories' || categoryFilter === 'Certification') && certificates.length > 0 && (
+                    <>
+                      <th 
+                        className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200"
+                        onClick={() => toggleAccordion('certificatesList')}
+                      >
+                        <div className="flex items-center justify-center gap-1">
+                          <span className="hidden sm:inline">CERTIFICATES LIST</span>
+                          <span className="sm:hidden">CERTS</span>
+                          <svg 
+                            className={`w-3 h-3 sm:w-4 sm:h-4 transition-transform duration-200 ${accordionState.certificatesList ? 'rotate-180' : 'rotate-0'}`} 
+                            fill="none" 
+                            stroke="currentColor" 
+                            viewBox="0 0 24 24"
+                          >
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                          </svg>
+                        </div>
+                      </th>
+                      
+                      {/* Certificates List Headers */}
+                      {accordionState.certificatesList && certificates.map(certificate => (
+                        <th key={certificate.certificate_id} className="bg-slate-50 border border-slate-200 p-1 sm:p-2 text-center font-semibold text-slate-900 min-w-16 sm:min-w-24">
+                          <div className="text-xs sm:text-sm max-w-16 sm:max-w-24 overflow-hidden whitespace-nowrap hover:overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
+                            {certificate.certificate_name}
+                          </div>
+                        </th>
+                      ))}
+                    </>
+                  )}
+                  
                   {/* Certifications Actions Column */}
                   <th className="bg-slate-100 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-20 sm:min-w-32">
-                    <span className="hidden sm:inline">Certificates</span>
-                    <span className="sm:hidden">Certs</span>
+                    <span className="hidden sm:inline">Actions</span>
+                    <span className="sm:hidden">Act</span>
                   </th>
                   
                 </tr>
@@ -1398,12 +2047,12 @@ const Skills = () => {
                     </td>
                     
                     {/* Hard Skills Category Spacer */}
-                    {filteredSkills.filter(s => s.skill_category === 'Hard Skill').length > 0 && (
+                    {(categoryFilter === 'All Categories' || categoryFilter === 'Hard Skill') && filteredSkills.filter(s => s.skill_category === 'Hard Skill').length > 0 && (
                       <td className="bg-slate-200 border border-slate-200"></td>
                     )}
                     
                     {/* Hard Skills Cells */}
-                    {accordionState.hardSkills && filteredSkills.filter(s => s.skill_category === 'Hard Skill').map(skill => {
+                    {(categoryFilter === 'All Categories' || categoryFilter === 'Hard Skill') && accordionState.hardSkills && filteredSkills.filter(s => s.skill_category === 'Hard Skill').map(skill => {
                       const employeeSkill = getEmployeeSkill(employee.id, skill.skill_id)
                       return (
                         <td 
@@ -1435,12 +2084,12 @@ const Skills = () => {
                     })}
                     
                     {/* Soft Skills Category Spacer */}
-                    {filteredSkills.filter(s => s.skill_category === 'Soft Skill').length > 0 && (
+                    {(categoryFilter === 'All Categories' || categoryFilter === 'Soft Skill') && filteredSkills.filter(s => s.skill_category === 'Soft Skill').length > 0 && (
                       <td className="bg-slate-200 border border-slate-200"></td>
                     )}
                     
                     {/* Soft Skills Cells */}
-                    {accordionState.softSkills && filteredSkills.filter(s => s.skill_category === 'Soft Skill').map(skill => {
+                    {(categoryFilter === 'All Categories' || categoryFilter === 'Soft Skill') && accordionState.softSkills && filteredSkills.filter(s => s.skill_category === 'Soft Skill').map(skill => {
                       const employeeSkill = getEmployeeSkill(employee.id, skill.skill_id)
                       return (
                         <td 
@@ -1467,6 +2116,43 @@ const Skills = () => {
                           ) : (
                             <div className="text-slate-400 group-hover:text-slate-600 font-medium text-xs">-</div>
                           )}
+                        </td>
+                      )
+                    })}
+                    
+                    {/* Certificates List Category Spacer */}
+                    {(categoryFilter === 'All Categories' || categoryFilter === 'Certification') && certificates.length > 0 && (
+                      <td className="bg-slate-200 border border-slate-200"></td>
+                    )}
+                    
+                    {/* Certificates List Cells */}
+                    {(categoryFilter === 'All Categories' || categoryFilter === 'Certification') && accordionState.certificatesList && certificates.map(certificate => {
+                      const isSelected = employeeCertificates[employee.id]?.[certificate.certificate_id] || false
+                      const loadingKey = `${employee.id}-${certificate.certificate_id}`
+                      const isLoading = isUpdatingCertificateSelection[loadingKey] || false
+                      
+                      return (
+                        <td 
+                          key={certificate.certificate_id} 
+                          className="border border-slate-200 p-1 sm:p-2 text-center hover:bg-blue-50 transition-all duration-200 group min-w-16 sm:min-w-24"
+                        >
+                          <div className="flex items-center justify-center">
+                            {isLoading ? (
+                              <div className="flex items-center justify-center">
+                                <svg className="animate-spin h-4 w-4 text-blue-600" fill="none" viewBox="0 0 24 24">
+                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                              </div>
+                            ) : (
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={(e) => handleCertificateSelection(employee.id, certificate.certificate_id, e.target.checked)}
+                                className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 focus:ring-2"
+                              />
+                            )}
+                          </div>
                         </td>
                       )
                     })}
@@ -1587,10 +2273,25 @@ const Skills = () => {
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="">Select Parent Category</option>
-                    <option value="Others">Others (No Parent)</option>
-                    {[...new Set(skills.map(skill => skill.parent_skill).filter(Boolean))].map(parentSkill => (
-                      <option key={parentSkill} value={parentSkill}>{parentSkill}</option>
-                    ))}
+                    <option value="Web Development">Web Development</option>
+                    <option value="Backend Development">Backend Development</option>
+                    <option value="Mobile Development">Mobile Development</option>
+                    <option value="Database Management">Database Management</option>
+                    <option value="Elastic">Elastic</option>
+                    <option value="Networking">Networking</option>
+                    <option value="Security">Security</option>
+                    <option value="Cloud Technologies">Cloud Technologies</option>
+                    <option value="AI/ML">AI/ML</option>
+                    <option value="Data Engineering">Data Engineering</option>
+                    <option value="Data Science">Data Science</option>
+                    <option value="Blockchain">Blockchain</option>
+                    <option value="Cybersecurity">Cybersecurity</option>
+                    <option value="Game Development">Game Development</option>
+                    <option value="Blockchain">Blockchain</option>
+                    <option value="Data Engineering">Data Engineering</option>
+                    <option value="Data Visualization">Data Visualization</option>
+                    <option value="Soft Skills">Soft Skills</option>
+                    <option value="Others">Others</option>
                   </select>
                 </div>
                 <div className="flex gap-3 justify-end">
@@ -1788,6 +2489,7 @@ const Skills = () => {
                       setError(null)
                       setIsCreatingEmployeeSkill(false)
                       setIsUpdatingEmployeeSkill(false)
+                      setIsDeletingEmployeeSkill(false)
                     }}
                     className="px-4 py-2 text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50"
                   >
@@ -1797,9 +2499,20 @@ const Skills = () => {
                     <button
                       type="button"
                       onClick={() => handleDeleteEmployeeSkill(editingEmployeeSkill.employee_skill_id)}
-                      className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+                      disabled={isDeletingEmployeeSkill}
+                      className={`px-4 py-2 text-white rounded-lg flex items-center gap-2 ${
+                        isDeletingEmployeeSkill
+                          ? 'bg-red-400 cursor-not-allowed'
+                          : 'bg-red-600 hover:bg-red-700'
+                      }`}
                     >
-                      Delete
+                      {isDeletingEmployeeSkill && (
+                        <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                      )}
+                      {isDeletingEmployeeSkill ? 'Deleting...' : 'Delete'}
                     </button>
                   )}
                   <button
@@ -1879,10 +2592,32 @@ const Skills = () => {
                     accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     required
+                    disabled={isUploadingCertificate}
                   />
                   <p className="text-xs text-slate-500 mt-1">
-                    Supported formats: PDF, JPG, PNG, DOC, DOCX
+                    Supported formats: PDF, JPG, PNG, DOC, DOCX (Max 10MB)
                   </p>
+                  {certificateForm.certificate_file && (
+                    <p className="text-xs text-slate-600 mt-1">
+                      Selected: {certificateForm.certificate_file.name} ({(certificateForm.certificate_file.size / 1024 / 1024).toFixed(2)} MB)
+                    </p>
+                  )}
+                  
+                  {/* Upload Progress Bar */}
+                  {isUploadingCertificate && (
+                    <div className="mt-3">
+                      <div className="flex justify-between text-sm text-slate-600 mb-1">
+                        <span>Uploading...</span>
+                        <span>{uploadProgress}%</span>
+                      </div>
+                      <div className="w-full bg-slate-200 rounded-full h-2">
+                        <div 
+                          className="bg-blue-600 h-2 rounded-full transition-all duration-300 ease-out"
+                          style={{ width: `${uploadProgress}%` }}
+                        ></div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex gap-3 justify-end">
@@ -1913,6 +2648,118 @@ const Skills = () => {
                       </svg>
                     )}
                     {isUploadingCertificate ? 'Uploading...' : 'Upload Certificate'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Certificate Management Modal */}
+        {showCertificateManagementModal && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-lg p-4 sm:p-6 w-full max-w-md mx-4 max-h-[90vh] overflow-y-auto">
+              <h3 className="text-lg font-semibold mb-4">
+                {editingCertificate ? 'Edit Certificate' : 'Add New Certificate'}
+              </h3>
+              <form onSubmit={editingCertificate ? handleUpdateCertificate : handleCreateCertificate}>
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Certificate Name
+                  </label>
+                  <input
+                    type="text"
+                    value={certificateManagementForm.certificate_name}
+                    onChange={(e) => setCertificateManagementForm({...certificateManagementForm, certificate_name: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                  />
+                </div>
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Category
+                  </label>
+                  <select
+                    value={certificateManagementForm.certificate_category}
+                    onChange={(e) => setCertificateManagementForm({...certificateManagementForm, certificate_category: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                  >
+                    <option value="Web Development">Web Development</option>
+                    <option value="Backend Development">Backend Development</option>
+                    <option value="Mobile Development">Mobile Development</option>
+                    <option value="Database Management">Database Management</option>
+                    <option value="Elastic">Elastic</option>
+                    <option value="Networking">Networking</option>
+                    <option value="Security">Security</option>
+                    <option value="Cloud Technologies">Cloud Technologies</option>
+                    <option value="AI/ML">AI/ML</option>
+                    <option value="Data Engineering">Data Engineering</option>
+                    <option value="Data Science">Data Science</option>
+                    <option value="Blockchain">Blockchain</option>
+                    <option value="Cybersecurity">Cybersecurity</option>
+                    <option value="Game Development">Game Development</option>
+                    <option value="Blockchain">Blockchain</option>
+                    <option value="Data Engineering">Data Engineering</option>
+                    <option value="Data Visualization">Data Visualization</option>
+                    <option value="Others">Others</option>
+                  </select>
+                </div>
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Difficulty Level
+                  </label>
+                  <select
+                    value={certificateManagementForm.difficulty_level}
+                    onChange={(e) => setCertificateManagementForm({...certificateManagementForm, difficulty_level: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                  >
+                    <option value="Easy">Easy</option>
+                    <option value="Medium">Medium</option>
+                    <option value="Tough">Tough</option>
+                  </select>
+                </div>
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Issued By
+                  </label>
+                  <input
+                    type="text"
+                    value={certificateManagementForm.issued_by}
+                    onChange={(e) => setCertificateManagementForm({...certificateManagementForm, issued_by: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    placeholder="e.g., Microsoft, AWS, Google"
+                  />
+                </div>
+                <div className="flex gap-3 justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowCertificateManagementModal(false)
+                      setIsCreatingCertificate(false)
+                      setIsUpdatingCertificate(false)
+                    }}
+                    className="px-4 py-2 text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isCreatingCertificate || isUpdatingCertificate}
+                    className={`px-4 py-2 text-white rounded-lg flex items-center gap-2 ${
+                      isCreatingCertificate || isUpdatingCertificate
+                        ? 'bg-blue-400 cursor-not-allowed'
+                        : 'bg-blue-600 hover:bg-blue-700'
+                    }`}
+                  >
+                    {(isCreatingCertificate || isUpdatingCertificate) && (
+                      <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                    )}
+                    {isCreatingCertificate ? 'Creating...' : isUpdatingCertificate ? 'Updating...' : (editingCertificate ? 'Update' : 'Create')}
                   </button>
                 </div>
               </form>

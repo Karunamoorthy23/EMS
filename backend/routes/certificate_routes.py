@@ -8,7 +8,8 @@ import os
 import uuid
 from datetime import datetime, date
 from werkzeug.utils import secure_filename
-from database.models import db, Certificate, Employee
+from database.models import db, Certificate, CertificateManagement, Employee, EmployeeCertificate
+from utils.gcs_utils import gcs_manager
 
 logger = logging.getLogger(__name__)
 certificate_bp = Blueprint('certificates', __name__)
@@ -100,33 +101,26 @@ def create_certificate():
                 'code': 'EMPLOYEE_NOT_FOUND'
             }), 404
         
-        # Create upload directory if it doesn't exist
-        upload_folder = os.path.join(current_app.root_path, 'uploads', 'certificates')
-        os.makedirs(upload_folder, exist_ok=True)
-        
-        # Debug: Log the upload folder path
-        logger.info(f'Upload folder: {upload_folder}')
-        logger.info(f'Upload folder exists: {os.path.exists(upload_folder)}')
-        
-        # Generate unique filename
-        file_extension = get_file_extension(file.filename)
-        unique_filename = f"{uuid.uuid4()}.{file_extension}"
-        file_path = os.path.join(upload_folder, unique_filename)
-        
-        # Save file
-        file.save(file_path)
-        
-        # Get file size
-        file_size = os.path.getsize(file_path)
+        # Upload file to Google Cloud Storage
+        try:
+            upload_result = gcs_manager.upload_file(file, folder_path="uploads/certificates")
+            logger.info(f'File uploaded to GCS: {upload_result["public_url"]}')
+        except Exception as e:
+            logger.error(f'Failed to upload file to GCS: {str(e)}')
+            return jsonify({
+                'error': 'Failed to upload file to cloud storage',
+                'code': 'UPLOAD_ERROR',
+                'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+            }), 500
         
         # Create certificate record
         certificate = Certificate(
             emp_id=int(emp_id),
             certificate_name=certificate_name,
-            certificate_url=f"/uploads/certificates/{unique_filename}",
+            certificate_url=upload_result['public_url'],  # Store GCS public URL
             file_name=secure_filename(file.filename),
-            file_extension=file_extension,
-            file_size=file_size,
+            file_extension=upload_result['file_extension'],
+            file_size=upload_result['file_size'],
             issued_by=data.get('issued_by'),
             certificate_number=data.get('certificate_number'),
             notes=data.get('notes')
@@ -158,6 +152,182 @@ def create_certificate():
         return jsonify({
             'error': 'Error creating certificate',
             'code': 'CREATE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/management', methods=['POST'])
+@jwt_required()
+def create_certificate_management():
+    """Create a new certificate for management (without file upload)"""
+    try:
+        data = request.get_json()
+        logger.info(f'Received certificate management data: {data}')
+        
+        if not data:
+            return jsonify({
+                'error': 'No data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Validate required fields
+        required_fields = ['certificate_name', 'certificate_category', 'difficulty_level']
+        for field in required_fields:
+            if field not in data or not data[field]:
+                logger.error(f'Missing required field: {field}. Available fields: {list(data.keys())}')
+                return jsonify({
+                    'error': f'{field} is required',
+                    'code': 'MISSING_REQUIRED_FIELD'
+                }), 400
+        
+        # Create certificate management record
+        certificate = CertificateManagement(
+            certificate_name=data['certificate_name'],
+            certificate_category=data['certificate_category'],
+            difficulty_level=data['difficulty_level'],
+            issued_by=data.get('issued_by'),
+            certificate_number=data.get('certificate_number')
+        )
+        
+        # Handle dates
+        if data.get('issue_date'):
+            try:
+                certificate.issue_date = datetime.strptime(data['issue_date'], '%Y-%m-%d').date()
+            except ValueError:
+                return jsonify({
+                    'error': 'Invalid issue date format. Use YYYY-MM-DD',
+                    'code': 'INVALID_DATE_FORMAT'
+                }), 400
+        
+        if data.get('expiry_date'):
+            try:
+                certificate.expiry_date = datetime.strptime(data['expiry_date'], '%Y-%m-%d').date()
+            except ValueError:
+                return jsonify({
+                    'error': 'Invalid expiry date format. Use YYYY-MM-DD',
+                    'code': 'INVALID_DATE_FORMAT'
+                }), 400
+        
+        db.session.add(certificate)
+        db.session.commit()
+        
+        logger.info(f'Certificate {certificate.certificate_name} created successfully for management')
+        
+        return jsonify({
+            'message': 'Certificate created successfully',
+            'certificate': certificate.to_dict()
+        }), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error creating certificate for management: {str(e)}')
+        return jsonify({
+            'error': 'Error creating certificate',
+            'code': 'CREATE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/management', methods=['GET'])
+@jwt_required()
+def get_certificate_management():
+    """Get all certificate management records with optional filtering"""
+    try:
+        # Query parameters for filtering
+        certificate_name = request.args.get('certificate_name')
+        certificate_category = request.args.get('certificate_category')
+        difficulty_level = request.args.get('difficulty_level')
+        
+        query = CertificateManagement.query
+        
+        if certificate_name:
+            query = query.filter(CertificateManagement.certificate_name.ilike(f'%{certificate_name}%'))
+        
+        if certificate_category and certificate_category != 'All Categories':
+            query = query.filter(CertificateManagement.certificate_category == certificate_category)
+        
+        if difficulty_level and difficulty_level != 'All Difficulties':
+            query = query.filter(CertificateManagement.difficulty_level == difficulty_level)
+        
+        certificates = query.order_by(CertificateManagement.created_at.desc()).all()
+        
+        return jsonify({
+            'certificates': [cert.to_dict() for cert in certificates],
+            'total': len(certificates)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching certificate management records: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching certificate management records',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/management/<int:certificate_id>', methods=['PUT'])
+@jwt_required()
+def update_certificate_management(certificate_id):
+    """Update a certificate management record"""
+    try:
+        certificate = CertificateManagement.query.get_or_404(certificate_id)
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({
+                'error': 'No data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Update certificate fields
+        for field, value in data.items():
+            if hasattr(certificate, field) and field not in ['certificate_id', 'created_at', 'updated_at']:
+                if field in ['issue_date', 'expiry_date'] and value:
+                    try:
+                        setattr(certificate, field, datetime.strptime(value, '%Y-%m-%d').date())
+                    except ValueError:
+                        return jsonify({
+                            'error': 'Invalid date format. Use YYYY-MM-DD',
+                            'code': 'INVALID_DATE_FORMAT'
+                        }), 400
+                else:
+                    setattr(certificate, field, value)
+        
+        db.session.commit()
+        logger.info(f'Certificate management {certificate_id} updated successfully')
+        
+        return jsonify({
+            'message': 'Certificate updated successfully',
+            'certificate': certificate.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error updating certificate management {certificate_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error updating certificate',
+            'code': 'UPDATE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/management/<int:certificate_id>', methods=['DELETE'])
+@jwt_required()
+def delete_certificate_management(certificate_id):
+    """Delete a certificate management record"""
+    try:
+        certificate = CertificateManagement.query.get_or_404(certificate_id)
+        
+        db.session.delete(certificate)
+        db.session.commit()
+        
+        logger.info(f'Certificate management {certificate_id} deleted successfully')
+        
+        return jsonify({
+            'message': 'Certificate deleted successfully'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error deleting certificate management {certificate_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error deleting certificate',
+            'code': 'DELETE_ERROR',
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500
 
@@ -230,14 +400,25 @@ def delete_certificate(certificate_id):
     try:
         certificate = Certificate.query.get_or_404(certificate_id)
         
-        # Delete the physical file if it exists
+        # Delete the file from Google Cloud Storage if it exists
         if certificate.certificate_url:
-            file_path = os.path.join(current_app.root_path, certificate.certificate_url.lstrip('/'))
-            if os.path.exists(file_path):
-                try:
-                    os.remove(file_path)
-                except OSError as e:
-                    logger.warning(f'Could not delete file {file_path}: {str(e)}')
+            try:
+                # Extract blob path from GCS URL
+                if 'storage.googleapis.com' in certificate.certificate_url:
+                    # Extract path from GCS URL: https://storage.googleapis.com/bucket/path
+                    url_parts = certificate.certificate_url.split('/')
+                    if len(url_parts) >= 5:
+                        blob_path = '/'.join(url_parts[4:])  # Everything after bucket name
+                        gcs_manager.delete_file(blob_path)
+                        logger.info(f'File deleted from GCS: {blob_path}')
+                else:
+                    # Fallback for local files (legacy support)
+                    file_path = os.path.join(current_app.root_path, certificate.certificate_url.lstrip('/'))
+                    if os.path.exists(file_path):
+                        os.remove(file_path)
+                        logger.info(f'Local file deleted: {file_path}')
+            except Exception as e:
+                logger.warning(f'Could not delete file {certificate.certificate_url}: {str(e)}')
         
         db.session.delete(certificate)
         db.session.commit()
@@ -303,28 +484,229 @@ def download_certificate(certificate_id):
                 'code': 'FILE_NOT_FOUND'
             }), 404
         
-        # Get the file path
-        file_path = os.path.join(current_app.config['UPLOAD_FOLDER'], 'certificates', certificate.file_name)
-        
-        # Check if file exists on disk
-        if not os.path.exists(file_path):
-            return jsonify({
-                'error': 'Certificate file not found on disk',
-                'code': 'FILE_NOT_FOUND'
-            }), 404
-        
-        # Send the file with proper headers for download
-        return send_file(
-            file_path,
-            as_attachment=True,
-            download_name=f"{certificate.certificate_name}.{certificate.file_extension}",
-            mimetype='application/octet-stream'
-        )
+        # Handle Google Cloud Storage URLs
+        if 'storage.googleapis.com' in certificate.certificate_url:
+            try:
+                # Extract blob path from GCS URL
+                url_parts = certificate.certificate_url.split('/')
+                if len(url_parts) >= 5:
+                    blob_path = '/'.join(url_parts[4:])  # Everything after bucket name
+                    file_content = gcs_manager.download_file(blob_path)
+                    
+                    if file_content is None:
+                        return jsonify({
+                            'error': 'Certificate file not found in cloud storage',
+                            'code': 'FILE_NOT_FOUND'
+                        }), 404
+                    
+                    # Create a temporary file-like object
+                    from io import BytesIO
+                    file_obj = BytesIO(file_content)
+                    
+                    return send_file(
+                        file_obj,
+                        as_attachment=True,
+                        download_name=f"{certificate.certificate_name}.{certificate.file_extension}",
+                        mimetype='application/octet-stream'
+                    )
+                else:
+                    return jsonify({
+                        'error': 'Invalid certificate URL format',
+                        'code': 'INVALID_URL'
+                    }), 400
+            except Exception as e:
+                logger.error(f'Error downloading from GCS: {str(e)}')
+                return jsonify({
+                    'error': 'Error downloading certificate from cloud storage',
+                    'code': 'DOWNLOAD_ERROR'
+                }), 500
+        else:
+            # Fallback for local files (legacy support)
+            file_path = os.path.join(current_app.config['UPLOAD_FOLDER'], 'certificates', certificate.file_name)
+            
+            # Check if file exists on disk
+            if not os.path.exists(file_path):
+                return jsonify({
+                    'error': 'Certificate file not found on disk',
+                    'code': 'FILE_NOT_FOUND'
+                }), 404
+            
+            # Send the file with proper headers for download
+            return send_file(
+                file_path,
+                as_attachment=True,
+                download_name=f"{certificate.certificate_name}.{certificate.file_extension}",
+                mimetype='application/octet-stream'
+            )
         
     except Exception as e:
         logger.error(f'Error downloading certificate {certificate_id}: {str(e)}')
         return jsonify({
             'error': 'Error downloading certificate',
             'code': 'DOWNLOAD_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+# Employee Certificate Management Endpoints
+
+@certificate_bp.route('/employee-certificates', methods=['GET'])
+@jwt_required()
+def get_employee_certificate_assignments():
+    """Get all employee certificate assignments"""
+    try:
+        employee_certificates = EmployeeCertificate.query.all()
+        return jsonify({
+            'employee_certificates': [ec.to_dict() for ec in employee_certificates]
+        }), 200
+    except Exception as e:
+        logger.error(f'Error fetching employee certificates: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching employee certificates',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/employee-certificates', methods=['POST'])
+@jwt_required()
+def assign_employee_certificate():
+    """Assign a certificate to an employee"""
+    try:
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({
+                'error': 'No data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Validate required fields
+        if 'emp_id' not in data or 'certificate_id' not in data:
+            return jsonify({
+                'error': 'emp_id and certificate_id are required',
+                'code': 'MISSING_REQUIRED_FIELD'
+            }), 400
+        
+        # Check if assignment already exists
+        existing = EmployeeCertificate.query.filter_by(
+            emp_id=data['emp_id'],
+            certificate_id=data['certificate_id']
+        ).first()
+        
+        if existing:
+            return jsonify({
+                'error': 'Certificate already assigned to employee',
+                'code': 'DUPLICATE_ASSIGNMENT'
+            }), 400
+        
+        # Create new assignment
+        employee_certificate = EmployeeCertificate(
+            emp_id=data['emp_id'],
+            certificate_id=data['certificate_id']
+        )
+        
+        db.session.add(employee_certificate)
+        db.session.commit()
+        
+        logger.info(f'Certificate {data["certificate_id"]} assigned to employee {data["emp_id"]}')
+        return jsonify({
+            'message': 'Certificate assigned successfully',
+            'employee_certificate': employee_certificate.to_dict()
+        }), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error assigning certificate: {str(e)}')
+        return jsonify({
+            'error': 'Error assigning certificate',
+            'code': 'ASSIGNMENT_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/employee-certificates/<int:emp_id>/<int:certificate_id>', methods=['DELETE'])
+@jwt_required()
+def unassign_employee_certificate(emp_id, certificate_id):
+    """Unassign a certificate from an employee"""
+    try:
+        employee_certificate = EmployeeCertificate.query.filter_by(
+            emp_id=emp_id,
+            certificate_id=certificate_id
+        ).first()
+        
+        if not employee_certificate:
+            return jsonify({
+                'error': 'Certificate assignment not found',
+                'code': 'NOT_FOUND'
+            }), 404
+        
+        db.session.delete(employee_certificate)
+        db.session.commit()
+        
+        logger.info(f'Certificate {certificate_id} unassigned from employee {emp_id}')
+        return jsonify({
+            'message': 'Certificate unassigned successfully'
+        }), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error unassigning certificate: {str(e)}')
+        return jsonify({
+            'error': 'Error unassigning certificate',
+            'code': 'UNASSIGNMENT_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/employee-certificates/bulk', methods=['POST'])
+@jwt_required()
+def bulk_assign_employee_certificates():
+    """Bulk assign/unassign certificates for an employee"""
+    try:
+        data = request.get_json()
+        
+        if not data or 'emp_id' not in data or 'certificate_assignments' not in data:
+            return jsonify({
+                'error': 'emp_id and certificate_assignments are required',
+                'code': 'MISSING_REQUIRED_FIELD'
+            }), 400
+        
+        emp_id = data['emp_id']
+        assignments = data['certificate_assignments']  # {certificate_id: true/false}
+        
+        # Get current assignments for this employee
+        current_assignments = EmployeeCertificate.query.filter_by(emp_id=emp_id).all()
+        current_certificate_ids = {ec.certificate_id for ec in current_assignments}
+        
+        # Process assignments
+        for certificate_id, is_assigned in assignments.items():
+            certificate_id = int(certificate_id)
+            
+            if is_assigned and certificate_id not in current_certificate_ids:
+                # Assign certificate
+                employee_certificate = EmployeeCertificate(
+                    emp_id=emp_id,
+                    certificate_id=certificate_id
+                )
+                db.session.add(employee_certificate)
+            elif not is_assigned and certificate_id in current_certificate_ids:
+                # Unassign certificate
+                employee_certificate = EmployeeCertificate.query.filter_by(
+                    emp_id=emp_id,
+                    certificate_id=certificate_id
+                ).first()
+                if employee_certificate:
+                    db.session.delete(employee_certificate)
+        
+        db.session.commit()
+        
+        logger.info(f'Bulk updated certificate assignments for employee {emp_id}')
+        return jsonify({
+            'message': 'Certificate assignments updated successfully'
+        }), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error bulk updating certificate assignments: {str(e)}')
+        return jsonify({
+            'error': 'Error updating certificate assignments',
+            'code': 'BULK_UPDATE_ERROR',
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500

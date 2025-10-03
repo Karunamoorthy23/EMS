@@ -33,7 +33,7 @@ const baseURL = getBaseURL();
 
 const apiClient = axios.create({
   baseURL: baseURL,
-  timeout: 30000, // Increased timeout to 30 seconds
+  timeout: 30000, // Default timeout for regular API calls
   headers: {
     'Content-Type': 'application/json',
   },
@@ -52,6 +52,17 @@ apiClient.interceptors.request.use(
     return Promise.reject(error);
   }
 );
+
+// Helper function for file uploads with extended timeout
+export const uploadFile = async (url, formData, onUploadProgress = null) => {
+  return apiClient.post(url, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data'
+    },
+    timeout: 120000, // 2 minutes for file uploads
+    onUploadProgress: onUploadProgress
+  });
+};
 
 // Response interceptor to handle errors
 apiClient.interceptors.response.use(
