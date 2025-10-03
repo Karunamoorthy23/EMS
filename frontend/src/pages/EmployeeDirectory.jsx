@@ -372,15 +372,23 @@ const EmployeeDirectory = ({
       return `${months} month${months !== 1 ? 's' : ''}`
     } else {
       // If value is 1.0 or above, treat as years
-      // Remove trailing zeros but keep .10 format
       const formatted = value.toFixed(2)
+      
+      // Handle specific formatting rules
       if (formatted.endsWith('.00')) {
+        // 2.00 → 2 years
         return `${Math.floor(value)} years`
-      } else if (formatted.endsWith('0') && !formatted.endsWith('.10')) {
-        return `${parseFloat(formatted)} years`
+      } else if (formatted.endsWith('.10')) {
+        // 2.10 → 2.10 years (keep .10 format)
+        return `${formatted} years`
       } else if (formatted.endsWith('.01')) {
+        // 2.01 → 2.1 years (convert .01 to .1)
         return `${(Math.floor(value) + 0.1).toFixed(1)} years`
+      } else if (formatted.endsWith('0') && !formatted.endsWith('.10')) {
+        // 2.90 → 2.9 years (remove trailing zero but not .10)
+        return `${parseFloat(formatted)} years`
       } else {
+        // 2.11 → 2.11 years (keep as is)
         return `${formatted} years`
       }
     }
@@ -843,7 +851,6 @@ const EmployeeDirectory = ({
                       <option value="">All Status</option>
                       <option value="Active">Active</option>
                       <option value="Inactive">Inactive</option>
-                      <option value="On Leave">On Leave</option>
                       <option value="Resigned">Resigned</option>
                       <option value="Terminated">Terminated</option>
                     </select>
