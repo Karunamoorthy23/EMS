@@ -39,6 +39,7 @@ class User(db.Model):
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }
 
+
 class Employee(db.Model):
     __tablename__ = 'employees'
     
@@ -150,6 +151,7 @@ class Employee(db.Model):
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }
 
+
 class Project(db.Model):
     __tablename__ = 'projects'
     
@@ -199,6 +201,7 @@ class Project(db.Model):
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }
+
 
 class ProjectAllocation(db.Model):
     __tablename__ = 'project_allocations'
@@ -252,6 +255,7 @@ class ProjectAllocation(db.Model):
             # Related data will be loaded separately when needed
         }
 
+
 # =============================================
 # NEW MODELS FROM HTML SCHEMA
 # =============================================
@@ -270,6 +274,7 @@ class Department(db.Model):
             'created_at': self.created_at.isoformat() if self.created_at else None
         }
 
+
 class Skill(db.Model):
     __tablename__ = 'skills'
     
@@ -285,6 +290,7 @@ class Skill(db.Model):
             'skill_category': self.skill_category,
             'parent_skill': self.parent_skill
         }
+
 
 class EmployeeSkill(db.Model):
     __tablename__ = 'employee_skills'
@@ -322,6 +328,7 @@ class EmployeeSkill(db.Model):
             'last_assessed': self.last_assessed.isoformat() if self.last_assessed else None
         }
 
+
 class ProjectBudgetBreakdown(db.Model):
     __tablename__ = 'project_budget_breakdown'
     
@@ -352,6 +359,7 @@ class ProjectBudgetBreakdown(db.Model):
             'spent_budget': float(self.spent_budget) if self.spent_budget else None,
             'percentage_of_total': float(self.percentage_of_total) if self.percentage_of_total else None
         }
+
 
 class Certificate(db.Model):
     __tablename__ = 'certificates'
@@ -393,4 +401,63 @@ class Certificate(db.Model):
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }
+
+
+class CertificateManagement(db.Model):
+    __tablename__ = 'certificate_management'
+    
+    certificate_id = db.Column(db.Integer, primary_key=True)
+    certificate_name = db.Column(db.String(200), nullable=False)
+    certificate_category = db.Column(db.String(100), nullable=False)
+    difficulty_level = db.Column(db.String(50), nullable=False)
+    issued_by = db.Column(db.String(200), nullable=True)
+    certificate_number = db.Column(db.String(100), nullable=True)
+    issue_date = db.Column(db.Date, nullable=True)
+    expiry_date = db.Column(db.Date, nullable=True)
+    
+    # System fields
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            'certificate_id': self.certificate_id,
+            'certificate_name': self.certificate_name,
+            'certificate_category': self.certificate_category,
+            'difficulty_level': self.difficulty_level,
+            'issued_by': self.issued_by,
+            'certificate_number': self.certificate_number,
+            'issue_date': self.issue_date.isoformat() if self.issue_date else None,
+            'expiry_date': self.expiry_date.isoformat() if self.expiry_date else None,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
+class EmployeeCertificate(db.Model):
+    __tablename__ = 'employee_certificates'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    emp_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    certificate_id = db.Column(db.Integer, db.ForeignKey('certificate_management.certificate_id'), nullable=False)
+    
+    # System fields
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    employee = db.relationship('Employee', foreign_keys=[emp_id], backref='employee_certificates')
+    certificate = db.relationship('CertificateManagement', foreign_keys=[certificate_id], backref='employee_certificates')
+    
+    # Unique constraint to prevent duplicate entries
+    __table_args__ = (db.UniqueConstraint('emp_id', 'certificate_id', name='unique_employee_certificate'),)
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'emp_id': self.emp_id,
+            'certificate_id': self.certificate_id,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
 
