@@ -1903,12 +1903,16 @@ const Skills = () => {
                           <span className="hidden sm:inline">HARD SKILLS</span>
                           <span className="sm:hidden">HARD</span>
                           <svg 
-                            className={`w-3 h-3 sm:w-4 sm:h-4 transition-transform duration-200 ${accordionState.hardSkills ? 'rotate-180' : 'rotate-0'}`} 
+                            className="w-3 h-3 sm:w-4 sm:h-4" 
                             fill="none" 
                             stroke="currentColor" 
                             viewBox="0 0 24 24"
                           >
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                            {accordionState.hardSkills ? (
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 12H4"/>
+                            ) : (
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                            )}
                           </svg>
                         </div>
                       </th>
@@ -1935,12 +1939,16 @@ const Skills = () => {
                           <span className="hidden sm:inline">SOFT SKILLS</span>
                           <span className="sm:hidden">SOFT</span>
                           <svg 
-                            className={`w-3 h-3 sm:w-4 sm:h-4 transition-transform duration-200 ${accordionState.softSkills ? 'rotate-180' : 'rotate-0'}`} 
+                            className="w-3 h-3 sm:w-4 sm:h-4" 
                             fill="none" 
                             stroke="currentColor" 
                             viewBox="0 0 24 24"
                           >
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                            {accordionState.softSkills ? (
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 12H4"/>
+                            ) : (
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                            )}
                           </svg>
                         </div>
                       </th>
@@ -1967,12 +1975,16 @@ const Skills = () => {
                           <span className="hidden sm:inline">CERTIFICATES LIST</span>
                           <span className="sm:hidden">CERTS</span>
                           <svg 
-                            className={`w-3 h-3 sm:w-4 sm:h-4 transition-transform duration-200 ${accordionState.certificatesList ? 'rotate-180' : 'rotate-0'}`} 
+                            className="w-3 h-3 sm:w-4 sm:h-4" 
                             fill="none" 
                             stroke="currentColor" 
                             viewBox="0 0 24 24"
                           >
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                            {accordionState.certificatesList ? (
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 12H4"/>
+                            ) : (
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                            )}
                           </svg>
                         </div>
                       </th>
