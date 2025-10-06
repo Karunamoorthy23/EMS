@@ -569,7 +569,7 @@ def get_employee_certificate_assignments():
 @certificate_bp.route('/employee-certificates', methods=['POST'])
 @jwt_required()
 def assign_employee_certificate():
-    """Assign a certificate to an employee"""
+    """Assign a certificate to an employee with status"""
     try:
         data = request.get_json()
         
@@ -598,27 +598,120 @@ def assign_employee_certificate():
                 'code': 'DUPLICATE_ASSIGNMENT'
             }), 400
         
-        # Create new assignment
+        # Create new assignment with status
         employee_certificate = EmployeeCertificate(
             emp_id=data['emp_id'],
-            certificate_id=data['certificate_id']
+            certificate_id=data['certificate_id'],
+            status=data.get('status', 'Not Started'),
+            start_date=datetime.strptime(data['start_date'], '%Y-%m-%d').date() if data.get('start_date') else None,
+            expiry_date=datetime.strptime(data['expiry_date'], '%Y-%m-%d').date() if data.get('expiry_date') else None
         )
         
         db.session.add(employee_certificate)
         db.session.commit()
         
-        logger.info(f'Certificate {data["certificate_id"]} assigned to employee {data["emp_id"]}')
+        logger.info(f'Certificate {data["certificate_id"]} assigned to employee {data["emp_id"]} with status {employee_certificate.status}')
         return jsonify({
             'message': 'Certificate assigned successfully',
-            'employee_certificate': employee_certificate.to_dict()
+            'certificate_status': employee_certificate.to_dict()
         }), 201
         
+    except ValueError as e:
+        db.session.rollback()
+        logger.error(f'Invalid date format: {str(e)}')
+        return jsonify({
+            'error': 'Invalid date format. Use YYYY-MM-DD',
+            'code': 'INVALID_DATE_FORMAT'
+        }), 400
     except Exception as e:
         db.session.rollback()
         logger.error(f'Error assigning certificate: {str(e)}')
         return jsonify({
             'error': 'Error assigning certificate',
             'code': 'ASSIGNMENT_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/employee-certificates/<int:assignment_id>', methods=['PUT'])
+@jwt_required()
+def update_employee_certificate_status(assignment_id):
+    """Update certificate status for an employee"""
+    try:
+        employee_certificate = EmployeeCertificate.query.get_or_404(assignment_id)
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({
+                'error': 'No data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Update certificate status fields
+        if 'status' in data:
+            employee_certificate.status = data['status']
+        
+        if 'start_date' in data:
+            if data['start_date']:
+                try:
+                    employee_certificate.start_date = datetime.strptime(data['start_date'], '%Y-%m-%d').date()
+                except ValueError:
+                    return jsonify({
+                        'error': 'Invalid start date format. Use YYYY-MM-DD',
+                        'code': 'INVALID_DATE_FORMAT'
+                    }), 400
+            else:
+                employee_certificate.start_date = None
+        
+        if 'expiry_date' in data:
+            if data['expiry_date']:
+                try:
+                    employee_certificate.expiry_date = datetime.strptime(data['expiry_date'], '%Y-%m-%d').date()
+                except ValueError:
+                    return jsonify({
+                        'error': 'Invalid expiry date format. Use YYYY-MM-DD',
+                        'code': 'INVALID_DATE_FORMAT'
+                    }), 400
+            else:
+                employee_certificate.expiry_date = None
+        
+        db.session.commit()
+        
+        logger.info(f'Certificate status updated for assignment {assignment_id}')
+        return jsonify({
+            'message': 'Certificate status updated successfully',
+            'certificate_status': employee_certificate.to_dict()
+        }), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error updating certificate status: {str(e)}')
+        return jsonify({
+            'error': 'Error updating certificate status',
+            'code': 'UPDATE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/employee-certificates/<int:assignment_id>', methods=['DELETE'])
+@jwt_required()
+def delete_employee_certificate_status(assignment_id):
+    """Delete certificate status for an employee"""
+    try:
+        employee_certificate = EmployeeCertificate.query.get_or_404(assignment_id)
+        
+        db.session.delete(employee_certificate)
+        db.session.commit()
+        
+        logger.info(f'Certificate status deleted for assignment {assignment_id}')
+        return jsonify({
+            'message': 'Certificate status deleted successfully'
+        }), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error deleting certificate status: {str(e)}')
+        return jsonify({
+            'error': 'Error deleting certificate status',
+            'code': 'DELETE_ERROR',
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500
 
@@ -708,5 +801,42 @@ def bulk_assign_employee_certificates():
         return jsonify({
             'error': 'Error updating certificate assignments',
             'code': 'BULK_UPDATE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/parent-categories', methods=['GET'])
+@jwt_required()
+def get_parent_certificate_categories():
+    """Get unique parent certificate categories dynamically"""
+    try:
+        # Get all unique certificate_category values that are not null or empty
+        parent_categories = db.session.query(CertificateManagement.certificate_category).filter(
+            CertificateManagement.certificate_category.isnot(None),
+            CertificateManagement.certificate_category != ''
+        ).distinct().all()
+        
+        parent_list = [category[0] for category in parent_categories if category[0]]
+        
+        # Add predefined categories that should always be available
+        predefined_categories = [
+            'Web Development', 'Backend Development', 'Mobile Development', 
+            'Database Management', 'Elastic', 'Networking', 'Security', 
+            'Cloud Technologies', 'AI/ML', 'Data Science', 'Data Engineering', 
+            'Data Visualization', 'Game Development', 'Blockchain', 'Cybersecurity'
+        ]
+        
+        # Combine and deduplicate
+        all_categories = list(set(predefined_categories + parent_list))
+        all_categories.sort()  # Sort alphabetically
+        
+        return jsonify({
+            'parent_categories': all_categories,
+            'total': len(all_categories)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching parent certificate categories: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching parent certificate categories',
+            'code': 'FETCH_ERROR',
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500
