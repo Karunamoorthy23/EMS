@@ -21,7 +21,8 @@ const EditEmployee = () => {
     manager: '',
     employmentType: 'Full-time',
     hireDate: '',
-    salary: ''
+    salary: '',
+    employeeStatus: 'Active'
   })
 
   const [errors, setErrors] = useState({})
@@ -55,7 +56,8 @@ const EditEmployee = () => {
         manager: emp.manager || emp.reporting_manager_name || '',
         employmentType: emp.employmentType || emp.employment_type || 'Full-time',
         hireDate: emp.hireDate || emp.date_of_joining || '',
-        salary: emp.salary || ''
+        salary: emp.salary || '',
+        employeeStatus: emp.employee_status || 'Active'
       })
     } else {
       console.error('EditEmployee: No employee found with ID:', id)
@@ -163,7 +165,8 @@ const EditEmployee = () => {
       city: formData.location,
       employment_type: formData.employmentType,
       date_of_joining: formData.hireDate,
-      reporting_manager_name: formData.manager || null
+      reporting_manager_name: formData.manager || null,
+      employee_status: formData.employeeStatus
     }
 
     console.log('Updating employee with data:', backendData)
@@ -423,6 +426,22 @@ const EditEmployee = () => {
                     onChange={handleInputChange}
                     className="input-field"
                   />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 mb-2">
+                    Status
+                  </label>
+                  <select 
+                    name="employeeStatus"
+                    value={formData.employeeStatus}
+                    onChange={handleInputChange}
+                    className="select-field"
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                    <option value="Resigned">Resigned</option>
+                    <option value="Terminated">Terminated</option>
+                  </select>
                 </div>
                 {/* <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-2">Salary</label>

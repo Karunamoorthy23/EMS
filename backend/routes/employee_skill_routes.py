@@ -53,6 +53,47 @@ def test_auth():
             'details': str(e)
         }), 500
 
+@employee_skill_bp.route('/test-no-auth', methods=['GET'])
+def test_employee_skills_no_auth():
+    """Test employee skills endpoint without authentication for debugging"""
+    try:
+        # Get all employee skills with related data
+        employee_skills = db.session.query(EmployeeSkill).join(Employee).join(Skill).all()
+        
+        skills_data = []
+        for es in employee_skills:
+            try:
+                skill_data = es.to_dict()
+                skills_data.append(skill_data)
+            except Exception as e:
+                logger.warning(f'Error serializing employee skill {es.employee_skill_id}: {str(e)}')
+                # Create a basic dict without the problematic field
+                skill_data = {
+                    'employee_skill_id': es.employee_skill_id,
+                    'emp_id': es.emp_id,
+                    'skill_id': es.skill_id,
+                    'proficiency_level': es.proficiency_level,
+                    'certified': es.certified,
+                    'certification_name': es.certification_name,
+                    'certification_date': es.certification_date.isoformat() if es.certification_date else None,
+                    'start_date': None,  # Set to None if field doesn't exist
+                    'expiry_date': es.expiry_date.isoformat() if es.expiry_date else None,
+                    'last_assessed': es.last_assessed.isoformat() if es.last_assessed else None
+                }
+                skills_data.append(skill_data)
+        
+        return jsonify({
+            'message': 'Employee skills test successful',
+            'count': len(skills_data),
+            'data': skills_data[:10]  # Return first 10 for testing
+        })
+    except Exception as e:
+        logger.error(f'Employee skills test error: {str(e)}')
+        return jsonify({
+            'error': 'Employee skills test failed',
+            'details': str(e)
+        }), 500
+
 @employee_skill_bp.route('', methods=['GET'])
 @jwt_required()
 def get_employee_skills():
@@ -298,27 +339,39 @@ def create_employee_skill():
         
         # Parse dates if provided
         certification_date = None
+        start_date = None
         expiry_date = None
         last_assessed = None
         
         if data.get('certification_date'):
             certification_date = datetime.strptime(data['certification_date'], '%Y-%m-%d').date()
+        if data.get('start_date'):
+            try:
+                start_date = datetime.strptime(data['start_date'], '%Y-%m-%d').date()
+            except (ValueError, TypeError):
+                start_date = None
         if data.get('expiry_date'):
             expiry_date = datetime.strptime(data['expiry_date'], '%Y-%m-%d').date()
         if data.get('last_assessed'):
             last_assessed = datetime.strptime(data['last_assessed'], '%Y-%m-%d').date()
         
         # Create employee skill
-        employee_skill = EmployeeSkill(
-            emp_id=data['emp_id'],
-            skill_id=data['skill_id'],
-            proficiency_level=data['proficiency_level'],
-            certified=data.get('certified', False),
-            certification_name=data.get('certification_name'),
-            certification_date=certification_date,
-            expiry_date=expiry_date,
-            last_assessed=last_assessed
-        )
+        employee_skill_data = {
+            'emp_id': data['emp_id'],
+            'skill_id': data['skill_id'],
+            'proficiency_level': data['proficiency_level'],
+            'certified': data.get('certified', False),
+            'certification_name': data.get('certification_name'),
+            'certification_date': certification_date,
+            'expiry_date': expiry_date,
+            'last_assessed': last_assessed
+        }
+        
+        # Only add start_date if it's available (after migration)
+        if start_date is not None:
+            employee_skill_data['start_date'] = start_date
+            
+        employee_skill = EmployeeSkill(**employee_skill_data)
         
         logger.info(f'Creating employee skill: emp_id={data["emp_id"]}, skill_id={data["skill_id"]}, level={data["proficiency_level"]}')
         db.session.add(employee_skill)
@@ -422,9 +475,9 @@ def update_employee_skill(employee_skill_id):
         # Update employee skill fields
         for field, value in data.items():
             if hasattr(employee_skill, field) and field != 'employee_skill_id':
-                if field in ['certification_date', 'expiry_date', 'last_assessed'] and value and value.strip():
+                if field in ['certification_date', 'start_date', 'expiry_date', 'last_assessed'] and value and value.strip():
                     setattr(employee_skill, field, datetime.strptime(value, '%Y-%m-%d').date())
-                elif field in ['certification_date', 'expiry_date', 'last_assessed'] and not value:
+                elif field in ['certification_date', 'start_date', 'expiry_date', 'last_assessed'] and not value:
                     setattr(employee_skill, field, None)
                 else:
                     setattr(employee_skill, field, value)
@@ -646,11 +699,14 @@ def bulk_create_employee_skills():
                 
                 # Parse dates if provided
                 certification_date = None
+                start_date = None
                 expiry_date = None
                 last_assessed = None
                 
                 if skill_data.get('certification_date'):
                     certification_date = datetime.strptime(skill_data['certification_date'], '%Y-%m-%d').date()
+                if skill_data.get('start_date'):
+                    start_date = datetime.strptime(skill_data['start_date'], '%Y-%m-%d').date()
                 if skill_data.get('expiry_date'):
                     expiry_date = datetime.strptime(skill_data['expiry_date'], '%Y-%m-%d').date()
                 if skill_data.get('last_assessed'):
@@ -664,6 +720,7 @@ def bulk_create_employee_skills():
                     certified=skill_data.get('certified', False),
                     certification_name=skill_data.get('certification_name'),
                     certification_date=certification_date,
+                    start_date=start_date,
                     expiry_date=expiry_date,
                     last_assessed=last_assessed
                 )
