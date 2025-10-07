@@ -213,6 +213,43 @@ def get_skill_categories():
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500
 
+@skill_bp.route('/parent-categories', methods=['GET'])
+@jwt_required()
+def get_parent_skill_categories():
+    """Get unique parent skill categories dynamically"""
+    try:
+        # Get all unique parent_skill values that are not null or empty
+        parent_categories = db.session.query(Skill.parent_skill).filter(
+            Skill.parent_skill.isnot(None),
+            Skill.parent_skill != ''
+        ).distinct().all()
+        
+        parent_list = [category[0] for category in parent_categories if category[0]]
+        
+        # Add predefined categories that should always be available
+        predefined_categories = [
+            'Web Development', 'Backend Development', 'Mobile Development', 
+            'Database Management', 'Elastic', 'Networking', 'Security', 
+            'Cloud Technologies', 'AI/ML', 'Data Engineering', 'Data Visualization', 
+            'Soft Skills', 'Game Development', 'Blockchain', 'Cybersecurity'
+        ]
+        
+        # Combine and deduplicate
+        all_categories = list(set(predefined_categories + parent_list))
+        all_categories.sort()  # Sort alphabetically
+        
+        return jsonify({
+            'parent_categories': all_categories,
+            'total': len(all_categories)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching parent skill categories: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching parent skill categories',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
 
 
 

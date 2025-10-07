@@ -136,12 +136,15 @@ restart_backend.py
 verify_team_endpoint_fix.py
 test_team_endpoint.py
 
+
 # Database migration files (keep only essential)
 backend/database/migration_script.sql
 backend/database/corrected_migration_script.sql
 backend/database/safe_department_migration.sql
 backend/database/merged_schema.sql
 backend/database/SCHEMA_MERGE_SUMMARY.md
+backend/database/migrations/
+Release Guide
 
 # ===========================================
 # LOCAL DEVELOPMENT
