@@ -311,6 +311,7 @@ class EmployeeSkill(db.Model):
     certified = db.Column(db.Boolean, default=False)
     certification_name = db.Column(db.String(200), nullable=True)
     certification_date = db.Column(db.Date, nullable=True)
+    start_date = db.Column(db.Date, nullable=True)
     expiry_date = db.Column(db.Date, nullable=True)
     last_assessed = db.Column(db.Date, nullable=True)
     
@@ -333,6 +334,7 @@ class EmployeeSkill(db.Model):
             'certified': self.certified,
             'certification_name': self.certification_name,
             'certification_date': self.certification_date.isoformat() if self.certification_date else None,
+            'start_date': getattr(self, 'start_date', None).isoformat() if getattr(self, 'start_date', None) else None,
             'expiry_date': self.expiry_date.isoformat() if self.expiry_date else None,
             'last_assessed': self.last_assessed.isoformat() if self.last_assessed else None
         }
@@ -449,6 +451,11 @@ class EmployeeCertificate(db.Model):
     emp_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
     certificate_id = db.Column(db.Integer, db.ForeignKey('certificate_management.certificate_id'), nullable=False)
     
+    # Certificate status fields
+    status = db.Column(db.String(50), nullable=False, default='Not Started')  # Not Started, In-Progress, Completed
+    start_date = db.Column(db.Date, nullable=True)
+    expiry_date = db.Column(db.Date, nullable=True)
+    
     # System fields
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -465,6 +472,9 @@ class EmployeeCertificate(db.Model):
             'id': self.id,
             'emp_id': self.emp_id,
             'certificate_id': self.certificate_id,
+            'status': self.status,
+            'start_date': self.start_date.isoformat() if self.start_date else None,
+            'expiry_date': self.expiry_date.isoformat() if self.expiry_date else None,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }

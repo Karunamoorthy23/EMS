@@ -1428,7 +1428,7 @@ const EmployeeDirectory = ({
                       >
                         <option value="Active">Active</option>
                         <option value="Inactive">Inactive</option>
-                        <option value="On Leave">On Leave</option>
+                        <option value="Resigned">Resigned</option>
                         <option value="Terminated">Terminated</option>
                       </select>
                     ) : (
