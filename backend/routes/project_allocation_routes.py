@@ -614,6 +614,133 @@ def get_available_employees():
             'code': 'FETCH_ERROR'
         }), 500
 
+@allocation_bp.route('/split', methods=['POST'])
+@jwt_required()
+def split_allocation():
+    """Split an existing allocation into multiple segments"""
+    try:
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({
+                'error': 'No data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Validate required fields
+        required_fields = ['original_allocation_id', 'split_segments']
+        for field in required_fields:
+            if not data.get(field):
+                return jsonify({
+                    'error': f'{field} is required',
+                    'code': 'MISSING_REQUIRED_FIELD'
+                }), 400
+        
+        original_allocation_id = data['original_allocation_id']
+        split_segments = data['split_segments']
+        
+        if not isinstance(split_segments, list) or len(split_segments) == 0:
+            return jsonify({
+                'error': 'split_segments must be a non-empty array',
+                'code': 'INVALID_SPLIT_SEGMENTS'
+            }), 400
+        
+        # Get the original allocation
+        original_allocation = ProjectAllocation.query.get_or_404(original_allocation_id)
+        
+        # Validate that the original allocation is active
+        if original_allocation.status != 'Active':
+            return jsonify({
+                'error': 'Cannot split inactive allocation',
+                'code': 'INACTIVE_ALLOCATION'
+            }), 400
+        
+        # Validate each split segment
+        for i, segment in enumerate(split_segments):
+            required_segment_fields = ['start_date', 'end_date', 'allocation_percentage', 'role']
+            for field in required_segment_fields:
+                if not segment.get(field):
+                    return jsonify({
+                        'error': f'Segment {i+1} missing required field: {field}',
+                        'code': 'MISSING_SEGMENT_FIELD'
+                    }), 400
+        
+        # Start transaction
+        try:
+            # Deactivate the original allocation
+            original_allocation.status = 'Inactive'
+            logger.info(f'Deactivated original allocation {original_allocation_id}')
+            
+            # Create new allocations for each segment
+            new_allocations = []
+            for i, segment in enumerate(split_segments):
+                # Parse dates
+                start_date = datetime.strptime(segment['start_date'], '%Y-%m-%d').date()
+                end_date = datetime.strptime(segment['end_date'], '%Y-%m-%d').date()
+                
+                # Create new allocation
+                new_allocation = ProjectAllocation(
+                    employee_id=original_allocation.employee_id,
+                    project_id=original_allocation.project_id,
+                    role=segment['role'],
+                    allocation_percentage=segment['allocation_percentage'],
+                    status='Active',
+                    start_date=start_date,
+                    end_date=end_date,
+                    billable=original_allocation.billable
+                )
+                
+                db.session.add(new_allocation)
+                new_allocations.append(new_allocation)
+                logger.info(f'Created split segment {i+1} for allocation {original_allocation_id}')
+            
+            # Commit all changes
+            db.session.commit()
+            
+            # Refresh allocations to get IDs
+            for allocation in new_allocations:
+                db.session.refresh(allocation)
+            
+            # Prepare response data
+            response_allocations = []
+            for allocation in new_allocations:
+                allocation_dict = allocation.to_dict()
+                allocation_dict.update({
+                    'employee_name': f"{allocation.employee.first_name} {allocation.employee.last_name}" if allocation.employee else "Unknown",
+                    'employee_employee_id': allocation.employee.employee_id if allocation.employee else "Unknown",
+                    'project_name': allocation.project.name if allocation.project else "Unknown"
+                })
+                response_allocations.append(allocation_dict)
+            
+            logger.info(f'Successfully split allocation {original_allocation_id} into {len(new_allocations)} segments')
+            
+            return jsonify({
+                'message': 'Allocation split successfully',
+                'original_allocation_id': original_allocation_id,
+                'new_allocations': response_allocations,
+                'total_segments': len(new_allocations)
+            }), 200
+            
+        except IntegrityError as db_error:
+            db.session.rollback()
+            logger.error(f'Database integrity error during split: {str(db_error)}')
+            return jsonify({
+                'error': 'Database constraint violation during split operation',
+                'code': 'INTEGRITY_ERROR'
+            }), 400
+        except Exception as db_error:
+            db.session.rollback()
+            logger.error(f'Database error during split: {str(db_error)}')
+            raise db_error
+            
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error splitting allocation: {str(e)}')
+        return jsonify({
+            'error': 'Error splitting allocation',
+            'code': 'SPLIT_ERROR'
+        }), 500
+
 @allocation_bp.route('/utilization', methods=['GET'])
 @jwt_required()
 def get_utilization_data():
