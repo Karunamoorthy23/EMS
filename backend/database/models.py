@@ -159,6 +159,35 @@ class Employee(db.Model):
         }
 
 
+class Customer(db.Model):
+    __tablename__ = 'customers'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    email = db.Column(db.String(120), nullable=False)
+    phone = db.Column(db.String(20), nullable=True)
+    description = db.Column(db.Text, nullable=True)
+    
+    # System fields
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    projects = db.relationship('Project', backref='customer', lazy='dynamic')
+    
+    def to_dict(self):
+        """Convert customer to dictionary for JSON serialization"""
+        return {
+            'id': self.id,
+            'name': self.name,
+            'email': self.email,
+            'phone': self.phone,
+            'description': self.description,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
 class Project(db.Model):
     __tablename__ = 'projects'
     
@@ -174,8 +203,10 @@ class Project(db.Model):
     priority = db.Column(db.String(20), default='Medium')
     project_manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
     
+    # Customer relationship
+    customer_id = db.Column(db.Integer, db.ForeignKey('customers.id'), nullable=True)
+    
     # NEW COLUMNS FROM HTML SCHEMA
-    client = db.Column(db.String(100), nullable=True)  # Client/customer name
     spent_budget = db.Column(db.Numeric(12, 2), nullable=True)  # Amount already spent
     project_type = db.Column(db.String(50), nullable=True)  # Type of project
     custom_project_type = db.Column(db.String(50), nullable=True)  # Custom project type for Customer Projects (Staff Augmented or SOW)
@@ -203,7 +234,8 @@ class Project(db.Model):
             'budget': float(self.budget) if self.budget else None,
             'priority': self.priority,
             'project_manager_id': self.project_manager_id,
-            'client': self.client,
+            'customer_id': self.customer_id,
+            'customer': self.customer.to_dict() if self.customer else None,
             'spent_budget': float(self.spent_budget) if self.spent_budget else None,
             'project_type': self.project_type,
             'custom_project_type': self.custom_project_type,

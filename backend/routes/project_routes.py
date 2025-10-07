@@ -4,7 +4,7 @@ Project management routes
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 import logging
-from database.models import db, Project, Employee, ProjectAllocation
+from database.models import db, Project, Employee, ProjectAllocation, Customer
 from datetime import datetime, date
 
 logger = logging.getLogger(__name__)
@@ -87,6 +87,15 @@ def create_project():
                     'code': 'PROJECT_MANAGER_NOT_FOUND'
                 }), 404
         
+        # Check if customer exists (if provided)
+        if data.get('customer_id'):
+            customer = Customer.query.get(data['customer_id'])
+            if not customer:
+                return jsonify({
+                    'error': 'Customer not found',
+                    'code': 'CUSTOMER_NOT_FOUND'
+                }), 404
+        
         # Parse start_date - handle 'N/A' or empty values
         start_date = None
         if data.get('start_date') and data['start_date'].strip() and data['start_date'] != 'N/A':
@@ -121,7 +130,7 @@ def create_project():
             budget=data.get('budget'),
             priority=data.get('priority', 'Medium'),
             project_manager_id=data.get('project_manager_id'),
-            client=data.get('client'),
+            customer_id=data.get('customer_id'),
             spent_budget=data.get('spent_budget'),
             project_type=data.get('project_type'),
             custom_project_type=data.get('custom_project_type'),

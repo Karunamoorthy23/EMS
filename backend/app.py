@@ -29,6 +29,7 @@ from routes.skill_routes import skill_bp
 from routes.employee_skill_routes import employee_skill_bp
 from routes.project_budget_routes import budget_bp
 from routes.certificate_routes import certificate_bp
+from routes.customer_routes import customer_bp
 
 # Import middlewares
 from middlewares.error_handlers import register_error_handlers, register_jwt_error_handlers
@@ -70,6 +71,7 @@ def create_app(config_name=None):
     app.register_blueprint(employee_skill_bp, url_prefix='/api/employee-skills')
     app.register_blueprint(budget_bp, url_prefix='/api/project-budgets')
     app.register_blueprint(certificate_bp, url_prefix='/api/certificates')
+    app.register_blueprint(customer_bp, url_prefix='/api/customers')
     
     # Root route - serve frontend or API info
     @app.route('/')
