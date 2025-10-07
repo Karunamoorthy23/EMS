@@ -401,6 +401,21 @@ const ProjectsTab = memo(({
     }
   }
 
+  const getPriorityColor = (priority) => {
+    switch (priority) {
+      case 'Low':
+        return 'bg-gray-100 text-gray-800'
+      case 'Medium':
+        return 'bg-yellow-100 text-yellow-800'
+      case 'High':
+        return 'bg-orange-100 text-orange-800'
+      case 'Urgent':
+        return 'bg-red-100 text-red-800'
+      default:
+        return 'bg-gray-100 text-gray-500'
+    }
+  }
+
   // Helper function to format dates in "DD MMM" format
   const formatDate = (dateString) => {
     if (!dateString) return 'N/A'
@@ -492,7 +507,9 @@ const ProjectsTab = memo(({
         spent_budget: newProject.spent_budget || 0,
         project_manager_id: newProject.project_manager_id || null,
         project_type: newProject.project_type || null,
+        custom_project_type: newProject.custom_project_type || null,
         practice: newProject.practice === 'Others' ? newProject.practice_other : newProject.practice || null,
+        priority: newProject.priority || 'Medium', // Default to Medium if no priority selected
         project_tab: 'active' // New projects are always created as active
       }
 
@@ -525,8 +542,10 @@ const ProjectsTab = memo(({
         spent_budget: 0,
         project_manager_id: null,
         project_type: '',
+        custom_project_type: '',
         practice: '',
-        practice_other: ''
+        practice_other: '',
+        priority: ''
       })
       setShowCreateModal(false)
       
@@ -797,10 +816,13 @@ const ProjectsTab = memo(({
       filters.selected_practices_projects.length === 0 ||
       (filters.selected_practices_projects && project.practice && filters.selected_practices_projects.includes(project.practice))
     
+    // Priority filter
+    const matchesPriority = !filters.priority || project.priority === filters.priority
+    
     // Date range filters
     const matchesDateRange = true // Will implement date range filtering if needed
     
-    return matchesSearch && matchesStatus && matchesProjectTab && matchesDepartment && matchesProjectManager && matchesFilterStatus && matchesProjectType && matchesPractice && matchesDateRange
+    return matchesSearch && matchesStatus && matchesProjectTab && matchesDepartment && matchesProjectManager && matchesFilterStatus && matchesProjectType && matchesPractice && matchesPriority && matchesDateRange
   })
 
   // Get project statistics
@@ -943,6 +965,9 @@ const ProjectsTab = memo(({
                   Status
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                  Priority
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Project Manager
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
@@ -996,12 +1021,24 @@ const ProjectsTab = memo(({
                           <div className="text-sm text-slate-500 break-words">
                             {formatDescription(project.description)}
                           </div>
+                          {project.project_type === 'Customer Projects' && project.custom_project_type && (
+                            <div className="mt-1">
+                              <span className="inline-flex px-2 py-0.5 text-xs font-medium bg-blue-100 text-blue-800 rounded-full">
+                                {project.custom_project_type}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(project.status)}`}>
                         {project.status}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getPriorityColor(project.priority || 'Medium')}`}>
+                        {project.priority || 'Medium'}
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
@@ -1288,7 +1325,7 @@ const ProjectsTab = memo(({
                   </label>
                   <select
                     value={newProject.project_type || ''}
-                    onChange={(e) => setNewProject({...newProject, project_type: e.target.value})}
+                    onChange={(e) => setNewProject({...newProject, project_type: e.target.value, custom_project_type: ''})}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="">Select Project Type (Optional)</option>
@@ -1299,6 +1336,22 @@ const ProjectsTab = memo(({
                     <option value="Internal">Internal</option>
                   </select>
                 </div>
+                {newProject.project_type === 'Customer Projects' && (
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                      Custom Project Type <span className="text-slate-400 text-sm">(Optional)</span>
+                    </label>
+                    <select
+                      value={newProject.custom_project_type || ''}
+                      onChange={(e) => setNewProject({...newProject, custom_project_type: e.target.value})}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">Select Custom Project Type (Optional)</option>
+                      <option value="Staff Augmented">Staff Augmented</option>
+                      <option value="SOW">SOW</option>
+                    </select>
+                  </div>
+                )}
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
                     Practice <span className="text-red-500">*</span>
@@ -1327,6 +1380,21 @@ const ProjectsTab = memo(({
                       required
                     />
                   )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Priority <span className="text-slate-400 text-sm">(Optional)</span>
+                  </label>
+                  <select
+                    value={newProject.priority || 'Medium'}
+                    onChange={(e) => setNewProject({...newProject, priority: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Urgent">Urgent</option>
+                  </select>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
@@ -1572,7 +1640,8 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
     ...project,
     spent_budget: project.spent_budget || 0,
     practice: isCustomPractice ? 'Others' : project.practice || '',
-    practice_other: isCustomPractice ? project.practice : ''
+    practice_other: isCustomPractice ? project.practice : '',
+    priority: project.priority || 'Medium' // Default to Medium if no priority is set
   })
 
   const handleSave = () => {
@@ -1636,17 +1705,31 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
             <label className="block text-sm font-medium text-slate-700 mb-1">Project Type</label>
             <select
               value={editData.project_type || ''}
-              onChange={(e) => setEditData({...editData, project_type: e.target.value})}
+              onChange={(e) => setEditData({...editData, project_type: e.target.value, custom_project_type: ''})}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="">Select Project Type</option>
-              <option value="Customer Projects">Customer Project</option>
+              <option value="Customer Projects">Customer Projects</option>
               <option value="POC">POC</option>
               <option value="Demo">Demo</option>
               <option value="Capability">Capability</option>
               <option value="Internal">Internal</option>
             </select>
           </div>
+          {editData.project_type === 'Customer Projects' && (
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Custom Project Type</label>
+              <select
+                value={editData.custom_project_type || ''}
+                onChange={(e) => setEditData({...editData, custom_project_type: e.target.value})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">Select Custom Project Type</option>
+                <option value="Staff Augmented">Staff Augmented</option>
+                <option value="SOW">SOW</option>
+              </select>
+            </div>
+          )}
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Practice</label>
             <select
@@ -1671,6 +1754,19 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                 placeholder="Enter custom practice name"
               />
             )}
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Priority</label>
+            <select
+              value={editData.priority || 'Medium'}
+              onChange={(e) => setEditData({...editData, priority: e.target.value})}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="Low">Low</option>
+              <option value="Medium">Medium</option>
+              <option value="High">High</option>
+              <option value="Urgent">Urgent</option>
+            </select>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
