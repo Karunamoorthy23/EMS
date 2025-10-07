@@ -460,6 +460,18 @@ const ProjectsTab = memo(({
       return
     }
 
+    // Validate that practice is provided
+    if (!newProject.practice || newProject.practice.trim() === '') {
+      alert('Practice is required')
+      return
+    }
+
+    // Validate that if "Others" is selected, practice_other must be provided
+    if (newProject.practice === 'Others' && (!newProject.practice_other || newProject.practice_other.trim() === '')) {
+      alert('Please specify the custom practice name')
+      return
+    }
+
     const token = getCookie(TOKEN)
     if (!token) {
       console.error('Authentication token not found')
@@ -1289,14 +1301,15 @@ const ProjectsTab = memo(({
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Practice <span className="text-slate-400 text-sm">(Optional)</span>
+                    Practice <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={newProject.practice || ''}
                     onChange={(e) => setNewProject({...newProject, practice: e.target.value})}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
                   >
-                    <option value="">Select Practice (Optional)</option>
+                    <option value="">Select Practice</option>
                     <option value="Digital">Digital</option>
                     <option value="Elastic">Elastic</option>
                     <option value="Data Engineering">Data Engineering</option>
@@ -1311,6 +1324,7 @@ const ProjectsTab = memo(({
                       onChange={(e) => setNewProject({...newProject, practice_other: e.target.value})}
                       className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mt-2"
                       placeholder="Enter custom practice name"
+                      required
                     />
                   )}
                 </div>
@@ -1350,7 +1364,7 @@ const ProjectsTab = memo(({
                     />
                   </div>
                 </div>
-                <div>
+                {/* <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
                     Progress (%) <span className="text-slate-400 text-sm">(Optional)</span>
                   </label>
@@ -1363,7 +1377,7 @@ const ProjectsTab = memo(({
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="0"
                   />
-                </div>
+                </div> */}
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-1">
@@ -1407,7 +1421,7 @@ const ProjectsTab = memo(({
                 </button>
                 <button
                   onClick={handleCreateProject}
-                  disabled={creatingProject || !newProject.name?.trim() || !newProject.start_date || !newProject.end_date}
+                  disabled={creatingProject || !newProject.name?.trim() || !newProject.start_date || !newProject.end_date || !newProject.practice || (newProject.practice === 'Others' && !newProject.practice_other?.trim())}
                   className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                 >
                   {creatingProject ? (
