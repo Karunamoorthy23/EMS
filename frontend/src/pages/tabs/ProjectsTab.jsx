@@ -420,10 +420,43 @@ const ProjectsTab = memo(({
     return `${start} - ${end}`
   }
 
+  // Helper function to get minimum start date (two weeks ago from today)
+  const getMinimumStartDate = () => {
+    const today = new Date()
+    const twoWeeksAgo = new Date(today)
+    twoWeeksAgo.setDate(today.getDate() - 14)
+    return twoWeeksAgo.toISOString().split('T')[0]
+  }
+
   const handleCreateProject = async () => {
     // Validate that project name is provided
     if (!newProject.name || newProject.name.trim() === '') {
       alert('Project name is required')
+      return
+    }
+
+    // Validate that start date is provided
+    if (!newProject.start_date) {
+      alert('Start date is required')
+      return
+    }
+
+    // Validate that end date is provided
+    if (!newProject.end_date) {
+      alert('End date is required')
+      return
+    }
+
+    // Validate that start date is not earlier than two weeks ago
+    const minimumStartDate = getMinimumStartDate()
+    if (newProject.start_date < minimumStartDate) {
+      alert(`Start date cannot be earlier than ${new Date(minimumStartDate).toLocaleDateString()}. Please select a date within the last two weeks or in the future.`)
+      return
+    }
+
+    // Validate that end date is not earlier than start date
+    if (newProject.end_date < newProject.start_date) {
+      alert('End date cannot be earlier than start date')
       return
     }
 
@@ -1175,200 +1208,218 @@ const ProjectsTab = memo(({
       {/* Create Project Modal */}
       {showCreateModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md">
-            <h3 className="text-lg font-semibold mb-4">Create New Project</h3>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Project Name <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={newProject.name}
-                  onChange={(e) => setNewProject({...newProject, name: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="Enter project name"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Description <span className="text-slate-400 text-sm">(Optional)</span>
-                </label>
-                <textarea
-                  value={newProject.description}
-                  onChange={(e) => setNewProject({...newProject, description: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  rows="3"
-                  placeholder="Enter project description (optional)"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Status <span className="text-slate-400 text-sm">(Optional)</span>
-                </label>
-                <select
-                  value={newProject.status}
-                  onChange={(e) => setNewProject({...newProject, status: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="Planning">Planning</option>
-                  <option value="Active">Active</option>
-                  <option value="Completed">Completed</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Project Manager <span className="text-slate-400 text-sm">(Optional)</span>
-                </label>
-                <select
-                  value={newProject.project_manager_id || ''}
-                  onChange={(e) => setNewProject({...newProject, project_manager_id: e.target.value ? parseInt(e.target.value) : null})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">Select Project Manager (Optional)</option>
-                  {employees.map(employee => (
-                    <option key={employee.id} value={employee.id}>
-                      {employee.first_name} {employee.last_name} - {employee.designation}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Project Type <span className="text-slate-400 text-sm">(Optional)</span>
-                </label>
-                <select
-                  value={newProject.project_type || ''}
-                  onChange={(e) => setNewProject({...newProject, project_type: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">Select Project Type (Optional)</option>
-                  <option value="Customer Projects">Customer Projects</option>
-                  <option value="POC">POC</option>
-                  <option value="Demo">Demo</option>
-                  <option value="Capability">Capability</option>
-                  <option value="Internal">Internal</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Practice <span className="text-slate-400 text-sm">(Optional)</span>
-                </label>
-                <select
-                  value={newProject.practice || ''}
-                  onChange={(e) => setNewProject({...newProject, practice: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">Select Practice (Optional)</option>
-                  <option value="Digital">Digital</option>
-                  <option value="Elastic">Elastic</option>
-                  <option value="Data Engineering">Data Engineering</option>
-                  <option value="ML">ML</option>
-                  <option value="Agents">Agents</option>
-                  <option value="Others">Others</option>
-                </select>
-                {newProject.practice === 'Others' && (
+          <div className="bg-white rounded-lg w-full max-w-lg max-h-[70vh] flex flex-col">
+            <div className="p-6 border-b border-slate-200">
+              <h3 className="text-lg font-semibold">Create New Project</h3>
+            </div>
+            <div className="flex-1 overflow-y-auto p-6">
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Project Name <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="text"
-                    value={newProject.practice_other || ''}
-                    onChange={(e) => setNewProject({...newProject, practice_other: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mt-2"
-                    placeholder="Enter custom practice name"
-                  />
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Start Date <span className="text-slate-400 text-sm">(Optional)</span>
-                  </label>
-                  <input
-                    type="date"
-                    value={newProject.start_date}
-                    onChange={(e) => setNewProject({...newProject, start_date: e.target.value})}
+                    value={newProject.name}
+                    onChange={(e) => setNewProject({...newProject, name: e.target.value})}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    placeholder="Enter project name"
+                    required
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    End Date <span className="text-slate-400 text-sm">(Optional)</span>
+                    Description <span className="text-slate-400 text-sm">(Optional)</span>
                   </label>
-                  <input
-                    type="date"
-                    value={newProject.end_date}
-                    onChange={(e) => setNewProject({...newProject, end_date: e.target.value})}
+                  <textarea
+                    value={newProject.description}
+                    onChange={(e) => setNewProject({...newProject, description: e.target.value})}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    rows="3"
+                    placeholder="Enter project description (optional)"
                   />
                 </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Progress (%) <span className="text-slate-400 text-sm">(Optional)</span>
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={newProject.progress_percentage}
-                  onChange={(e) => setNewProject({...newProject, progress_percentage: parseInt(e.target.value)})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="0"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Total Budget ($) <span className="text-slate-400 text-sm">(Optional)</span>
+                    Status <span className="text-slate-400 text-sm">(Optional)</span>
+                  </label>
+                  <select
+                    value={newProject.status}
+                    onChange={(e) => setNewProject({...newProject, status: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="Planning">Planning</option>
+                    <option value="Active">Active</option>
+                    <option value="Completed">Completed</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Project Manager <span className="text-slate-400 text-sm">(Optional)</span>
+                  </label>
+                  <select
+                    value={newProject.project_manager_id || ''}
+                    onChange={(e) => setNewProject({...newProject, project_manager_id: e.target.value ? parseInt(e.target.value) : null})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">Select Project Manager (Optional)</option>
+                    {employees.map(employee => (
+                      <option key={employee.id} value={employee.id}>
+                        {employee.first_name} {employee.last_name} - {employee.designation}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Project Type <span className="text-slate-400 text-sm">(Optional)</span>
+                  </label>
+                  <select
+                    value={newProject.project_type || ''}
+                    onChange={(e) => setNewProject({...newProject, project_type: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">Select Project Type (Optional)</option>
+                    <option value="Customer Projects">Customer Projects</option>
+                    <option value="POC">POC</option>
+                    <option value="Demo">Demo</option>
+                    <option value="Capability">Capability</option>
+                    <option value="Internal">Internal</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Practice <span className="text-slate-400 text-sm">(Optional)</span>
+                  </label>
+                  <select
+                    value={newProject.practice || ''}
+                    onChange={(e) => setNewProject({...newProject, practice: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">Select Practice (Optional)</option>
+                    <option value="Digital">Digital</option>
+                    <option value="Elastic">Elastic</option>
+                    <option value="Data Engineering">Data Engineering</option>
+                    <option value="ML">ML</option>
+                    <option value="Agents">Agents</option>
+                    <option value="Others">Others</option>
+                  </select>
+                  {newProject.practice === 'Others' && (
+                    <input
+                      type="text"
+                      value={newProject.practice_other || ''}
+                      onChange={(e) => setNewProject({...newProject, practice_other: e.target.value})}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mt-2"
+                      placeholder="Enter custom practice name"
+                    />
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                      Start Date <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={newProject.start_date}
+                      onChange={(e) => {
+                        const newStartDate = e.target.value
+                        // If the new start date is later than the current end date, clear the end date
+                        const updatedProject = { ...newProject, start_date: newStartDate }
+                        if (newProject.end_date && newStartDate > newProject.end_date) {
+                          updatedProject.end_date = ''
+                        }
+                        setNewProject(updatedProject)
+                      }}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      min={getMinimumStartDate()}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                      End Date <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={newProject.end_date}
+                      onChange={(e) => setNewProject({...newProject, end_date: e.target.value})}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      min={newProject.start_date || getMinimumStartDate()}
+                      required
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Progress (%) <span className="text-slate-400 text-sm">(Optional)</span>
                   </label>
                   <input
                     type="number"
                     min="0"
-                    step="0.01"
-                    value={newProject.budget}
-                    onChange={(e) => setNewProject({...newProject, budget: parseFloat(e.target.value) || ''})}
+                    max="100"
+                    value={newProject.progress_percentage}
+                    onChange={(e) => setNewProject({...newProject, progress_percentage: parseInt(e.target.value)})}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    placeholder="Enter total budget (optional)"
+                    placeholder="0"
                   />
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Spent Budget ($) <span className="text-slate-400 text-sm">(Optional)</span>
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={newProject.spent_budget || ''}
-                    onChange={(e) => setNewProject({...newProject, spent_budget: parseFloat(e.target.value) || 0})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    placeholder="Enter spent amount (optional)"
-                  />
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                      Total Budget ($) <span className="text-slate-400 text-sm">(Optional)</span>
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={newProject.budget}
+                      onChange={(e) => setNewProject({...newProject, budget: parseFloat(e.target.value) || ''})}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      placeholder="Enter total budget (optional)"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                      Spent Budget ($) <span className="text-slate-400 text-sm">(Optional)</span>
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={newProject.spent_budget || ''}
+                      onChange={(e) => setNewProject({...newProject, spent_budget: parseFloat(e.target.value) || 0})}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      placeholder="Enter spent amount (optional)"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
-            <div className="flex justify-end space-x-3 mt-6">
-              <button
-                onClick={() => setShowCreateModal(false)}
-                disabled={creatingProject}
-                className="px-4 py-2 text-slate-600 hover:text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleCreateProject}
-                disabled={creatingProject || !newProject.name?.trim()}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-              >
-                {creatingProject ? (
-                  <>
-                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                    Creating...
-                  </>
-                ) : (
-                  'Create Project'
-                )}
-              </button>
+            <div className="p-6 border-t border-slate-200">
+              <div className="flex justify-end space-x-3">
+                <button
+                  onClick={() => setShowCreateModal(false)}
+                  disabled={creatingProject}
+                  className="px-4 py-2 text-slate-600 hover:text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleCreateProject}
+                  disabled={creatingProject || !newProject.name?.trim() || !newProject.start_date || !newProject.end_date}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                >
+                  {creatingProject ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                      Creating...
+                    </>
+                  ) : (
+                    'Create Project'
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>

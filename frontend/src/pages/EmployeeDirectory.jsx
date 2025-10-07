@@ -327,6 +327,7 @@ const EmployeeDirectory = ({
         'Department': employee.department || 'N/A',
         'Role': employee.designation || employee.title || 'N/A',
         'Manager': employee.reporting_manager_name || 'N/A',
+        'Experience': formatExperience(employee.total_experience || employee.experience),
         'Billing Rate': employee.billing_rate_per_hour ? `$${employee.billing_rate_per_hour}/hr` : 'N/A',
         'Skills': 'N/A',
         'Projects': projectNames || 'N/A',
