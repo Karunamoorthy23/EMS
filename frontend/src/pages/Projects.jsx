@@ -982,7 +982,7 @@ const Projects = () => {
                         onChange={(e) => setFilters({...filters, status: e.target.value})}
                         className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                       >
-                        <option value="">All Statuses</option>
+                        <option value="">All Status</option>
                         <option value="Planning">Planning</option>
                         <option value="Active">Active</option>
                         <option value="Completed">Completed</option>
@@ -1070,7 +1070,7 @@ const Projects = () => {
                         onChange={(e) => setFilters({...filters, allocation_status: e.target.value})}
                         className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                       >
-                        <option value="">All Statuses</option>
+                        <option value="">All Status</option>
                         <option value="Available">Available</option>
                         <option value="Allocated">Allocated</option>
                       </select>
