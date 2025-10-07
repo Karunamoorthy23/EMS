@@ -124,6 +124,7 @@ def create_project():
             client=data.get('client'),
             spent_budget=data.get('spent_budget'),
             project_type=data.get('project_type'),
+            custom_project_type=data.get('custom_project_type'),
             practice=data.get('practice'),
             project_tab=data.get('project_tab', 'active')
         )

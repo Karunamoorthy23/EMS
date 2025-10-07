@@ -254,6 +254,7 @@ const Projects = () => {
     department: '',
     project_manager: '',
     project_type: '',
+    priority: '',
     // Forecast filters
     role: '',
     allocation_status: '',
@@ -320,8 +321,10 @@ const Projects = () => {
     spent_budget: 0,
     project_manager_id: null,
     project_type: '',
+    custom_project_type: '',
     practice: '',
-    practice_other: ''
+    practice_other: '',
+    priority: ''
   })
 
   // Fetch individual API with detailed error handling
@@ -1033,6 +1036,22 @@ const Projects = () => {
                       placeholder="All Practices"
                       searchPlaceholder="Filter practices..."
                     />
+
+                    {/* Priority Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Priority</label>
+                      <select 
+                        value={filters.priority}
+                        onChange={(e) => setFilters({...filters, priority: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Priorities</option>
+                        <option value="Low">Low</option>
+                        <option value="Medium">Medium</option>
+                        <option value="High">High</option>
+                        <option value="Urgent">Urgent</option>
+                      </select>
+                    </div>
                   </>
                 )}
 
@@ -1374,7 +1393,7 @@ const Projects = () => {
               <div className="mt-4 flex justify-end">
                 <button
                   onClick={() => setFilters({
-                    status: '', department: '', project_manager: '', project_type: '',
+                    status: '', department: '', project_manager: '', project_type: '', priority: '',
                     role: '', allocation_status: '', project: '',
                     resource_type: '', utilization: '', availability: '', skill_level: '',
                     time_period: '', efficiency: '', analysis_type: '', metric: '',

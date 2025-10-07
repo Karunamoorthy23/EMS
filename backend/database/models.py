@@ -178,6 +178,7 @@ class Project(db.Model):
     client = db.Column(db.String(100), nullable=True)  # Client/customer name
     spent_budget = db.Column(db.Numeric(12, 2), nullable=True)  # Amount already spent
     project_type = db.Column(db.String(50), nullable=True)  # Type of project
+    custom_project_type = db.Column(db.String(50), nullable=True)  # Custom project type for Customer Projects (Staff Augmented or SOW)
     practice = db.Column(db.String(255), nullable=True)  # Practice name
     project_tab = db.Column(db.String(20), nullable=False, default='active')  # active or archive
     
@@ -205,6 +206,7 @@ class Project(db.Model):
             'client': self.client,
             'spent_budget': float(self.spent_budget) if self.spent_budget else None,
             'project_type': self.project_type,
+            'custom_project_type': self.custom_project_type,
             'practice': self.practice,
             'project_tab': self.project_tab or 'active',
             'created_at': self.created_at.isoformat() if self.created_at else None,

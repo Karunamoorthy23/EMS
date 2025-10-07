@@ -20,6 +20,8 @@ const Skills = () => {
   const [certificatesFilter, setCertificatesFilter] = useState('All Certificates')
   const [certificateStatusFilter, setCertificateStatusFilter] = useState('All Statuses')
   const [columnFilter, setColumnFilter] = useState('All Columns')
+  const [skillsParentCategoryFilter, setSkillsParentCategoryFilter] = useState('All Categories')
+  const [certificateParentCategoryFilter, setCertificateParentCategoryFilter] = useState('All Categories')
   
   // Tab state
   const [activeTab, setActiveTab] = useState('skills-management')
@@ -812,6 +814,8 @@ const Skills = () => {
     setCertificatesFilter('All Certificates')
     setCertificateStatusFilter('All Statuses')
     setColumnFilter('All Columns')
+    setSkillsParentCategoryFilter('All Categories')
+    setCertificateParentCategoryFilter('All Categories')
     setSearchTerm('')
     setShowFilters(false)
   }
@@ -895,7 +899,41 @@ const Skills = () => {
       matchesSkillLevel = employeeHasSkillAtLevel
     }
     
-    return matchesSearch && matchesDepartment && matchesCertificate && matchesSkillLevel && matchesSelectedSkill && matchesSelectedCertificate && matchesCertificateStatus
+    // Filter by skills parent category - show employees who have skills under the selected parent category
+    let matchesSkillsParentCategory = true
+    if (skillsParentCategoryFilter !== 'All Categories') {
+      const employeeHasSkillInParentCategory = employeeSkills.some(es => {
+        const skill = skills.find(s => s.skill_id === es.skill_id)
+        if (!skill) return false
+        
+        // Handle "Others" category - skills without parent_skill or with empty parent_skill
+        if (skillsParentCategoryFilter === 'Others') {
+          return es.emp_id === employee.id && (!skill.parent_skill || skill.parent_skill.trim() === '')
+        }
+        
+        return es.emp_id === employee.id && skill.parent_skill === skillsParentCategoryFilter
+      })
+      matchesSkillsParentCategory = employeeHasSkillInParentCategory
+    }
+    
+    // Filter by certificate parent category - show employees who have certificates under the selected parent category
+    let matchesCertificateParentCategory = true
+    if (certificateParentCategoryFilter !== 'All Categories') {
+      const employeeHasCertificateInParentCategory = employeeCertificateAssignments.some(assignment => {
+        const certificate = certificates.find(cert => cert.certificate_id === assignment.certificate_id)
+        if (!certificate) return false
+        
+        // Handle "Others" category - certificates without certificate_category or with empty certificate_category
+        if (certificateParentCategoryFilter === 'Others') {
+          return assignment.emp_id === employee.id && (!certificate.certificate_category || certificate.certificate_category.trim() === '')
+        }
+        
+        return assignment.emp_id === employee.id && certificate.certificate_category === certificateParentCategoryFilter
+      })
+      matchesCertificateParentCategory = employeeHasCertificateInParentCategory
+    }
+    
+    return matchesSearch && matchesDepartment && matchesCertificate && matchesSkillLevel && matchesSelectedSkill && matchesSelectedCertificate && matchesCertificateStatus && matchesSkillsParentCategory && matchesCertificateParentCategory
   })
 
   // Filter skills based on category and skill level
@@ -1691,7 +1729,7 @@ const Skills = () => {
                 </div>
                 
                 {/* Filter Controls */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 relative" style={{ zIndex: 100000 }}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-8 gap-3 relative" style={{ zIndex: 100000 }}>
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">Department</label>
                     <select
@@ -1780,6 +1818,36 @@ const Skills = () => {
                       <option value="Soft Skills & Certificates">Soft Skills & Certificates</option>
                     </select>
                   </div>
+                  
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Skills Parent Category</label>
+                    <select
+                      value={skillsParentCategoryFilter}
+                      onChange={(e) => setSkillsParentCategoryFilter(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                    >
+                      <option value="All Categories">All Categories</option>
+                      {parentSkillCategories.map(category => (
+                        <option key={category} value={category}>{category}</option>
+                      ))}
+                      <option value="Others">Others</option>
+                    </select>
+                  </div>
+                  
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Certificate Parent Category</label>
+                    <select
+                      value={certificateParentCategoryFilter}
+                      onChange={(e) => setCertificateParentCategoryFilter(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                    >
+                      <option value="All Categories">All Categories</option>
+                      {parentCertificateCategories.map(category => (
+                        <option key={category} value={category}>{category}</option>
+                      ))}
+                      <option value="Others">Others</option>
+                    </select>
+                  </div>
                 </div>
                 
                 {/* Clear All Filters Button */}
@@ -1791,6 +1859,8 @@ const Skills = () => {
                   certificatesFilter !== 'All Certificates' ||
                   certificateStatusFilter !== 'All Statuses' ||
                   columnFilter !== 'All Columns' ||
+                  skillsParentCategoryFilter !== 'All Categories' ||
+                  certificateParentCategoryFilter !== 'All Categories' ||
                   searchTerm.trim()) && (
                   <div className="flex justify-end mt-4">
                     <button
@@ -1882,7 +1952,9 @@ const Skills = () => {
                   {/* Hard Skills Category Header */}
                   {(categoryFilter === 'All Categories' || categoryFilter === 'Hard Skill') && 
                    filteredSkills.filter(s => s.skill_category === 'Hard Skill').length > 0 && 
-                   (columnFilter === 'All Columns' || columnFilter === 'Hard Skills' || columnFilter === 'Hard & Soft Skills' || columnFilter === 'Hard Skills & Certificates') && (
+                   (columnFilter === 'All Columns' || columnFilter === 'Hard Skills' || columnFilter === 'Hard & Soft Skills' || columnFilter === 'Hard Skills & Certificates') &&
+                   // Only show header if there are skills to display (considering skill filter)
+                   (skillsFilter === 'All Skills' || filteredSkills.filter(s => s.skill_category === 'Hard Skill' && s.skill_name === skillsFilter).length > 0) && (
                     <>
                       <th 
                         className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200"
@@ -1907,20 +1979,28 @@ const Skills = () => {
                       </th>
                       
                       {/* Hard Skills Headers */}
-                      {accordionState.hardSkills && filteredSkills.filter(s => s.skill_category === 'Hard Skill').map(skill => (
-                        <th key={skill.skill_id} className="bg-slate-50 border border-slate-200 p-1 sm:p-2 text-center font-semibold text-slate-900 min-w-16 sm:min-w-24">
-                          <div className="text-xs sm:text-sm max-w-16 sm:max-w-24 overflow-hidden whitespace-nowrap hover:overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
-                            {skill.skill_name}
-                          </div>
-                        </th>
-                      ))}
+                      {accordionState.hardSkills && filteredSkills.filter(s => s.skill_category === 'Hard Skill').map(skill => {
+                        // If a specific skill is selected, only show that skill column
+                        if (skillsFilter !== 'All Skills' && skill.skill_name !== skillsFilter) {
+                          return null
+                        }
+                        return (
+                          <th key={skill.skill_id} className="bg-slate-50 border border-slate-200 p-1 sm:p-2 text-center font-semibold text-slate-900 min-w-16 sm:min-w-24">
+                            <div className="text-xs sm:text-sm max-w-16 sm:max-w-24 overflow-hidden whitespace-nowrap hover:overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
+                              {skill.skill_name}
+                            </div>
+                          </th>
+                        )
+                      })}
                     </>
                   )}
                   
                   {/* Soft Skills Category Header */}
                   {(categoryFilter === 'All Categories' || categoryFilter === 'Soft Skill') && 
                    filteredSkills.filter(s => s.skill_category === 'Soft Skill').length > 0 && 
-                   (columnFilter === 'All Columns' || columnFilter === 'Soft Skills' || columnFilter === 'Hard & Soft Skills' || columnFilter === 'Soft Skills & Certificates') && (
+                   (columnFilter === 'All Columns' || columnFilter === 'Soft Skills' || columnFilter === 'Hard & Soft Skills' || columnFilter === 'Soft Skills & Certificates') &&
+                   // Only show header if there are skills to display (considering skill filter)
+                   (skillsFilter === 'All Skills' || filteredSkills.filter(s => s.skill_category === 'Soft Skill' && s.skill_name === skillsFilter).length > 0) && (
                     <>
                       <th 
                         className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200"
@@ -1945,20 +2025,28 @@ const Skills = () => {
                       </th>
                       
                       {/* Soft Skills Headers */}
-                      {accordionState.softSkills && filteredSkills.filter(s => s.skill_category === 'Soft Skill').map(skill => (
-                        <th key={skill.skill_id} className="bg-slate-50 border border-slate-200 p-1 sm:p-2 text-center font-semibold text-slate-900 min-w-16 sm:min-w-24">
-                          <div className="text-xs sm:text-sm max-w-16 sm:max-w-24 overflow-hidden whitespace-nowrap hover:overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
-                            {skill.skill_name}
-                          </div>
-                        </th>
-                      ))}
+                      {accordionState.softSkills && filteredSkills.filter(s => s.skill_category === 'Soft Skill').map(skill => {
+                        // If a specific skill is selected, only show that skill column
+                        if (skillsFilter !== 'All Skills' && skill.skill_name !== skillsFilter) {
+                          return null
+                        }
+                        return (
+                          <th key={skill.skill_id} className="bg-slate-50 border border-slate-200 p-1 sm:p-2 text-center font-semibold text-slate-900 min-w-16 sm:min-w-24">
+                            <div className="text-xs sm:text-sm max-w-16 sm:max-w-24 overflow-hidden whitespace-nowrap hover:overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
+                              {skill.skill_name}
+                            </div>
+                          </th>
+                        )
+                      })}
                     </>
                   )}
                   
                   {/* Certificates List Category Header */}
                   {(categoryFilter === 'All Categories' || categoryFilter === 'Certification') && 
                    certificates.length > 0 && 
-                   (columnFilter === 'All Columns' || columnFilter === 'Certificates List' || columnFilter === 'Hard Skills & Certificates' || columnFilter === 'Soft Skills & Certificates') && (
+                   (columnFilter === 'All Columns' || columnFilter === 'Certificates List' || columnFilter === 'Hard Skills & Certificates' || columnFilter === 'Soft Skills & Certificates') &&
+                   // Only show header if there are certificates to display (considering certificate filter)
+                   (certificatesFilter === 'All Certificates' || certificates.filter(cert => cert.certificate_name === certificatesFilter).length > 0) && (
                     <>
                       <th 
                         className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200"
@@ -1983,13 +2071,19 @@ const Skills = () => {
                       </th>
                       
                       {/* Certificates List Headers */}
-                      {accordionState.certificatesList && certificates.map(certificate => (
-                        <th key={certificate.certificate_id} className="bg-slate-50 border border-slate-200 p-1 sm:p-2 text-center font-semibold text-slate-900 min-w-16 sm:min-w-24">
-                          <div className="text-xs sm:text-sm max-w-16 sm:max-w-24 overflow-hidden whitespace-nowrap hover:overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
-                            {certificate.certificate_name}
-                          </div>
-                        </th>
-                      ))}
+                      {accordionState.certificatesList && certificates.map(certificate => {
+                        // If a specific certificate is selected, only show that certificate column
+                        if (certificatesFilter !== 'All Certificates' && certificate.certificate_name !== certificatesFilter) {
+                          return null
+                        }
+                        return (
+                          <th key={certificate.certificate_id} className="bg-slate-50 border border-slate-200 p-1 sm:p-2 text-center font-semibold text-slate-900 min-w-16 sm:min-w-24">
+                            <div className="text-xs sm:text-sm max-w-16 sm:max-w-24 overflow-hidden whitespace-nowrap hover:overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
+                              {certificate.certificate_name}
+                            </div>
+                          </th>
+                        )
+                      })}
                     </>
                   )}
                   
@@ -2049,7 +2143,9 @@ const Skills = () => {
                     {/* Hard Skills Category Spacer */}
                     {(categoryFilter === 'All Categories' || categoryFilter === 'Hard Skill') && 
                      filteredSkills.filter(s => s.skill_category === 'Hard Skill').length > 0 && 
-                     (columnFilter === 'All Columns' || columnFilter === 'Hard Skills' || columnFilter === 'Hard & Soft Skills' || columnFilter === 'Hard Skills & Certificates') && (
+                     (columnFilter === 'All Columns' || columnFilter === 'Hard Skills' || columnFilter === 'Hard & Soft Skills' || columnFilter === 'Hard Skills & Certificates') &&
+                     // Only show spacer if there are skills to display (considering skill filter)
+                     (skillsFilter === 'All Skills' || filteredSkills.filter(s => s.skill_category === 'Hard Skill' && s.skill_name === skillsFilter).length > 0) && (
                       <td className="bg-slate-200 border border-slate-200"></td>
                     )}
                     
@@ -2058,6 +2154,10 @@ const Skills = () => {
                      accordionState.hardSkills && 
                      (columnFilter === 'All Columns' || columnFilter === 'Hard Skills' || columnFilter === 'Hard & Soft Skills' || columnFilter === 'Hard Skills & Certificates') &&
                      filteredSkills.filter(s => s.skill_category === 'Hard Skill').map(skill => {
+                      // If a specific skill is selected, only show that skill column
+                      if (skillsFilter !== 'All Skills' && skill.skill_name !== skillsFilter) {
+                        return null
+                      }
                       const employeeSkill = getEmployeeSkill(employee.id, skill.skill_id)
                       return (
                         <td 
@@ -2091,7 +2191,9 @@ const Skills = () => {
                     {/* Soft Skills Category Spacer */}
                     {(categoryFilter === 'All Categories' || categoryFilter === 'Soft Skill') && 
                      filteredSkills.filter(s => s.skill_category === 'Soft Skill').length > 0 && 
-                     (columnFilter === 'All Columns' || columnFilter === 'Soft Skills' || columnFilter === 'Hard & Soft Skills' || columnFilter === 'Soft Skills & Certificates') && (
+                     (columnFilter === 'All Columns' || columnFilter === 'Soft Skills' || columnFilter === 'Hard & Soft Skills' || columnFilter === 'Soft Skills & Certificates') &&
+                     // Only show spacer if there are skills to display (considering skill filter)
+                     (skillsFilter === 'All Skills' || filteredSkills.filter(s => s.skill_category === 'Soft Skill' && s.skill_name === skillsFilter).length > 0) && (
                       <td className="bg-slate-200 border border-slate-200"></td>
                     )}
                     
@@ -2100,6 +2202,10 @@ const Skills = () => {
                      accordionState.softSkills && 
                      (columnFilter === 'All Columns' || columnFilter === 'Soft Skills' || columnFilter === 'Hard & Soft Skills' || columnFilter === 'Soft Skills & Certificates') &&
                      filteredSkills.filter(s => s.skill_category === 'Soft Skill').map(skill => {
+                      // If a specific skill is selected, only show that skill column
+                      if (skillsFilter !== 'All Skills' && skill.skill_name !== skillsFilter) {
+                        return null
+                      }
                       const employeeSkill = getEmployeeSkill(employee.id, skill.skill_id)
                       return (
                         <td 
@@ -2133,7 +2239,9 @@ const Skills = () => {
                     {/* Certificates List Category Spacer */}
                     {(categoryFilter === 'All Categories' || categoryFilter === 'Certification') && 
                      certificates.length > 0 && 
-                     (columnFilter === 'All Columns' || columnFilter === 'Certificates List' || columnFilter === 'Hard Skills & Certificates' || columnFilter === 'Soft Skills & Certificates') && (
+                     (columnFilter === 'All Columns' || columnFilter === 'Certificates List' || columnFilter === 'Hard Skills & Certificates' || columnFilter === 'Soft Skills & Certificates') &&
+                     // Only show spacer if there are certificates to display (considering certificate filter)
+                     (certificatesFilter === 'All Certificates' || certificates.filter(cert => cert.certificate_name === certificatesFilter).length > 0) && (
                       <td className="bg-slate-200 border border-slate-200"></td>
                     )}
                     
@@ -2142,6 +2250,10 @@ const Skills = () => {
                      accordionState.certificatesList && 
                      (columnFilter === 'All Columns' || columnFilter === 'Certificates List' || columnFilter === 'Hard Skills & Certificates' || columnFilter === 'Soft Skills & Certificates') &&
                      certificates.map(certificate => {
+                      // If a specific certificate is selected, only show that certificate column
+                      if (certificatesFilter !== 'All Certificates' && certificate.certificate_name !== certificatesFilter) {
+                        return null
+                      }
                       const certificateStatus = getCertificateStatus(employee.id, certificate.certificate_id)
                       
                       return (
