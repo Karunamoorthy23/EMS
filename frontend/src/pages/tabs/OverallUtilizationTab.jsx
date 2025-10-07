@@ -315,6 +315,20 @@ const OverallUtilizationTab = memo(({
     return weekStart <= currentWeekEnd && weekEnd >= currentWeekStart
   }
 
+  // Helper function to get the start of a week (Sunday)
+  const getWeekStart = (date) => {
+    const weekStart = new Date(date)
+    weekStart.setDate(date.getDate() - date.getDay()) // Start of week (Sunday)
+    weekStart.setHours(0, 0, 0, 0) // Set to start of day to avoid timezone issues
+    return weekStart
+  }
+
+  // Helper function to get the start of the current week (Sunday)
+  const getCurrentWeekStart = () => {
+    const today = new Date()
+    return getWeekStart(today)
+  }
+
   // Generate timeline periods based on view type
   const generateTimelinePeriods = () => {
     const periods = []
@@ -1724,13 +1738,36 @@ const AllocationEditModal = ({
   const getWeekStart = (date) => {
     const weekStart = new Date(date)
     weekStart.setDate(date.getDate() - date.getDay())
+    weekStart.setHours(0, 0, 0, 0) // Set to start of day to avoid timezone issues
     return weekStart
   }
 
   const getWeekEnd = (date) => {
     const weekEnd = new Date(date)
     weekEnd.setDate(date.getDate() + (6 - date.getDay()))
+    weekEnd.setHours(23, 59, 59, 999) // Set to end of day
     return weekEnd
+  }
+
+  // Helper function to get the start of the current week (Sunday)
+  const getCurrentWeekStart = () => {
+    const today = new Date()
+    return getWeekStart(today)
+  }
+
+  // Check if the selected week is in the past
+  const isSelectedWeekInPast = () => {
+    if (!editingAllocation?.weekStart) return false
+    const currentWeekStart = getCurrentWeekStart()
+    const selectedWeekStart = getWeekStart(editingAllocation.weekStart)
+    
+    // Set time to 00:00:00 to avoid timezone issues
+    currentWeekStart.setHours(0, 0, 0, 0)
+    selectedWeekStart.setHours(0, 0, 0, 0)
+    
+    // Only consider weeks that are strictly before the current week as "past"
+    // The current week itself should be editable
+    return selectedWeekStart.getTime() < currentWeekStart.getTime()
   }
 
   const formatWeekDisplay = (weekStart) => {
@@ -3014,12 +3051,19 @@ const AllocationEditModal = ({
 
   // Handle new allocation creation (unified view)
   if (editingAllocation.isNewAllocation) {
-    // Get all active allocations for this employee, excluding deleted ones
-    const employeeAllocations = weeklyAllocations.filter(allocation => 
-      allocation.employee_id === editingAllocation.employeeId && 
-      allocation.status === 'Active' &&
-      !deletedAllocationIds.has(allocation.id)
-    )
+    // Get current week start for filtering
+    const currentWeekStart = getCurrentWeekStart()
+    
+    // Get all active allocations for this employee, excluding deleted ones and past allocations
+    const employeeAllocations = weeklyAllocations.filter(allocation => {
+      const allocationEndDate = new Date(allocation.end_date)
+      const allocationEndWeekStart = getWeekStart(allocationEndDate)
+      
+      return allocation.employee_id === editingAllocation.employeeId && 
+        allocation.status === 'Active' &&
+        !deletedAllocationIds.has(allocation.id) &&
+        allocationEndWeekStart >= currentWeekStart // Only show allocations that end in current week or later
+    })
 
     return (
       <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -3465,6 +3509,18 @@ const AllocationEditModal = ({
         {/* Current Allocations */}
         <div className="mb-6">
           <h4 className="text-lg font-medium text-slate-900 mb-4">Allocations for This Week</h4>
+          {isSelectedWeekInPast() && (
+            <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+              <div className="flex items-center gap-2">
+                <svg className="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"/>
+                </svg>
+                <p className="text-sm text-amber-800">
+                  <strong>Historical Week:</strong> This week is in the past. Edit and delete options are disabled to preserve historical data.
+                </p>
+              </div>
+            </div>
+          )}
           <p className="text-sm text-slate-600 mb-4">
             Showing the latest allocation for each project that applies to the selected week. Multiple allocations for the same project are consolidated to show only the most recent one.
           </p>
@@ -3482,6 +3538,7 @@ const AllocationEditModal = ({
                   setDeleteConfirmation={setDeleteConfirmation}
                   isDeletingAllocation={isDeletingAllocation}
                   setIsDeletingAllocation={setIsDeletingAllocation}
+                  isWeekInPast={isSelectedWeekInPast()}
                 />
               ))}
               
@@ -3523,6 +3580,7 @@ const AllocationEditModal = ({
       </div>
 
         {/* Add New Allocation */}
+        {!isSelectedWeekInPast() && (
         <div className="mb-6">
           <h4 className="text-lg font-medium text-slate-900 mb-4">Add New Allocation for This Week</h4>
           <p className="text-sm text-slate-600 mb-4">
@@ -3623,6 +3681,7 @@ const AllocationEditModal = ({
             </div>
             </div>
           </div>
+        )}
           
         {/* Modal Actions */}
         <div className="flex justify-end space-x-3">
@@ -3652,7 +3711,7 @@ const AllocationEditModal = ({
 }
 
 // AllocationEditCard Component
-const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, setDeleteConfirmation, isDeletingAllocation, setIsDeletingAllocation }) => {
+const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, setDeleteConfirmation, isDeletingAllocation, setIsDeletingAllocation, isWeekInPast = false }) => {
   const [isEditing, setIsEditing] = useState(false)
   const [editData, setEditData] = useState({
     project_id: allocation.project_id,
@@ -3768,51 +3827,53 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, s
               </div>
             )}
           </div>
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => setIsEditing(true)}
-              className="text-blue-600 hover:text-blue-800 transition-colors"
-              title="Edit allocation"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
-              </svg>
-            </button>
-            <button
-              onClick={() => {
-                // Show delete confirmation popup instead of alert
-                setDeleteConfirmation({
-                  onConfirm: async () => {
-                    setIsDeletingAllocation(true)
-                    try {
-                      await onRemove(allocation.id)
-                      // Close the confirmation popup after successful deletion
-                      setDeleteConfirmation(null)
-                    } catch (error) {
-                      // Close the popup even on error
-                      setDeleteConfirmation(null)
-                    } finally {
-                      setIsDeletingAllocation(false)
-                    }
-                  }
-                })
-              }}
-              disabled={isDeletingAllocation}
-              className="text-red-600 hover:text-red-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
-              title="Remove allocation for this week"
-            >
-              {isDeletingAllocation ? (
-                <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-              ) : (
+          {!isWeekInPast && (
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={() => setIsEditing(true)}
+                className="text-blue-600 hover:text-blue-800 transition-colors"
+                title="Edit allocation"
+              >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                 </svg>
-              )}
-            </button>
-          </div>
+              </button>
+              <button
+                onClick={() => {
+                  // Show delete confirmation popup instead of alert
+                  setDeleteConfirmation({
+                    onConfirm: async () => {
+                      setIsDeletingAllocation(true)
+                      try {
+                        await onRemove(allocation.id)
+                        // Close the confirmation popup after successful deletion
+                        setDeleteConfirmation(null)
+                      } catch (error) {
+                        // Close the popup even on error
+                        setDeleteConfirmation(null)
+                      } finally {
+                        setIsDeletingAllocation(false)
+                      }
+                    }
+                  })
+                }}
+                disabled={isDeletingAllocation}
+                className="text-red-600 hover:text-red-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                title="Remove allocation for this week"
+              >
+                {isDeletingAllocation ? (
+                  <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                ) : (
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                  </svg>
+                )}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -3918,12 +3979,14 @@ const CurrentAllocationsEditModal = ({
   const getWeekStart = (date) => {
     const weekStart = new Date(date)
     weekStart.setDate(date.getDate() - date.getDay())
+    weekStart.setHours(0, 0, 0, 0) // Set to start of day to avoid timezone issues
     return weekStart
   }
 
   const getWeekEnd = (date) => {
     const weekEnd = new Date(date)
     weekEnd.setDate(date.getDate() + (6 - date.getDay()))
+    weekEnd.setHours(23, 59, 59, 999) // Set to end of day
     return weekEnd
   }
 
@@ -4006,9 +4069,16 @@ const CurrentAllocationsEditModal = ({
   // Check if a week is in the past (before current week)
   const isWeekInPast = (weekStart) => {
     const currentWeekStart = getCurrentWeekStart()
+    
+    // Set time to 00:00:00 to avoid timezone issues
+    const normalizedWeekStart = new Date(weekStart)
+    const normalizedCurrentWeekStart = new Date(currentWeekStart)
+    normalizedWeekStart.setHours(0, 0, 0, 0)
+    normalizedCurrentWeekStart.setHours(0, 0, 0, 0)
+    
     // Only consider weeks that are strictly before the current week as "past"
     // The current week itself should be selectable
-    return weekStart.getTime() < currentWeekStart.getTime()
+    return normalizedWeekStart.getTime() < normalizedCurrentWeekStart.getTime()
   }
 
   // Check if the allocation spans past weeks
