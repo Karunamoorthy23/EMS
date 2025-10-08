@@ -1,4 +1,4 @@
-import React, { useState, useEffect, memo } from 'react'
+import React, { useState, useEffect, memo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getCookie } from '../../utils/helpers.js'
@@ -22,9 +22,147 @@ const animationStyles = `
   }
 `
 
+// SearchableDropdown Component
+const SearchableDropdown = ({ 
+  options, 
+  value, 
+  onChange, 
+  placeholder = "Search...", 
+  className = "",
+  disabled = false
+}) => {
+  const [isOpen, setIsOpen] = useState(false)
+  const [searchTerm, setSearchTerm] = useState('')
+  const [filteredOptions, setFilteredOptions] = useState(options)
+  const dropdownRef = useRef(null)
+  const inputRef = useRef(null)
+
+  // Filter options based on search term
+  useEffect(() => {
+    if (!Array.isArray(options)) {
+      setFilteredOptions([])
+      return
+    }
+    
+    if (searchTerm.trim() === '') {
+      setFilteredOptions(options)
+    } else {
+      const filtered = options.filter(option => {
+        if (!option || typeof option !== 'object') return false
+        const label = option.label || ''
+        const value = option.value !== undefined ? String(option.value) : ''
+        return label.toLowerCase().includes(searchTerm.toLowerCase()) ||
+               value.toLowerCase().includes(searchTerm.toLowerCase())
+      })
+      setFilteredOptions(filtered)
+    }
+  }, [searchTerm, options])
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsOpen(false)
+        setSearchTerm('')
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  // Handle option selection
+  const handleOptionSelect = (option) => {
+    onChange(option.value)
+    setIsOpen(false)
+    setSearchTerm('')
+  }
+
+  // Handle input focus
+  const handleInputFocus = () => {
+    setIsOpen(true)
+    if (inputRef.current) {
+      inputRef.current.focus()
+    }
+  }
+
+  // Handle input change
+  const handleInputChange = (e) => {
+    setSearchTerm(e.target.value)
+    if (!isOpen) {
+      setIsOpen(true)
+    }
+  }
+
+  // Get display value
+  const getDisplayValue = () => {
+    if (value && Array.isArray(options)) {
+      const selectedOption = options.find(option => option && option.value === value)
+      return selectedOption ? selectedOption.label || '' : ''
+    }
+    return searchTerm
+  }
+
+  return (
+    <div className={`relative ${className}`} ref={dropdownRef}>
+      <div className="relative">
+        <input
+          ref={inputRef}
+          type="text"
+          value={getDisplayValue()}
+          onChange={handleInputChange}
+          onFocus={handleInputFocus}
+          placeholder={placeholder}
+          disabled={disabled}
+          className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+            disabled ? 'bg-slate-100 cursor-not-allowed' : ''
+          }`}
+        />
+        <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
+          <svg 
+            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
+            fill="none" 
+            stroke="currentColor" 
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </div>
+      </div>
+
+      {/* Dropdown */}
+      {isOpen && (
+        <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-hidden">
+          <div className="max-h-60 overflow-y-auto">
+            {!Array.isArray(filteredOptions) || filteredOptions.length === 0 ? (
+              <div className="px-3 py-2 text-sm text-slate-500">No options found</div>
+            ) : (
+              filteredOptions.map((option, index) => {
+                if (!option || typeof option !== 'object') return null
+                return (
+                  <button
+                    key={option.value || index}
+                    onClick={() => handleOptionSelect(option)}
+                    className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-100 transition-colors ${
+                      value === option.value ? 'bg-blue-50 text-blue-600' : 'text-slate-900'
+                    }`}
+                  >
+                    {option.label || 'Unknown'}
+                  </button>
+                )
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const ProjectsTab = memo(({ 
   projects, 
   employees,
+  customers,
   weeklyAllocations,
   loading, 
   error, 
@@ -491,6 +629,12 @@ const ProjectsTab = memo(({
       return
     }
 
+    // Validate that if project type is "Customer Projects", customer_id must be provided
+    if (newProject.project_type === 'Customer Projects' && !newProject.customer_id) {
+      alert('Customer name is required for Customer Projects')
+      return
+    }
+
     const token = getCookie(TOKEN)
     if (!token) {
       console.error('Authentication token not found')
@@ -512,6 +656,7 @@ const ProjectsTab = memo(({
         project_manager_id: newProject.project_manager_id || null,
         project_type: newProject.project_type || null,
         custom_project_type: newProject.custom_project_type || null,
+        customer_id: newProject.customer_id || null,
         practice: newProject.practice === 'Others' ? newProject.practice_other : newProject.practice || null,
         priority: newProject.priority || 'Medium', // Default to Medium if no priority selected
         project_tab: 'active' // New projects are always created as active
@@ -547,6 +692,7 @@ const ProjectsTab = memo(({
         project_manager_id: null,
         project_type: '',
         custom_project_type: '',
+        customer_id: null,
         practice: '',
         practice_other: '',
         priority: ''
@@ -1424,20 +1570,40 @@ const ProjectsTab = memo(({
                   </select>
                 </div>
                 {newProject.project_type === 'Customer Projects' && (
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      Custom Project Type <span className="text-slate-400 text-sm">(Optional)</span>
-                    </label>
-                    <select
-                      value={newProject.custom_project_type || ''}
-                      onChange={(e) => setNewProject({...newProject, custom_project_type: e.target.value})}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    >
-                      <option value="">Select Custom Project Type (Optional)</option>
-                      <option value="Staff Augmented">Staff Augmented</option>
-                      <option value="SOW">SOW</option>
-                    </select>
-                  </div>
+                  <>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">
+                        Customer Name <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        value={newProject.customer_id || ''}
+                        onChange={(e) => setNewProject({...newProject, customer_id: e.target.value ? parseInt(e.target.value) : null})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        required
+                      >
+                        <option value="">Select Customer</option>
+                        {customers.map(customer => (
+                          <option key={customer.id} value={customer.id}>
+                            {customer.name} - {customer.email}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">
+                        Custom Project Type <span className="text-slate-400 text-sm">(Optional)</span>
+                      </label>
+                      <select
+                        value={newProject.custom_project_type || ''}
+                        onChange={(e) => setNewProject({...newProject, custom_project_type: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="">Select Custom Project Type (Optional)</option>
+                        <option value="Staff Augmented">Staff Augmented</option>
+                        <option value="SOW">SOW</option>
+                      </select>
+                    </div>
+                  </>
                 )}
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
@@ -1584,7 +1750,7 @@ const ProjectsTab = memo(({
                 </button>
                 <button
                   onClick={handleCreateProject}
-                  disabled={creatingProject || !newProject.name?.trim() || !newProject.start_date || !newProject.end_date || !newProject.practice || (newProject.practice === 'Others' && !newProject.practice_other?.trim())}
+                  disabled={creatingProject || !newProject.name?.trim() || !newProject.start_date || !newProject.end_date || !newProject.practice || (newProject.practice === 'Others' && !newProject.practice_other?.trim()) || (newProject.project_type === 'Customer Projects' && !newProject.customer_id)}
                   className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                 >
                   {creatingProject ? (
@@ -1786,18 +1952,19 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Project Manager</label>
-            <select
+            <SearchableDropdown
+              options={[
+                { value: '', label: 'Select Project Manager' },
+                ...(Array.isArray(employees) ? employees.map(employee => ({
+                  value: employee.id,
+                  label: `${employee.first_name || ''} ${employee.last_name || ''} - ${employee.designation || 'N/A'}`
+                })) : [])
+              ]}
               value={editData.project_manager_id || ''}
-              onChange={(e) => setEditData({...editData, project_manager_id: e.target.value ? parseInt(e.target.value) : null})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="">Select Project Manager</option>
-              {employees.map(employee => (
-                <option key={employee.id} value={employee.id}>
-                  {employee.first_name} {employee.last_name} - {employee.designation}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => setEditData({...editData, project_manager_id: value ? parseInt(value) : null})}
+              placeholder="Search for project manager..."
+              className="w-full"
+            />
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Project Type</label>

@@ -423,6 +423,12 @@ const ProjectDetails = () => {
                       <div className="w-32 text-sm font-medium text-slate-600">Type</div>
                       <div className="text-sm text-slate-900">{project.project_type || 'N/A'}</div>
                     </div>
+                    {project.project_type === 'Customer Projects' && project.custom_project_type && (
+                      <div className="flex">
+                        <div className="w-32 text-sm font-medium text-slate-600">Customer Type</div>
+                        <div className="text-sm text-slate-900">{project.custom_project_type}</div>
+                      </div>
+                    )}
                     <div className="flex">
                       <div className="w-32 text-sm font-medium text-slate-600">Practice</div>
                       <div className="text-sm text-slate-900">{project.practice || 'N/A'}</div>

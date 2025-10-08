@@ -1,0 +1,206 @@
+"""
+Customer management routes
+"""
+from flask import Blueprint, request, jsonify
+from flask_jwt_extended import jwt_required, get_jwt_identity
+import logging
+from database.models import db, Customer, Project
+from datetime import datetime
+
+logger = logging.getLogger(__name__)
+customer_bp = Blueprint('customers', __name__)
+
+@customer_bp.route('', methods=['GET'])
+@jwt_required()
+def get_customers():
+    """Get all customers with their project counts"""
+    try:
+        customers = Customer.query.all()
+        
+        # Get project counts for each customer
+        customers_with_counts = []
+        for customer in customers:
+            customer_dict = customer.to_dict()
+            project_count = Project.query.filter_by(customer_id=customer.id).count()
+            customer_dict['project_count'] = project_count
+            customers_with_counts.append(customer_dict)
+        
+        return jsonify({
+            'customers': customers_with_counts,
+            'total': len(customers_with_counts)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching customers: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching customers',
+            'code': 'FETCH_ERROR'
+        }), 500
+
+@customer_bp.route('/<int:customer_id>', methods=['GET'])
+@jwt_required()
+def get_customer(customer_id):
+    """Get a specific customer with their projects"""
+    try:
+        customer = Customer.query.get_or_404(customer_id)
+        customer_dict = customer.to_dict()
+        
+        # Get projects for this customer
+        projects = Project.query.filter_by(customer_id=customer_id).all()
+        customer_dict['projects'] = [project.to_dict() for project in projects]
+        customer_dict['project_count'] = len(projects)
+        
+        return jsonify({
+            'customer': customer_dict
+        })
+    except Exception as e:
+        logger.error(f'Error fetching customer {customer_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching customer',
+            'code': 'FETCH_ERROR'
+        }), 500
+
+@customer_bp.route('', methods=['POST'])
+@jwt_required()
+def create_customer():
+    """Create a new customer"""
+    try:
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({
+                'error': 'No data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Validate required fields
+        required_fields = ['name', 'email']
+        for field in required_fields:
+            if not data.get(field):
+                return jsonify({
+                    'error': f'{field} is required',
+                    'code': 'MISSING_REQUIRED_FIELD'
+                }), 400
+        
+        # Check if customer with same email already exists
+        existing_customer = Customer.query.filter_by(email=data['email']).first()
+        if existing_customer:
+            return jsonify({
+                'error': 'Customer with this email already exists',
+                'code': 'CUSTOMER_EXISTS'
+            }), 400
+        
+        # Create customer
+        customer = Customer(
+            name=data['name'],
+            email=data['email'],
+            phone=data.get('phone'),
+            description=data.get('description')
+        )
+        
+        db.session.add(customer)
+        db.session.commit()
+        
+        logger.info(f'Customer {customer.id} created successfully')
+        
+        return jsonify({
+            'message': 'Customer created successfully',
+            'customer': customer.to_dict()
+        }), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error creating customer: {str(e)}')
+        return jsonify({
+            'error': 'Error creating customer',
+            'code': 'CREATE_ERROR'
+        }), 500
+
+@customer_bp.route('/<int:customer_id>', methods=['PUT'])
+@jwt_required()
+def update_customer(customer_id):
+    """Update a customer"""
+    try:
+        customer = Customer.query.get_or_404(customer_id)
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({
+                'error': 'No data provided',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Update fields
+        if 'name' in data:
+            customer.name = data['name']
+        if 'email' in data:
+            # Check if email is already taken by another customer
+            existing_customer = Customer.query.filter_by(email=data['email']).first()
+            if existing_customer and existing_customer.id != customer_id:
+                return jsonify({
+                    'error': 'Email already taken by another customer',
+                    'code': 'EMAIL_EXISTS'
+                }), 400
+            customer.email = data['email']
+        if 'phone' in data:
+            customer.phone = data['phone']
+        if 'description' in data:
+            customer.description = data['description']
+        
+        customer.updated_at = datetime.utcnow()
+        db.session.commit()
+        
+        logger.info(f'Customer {customer_id} updated successfully')
+        
+        return jsonify({
+            'message': 'Customer updated successfully',
+            'customer': customer.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error updating customer {customer_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error updating customer',
+            'code': 'UPDATE_ERROR'
+        }), 500
+
+@customer_bp.route('/<int:customer_id>', methods=['DELETE'])
+@jwt_required()
+def delete_customer(customer_id):
+    """Delete a customer and their projects"""
+    try:
+        customer = Customer.query.get_or_404(customer_id)
+        
+        # Check if customer has any live projects (not completed or cancelled)
+        live_projects = Project.query.filter(
+            Project.customer_id == customer_id,
+            Project.status.in_(['Planning', 'Active', 'On Hold'])
+        ).count()
+        
+        if live_projects > 0:
+            return jsonify({
+                'error': f'Cannot delete customer. Customer has {live_projects} live project(s). Please complete or cancel all projects before deleting the customer.',
+                'code': 'HAS_LIVE_PROJECTS',
+                'live_projects_count': live_projects
+            }), 400
+        
+        # Delete all projects for this customer first
+        Project.query.filter_by(customer_id=customer_id).delete()
+        
+        # Delete the customer
+        db.session.delete(customer)
+        db.session.commit()
+        
+        logger.info(f'Customer {customer_id} and their projects deleted successfully')
+        
+        return jsonify({
+            'message': 'Customer and their projects deleted successfully'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error deleting customer {customer_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error deleting customer',
+            'code': 'DELETE_ERROR'
+        }), 500

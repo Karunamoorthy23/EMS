@@ -80,6 +80,16 @@ const Header = () => {
             >
               Skills
             </Link>
+            <Link 
+              to="/customer-projects" 
+              className={`font-medium transition-colors ${
+                isActive('/customer-projects') 
+                  ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Customer Projects
+            </Link>
           </nav>
           
           {/* Right side - Activity Bell and User Menu */}

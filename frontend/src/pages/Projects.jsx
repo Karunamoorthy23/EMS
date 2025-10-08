@@ -298,6 +298,7 @@ const Projects = () => {
   // Shared state for all tabs
   const [projects, setProjects] = useState([])
   const [employees, setEmployees] = useState([])
+  const [customers, setCustomers] = useState([])
   const [weeklyAllocations, setWeeklyAllocations] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -322,6 +323,7 @@ const Projects = () => {
     project_manager_id: null,
     project_type: '',
     custom_project_type: '',
+    customer_id: null,
     practice: '',
     practice_other: '',
     priority: ''
@@ -388,9 +390,10 @@ const Projects = () => {
       const baseUrl = getApiBaseUrl()
       
       // Fetch all APIs independently to allow partial success
-      const [projectsResult, employeesResult, allocationsResult] = await Promise.all([
+      const [projectsResult, employeesResult, customersResult, allocationsResult] = await Promise.all([
         fetchWithErrorHandling(`${baseUrl}/api/projects`, 'Projects', token),
         fetchWithErrorHandling(`${baseUrl}/api/employees`, 'Employees', token),
+        fetchWithErrorHandling(`${baseUrl}/api/customers`, 'Customers', token),
         fetchWithErrorHandling(`${baseUrl}/api/allocations`, 'Allocations', token)
       ])
       
@@ -412,6 +415,14 @@ const Projects = () => {
       } else {
         warnings.push(`Employees: ${employeesResult.error}`)
         setEmployees([]) // Set empty array as fallback
+      }
+      
+      // Handle Customers data
+      if (customersResult.success) {
+        setCustomers(customersResult.data.customers || [])
+      } else {
+        warnings.push(`Customers: ${customersResult.error}`)
+        setCustomers([]) // Set empty array as fallback
       }
       
       // Handle Allocations data (most likely to fail based on error)
@@ -524,6 +535,7 @@ const Projects = () => {
     // Data (read-only for child components)
     projects,
     employees,
+    customers,
     weeklyAllocations,
     
     // UI State
@@ -564,7 +576,7 @@ const Projects = () => {
     isAuthenticated,
     fetchProjects: fetchAllData // Use the main data fetcher
   }), [
-    projects, employees, weeklyAllocations, searchTerm, statusFilter, expandedProjects,
+    projects, employees, customers, weeklyAllocations, searchTerm, statusFilter, expandedProjects,
     showFilters, filters, showCreateModal, editingProject, selectedProject, newProject,
     projectTeamMembers, loading, error, forecastLoading, forecastError, expandedDepartments,
     editingAllocation, isAuthenticated, fetchAllData
