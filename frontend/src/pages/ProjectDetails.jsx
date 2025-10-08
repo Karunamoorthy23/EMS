@@ -722,7 +722,7 @@ const ProjectDetails = () => {
 // Edit Project Modal Component
 const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employees }) => {
   // Define the predefined practice options
-  const predefinedPractices = ['Digital', 'Elastic', 'Data Engineering', 'ML', 'Agents']
+  const predefinedPractices = ['Digital', 'Elastic', 'Data Engineering', 'ML', 'Agents', 'Looker', 'Infra', 'GenAI', 'Cloud']
   
   // Check if the current practice is in the predefined list
   const isCustomPractice = project.practice && !predefinedPractices.includes(project.practice)
@@ -895,6 +895,10 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
               <option value="Data Engineering">Data Engineering</option>
               <option value="ML">ML</option>
               <option value="Agents">Agents</option>
+              <option value="Looker">Looker</option>
+              <option value="Infra">Infra</option>
+              <option value="GenAI">GenAI</option>
+              <option value="Cloud">Cloud</option>
               <option value="Others">Others</option>
             </select>
             {editData.practice === 'Others' && (
