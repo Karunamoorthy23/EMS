@@ -170,8 +170,11 @@ def update_project(project_id):
                 'code': 'NO_DATA'
             }), 400
         
+        # Debug logging
+        logger.info(f'Updating project {project_id} with data: {data}')
+        
         # Check if project manager exists (if provided)
-        if data.get('project_manager_id'):
+        if data.get('project_manager_id') and data.get('project_manager_id') != '' and data.get('project_manager_id') is not None:
             project_manager = Employee.query.get(data['project_manager_id'])
             if not project_manager:
                 return jsonify({
@@ -200,8 +203,11 @@ def update_project(project_id):
     except Exception as e:
         db.session.rollback()
         logger.error(f'Error updating project {project_id}: {str(e)}')
+        logger.error(f'Exception type: {type(e).__name__}')
+        import traceback
+        logger.error(f'Traceback: {traceback.format_exc()}')
         return jsonify({
-            'error': 'Error updating project',
+            'error': f'Error updating project: {str(e)}',
             'code': 'UPDATE_ERROR'
         }), 500
 
