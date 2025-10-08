@@ -1748,9 +1748,12 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg p-6 w-full max-w-md">
-        <h3 className="text-lg font-semibold mb-4">Edit Project</h3>
-        <div className="space-y-4">
+      <div className="bg-white rounded-lg w-full max-w-lg max-h-[70vh] flex flex-col">
+        <div className="p-6 border-b border-slate-200">
+          <h3 className="text-lg font-semibold">Edit Project</h3>
+        </div>
+        <div className="flex-1 overflow-y-auto p-6">
+          <div className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Project Name</label>
             <input
@@ -1936,29 +1939,32 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
               />
             </div>
           </div>
+          </div>
         </div>
-        <div className="flex justify-end space-x-3 mt-6">
-          <button
-            onClick={onCancel}
-            disabled={updatingProject}
-            className="px-4 py-2 text-slate-600 hover:text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={updatingProject}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-          >
-            {updatingProject ? (
-              <>
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                Saving...
-              </>
-            ) : (
-              'Save Changes'
-            )}
-          </button>
+        <div className="p-6 border-t border-slate-200">
+          <div className="flex justify-end space-x-3">
+            <button
+              onClick={onCancel}
+              disabled={updatingProject}
+              className="px-4 py-2 text-slate-600 hover:text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSave}
+              disabled={updatingProject}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            >
+              {updatingProject ? (
+                <>
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                  Saving...
+                </>
+              ) : (
+                'Save Changes'
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </div>
