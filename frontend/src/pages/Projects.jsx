@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import Header from '../components/Header.jsx'
 import ResourceAllocationMatrix from '../components/ResourceAllocationMatrix.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
+import SavedFiltersManager from '../components/SavedFiltersManager.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
@@ -1387,6 +1388,8 @@ const Projects = () => {
                     />
                   </>
                 )}
+                
+                {/* Analytics and forecast filters still go here... */}
 
                 {currentView === 'analytics' && (
                   <>
@@ -1472,6 +1475,34 @@ const Projects = () => {
                   </>
                 )}
               </div>
+
+              {/* Saved Filters Manager - Only show for utilization view */}
+              {currentView === 'utilization' && (
+                <div className="mt-6 pt-4 border-t border-slate-300">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-sm font-semibold text-slate-900">Custom Filter Presets</h3>
+                  </div>
+                  <SavedFiltersManager
+                    currentFilters={{
+                      selected_departments: filters.selected_departments,
+                      selected_roles: filters.selected_roles,
+                      allocation_status: filters.allocation_status,
+                      selected_projects: filters.selected_projects,
+                      utilization_percentage: filters.utilization_percentage,
+                      selected_project_types: filters.selected_project_types,
+                      selected_practices_utilization: filters.selected_practices_utilization,
+                      selected_locations: filters.selected_locations
+                    }}
+                    onApplyFilter={(savedFilters) => {
+                      setFilters({
+                        ...filters,
+                        ...savedFilters
+                      })
+                    }}
+                    pageContext="overall_utilization"
+                  />
+                </div>
+              )}
 
               {/* Clear Filters Button */}
               <div className="mt-4 flex justify-end">
