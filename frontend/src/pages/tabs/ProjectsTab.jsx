@@ -65,6 +65,10 @@ const ProjectsTab = memo(({
   const [showContextMenu, setShowContextMenu] = useState(false)
   const [contextMenuPosition, setContextMenuPosition] = useState({ x: 0, y: 0 })
   const [contextMenuProject, setContextMenuProject] = useState(null)
+  
+  // State for project manager search
+  const [projectManagerSearchTerm, setProjectManagerSearchTerm] = useState('')
+  const [showProjectManagerDropdown, setShowProjectManagerDropdown] = useState(false)
 
   // Calculate average utilization for a project
   const calculateProjectAvgUtilization = (projectId) => {
@@ -547,6 +551,8 @@ const ProjectsTab = memo(({
         practice_other: '',
         priority: ''
       })
+      setProjectManagerSearchTerm('')
+      setShowProjectManagerDropdown(false)
       setShowCreateModal(false)
       
       // Refresh projects data without page refresh
@@ -786,6 +792,58 @@ const ProjectsTab = memo(({
     }
   }, [showContextMenu])
 
+  // Helper function to get employee name
+  const getEmployeeName = (employeeId) => {
+    const employee = employees.find(emp => emp.id === employeeId)
+    return employee ? `${employee.first_name} ${employee.last_name}` : 'Unknown Employee'
+  }
+
+  // Filter employees based on search term
+  const getFilteredEmployees = () => {
+    if (!projectManagerSearchTerm.trim()) {
+      return employees
+    }
+    return employees.filter(employee => 
+      `${employee.first_name} ${employee.last_name}`.toLowerCase().includes(projectManagerSearchTerm.toLowerCase()) ||
+      employee.designation.toLowerCase().includes(projectManagerSearchTerm.toLowerCase())
+    )
+  }
+
+  // Handle project manager selection
+  const handleProjectManagerSelect = (employeeId) => {
+    setNewProject({...newProject, project_manager_id: employeeId})
+    setProjectManagerSearchTerm('')
+    setShowProjectManagerDropdown(false)
+  }
+
+  // Handle project manager search input change
+  const handleProjectManagerSearchChange = (value) => {
+    setProjectManagerSearchTerm(value)
+    setShowProjectManagerDropdown(true)
+    // Clear project manager selection if search doesn't match current selection
+    if (newProject.project_manager_id) {
+      const selectedEmployee = employees.find(emp => emp.id === newProject.project_manager_id)
+      if (!selectedEmployee || !`${selectedEmployee.first_name} ${selectedEmployee.last_name}`.toLowerCase().includes(value.toLowerCase())) {
+        setNewProject({...newProject, project_manager_id: null})
+      }
+    }
+  }
+
+  // Handle click outside for project manager dropdown
+  const handleProjectManagerClickOutside = (e) => {
+    if (showProjectManagerDropdown && !e.target.closest('.project-manager-dropdown-container')) {
+      setShowProjectManagerDropdown(false)
+    }
+  }
+
+  // Add click outside listener for project manager dropdown
+  useEffect(() => {
+    if (showProjectManagerDropdown) {
+      document.addEventListener('click', handleProjectManagerClickOutside)
+      return () => document.removeEventListener('click', handleProjectManagerClickOutside)
+    }
+  }, [showProjectManagerDropdown])
+
 
 
   // Filter projects based on search term, status, additional filters, and project tab
@@ -933,7 +991,11 @@ const ProjectsTab = memo(({
           </div>
           
           <button
-            onClick={() => setShowCreateModal(true)}
+            onClick={() => {
+              setShowCreateModal(true)
+              setProjectManagerSearchTerm('')
+              setShowProjectManagerDropdown(false)
+            }}
             disabled={creatingProject || updatingProject || deletingProject || movingProject}
             className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
@@ -1244,7 +1306,11 @@ const ProjectsTab = memo(({
             </p>
             {!searchTerm && statusFilter === 'All' && activeTab === 'active' && (
               <button
-                onClick={() => setShowCreateModal(true)}
+                onClick={() => {
+                  setShowCreateModal(true)
+                  setProjectManagerSearchTerm('')
+                  setShowProjectManagerDropdown(false)
+                }}
                 className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
               >
                 Create Project
@@ -1306,18 +1372,39 @@ const ProjectsTab = memo(({
                   <label className="block text-sm font-medium text-slate-700 mb-1">
                     Project Manager <span className="text-slate-400 text-sm">(Optional)</span>
                   </label>
-                  <select
-                    value={newProject.project_manager_id || ''}
-                    onChange={(e) => setNewProject({...newProject, project_manager_id: e.target.value ? parseInt(e.target.value) : null})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">Select Project Manager (Optional)</option>
-                    {employees.map(employee => (
-                      <option key={employee.id} value={employee.id}>
-                        {employee.first_name} {employee.last_name} - {employee.designation}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="relative project-manager-dropdown-container">
+                    <input
+                      type="text"
+                      value={projectManagerSearchTerm || (newProject.project_manager_id ? getEmployeeName(newProject.project_manager_id) : '')}
+                      onChange={(e) => handleProjectManagerSearchChange(e.target.value)}
+                      onFocus={() => setShowProjectManagerDropdown(true)}
+                      placeholder="Search project managers..."
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    {showProjectManagerDropdown && (
+                      <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                        {getFilteredEmployees().length > 0 ? (
+                          getFilteredEmployees().map(employee => (
+                            <button
+                              key={employee.id}
+                              type="button"
+                              onClick={() => handleProjectManagerSelect(employee.id)}
+                              className="w-full text-left px-3 py-2 hover:bg-slate-50 transition-colors text-slate-900"
+                            >
+                              <div className="flex items-center justify-between">
+                                <span>{employee.first_name} {employee.last_name}</span>
+                                <span className="text-sm text-slate-500">{employee.designation}</span>
+                              </div>
+                            </button>
+                          ))
+                        ) : (
+                          <div className="px-3 py-2 text-slate-500 text-sm">
+                            No employees found matching "{projectManagerSearchTerm}"
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
@@ -1481,7 +1568,11 @@ const ProjectsTab = memo(({
             <div className="p-6 border-t border-slate-200">
               <div className="flex justify-end space-x-3">
                 <button
-                  onClick={() => setShowCreateModal(false)}
+                  onClick={() => {
+                    setShowCreateModal(false)
+                    setProjectManagerSearchTerm('')
+                    setShowProjectManagerDropdown(false)
+                  }}
                   disabled={creatingProject}
                   className="px-4 py-2 text-slate-600 hover:text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
