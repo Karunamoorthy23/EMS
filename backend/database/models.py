@@ -514,3 +514,65 @@ class EmployeeCertificate(db.Model):
         }
 
 
+# =============================================
+# SAVED FILTERS MODELS
+# =============================================
+
+class SavedFilter(db.Model):
+    __tablename__ = 'saved_filters'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_email = db.Column(db.String(120), nullable=False)
+    filter_name = db.Column(db.String(100), nullable=False)
+    page_context = db.Column(db.String(50), nullable=False, default='overall_utilization')
+    is_default = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    # Relationships
+    filter_values = db.relationship('SavedFilterValue', backref='saved_filter', cascade='all, delete-orphan', lazy='joined')
+
+    # Unique constraint
+    __table_args__ = (
+        db.UniqueConstraint('user_email', 'filter_name', 'page_context', name='unique_user_filter_name'),
+    )
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'user_email': self.user_email,
+            'filter_name': self.filter_name,
+            'page_context': self.page_context,
+            'is_default': self.is_default,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'filter_values': [fv.to_dict() for fv in self.filter_values] if self.filter_values else []
+        }
+
+
+class SavedFilterValue(db.Model):
+    __tablename__ = 'saved_filter_values'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    saved_filter_id = db.Column(db.Integer, db.ForeignKey('saved_filters.id'), nullable=False)
+    filter_key = db.Column(db.String(100), nullable=False)
+    filter_value = db.Column(db.Text, nullable=True)  # Store as JSON string
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    def to_dict(self):
+        import json
+        # Try to parse JSON, if it fails return as string
+        try:
+            parsed_value = json.loads(self.filter_value) if self.filter_value else None
+        except (json.JSONDecodeError, TypeError):
+            parsed_value = self.filter_value
+            
+        return {
+            'id': self.id,
+            'saved_filter_id': self.saved_filter_id,
+            'filter_key': self.filter_key,
+            'filter_value': parsed_value,
+            'created_at': self.created_at.isoformat() if self.created_at else None
+        }
+
+
