@@ -1,6 +1,6 @@
 import React, { useState, useEffect, memo, useRef } from 'react'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
-import { getCookie } from '../../utils/helpers.js'
+import { getCookie, isUserLoggedIn } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
 
 // Notification Component
@@ -266,12 +266,23 @@ const OverallUtilizationTab = memo(({
     }
   })
 
-  // Helper function to get week number of the year
+  // Helper function to get week number of the year (ISO week calculation)
   const getWeekNumber = (date) => {
-    const start = new Date(date.getFullYear(), 0, 1)
-    const diff = date - start
-    const oneWeek = 1000 * 60 * 60 * 24 * 7
-    return Math.floor(diff / oneWeek) + 1
+    // Create a new date object to avoid modifying the original
+    const d = new Date(date)
+    
+    // Set to nearest Thursday: current date + 4 - current day number
+    // Make Sunday's day number 7
+    const dayOfWeek = d.getDay() || 7
+    d.setDate(d.getDate() + 4 - dayOfWeek)
+    
+    // Get first day of year
+    const yearStart = new Date(d.getFullYear(), 0, 1)
+    
+    // Calculate full weeks to nearest Thursday
+    const weekNumber = Math.ceil((((d - yearStart) / 86400000) + 1) / 7)
+    
+    return weekNumber
   }
 
   // Helper function to format date in local timezone (fixes timezone shift issue)
@@ -302,6 +313,20 @@ const OverallUtilizationTab = memo(({
     
     // Check if the week overlaps with the current week
     return weekStart <= currentWeekEnd && weekEnd >= currentWeekStart
+  }
+
+  // Helper function to get the start of a week (Sunday)
+  const getWeekStart = (date) => {
+    const weekStart = new Date(date)
+    weekStart.setDate(date.getDate() - date.getDay()) // Start of week (Sunday)
+    weekStart.setHours(0, 0, 0, 0) // Set to start of day to avoid timezone issues
+    return weekStart
+  }
+
+  // Helper function to get the start of the current week (Sunday)
+  const getCurrentWeekStart = () => {
+    const today = new Date()
+    return getWeekStart(today)
   }
 
   // Generate timeline periods based on view type
@@ -1713,13 +1738,36 @@ const AllocationEditModal = ({
   const getWeekStart = (date) => {
     const weekStart = new Date(date)
     weekStart.setDate(date.getDate() - date.getDay())
+    weekStart.setHours(0, 0, 0, 0) // Set to start of day to avoid timezone issues
     return weekStart
   }
 
   const getWeekEnd = (date) => {
     const weekEnd = new Date(date)
     weekEnd.setDate(date.getDate() + (6 - date.getDay()))
+    weekEnd.setHours(23, 59, 59, 999) // Set to end of day
     return weekEnd
+  }
+
+  // Helper function to get the start of the current week (Sunday)
+  const getCurrentWeekStart = () => {
+    const today = new Date()
+    return getWeekStart(today)
+  }
+
+  // Check if the selected week is in the past
+  const isSelectedWeekInPast = () => {
+    if (!editingAllocation?.weekStart) return false
+    const currentWeekStart = getCurrentWeekStart()
+    const selectedWeekStart = getWeekStart(editingAllocation.weekStart)
+    
+    // Set time to 00:00:00 to avoid timezone issues
+    currentWeekStart.setHours(0, 0, 0, 0)
+    selectedWeekStart.setHours(0, 0, 0, 0)
+    
+    // Only consider weeks that are strictly before the current week as "past"
+    // The current week itself should be editable
+    return selectedWeekStart.getTime() < currentWeekStart.getTime()
   }
 
   const formatWeekDisplay = (weekStart) => {
@@ -1742,10 +1790,17 @@ const AllocationEditModal = ({
     const weeks = []
     let currentWeekStart = getWeekStart(firstDay)
     
+    // For Start Week selector, we need to show more weeks to include past weeks
+    // that might be relevant to the allocation period
+    const startDate = new Date(firstDay)
+    startDate.setDate(startDate.getDate() - 14) // Go back 2 weeks to show past weeks
+    
     while (currentWeekStart <= lastDay) {
       const weekEnd = getWeekEnd(currentWeekStart)
-      // Only include weeks that have at least one day in the current month
-      if (weekEnd >= firstDay && currentWeekStart <= lastDay) {
+      // Include weeks that have at least one day in the current month
+      // OR are within 2 weeks before the current month (for past weeks)
+      if ((weekEnd >= firstDay && currentWeekStart <= lastDay) || 
+          (currentWeekStart >= startDate && currentWeekStart < firstDay)) {
         weeks.push({
           start: new Date(currentWeekStart),
           end: new Date(weekEnd),
@@ -2996,12 +3051,19 @@ const AllocationEditModal = ({
 
   // Handle new allocation creation (unified view)
   if (editingAllocation.isNewAllocation) {
-    // Get all active allocations for this employee, excluding deleted ones
-    const employeeAllocations = weeklyAllocations.filter(allocation => 
-      allocation.employee_id === editingAllocation.employeeId && 
-      allocation.status === 'Active' &&
-      !deletedAllocationIds.has(allocation.id)
-    )
+    // Get current week start for filtering
+    const currentWeekStart = getCurrentWeekStart()
+    
+    // Get all active allocations for this employee, excluding deleted ones and past allocations
+    const employeeAllocations = weeklyAllocations.filter(allocation => {
+      const allocationEndDate = new Date(allocation.end_date)
+      const allocationEndWeekStart = getWeekStart(allocationEndDate)
+      
+      return allocation.employee_id === editingAllocation.employeeId && 
+        allocation.status === 'Active' &&
+        !deletedAllocationIds.has(allocation.id) &&
+        allocationEndWeekStart >= currentWeekStart // Only show allocations that end in current week or later
+    })
 
     return (
       <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -3447,6 +3509,18 @@ const AllocationEditModal = ({
         {/* Current Allocations */}
         <div className="mb-6">
           <h4 className="text-lg font-medium text-slate-900 mb-4">Allocations for This Week</h4>
+          {isSelectedWeekInPast() && (
+            <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+              <div className="flex items-center gap-2">
+                <svg className="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"/>
+                </svg>
+                <p className="text-sm text-amber-800">
+                  <strong>Historical Week:</strong> This week is in the past. Edit and delete options are disabled to preserve historical data.
+                </p>
+              </div>
+            </div>
+          )}
           <p className="text-sm text-slate-600 mb-4">
             Showing the latest allocation for each project that applies to the selected week. Multiple allocations for the same project are consolidated to show only the most recent one.
           </p>
@@ -3464,6 +3538,7 @@ const AllocationEditModal = ({
                   setDeleteConfirmation={setDeleteConfirmation}
                   isDeletingAllocation={isDeletingAllocation}
                   setIsDeletingAllocation={setIsDeletingAllocation}
+                  isWeekInPast={isSelectedWeekInPast()}
                 />
               ))}
               
@@ -3505,6 +3580,7 @@ const AllocationEditModal = ({
       </div>
 
         {/* Add New Allocation */}
+        {!isSelectedWeekInPast() && (
         <div className="mb-6">
           <h4 className="text-lg font-medium text-slate-900 mb-4">Add New Allocation for This Week</h4>
           <p className="text-sm text-slate-600 mb-4">
@@ -3605,6 +3681,7 @@ const AllocationEditModal = ({
             </div>
             </div>
           </div>
+        )}
           
         {/* Modal Actions */}
         <div className="flex justify-end space-x-3">
@@ -3634,7 +3711,7 @@ const AllocationEditModal = ({
 }
 
 // AllocationEditCard Component
-const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, setDeleteConfirmation, isDeletingAllocation, setIsDeletingAllocation }) => {
+const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, setDeleteConfirmation, isDeletingAllocation, setIsDeletingAllocation, isWeekInPast = false }) => {
   const [isEditing, setIsEditing] = useState(false)
   const [editData, setEditData] = useState({
     project_id: allocation.project_id,
@@ -3750,51 +3827,53 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, s
               </div>
             )}
           </div>
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => setIsEditing(true)}
-              className="text-blue-600 hover:text-blue-800 transition-colors"
-              title="Edit allocation"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
-              </svg>
-            </button>
-            <button
-              onClick={() => {
-                // Show delete confirmation popup instead of alert
-                setDeleteConfirmation({
-                  onConfirm: async () => {
-                    setIsDeletingAllocation(true)
-                    try {
-                      await onRemove(allocation.id)
-                      // Close the confirmation popup after successful deletion
-                      setDeleteConfirmation(null)
-                    } catch (error) {
-                      // Close the popup even on error
-                      setDeleteConfirmation(null)
-                    } finally {
-                      setIsDeletingAllocation(false)
-                    }
-                  }
-                })
-              }}
-              disabled={isDeletingAllocation}
-              className="text-red-600 hover:text-red-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
-              title="Remove allocation for this week"
-            >
-              {isDeletingAllocation ? (
-                <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-              ) : (
+          {!isWeekInPast && (
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={() => setIsEditing(true)}
+                className="text-blue-600 hover:text-blue-800 transition-colors"
+                title="Edit allocation"
+              >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                 </svg>
-              )}
-            </button>
-          </div>
+              </button>
+              <button
+                onClick={() => {
+                  // Show delete confirmation popup instead of alert
+                  setDeleteConfirmation({
+                    onConfirm: async () => {
+                      setIsDeletingAllocation(true)
+                      try {
+                        await onRemove(allocation.id)
+                        // Close the confirmation popup after successful deletion
+                        setDeleteConfirmation(null)
+                      } catch (error) {
+                        // Close the popup even on error
+                        setDeleteConfirmation(null)
+                      } finally {
+                        setIsDeletingAllocation(false)
+                      }
+                    }
+                  })
+                }}
+                disabled={isDeletingAllocation}
+                className="text-red-600 hover:text-red-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                title="Remove allocation for this week"
+              >
+                {isDeletingAllocation ? (
+                  <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                ) : (
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                  </svg>
+                )}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -3867,75 +3946,347 @@ const CurrentAllocationsEditModal = ({
   const [splitDetected, setSplitDetected] = useState(false)
   const [splitSegments, setSplitSegments] = useState([])
   const [isSplittingAllocation, setIsSplittingAllocation] = useState(false)
+  
+  // Week selector state
+  const [startWeekMonth, setStartWeekMonth] = useState(new Date())
+  const [endWeekMonth, setEndWeekMonth] = useState(new Date())
+  const [selectedStartWeek, setSelectedStartWeek] = useState(null)
+  const [selectedEndWeek, setSelectedEndWeek] = useState(null)
+  
+  // Partial Period Edit week selector state
+  const [partialStartWeekMonth, setPartialStartWeekMonth] = useState(new Date())
+  const [partialEndWeekMonth, setPartialEndWeekMonth] = useState(new Date())
+  const [selectedPartialStartWeek, setSelectedPartialStartWeek] = useState(null)
+  const [selectedPartialEndWeek, setSelectedPartialEndWeek] = useState(null)
+  
+  // Partial Period Edit data
+  const [partialEditData, setPartialEditData] = useState({
+    project_id: '',
+    allocation_percentage: '',
+    role: ''
+  })
 
-  // Initialize edit data when modal opens
-  useEffect(() => {
-    if (editingAllocation?.allocation) {
+  // Helper function to format date in local timezone
+  const formatDateLocal = (date) => {
+    if (!date) return ''
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
+  }
+
+  // Week utility functions
+  const getWeekStart = (date) => {
+    const weekStart = new Date(date)
+    weekStart.setDate(date.getDate() - date.getDay())
+    weekStart.setHours(0, 0, 0, 0) // Set to start of day to avoid timezone issues
+    return weekStart
+  }
+
+  const getWeekEnd = (date) => {
+    const weekEnd = new Date(date)
+    weekEnd.setDate(date.getDate() + (6 - date.getDay()))
+    weekEnd.setHours(23, 59, 59, 999) // Set to end of day
+    return weekEnd
+  }
+
+  const formatWeekDisplay = (weekStart) => {
+    const weekEnd = getWeekEnd(weekStart)
+    const weekNumber = getWeekNumber(weekStart)
+    const startMonth = weekStart.toLocaleDateString('en-US', { month: 'short' })
+    const startDay = weekStart.getDate()
+    const endMonth = weekEnd.toLocaleDateString('en-US', { month: 'short' })
+    const endDay = weekEnd.getDate()
+    
+    return `Week ${weekNumber} (${startMonth} ${startDay} – ${endMonth} ${endDay})`
+  }
+
+  const getWeeksInMonth = (date) => {
+    const year = date.getFullYear()
+    const month = date.getMonth()
+    const firstDay = new Date(year, month, 1)
+    const lastDay = new Date(year, month + 1, 0)
+    
+    const weeks = []
+    let currentWeekStart = getWeekStart(firstDay)
+    
+    // For Start Week selector, we need to show more weeks to include past weeks
+    // that might be relevant to the allocation period
+    const startDate = new Date(firstDay)
+    startDate.setDate(startDate.getDate() - 14) // Go back 2 weeks to show past weeks
+    
+    while (currentWeekStart <= lastDay) {
+      const weekEnd = getWeekEnd(currentWeekStart)
+      // Include weeks that have at least one day in the current month
+      // OR are within 2 weeks before the current month (for past weeks)
+      if ((weekEnd >= firstDay && currentWeekStart <= lastDay) || 
+          (currentWeekStart >= startDate && currentWeekStart < firstDay)) {
+        weeks.push({
+          start: new Date(currentWeekStart),
+          end: new Date(weekEnd),
+          display: formatWeekDisplay(currentWeekStart)
+        })
+      }
+      currentWeekStart.setDate(currentWeekStart.getDate() + 7)
+    }
+    
+    return weeks
+  }
+
+  const navigateMonth = (currentMonth, direction, isStartWeek) => {
+    const newMonth = new Date(currentMonth)
+    newMonth.setMonth(currentMonth.getMonth() + direction)
+    
+    if (isStartWeek) {
+      setStartWeekMonth(newMonth)
+    } else {
+      setEndWeekMonth(newMonth)
+    }
+  }
+
+  const handleWeekSelection = (week, isStartWeek) => {
+    if (isStartWeek) {
+      setSelectedStartWeek(week)
       setEditData({
-        project_id: editingAllocation.allocation.project_id,
-        allocation_percentage: editingAllocation.allocation.allocation_percentage,
-        role: editingAllocation.allocation.role,
-        start_date: '',
-        end_date: ''
+        ...editData,
+        start_date: formatDateLocal(week.start)
       })
-      setIsPartialPeriodEdit(false)
+    } else {
+      setSelectedEndWeek(week)
+      setEditData({
+        ...editData,
+        end_date: formatDateLocal(week.end)
+      })
+    }
+  }
+
+  // Get current week start (Sunday of current week)
+  const getCurrentWeekStart = () => {
+    const today = new Date()
+    return getWeekStart(today)
+  }
+
+  // Check if a week is in the past (before current week)
+  const isWeekInPast = (weekStart) => {
+    const currentWeekStart = getCurrentWeekStart()
+    
+    // Set time to 00:00:00 to avoid timezone issues
+    const normalizedWeekStart = new Date(weekStart)
+    const normalizedCurrentWeekStart = new Date(currentWeekStart)
+    normalizedWeekStart.setHours(0, 0, 0, 0)
+    normalizedCurrentWeekStart.setHours(0, 0, 0, 0)
+    
+    // Only consider weeks that are strictly before the current week as "past"
+    // The current week itself should be selectable
+    return normalizedWeekStart.getTime() < normalizedCurrentWeekStart.getTime()
+  }
+
+  // Check if the allocation spans past weeks
+  const hasPastWeeks = () => {
+    if (!selectedStartWeek) return false
+    return isWeekInPast(selectedStartWeek.start)
+  }
+
+  // Partial Period Edit helper functions
+  const handlePartialWeekSelection = (week, isStartWeek) => {
+    if (isStartWeek) {
+      setSelectedPartialStartWeek(week)
+      setPartialEditData(prev => ({
+        ...prev,
+        start_date: formatDateLocal(week.start)
+      }))
+    } else {
+      setSelectedPartialEndWeek(week)
+      setPartialEditData(prev => ({
+        ...prev,
+        end_date: formatDateLocal(week.end)
+      }))
+    }
+    
+    // Recalculate split segments after a short delay to ensure state is updated
+    setTimeout(() => {
+      recalculatePartialSplitSegments()
+    }, 100)
+  }
+
+  const navigatePartialMonth = (currentMonth, direction, isStartWeek) => {
+    const newMonth = new Date(currentMonth)
+    newMonth.setMonth(currentMonth.getMonth() + direction)
+    
+    if (isStartWeek) {
+      setPartialStartWeekMonth(newMonth)
+    } else {
+      setPartialEndWeekMonth(newMonth)
+    }
+  }
+
+  // Recalculate split segments for partial period edit
+  const recalculatePartialSplitSegments = () => {
+    if (!editingAllocation?.allocation || !selectedPartialStartWeek || !selectedPartialEndWeek) {
       setSplitDetected(false)
       setSplitSegments([])
+      return
     }
-  }, [editingAllocation])
 
-  const handleChangeTimeline = () => {
-    setIsPartialPeriodEdit(true)
-    // Set default values for the partial period edit
-    setEditData(prev => ({
-      ...prev,
-      allocation_percentage: 0,
-      start_date: '',
-      end_date: ''
-    }))
-    
-    // Calculate split segments based on the default values
-    const originalStart = new Date(editingAllocation.allocation.start_date)
-    const originalEnd = new Date(editingAllocation.allocation.end_date)
-    const newStart = new Date('2025-10-05')
-    const newEnd = new Date('2025-10-25')
-    
+    const originalAllocation = editingAllocation.allocation
+    const originalStart = new Date(originalAllocation.start_date)
+    const originalEnd = new Date(originalAllocation.end_date)
+    const newStart = selectedPartialStartWeek.start
+    const newEnd = selectedPartialEndWeek.end
+
     const segments = []
-    
-    // First segment: original start to new start - 1 day
-    if (originalStart < newStart) {
+
+    // First segment: original start to new start - 1 day (if new start is after original start)
+    if (newStart > originalStart) {
       const firstEnd = new Date(newStart)
       firstEnd.setDate(firstEnd.getDate() - 1)
       segments.push({
         start: originalStart,
         end: firstEnd,
-        allocation: 30,
+        allocation: originalAllocation.allocation_percentage,
         type: 'original'
       })
     }
-    
+
     // New segment: new start to new end
     segments.push({
       start: newStart,
       end: newEnd,
-      allocation: 40,
+      allocation: partialEditData.allocation_percentage || 0,
       type: 'new'
     })
-    
-    // Last segment: new end + 1 day to original end
+
+    // Last segment: new end + 1 day to original end (if new end is before original end)
     if (newEnd < originalEnd) {
       const lastStart = new Date(newEnd)
       lastStart.setDate(lastStart.getDate() + 1)
       segments.push({
         start: lastStart,
         end: originalEnd,
-        allocation: 30,
+        allocation: originalAllocation.allocation_percentage,
         type: 'original'
       })
     }
-    
+
     setSplitSegments(segments)
-    setSplitDetected(true)
+    setSplitDetected(segments.length > 1)
+  }
+
+  // Recalculate split segments when partial edit data changes
+  useEffect(() => {
+    if (isPartialPeriodEdit) {
+      recalculatePartialSplitSegments()
+    }
+  }, [partialEditData.allocation_percentage, selectedPartialStartWeek, selectedPartialEndWeek, isPartialPeriodEdit])
+
+  // Get the effective start week (current week if allocation spans past weeks)
+  const getEffectiveStartWeek = () => {
+    if (!selectedStartWeek) return null
+    
+    if (hasPastWeeks()) {
+      // If allocation spans past weeks, start from current week
+      const currentWeekStart = getCurrentWeekStart()
+      return {
+        start: currentWeekStart,
+        end: getWeekEnd(currentWeekStart),
+        display: formatWeekDisplay(currentWeekStart)
+      }
+    }
+    
+    return selectedStartWeek
+  }
+
+  // Initialize edit data when modal opens
+  useEffect(() => {
+    if (editingAllocation?.allocation) {
+      const allocation = editingAllocation.allocation
+      setEditData({
+        project_id: allocation.project_id,
+        allocation_percentage: allocation.allocation_percentage,
+        role: allocation.role,
+        start_date: formatDateLocal(new Date(allocation.start_date)),
+        end_date: formatDateLocal(new Date(allocation.end_date))
+      })
+      setIsPartialPeriodEdit(false)
+      setSplitDetected(false)
+      setSplitSegments([])
+      
+      // Initialize week selectors with current allocation dates
+      const startDate = new Date(allocation.start_date)
+      const endDate = new Date(allocation.end_date)
+      const currentWeekStart = getCurrentWeekStart()
+      
+      setStartWeekMonth(startDate)
+      setEndWeekMonth(endDate)
+      
+      // If the original start date is in the past, default to current week
+      const effectiveStartDate = startDate < currentWeekStart ? currentWeekStart : startDate
+      
+      const startWeek = {
+        start: getWeekStart(effectiveStartDate),
+        end: getWeekEnd(effectiveStartDate),
+        display: formatWeekDisplay(getWeekStart(effectiveStartDate))
+      }
+      setSelectedStartWeek(startWeek)
+      
+      const endWeek = {
+        start: getWeekStart(endDate),
+        end: getWeekEnd(endDate),
+        display: formatWeekDisplay(getWeekStart(endDate))
+      }
+      setSelectedEndWeek(endWeek)
+    }
+  }, [editingAllocation])
+
+  // Scroll to selected weeks when they change
+  useEffect(() => {
+    if (selectedStartWeek) {
+      // Find the week button and scroll it into view
+      setTimeout(() => {
+        const startWeekButtons = document.querySelectorAll('[data-week-start]')
+        startWeekButtons.forEach(button => {
+          if (button.textContent.includes(selectedStartWeek.display)) {
+            button.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          }
+        })
+      }, 100)
+    }
+  }, [selectedStartWeek])
+
+  useEffect(() => {
+    if (selectedEndWeek) {
+      // Find the week button and scroll it into view
+      setTimeout(() => {
+        const endWeekButtons = document.querySelectorAll('[data-week-end]')
+        endWeekButtons.forEach(button => {
+          if (button.textContent.includes(selectedEndWeek.display)) {
+            button.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          }
+        })
+      }, 100)
+    }
+  }, [selectedEndWeek])
+
+  const handleChangeTimeline = () => {
+    setIsPartialPeriodEdit(true)
+    
+    // Initialize partial edit data with current allocation values
+    setPartialEditData({
+      project_id: editingAllocation?.allocation?.project_id || '',
+      allocation_percentage: editingAllocation?.allocation?.allocation_percentage || '',
+      role: editingAllocation?.allocation?.role || ''
+    })
+    
+    // Initialize partial week selectors to current month
+    const currentDate = new Date()
+    setPartialStartWeekMonth(currentDate)
+    setPartialEndWeekMonth(currentDate)
+    setSelectedPartialStartWeek(null)
+    setSelectedPartialEndWeek(null)
+    
+    // Clear any existing split detection
+    setSplitDetected(false)
+    setSplitSegments([])
   }
 
   // Function to recalculate split segments when dates change
@@ -3986,17 +4337,288 @@ const CurrentAllocationsEditModal = ({
   }
 
   const handleSave = async () => {
-    if (isPartialPeriodEdit && splitDetected) {
-      // Handle split allocation using the new API
-      const originalAllocation = editingAllocation.allocation
-      const token = getCookie(TOKEN)
-      
-      if (!token) {
-        console.error('Authentication token not found')
-        showNotification('error', 'Authentication token not found')
+    const originalAllocation = editingAllocation.allocation
+    const token = getCookie(TOKEN)
+    
+    // Debug token retrieval
+    console.log('Token retrieval debug:', {
+      TOKEN: TOKEN,
+      token: token,
+      allCookies: document.cookie,
+      isUserLoggedIn: isUserLoggedIn()
+    })
+    
+    if (!token) {
+      console.error('Authentication token not found')
+      showNotification('error', 'Authentication token not found. Please login again.')
+      return
+    }
+
+    // Handle Partial Period Edit
+    if (isPartialPeriodEdit) {
+      if (!selectedPartialStartWeek || !selectedPartialEndWeek || !partialEditData.project_id || !partialEditData.allocation_percentage) {
+        showNotification('error', 'Please fill in all required fields for the partial period edit.')
         return
       }
 
+      setIsSplittingAllocation(true)
+      try {
+        const splitSegmentsForAPI = []
+        const originalStart = new Date(originalAllocation.start_date)
+        const originalEnd = new Date(originalAllocation.end_date)
+        const newStart = selectedPartialStartWeek.start
+        const newEnd = selectedPartialEndWeek.end
+
+        // First segment: original start to new start - 1 day (if new start is after original start)
+        if (newStart > originalStart) {
+          const firstEnd = new Date(newStart)
+          firstEnd.setDate(firstEnd.getDate() - 1)
+          splitSegmentsForAPI.push({
+            start_date: formatDateLocal(originalStart),
+            end_date: formatDateLocal(firstEnd),
+            allocation_percentage: originalAllocation.allocation_percentage,
+            role: originalAllocation.role
+          })
+        }
+
+        // New segment: new start to new end
+        splitSegmentsForAPI.push({
+          start_date: formatDateLocal(newStart),
+          end_date: formatDateLocal(newEnd),
+          allocation_percentage: partialEditData.allocation_percentage,
+          role: partialEditData.role
+        })
+
+        // Last segment: new end + 1 day to original end (if new end is before original end)
+        if (newEnd < originalEnd) {
+          const lastStart = new Date(newEnd)
+          lastStart.setDate(lastStart.getDate() + 1)
+          splitSegmentsForAPI.push({
+            start_date: formatDateLocal(lastStart),
+            end_date: formatDateLocal(originalEnd),
+            allocation_percentage: originalAllocation.allocation_percentage,
+            role: originalAllocation.role
+          })
+        }
+
+        console.log('Partial period edit split segments:', splitSegmentsForAPI)
+
+        const response = await fetch(`${getApiBaseUrl()}/api/allocations/split`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            original_allocation_id: originalAllocation.id,
+            split_segments: splitSegmentsForAPI
+          })
+        })
+
+        if (!response.ok) {
+          const errorData = await response.json()
+          console.error('Split allocation error:', errorData)
+          throw new Error(errorData.error || 'Failed to split allocation')
+        }
+
+        const result = await response.json()
+        setSplitAllocations(prev => ({
+          ...prev,
+          [originalAllocation.id]: result.new_allocations
+        }))
+        
+        if (fetchProjects) {
+          await fetchProjects()
+        }
+        
+        showNotification('success', 'Partial period allocation created successfully!')
+        onClose()
+      } catch (error) {
+        console.error('Error creating partial period allocation:', error)
+        showNotification('error', `Failed to create partial period allocation: ${error.message}`)
+      } finally {
+        setIsSplittingAllocation(false)
+      }
+      return
+    }
+
+    // Check if we need to handle past week protection or complex splitting
+    const currentWeekStart = getCurrentWeekStart()
+    const originalStart = new Date(originalAllocation.start_date)
+    const originalEnd = new Date(originalAllocation.end_date)
+    const newStart = selectedStartWeek ? selectedStartWeek.start : originalStart
+    const newEnd = selectedEndWeek ? selectedEndWeek.end : originalEnd
+    
+    const hasPastWeeksInOriginal = originalStart < currentWeekStart
+    const hasPastWeeksInNew = newStart < currentWeekStart
+    const needsComplexSplitting = hasPastWeeksInOriginal || isPartialPeriodEdit || splitDetected
+
+    if (needsComplexSplitting) {
+      // Handle complex splitting scenarios
+      setIsSplittingAllocation(true)
+      try {
+        const splitSegmentsForAPI = []
+        
+         // Determine the scenario type
+         const isShrinking = newEnd < originalEnd
+         const isExpanding = newEnd > originalEnd
+         const isChangingStartWeek = newStart.getTime() !== originalStart.getTime()
+         const isMidwayUpdate = newStart > currentWeekStart && newEnd <= originalEnd && !isShrinking && !isExpanding
+         const hasGap = hasPastWeeksInOriginal && newStart > currentWeekStart
+         
+         console.log('Allocation update scenario:', {
+           isShrinking,
+           isExpanding,
+           isChangingStartWeek,
+           isMidwayUpdate,
+           hasGap,
+           hasPastWeeksInOriginal,
+           originalStart: formatDateLocal(originalStart),
+           originalEnd: formatDateLocal(originalEnd),
+           newStart: formatDateLocal(newStart),
+           newEnd: formatDateLocal(newEnd),
+           currentWeekStart: formatDateLocal(currentWeekStart)
+         })
+        
+        // Scenario 1: Past weeks protection (only preserve if new start is after current week)
+        // If user is changing the start week to a future week, don't preserve past weeks
+        if (hasPastWeeksInOriginal && newStart <= currentWeekStart) {
+          const pastEnd = new Date(currentWeekStart.getTime() - 24 * 60 * 60 * 1000)
+          
+          if (originalStart < currentWeekStart && originalStart <= pastEnd) {
+            splitSegmentsForAPI.push({
+              start_date: formatDateLocal(originalStart),
+              end_date: formatDateLocal(pastEnd),
+              allocation_percentage: originalAllocation.allocation_percentage,
+              role: originalAllocation.role
+            })
+          }
+        }
+        
+         // Scenario 2: Gap weeks are not needed when user is changing the start week
+         // The system will simply create the new allocation period as requested
+        
+        // Scenario 3: Handle the new allocation period
+        const effectiveNewStart = newStart < currentWeekStart ? currentWeekStart : newStart
+        
+        // Only add the new segment if it's valid
+        if (effectiveNewStart <= newEnd) {
+          splitSegmentsForAPI.push({
+            start_date: formatDateLocal(effectiveNewStart),
+            end_date: formatDateLocal(newEnd),
+            allocation_percentage: editData.allocation_percentage,
+            role: editData.role
+          })
+        }
+        
+        // Scenario 4: Handle remaining period (only for shrinking)
+        // For shrinking: delete excess weeks (don't create remaining segments)
+        // For expanding: no remaining period needed
+        // For midway: no remaining period needed
+
+        // Validate that we have at least one segment
+        if (splitSegmentsForAPI.length === 0) {
+          throw new Error('No valid allocation segments to create')
+        }
+
+        // Validate each segment has required fields
+        for (let i = 0; i < splitSegmentsForAPI.length; i++) {
+          const segment = splitSegmentsForAPI[i]
+          if (!segment.start_date || !segment.end_date || segment.allocation_percentage === undefined || segment.allocation_percentage === null || !segment.role) {
+            console.error(`Segment ${i + 1} validation failed:`, {
+              segment: segment,
+              start_date: segment.start_date,
+              end_date: segment.end_date,
+              allocation_percentage: segment.allocation_percentage,
+              role: segment.role
+            })
+            throw new Error(`Segment ${i + 1} is missing required fields`)
+          }
+          
+          // Validate date format
+          const startDate = new Date(segment.start_date)
+          const endDate = new Date(segment.end_date)
+          if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+            throw new Error(`Segment ${i + 1} has invalid date format`)
+          }
+          
+          // Validate date order
+          if (startDate > endDate) {
+            console.error(`Segment ${i + 1} validation error:`, {
+              segment: segment,
+              startDate: startDate.toISOString(),
+              endDate: endDate.toISOString(),
+              startDateStr: segment.start_date,
+              endDateStr: segment.end_date
+            })
+            throw new Error(`Segment ${i + 1} has start date after end date: ${segment.start_date} > ${segment.end_date}`)
+          }
+        }
+
+        // Debug logging
+        console.log('Split allocation request:', {
+          original_allocation_id: originalAllocation.id,
+          split_segments: splitSegmentsForAPI,
+          originalStart: formatDateLocal(originalStart),
+          originalEnd: formatDateLocal(originalEnd),
+          newStart: formatDateLocal(newStart),
+          newEnd: formatDateLocal(newEnd),
+          currentWeekStart: formatDateLocal(currentWeekStart)
+        })
+        
+        // Debug each segment
+        splitSegmentsForAPI.forEach((segment, index) => {
+          console.log(`Segment ${index + 1}:`, {
+            start_date: segment.start_date,
+            end_date: segment.end_date,
+            allocation_percentage: segment.allocation_percentage,
+            role: segment.role,
+            hasAllFields: !!(segment.start_date && segment.end_date && segment.allocation_percentage !== undefined && segment.role)
+          })
+        })
+
+        // Call the split allocation API
+        const response = await fetch(`${getApiBaseUrl()}/api/allocations/split`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            original_allocation_id: originalAllocation.id,
+            split_segments: splitSegmentsForAPI
+          })
+        })
+
+        if (!response.ok) {
+          const errorData = await response.json()
+          console.error('Split allocation error:', errorData)
+          throw new Error(errorData.error || 'Failed to split allocation')
+        }
+
+        const result = await response.json()
+        
+        // Store split allocations for UI display
+        setSplitAllocations(prev => ({
+          ...prev,
+          [originalAllocation.id]: result.new_allocations
+        }))
+        
+        // Refresh the dashboard data
+        if (fetchProjects) {
+          await fetchProjects()
+        }
+        
+        showNotification('success', 'Allocation updated successfully!')
+        onClose()
+      } catch (error) {
+        console.error('Error splitting allocation:', error)
+        showNotification('error', `Failed to update allocation: ${error.message}`)
+      } finally {
+        setIsSplittingAllocation(false)
+      }
+    } else if (isPartialPeriodEdit && splitDetected) {
+      // Handle manual split allocation using the new API
       setIsSplittingAllocation(true)
       try {
         // Prepare split segments for the API
@@ -4064,21 +4686,14 @@ const CurrentAllocationsEditModal = ({
       }
     } else {
       // Handle simple edit - update the existing allocation
-      const originalAllocation = editingAllocation.allocation
-      const token = getCookie(TOKEN)
-      
-      if (!token) {
-        console.error('Authentication token not found')
-        showNotification('error', 'Authentication token not found')
-        return
-      }
-
       setIsUpdatingAllocation(true)
       try {
         const updatePayload = {
           project_id: editData.project_id,
           allocation_percentage: editData.allocation_percentage,
-          role: editData.role
+          role: editData.role,
+          start_date: selectedStartWeek ? formatDateLocal(selectedStartWeek.start) : editData.start_date,
+          end_date: selectedEndWeek ? formatDateLocal(selectedEndWeek.end) : editData.end_date
         }
 
         const response = await fetch(`${getApiBaseUrl()}/api/allocations/${originalAllocation.id}`, {
@@ -4116,30 +4731,22 @@ const CurrentAllocationsEditModal = ({
     return project ? project.name : 'Unknown Project'
   }
 
-  const formatWeekDisplay = (date) => {
-    const weekNumber = getWeekNumber(date)
-    const getWeekStart = (date) => {
-      const weekStart = new Date(date)
-      weekStart.setDate(date.getDate() - date.getDay())
-      return weekStart
-    }
-    const getWeekEnd = (date) => {
-      const weekEnd = new Date(date)
-      weekEnd.setDate(date.getDate() + (6 - date.getDay()))
-      return weekEnd
-    }
-    
-    const weekStart = getWeekStart(date)
-    const weekEnd = getWeekEnd(date)
-    const startStr = weekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-    const endStr = weekEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-    return `W${weekNumber} (${startStr} - ${endStr})`
+  // Helper function for partial edit project search
+  const getFilteredProjectsForPartial = () => {
+    if (!partialEditData.project_id) return projects
+    return projects.filter(p => 
+      p.name.toLowerCase().includes(partialEditData.project_id.toLowerCase())
+    )
   }
 
   if (!editingAllocation?.allocation) return null
 
   const originalStart = new Date(editingAllocation.allocation.start_date)
   const originalEnd = new Date(editingAllocation.allocation.end_date)
+  
+  // Get the week start dates for proper week display
+  const originalStartWeekStart = getWeekStart(originalStart)
+  const originalEndWeekStart = getWeekStart(originalEnd)
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -4173,13 +4780,13 @@ const CurrentAllocationsEditModal = ({
           </div>
           <p className="text-sm text-blue-700">
             This edit applies to the entire period: <strong>
-              {formatWeekDisplay(originalStart)} to {formatWeekDisplay(originalEnd)}
+              {formatWeekDisplay(originalStartWeekStart)} to {formatWeekDisplay(originalEndWeekStart)}
             </strong>
           </p>
         </div>
 
         {/* Editable Fields */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div className={`grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 ${isPartialPeriodEdit ? 'opacity-50 pointer-events-none' : ''}`}>
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Project</label>
             <select
@@ -4225,6 +4832,167 @@ const CurrentAllocationsEditModal = ({
           </div>
         </div>
 
+        {/* Allocation Update Warning */}
+        {/* {(hasPastWeeks() || isPartialPeriodEdit) && (
+          <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <svg className="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"/>
+              </svg>
+              <span className="font-medium text-amber-900">Smart Allocation Update</span>
+            </div>
+            <p className="text-sm text-amber-700 mb-2">
+              The system will automatically split and manage your allocation to preserve historical data and handle complex scenarios.
+            </p>
+            <div className="text-sm text-amber-700">
+              <p className="font-medium mb-1">What will happen:</p>
+              <ul className="list-disc list-inside space-y-1">
+                <li><strong>Past weeks:</strong> Remain unchanged (preserving historical data)</li>
+                <li><strong>Selected period:</strong> Updated with your new allocation percentage</li>
+                <li><strong>Unselected periods:</strong> Maintained or removed as needed</li>
+                <li><strong>Automatic splitting:</strong> Creates separate allocation segments</li>
+              </ul>
+            </div>
+          </div>
+        )} */}
+
+        {/* Start Week and End Week Fields */}
+        <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 ${isPartialPeriodEdit ? 'opacity-50 pointer-events-none' : ''}`}>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Start Week
+              <span className="text-xs text-gray-500 ml-2">(Past weeks disabled)</span>
+              <svg className="w-4 h-4 inline-block ml-1 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" title="Past weeks cannot be selected to preserve historical data">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              </svg>
+            </label>
+            <div className="border border-slate-300 rounded-lg p-3 bg-white">
+              <div className="flex items-center justify-between mb-2">
+                <button
+                  type="button"
+                  onClick={() => navigateMonth(startWeekMonth, -1, true)}
+                  className="p-1 hover:bg-slate-100 rounded"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+                  </svg>
+                </button>
+                <span className="font-medium text-slate-700">
+                  {startWeekMonth.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigateMonth(startWeekMonth, 1, true)}
+                  className="p-1 hover:bg-slate-100 rounded"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                  </svg>
+                </button>
+              </div>
+              <div className="space-y-1 max-h-32 overflow-y-auto">
+                {getWeeksInMonth(startWeekMonth).map((week, index) => {
+                  const isSelected = selectedStartWeek && 
+                    formatDateLocal(selectedStartWeek.start) === formatDateLocal(week.start)
+                  const isCurrentWeek = formatDateLocal(week.start) === formatDateLocal(getCurrentWeekStart())
+                  const isPastWeek = isWeekInPast(week.start) && !isCurrentWeek
+                  const isDisabled = isPastWeek
+                  
+                  return (
+                    <button
+                      key={index}
+                      type="button"
+                      data-week-start
+                      disabled={isDisabled}
+                      onClick={() => !isDisabled && handleWeekSelection(week, true)}
+                      className={`w-full text-left p-2 rounded text-sm transition-colors ${
+                        isSelected
+                          ? 'bg-blue-100 text-blue-700 border border-blue-300'
+                          : isDisabled
+                          ? 'bg-gray-50 text-gray-400 cursor-not-allowed'
+                          : isCurrentWeek
+                          ? 'bg-green-50 text-green-700 hover:bg-green-100 border border-green-200'
+                          : 'hover:bg-slate-50'
+                      }`}
+                      title={
+                        isDisabled 
+                          ? 'Past weeks cannot be selected as start week' 
+                          : isCurrentWeek 
+                          ? 'Current week - selectable' 
+                          : ''
+                      }
+                    >
+                      <div className="flex items-center justify-between">
+                        <span>{week.display}</span>
+                        {isCurrentWeek && (
+                          <span className="text-xs bg-green-200 text-green-800 px-1 py-0.5 rounded text-xs">
+                            Current
+                          </span>
+                        )}
+                        {isPastWeek && (
+                          <span className="text-xs bg-gray-200 text-gray-600 px-1 py-0.5 rounded text-xs">
+                            Past
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">End Week</label>
+            <div className="border border-slate-300 rounded-lg p-3 bg-white">
+              <div className="flex items-center justify-between mb-2">
+                <button
+                  type="button"
+                  onClick={() => navigateMonth(endWeekMonth, -1, false)}
+                  className="p-1 hover:bg-slate-100 rounded"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+                  </svg>
+                </button>
+                <span className="font-medium text-slate-700">
+                  {endWeekMonth.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigateMonth(endWeekMonth, 1, false)}
+                  className="p-1 hover:bg-slate-100 rounded"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                  </svg>
+                </button>
+              </div>
+              <div className="space-y-1 max-h-32 overflow-y-auto">
+                {getWeeksInMonth(endWeekMonth).map((week, index) => {
+                  const isSelected = selectedEndWeek && 
+                    formatDateLocal(selectedEndWeek.start) === formatDateLocal(week.start)
+                  
+                  return (
+                    <button
+                      key={index}
+                      type="button"
+                      data-week-end
+                      onClick={() => handleWeekSelection(week, false)}
+                      className={`w-full text-left p-2 rounded text-sm transition-colors ${
+                        isSelected
+                          ? 'bg-blue-100 text-blue-700 border border-blue-300'
+                          : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      {week.display}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+
         {/* Change Timeline Link */}
         {!isPartialPeriodEdit && (
           <div className="mb-6">
@@ -4235,7 +5003,7 @@ const CurrentAllocationsEditModal = ({
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
               </svg>
-              Change Timeline or Edit a Partial Period
+              Edit a Partial Period
             </button>
           </div>
         )}
@@ -4244,37 +5012,205 @@ const CurrentAllocationsEditModal = ({
         {isPartialPeriodEdit && (
           <div className="mb-6">
             <h4 className="text-lg font-medium text-slate-900 mb-4">Partial Period Edit</h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            
+            {/* Project, Allocation %, and Role fields for Partial Period Edit */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Start Week (New Segment)</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Project</label>
+                <select
+                  value={partialEditData.project_id}
+                  onChange={(e) => setPartialEditData(prev => ({
+                    ...prev,
+                    project_id: parseInt(e.target.value)
+                  }))}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">Select a project...</option>
+                  {projects.map(project => (
+                    <option key={project.id} value={project.id}>
+                      {project.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Allocation %</label>
                 <input
-                  type="date"
-                  value={editData.start_date}
-                  onChange={(e) => {
-                    const newStartDate = e.target.value
-                    setEditData({...editData, start_date: newStartDate})
-                    if (newStartDate && editData.end_date) {
-                      recalculateSplitSegments(newStartDate, editData.end_date)
-                    }
-                  }}
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={partialEditData.allocation_percentage}
+                  onChange={(e) => setPartialEditData(prev => ({
+                    ...prev,
+                    allocation_percentage: parseInt(e.target.value) || 0
+                  }))}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
+                <input
+                  type="text"
+                  value={partialEditData.role}
+                  onChange={(e) => setPartialEditData(prev => ({
+                    ...prev,
+                    role: e.target.value
+                  }))}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            </div>
+
+            {/* Week Selectors for Partial Period Edit */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  Start Week (New Segment)
+                </label>
+                <div className="border border-slate-300 rounded-lg p-3 bg-white">
+                  <div className="flex items-center justify-between mb-2">
+                    <button
+                      type="button"
+                      onClick={() => navigatePartialMonth(partialStartWeekMonth, -1, true)}
+                      className="p-1 hover:bg-slate-100 rounded"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+                      </svg>
+                    </button>
+                    <span className="font-medium text-slate-700">
+                      {partialStartWeekMonth.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => navigatePartialMonth(partialStartWeekMonth, 1, true)}
+                      className="p-1 hover:bg-slate-100 rounded"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                      </svg>
+                    </button>
+                  </div>
+                  <div className="space-y-1 max-h-32 overflow-y-auto">
+                    {getWeeksInMonth(partialStartWeekMonth).map((week, index) => {
+                      const isSelected = selectedPartialStartWeek && 
+                        formatDateLocal(selectedPartialStartWeek.start) === formatDateLocal(week.start)
+                      const isPastWeek = isWeekInPast(week.start)
+                      const isDisabled = isPastWeek
+                      const isCurrentWeek = formatDateLocal(week.start) === formatDateLocal(getCurrentWeekStart())
+                      
+                      return (
+                        <button
+                          key={index}
+                          type="button"
+                          disabled={isDisabled}
+                          onClick={() => !isDisabled && handlePartialWeekSelection(week, true)}
+                          className={`w-full text-left p-2 rounded text-sm transition-colors ${
+                            isSelected
+                              ? 'bg-blue-100 text-blue-700 border border-blue-300'
+                              : isDisabled
+                              ? 'bg-gray-50 text-gray-400 cursor-not-allowed'
+                              : isCurrentWeek
+                              ? 'bg-green-50 text-green-700 hover:bg-green-100 border border-green-200'
+                              : 'hover:bg-slate-50'
+                          }`}
+                          title={
+                            isDisabled 
+                              ? 'Past weeks cannot be selected as start week' 
+                              : isCurrentWeek 
+                              ? 'Current week - selectable' 
+                              : ''
+                          }
+                        >
+                          <div className="flex items-center justify-between">
+                            <span>{week.display}</span>
+                            {isCurrentWeek && (
+                              <span className="text-xs bg-green-200 text-green-800 px-1 py-0.5 rounded text-xs">
+                                Current
+                              </span>
+                            )}
+                            {isPastWeek && (
+                              <span className="text-xs bg-gray-200 text-gray-600 px-1 py-0.5 rounded text-xs">
+                                Past
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">End Week (New Segment)</label>
-                <input
-                  type="date"
-                  value={editData.end_date}
-                  onChange={(e) => {
-                    const newEndDate = e.target.value
-                    setEditData({...editData, end_date: newEndDate})
-                    if (editData.start_date && newEndDate) {
-                      recalculateSplitSegments(editData.start_date, newEndDate)
-                    }
-                  }}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
+                <div className="border border-slate-300 rounded-lg p-3 bg-white">
+                  <div className="flex items-center justify-between mb-2">
+                    <button
+                      type="button"
+                      onClick={() => navigatePartialMonth(partialEndWeekMonth, -1, false)}
+                      className="p-1 hover:bg-slate-100 rounded"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+                      </svg>
+                    </button>
+                    <span className="font-medium text-slate-700">
+                      {partialEndWeekMonth.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => navigatePartialMonth(partialEndWeekMonth, 1, false)}
+                      className="p-1 hover:bg-slate-100 rounded"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                      </svg>
+                    </button>
+                  </div>
+                  <div className="space-y-1 max-h-32 overflow-y-auto">
+                    {getWeeksInMonth(partialEndWeekMonth).map((week, index) => {
+                      const isSelected = selectedPartialEndWeek && 
+                        formatDateLocal(selectedPartialEndWeek.start) === formatDateLocal(week.start)
+                      
+                      return (
+                        <button
+                          key={index}
+                          type="button"
+                          onClick={() => handlePartialWeekSelection(week, false)}
+                          className={`w-full text-left p-2 rounded text-sm transition-colors ${
+                            isSelected
+                              ? 'bg-blue-100 text-blue-700 border border-blue-300'
+                              : 'hover:bg-slate-50'
+                          }`}
+                        >
+                          {week.display}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
               </div>
+            </div>
+            
+            {/* Cancel Partial Period Edit Button */}
+            <div className="mt-4 flex justify-end">
+              <button
+                onClick={() => {
+                  setIsPartialPeriodEdit(false)
+                  setPartialEditData({
+                    project_id: '',
+                    allocation_percentage: '',
+                    role: ''
+                  })
+                  setSelectedPartialStartWeek(null)
+                  setSelectedPartialEndWeek(null)
+                  setSplitDetected(false)
+                  setSplitSegments([])
+                }}
+                className="px-4 py-2 text-slate-600 hover:text-slate-800 transition-colors border border-slate-300 rounded-lg hover:bg-slate-50"
+              >
+                Cancel Partial Edit
+              </button>
             </div>
           </div>
         )}
@@ -4289,7 +5225,7 @@ const CurrentAllocationsEditModal = ({
               <span className="font-medium text-yellow-900">Split Detected</span>
             </div>
             <p className="text-sm text-yellow-700 mb-2">
-              The new allocation <strong>{editData.allocation_percentage}%</strong> will be applied to the selected period.
+              The new allocation <strong>{isPartialPeriodEdit ? partialEditData.allocation_percentage : editData.allocation_percentage}%</strong> will be applied to the selected period.
             </p>
             <div className="text-sm text-yellow-700">
               <p className="font-medium mb-1">Surrounding segments will retain the original {editingAllocation.allocation.allocation_percentage}% allocation:</p>
@@ -4369,15 +5305,15 @@ const CurrentAllocationsEditModal = ({
             onClick={handleSave}
             disabled={isSplittingAllocation || isUpdatingAllocation}
             className={`px-4 py-2 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-              isPartialPeriodEdit && splitDetected 
-                ? 'bg-orange-600 hover:bg-orange-700' 
+              (hasPastWeeks() || isPartialPeriodEdit) 
+                ? 'bg-amber-600 hover:bg-amber-700' 
                 : 'bg-blue-600 hover:bg-blue-700'
             }`}
           >
             {isSplittingAllocation ? (
               <div className="flex items-center gap-2">
                 <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                Splitting...
+                Updating Allocation...
               </div>
             ) : isUpdatingAllocation ? (
               <div className="flex items-center gap-2">
@@ -4385,7 +5321,7 @@ const CurrentAllocationsEditModal = ({
                 Updating...
               </div>
             ) : (
-              isPartialPeriodEdit && splitDetected ? 'Split & Update Allocation' : 'Update Allocation'
+              (hasPastWeeks() || isPartialPeriodEdit) ? 'Update Allocation' : 'Update Allocation'
             )}
           </button>
         </div>
