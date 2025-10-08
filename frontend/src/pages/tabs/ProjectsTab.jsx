@@ -1002,6 +1002,10 @@ const ProjectsTab = memo(({
     const projectTab = project.project_tab || 'active'
     const matchesProjectTab = projectTab === activeTab
     
+    // Exclude main customer projects from Project Tab - they should only appear in Customer Project Tab
+    const isMainCustomerProject = project.project_category === 'main_customer_project'
+    const matchesProjectCategory = !isMainCustomerProject
+    
     // Additional filters - fix the filter logic
     const matchesDepartment = !filters.department || project.department === filters.department
     const matchesProjectManager = !filters.project_manager || 
@@ -1026,7 +1030,7 @@ const ProjectsTab = memo(({
     // Date range filters
     const matchesDateRange = true // Will implement date range filtering if needed
     
-    return matchesSearch && matchesStatus && matchesProjectTab && matchesDepartment && matchesProjectManager && matchesFilterStatus && matchesProjectType && matchesPractice && matchesPriority && matchesDateRange
+    return matchesSearch && matchesStatus && matchesProjectTab && matchesProjectCategory && matchesDepartment && matchesProjectManager && matchesFilterStatus && matchesProjectType && matchesPractice && matchesPriority && matchesDateRange
   })
 
   // Get project statistics
@@ -1229,13 +1233,18 @@ const ProjectsTab = memo(({
                           <div className="text-sm text-slate-500 break-words">
                             {formatDescription(project.description)}
                           </div>
-                          {project.project_type === 'Customer Projects' && project.custom_project_type && (
-                            <div className="mt-1">
+                          <div className="mt-1 flex gap-2">
+                            {project.project_type === 'Customer Projects' && project.custom_project_type && (
                               <span className="inline-flex px-2 py-0.5 text-xs font-medium bg-blue-100 text-blue-800 rounded-full">
                                 {project.custom_project_type}
                               </span>
-                            </div>
-                          )}
+                            )}
+                            {project.customer_id && (
+                              <span className="inline-flex px-2 py-0.5 text-xs font-medium bg-green-100 text-green-800 rounded-full">
+                                Child Project
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </td>

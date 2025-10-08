@@ -11,6 +11,7 @@ import ProjectsTab from './tabs/ProjectsTab.jsx'
 import SixWeekForecastTab from './tabs/SixWeekForecastTab.jsx'
 import AllocationAnalysisTab from './tabs/AllocationAnalysisTab.jsx'
 import OverallUtilizationTab from './tabs/OverallUtilizationTab.jsx'
+import CustomerProjectsTab from './tabs/CustomerProjectsTab.jsx'
 
 // CSS for animations
 const animationStyles = `
@@ -244,7 +245,7 @@ const MultiSelect = ({
 
 const Projects = () => {
   const { isAuthenticated } = useAuth()
-  const [currentView, setCurrentView] = useState('projects') // 'projects', 'utilization', 'matrix', 'forecast', 'analytics'
+  const [currentView, setCurrentView] = useState('projects') // 'projects', 'utilization', 'matrix', 'forecast', 'analytics', 'customer-projects'
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [showFilters, setShowFilters] = useState(false)
@@ -609,6 +610,9 @@ const Projects = () => {
         <div style={{ display: currentView === 'analytics' ? 'block' : 'none' }}>
           <AllocationAnalysisTab {...commonProps} />
         </div>
+        <div style={{ display: currentView === 'customer-projects' ? 'block' : 'none' }}>
+          <CustomerProjectsTab {...commonProps} />
+        </div>
       </>
     )
   }
@@ -696,6 +700,20 @@ const Projects = () => {
 
         {/* Navigation Tabs */}
         <div className="flex space-x-1 mb-8 bg-slate-100 p-1 rounded-lg">
+          {/* Customer Projects Tab */}
+          <button
+            onClick={() => handleTabSwitch('customer-projects')}
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+              currentView === 'customer-projects'
+                ? 'bg-white text-blue-600 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+            }`}
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+            </svg>
+            Accounts
+          </button>
           {/* Projects Tab */}
           <button
             onClick={() => handleTabSwitch('projects')}
@@ -790,6 +808,7 @@ const Projects = () => {
                       currentView === 'forecast' ? "Search employees, projects..." :
                       currentView === 'matrix' ? "Search resources..." :
                       currentView === 'utilization' ? "Search employees, departments..." :
+                      currentView === 'customer-projects' ? "Search customers, projects..." :
                       "Search allocations..."
                     }
                     value={searchTerm}
@@ -963,6 +982,24 @@ const Projects = () => {
                     <div className="bg-indigo-50 rounded-lg px-4 py-2 border border-indigo-200">
                       <div className="text-sm font-medium text-indigo-600">Over-allocated</div>
                       <div className="text-lg font-bold text-indigo-900">3</div>
+                    </div>
+                  </>
+                )}
+                {currentView === 'customer-projects' && (
+                  <>
+                    <div className="bg-blue-50 rounded-lg px-4 py-2 border border-blue-200">
+                      <div className="text-sm font-medium text-blue-600">Total Customers</div>
+                      <div className="text-lg font-bold text-blue-900">{customers.length}</div>
+                    </div>
+                    <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
+                      <div className="text-sm font-medium text-green-600">Total Projects</div>
+                      <div className="text-lg font-bold text-green-900">
+                        {(() => {
+                          return customers.reduce((sum, customer) => {
+                            return sum + (customer.project_count || 0)
+                          }, 0)
+                        })()}
+                      </div>
                     </div>
                   </>
                 )}

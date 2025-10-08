@@ -14,7 +14,6 @@ import EditEmployee from './pages/EditEmployee.jsx'
 import Projects from './pages/Projects.jsx'
 import ProjectDetails from './pages/ProjectDetails.jsx'
 import Skills from './pages/Skills.jsx'
-import CustomerProjects from './pages/CustomerProjects.jsx'
 
 // Styles
 import './styles/index.css'
@@ -87,11 +86,6 @@ function App() {
                   </ProtectedRoute>
                 } />
                 
-                <Route path="/customer-projects" element={
-                  <ProtectedRoute>
-                    <CustomerProjects />
-                  </ProtectedRoute>
-                } />
                 
                 {/* Catch all - redirect to workforce */}
                 <Route path="*" element={<Navigate to="/workforce" replace />} />
