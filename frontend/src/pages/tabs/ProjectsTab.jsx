@@ -113,6 +113,15 @@ const SearchableDropdown = ({
     setSearchTerm('')
   }
 
+  // Handle clear selection
+  const handleClearSelection = () => {
+    onChange('')
+    setSearchTerm('')
+    if (inputRef.current) {
+      inputRef.current.focus()
+    }
+  }
+
   // Handle input focus
   const handleInputFocus = () => {
     setIsOpen(true)
@@ -123,19 +132,44 @@ const SearchableDropdown = ({
 
   // Handle input change
   const handleInputChange = (e) => {
-    setSearchTerm(e.target.value)
+    const newSearchTerm = e.target.value
+    setSearchTerm(newSearchTerm)
+    
+    // If user is typing (searching), clear the current selection
+    if (newSearchTerm.trim() !== '') {
+      onChange('') // Clear the current selection when user starts typing
+    }
+    
     if (!isOpen) {
       setIsOpen(true)
     }
   }
 
+  // Handle key down events for better UX
+  const handleKeyDown = (e) => {
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      // If user presses backspace/delete and there's a selected value, clear it
+      if (value && searchTerm === '') {
+        onChange('')
+        setSearchTerm('')
+      }
+    }
+  }
+
   // Get display value
   const getDisplayValue = () => {
+    // If user is actively searching, show the search term
+    if (searchTerm !== '') {
+      return searchTerm
+    }
+    
+    // If there's a selected value and user is not searching, show the selected option
     if (value && Array.isArray(options)) {
       const selectedOption = options.find(option => option && option.value === value)
       return selectedOption ? selectedOption.label || '' : ''
     }
-    return searchTerm
+    
+    return ''
   }
 
   return (
@@ -146,6 +180,7 @@ const SearchableDropdown = ({
           type="text"
           value={getDisplayValue()}
           onChange={handleInputChange}
+          onKeyDown={handleKeyDown}
           onFocus={handleInputFocus}
           placeholder={placeholder}
           disabled={disabled}
@@ -153,9 +188,27 @@ const SearchableDropdown = ({
             disabled ? 'bg-slate-100 cursor-not-allowed' : ''
           }`}
         />
-        <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
+        <div className="absolute inset-y-0 right-0 flex items-center pr-3">
+          {/* Clear button - only show when there's a selected value */}
+          {value && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                handleClearSelection()
+              }}
+              className="mr-2 p-1 text-slate-400 hover:text-slate-600 transition-colors"
+              title="Clear selection"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+          )}
+          
+          {/* Dropdown arrow */}
           <svg 
-            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
+            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''} pointer-events-none`} 
             fill="none" 
             stroke="currentColor" 
             viewBox="0 0 24 24"
@@ -169,6 +222,21 @@ const SearchableDropdown = ({
       {isOpen && (
         <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-hidden">
           <div className="max-h-60 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 hover:scrollbar-thumb-gray-400">
+            {/* Clear option - only show when there's a selected value */}
+            {value && (
+              <button
+                onClick={() => handleClearSelection()}
+                className="w-full text-left px-3 py-2 text-sm hover:bg-slate-100 transition-colors text-slate-500 border-b border-slate-200"
+              >
+                <span className="flex items-center gap-2">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                  Clear selection
+                </span>
+              </button>
+            )}
+            
             {!Array.isArray(filteredOptions) || filteredOptions.length === 0 ? (
               <div className="px-3 py-2 text-sm text-slate-500">No options found</div>
             ) : (
@@ -767,6 +835,11 @@ const ProjectsTab = memo(({
         practice: updatedData.practice === 'Others' ? updatedData.practice_other : updatedData.practice
       }
       
+      // Remove practice_other field as it's not needed in the backend
+      delete processedData.practice_other
+      
+      console.log('Sending project update data:', processedData)
+      
       const response = await fetch(`${getApiBaseUrl()}/api/projects/${id}`, {
         method: 'PUT',
         headers: {
@@ -777,7 +850,9 @@ const ProjectsTab = memo(({
       })
       
       if (!response.ok) {
-        throw new Error('Failed to update project')
+        const errorData = await response.json().catch(() => ({}))
+        console.error('Project update failed:', errorData)
+        throw new Error(errorData.error || 'Failed to update project')
       }
       
       setEditingProject(null)
