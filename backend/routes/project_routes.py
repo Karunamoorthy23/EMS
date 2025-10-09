@@ -182,9 +182,12 @@ def update_project(project_id):
                     'code': 'PROJECT_MANAGER_NOT_FOUND'
                 }), 404
         
+        # Fields that should not be set directly (relationship fields and system fields)
+        excluded_fields = {'id', 'customer', 'project_manager', 'allocations', 'created_at', 'updated_at'}
+        
         # Update project fields
         for field, value in data.items():
-            if hasattr(project, field) and field != 'id':
+            if hasattr(project, field) and field not in excluded_fields:
                 if field in ['start_date', 'end_date'] and value and value.strip():
                     setattr(project, field, datetime.strptime(value, '%Y-%m-%d').date())
                 elif field in ['start_date', 'end_date'] and not value:
