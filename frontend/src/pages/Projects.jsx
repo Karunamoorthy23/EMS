@@ -590,6 +590,7 @@ const Projects = () => {
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [showFilters, setShowFilters] = useState(false)
+  const [savedFiltersRefreshTrigger, setSavedFiltersRefreshTrigger] = useState(0)
   const [filters, setFilters] = useState({
     // Projects filters
     status: '',
@@ -873,6 +874,11 @@ const Projects = () => {
     if (newView === currentView) return
     setCurrentView(newView)
   }, [currentView])
+
+  // Handler to refresh saved filters across all instances
+  const handleSavedFiltersChanged = useCallback(() => {
+    setSavedFiltersRefreshTrigger(prev => prev + 1)
+  }, [])
 
   // Memoize common props to prevent unnecessary re-renders
   const commonProps = useMemo(() => ({
@@ -1212,6 +1218,8 @@ const Projects = () => {
                     }}
                     pageContext="overall_utilization"
                     mode="apply"
+                    onFiltersChanged={handleSavedFiltersChanged}
+                    refreshTrigger={savedFiltersRefreshTrigger}
                   />
                 )}
               </div>
@@ -1827,6 +1835,8 @@ const Projects = () => {
                     }}
                     pageContext="overall_utilization"
                     mode="create"
+                    onFiltersChanged={handleSavedFiltersChanged}
+                    refreshTrigger={savedFiltersRefreshTrigger}
                   />
                 </div>
               )}

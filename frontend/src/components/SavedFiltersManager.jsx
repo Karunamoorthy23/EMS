@@ -6,13 +6,17 @@ import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
  * SavedFiltersManager Component
  * Allows users to save, load, and delete custom filter combinations
  * @param {string} mode - 'create' (shows only Create Filter button) or 'apply' (shows only saved filters pills) or 'full' (shows both)
+ * @param {function} onFiltersChanged - Callback function when filters are created/deleted to notify parent
+ * @param {number} refreshTrigger - External trigger to force refresh (increment this value to refresh)
  */
 const SavedFiltersManager = ({ 
   currentFilters, 
   onApplyFilter, 
   pageContext = 'overall_utilization',
   className = '',
-  mode = 'full' // 'create', 'apply', or 'full'
+  mode = 'full', // 'create', 'apply', or 'full'
+  onFiltersChanged = null, // Callback when filters are created/deleted
+  refreshTrigger = 0 // External trigger to force refresh
 }) => {
   const [savedFilters, setSavedFilters] = useState([])
   const [loading, setLoading] = useState(false)
@@ -35,10 +39,10 @@ const SavedFiltersManager = ({
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  // Fetch saved filters on component mount
+  // Fetch saved filters on component mount and when refreshTrigger changes
   useEffect(() => {
     fetchSavedFilters()
-  }, [pageContext])
+  }, [pageContext, refreshTrigger])
 
   // Fetch saved filters from API
   const fetchSavedFilters = async () => {
@@ -113,6 +117,10 @@ const SavedFiltersManager = ({
         setFilterName('')
         setShowCreateModal(false)
         fetchSavedFilters()
+        // Notify parent component that filters have changed
+        if (onFiltersChanged) {
+          onFiltersChanged()
+        }
       } else {
         const data = await response.json()
         console.log('Error response:', data)
@@ -189,6 +197,10 @@ const SavedFiltersManager = ({
         console.log('Delete successful:', data)
         showNotification('Filter deleted successfully!')
         fetchSavedFilters()
+        // Notify parent component that filters have changed
+        if (onFiltersChanged) {
+          onFiltersChanged()
+        }
       } else {
         const errorData = await response.json()
         console.error('Delete failed:', errorData)
