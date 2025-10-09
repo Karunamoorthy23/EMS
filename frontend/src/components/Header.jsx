@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
+import TitleIcon from '../assets/title.png';
+
 
 const Header = () => {
   const { user, logout } = useAuth()
@@ -46,7 +48,7 @@ const Header = () => {
           {/* Logo and Brand */}
           <div className="flex items-center space-x-4">
             <span className="text-xl font-bold text-slate-800">
-              <img src='/src/assets/title.png' alt="SquareShift" className="h-10" />
+              <img src={TitleIcon} alt="SquareShift" className="h-10" />
             </span>
           </div>
           
