@@ -46,7 +46,7 @@ const Header = () => {
           {/* Logo and Brand */}
           <div className="flex items-center space-x-4">
             <span className="text-xl font-bold text-slate-800">
-              <img src="https://static.wixstatic.com/media/bd5ec7_5eb8282503b74bbdbf0c66ab1256d752~mv2.png/v1/fill/w_220,h_70,al_c,q_85,usm_0.66_1.00_0.01,enc_avif,quality_auto/logo%20gray.png" alt="SquareShift" className="h-10" />
+              <img src='/src/assets/title.png' alt="SquareShift" className="h-10" />
             </span>
           </div>
           

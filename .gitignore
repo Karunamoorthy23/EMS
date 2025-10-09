@@ -127,7 +127,6 @@ playwright/.cache/
 # PROJECT SPECIFIC
 # ===========================================
 # Test data and temporary files
-assets/
 requirement_documents/
 
 # Deployment scripts (temporary)
