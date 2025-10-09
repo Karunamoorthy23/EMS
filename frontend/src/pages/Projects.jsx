@@ -279,6 +279,311 @@ const MultiSelect = ({
   )
 }
 
+// Utilization Percentage MultiSelect with Custom Range
+const UtilizationPercentageFilter = ({
+  selectedRanges,
+  customRange,
+  onRangesChange,
+  onCustomRangeChange
+}) => {
+  const [isOpen, setIsOpen] = useState(false)
+  const [showCustomInput, setShowCustomInput] = useState(false)
+  const [tempMinValue, setTempMinValue] = useState(customRange?.min || 0)
+  const [tempMaxValue, setTempMaxValue] = useState(customRange?.max || 100)
+  const dropdownRef = useRef(null)
+
+  const predefinedRanges = [
+    { value: '0-25', label: '0–25%', min: 0, max: 25 },
+    { value: '26-50', label: '26–50%', min: 26, max: 50 },
+    { value: '51-75', label: '51–75%', min: 51, max: 75 },
+    { value: '76-100', label: '76–100%', min: 76, max: 100 },
+    { value: '100+', label: '100+%', min: 100, max: Infinity }
+  ]
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  const handleRangeToggle = (value) => {
+    const newSelection = selectedRanges.includes(value)
+      ? selectedRanges.filter(v => v !== value)
+      : [...selectedRanges, value]
+    onRangesChange([...new Set(newSelection)])
+  }
+
+  const handleCustomApply = () => {
+    const min = Number(tempMinValue)
+    const max = Number(tempMaxValue)
+    
+    if (min >= 0 && max >= min && max <= 100) {
+      onCustomRangeChange({ min, max })
+      setShowCustomInput(false)
+    }
+  }
+
+  const handleCustomClear = () => {
+    setTempMinValue(0)
+    setTempMaxValue(100)
+    onCustomRangeChange(null)
+    setShowCustomInput(false)
+  }
+
+  const getDisplayText = () => {
+    const totalSelected = selectedRanges.length + (customRange ? 1 : 0)
+    if (totalSelected === 0) return 'All Ranges'
+    if (totalSelected === 1) {
+      if (customRange) return `Custom: ${customRange.min}–${customRange.max}%`
+      const range = predefinedRanges.find(r => r.value === selectedRanges[0])
+      return range ? range.label : 'All Ranges'
+    }
+    return `${totalSelected} ranges selected`
+  }
+
+  return (
+    <div className="relative" ref={dropdownRef}>
+      <label className="block text-sm font-medium text-slate-700 mb-2">Utilization Percentage</label>
+      
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white text-left flex items-center justify-between"
+      >
+        <span className="text-black">{getDisplayText()}</span>
+        <svg 
+          className={`w-4 h-4 text-black transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
+          fill="none" 
+          stroke="currentColor" 
+          viewBox="0 0 24 24"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+        </svg>
+      </button>
+
+      {/* Selected Tags */}
+      {(selectedRanges.length > 0 || customRange) && (
+        <div className="flex flex-wrap gap-1 mt-2">
+          {selectedRanges.map(value => {
+            const range = predefinedRanges.find(r => r.value === value)
+            if (!range) return null
+            return (
+              <span
+                key={value}
+                className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-medium"
+              >
+                {range.label}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleRangeToggle(value)
+                  }}
+                  className="hover:text-blue-900"
+                >
+                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                </button>
+              </span>
+            )
+          })}
+          {customRange && (
+            <span className="inline-flex items-center gap-1 px-2 py-1 bg-purple-100 text-purple-700 rounded text-xs font-medium">
+              Custom: {customRange.min}–{customRange.max}%
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleCustomClear()
+                }}
+                className="hover:text-purple-900"
+              >
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              </button>
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Dropdown */}
+      {isOpen && (
+        <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-64 overflow-y-auto">
+          <div className="p-2">
+            {/* Predefined Ranges */}
+            {predefinedRanges.map((range) => (
+              <label
+                key={range.value}
+                className="flex items-center px-3 py-2 hover:bg-slate-50 rounded cursor-pointer"
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedRanges.includes(range.value)}
+                  onChange={() => handleRangeToggle(range.value)}
+                  className="w-4 h-4 text-blue-600 border-slate-300 rounded focus:ring-blue-500"
+                />
+                <span className="ml-2 text-sm text-slate-700">{range.label}</span>
+              </label>
+            ))}
+
+            {/* Custom Range Option */}
+            <div className="border-t border-slate-200 mt-2 pt-2">
+              <button
+                onClick={() => setShowCustomInput(!showCustomInput)}
+                className="w-full flex items-center justify-between px-3 py-2 hover:bg-slate-50 rounded text-left"
+              >
+                <span className="text-sm font-medium text-blue-600">Custom Range</span>
+                <svg 
+                  className={`w-4 h-4 text-blue-600 transition-transform ${showCustomInput ? 'rotate-180' : ''}`}
+                  fill="none" 
+                  stroke="currentColor" 
+                  viewBox="0 0 24 24"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                </svg>
+              </button>
+
+              {showCustomInput && (
+                <div className="px-3 pb-3 space-y-3">
+                  {/* Range Display */}
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="font-medium text-slate-700">{tempMinValue || 0}%</span>
+                    <span className="text-slate-500">to</span>
+                    <span className="font-medium text-slate-700">{tempMaxValue || 100}%</span>
+                  </div>
+                  
+                  {/* Dual Range Slider */}
+                  <div className="relative h-6 flex items-center">
+                    {/* Track */}
+                    <div className="absolute w-full h-1.5 bg-slate-200 rounded-full pointer-events-none"></div>
+                    
+                    {/* Active Track */}
+                    <div 
+                      className="absolute h-1.5 bg-blue-600 rounded-full pointer-events-none" 
+                      style={{ 
+                        left: `${tempMinValue || 0}%`, 
+                        width: `${(tempMaxValue || 100) - (tempMinValue || 0)}%`
+                      }}
+                    ></div>
+                    
+                    {/* Min Slider */}
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={tempMinValue || 0}
+                      onChange={(e) => {
+                        const val = Number(e.target.value)
+                        if (val <= (tempMaxValue || 100)) {
+                          setTempMinValue(val)
+                        }
+                      }}
+                      className="slider-min absolute w-full h-1.5 appearance-none bg-transparent cursor-pointer pointer-events-none"
+                      style={{
+                        zIndex: tempMinValue > tempMaxValue - 10 ? 5 : 3
+                      }}
+                    />
+                    
+                    {/* Max Slider */}
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={tempMaxValue || 100}
+                      onChange={(e) => {
+                        const val = Number(e.target.value)
+                        if (val >= (tempMinValue || 0)) {
+                          setTempMaxValue(val)
+                        }
+                      }}
+                      className="slider-max absolute w-full h-1.5 appearance-none bg-transparent cursor-pointer pointer-events-none"
+                      style={{
+                        zIndex: tempMinValue > tempMaxValue - 10 ? 3 : 5
+                      }}
+                    />
+                  </div>
+                  
+                  <style>{`
+                    .slider-min::-webkit-slider-thumb,
+                    .slider-max::-webkit-slider-thumb {
+                      -webkit-appearance: none;
+                      appearance: none;
+                      width: 16px;
+                      height: 16px;
+                      border-radius: 50%;
+                      background: #2563eb;
+                      cursor: pointer;
+                      border: 2px solid white;
+                      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+                      pointer-events: auto;
+                    }
+                    
+                    .slider-min::-moz-range-thumb,
+                    .slider-max::-moz-range-thumb {
+                      width: 16px;
+                      height: 16px;
+                      border-radius: 50%;
+                      background: #2563eb;
+                      cursor: pointer;
+                      border: 2px solid white;
+                      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+                      pointer-events: auto;
+                    }
+                    
+                    .slider-min::-webkit-slider-thumb:hover,
+                    .slider-max::-webkit-slider-thumb:hover {
+                      background: #1d4ed8;
+                    }
+                    
+                    .slider-min::-moz-range-thumb:hover,
+                    .slider-max::-moz-range-thumb:hover {
+                      background: #1d4ed8;
+                    }
+                    
+                    .slider-min::-webkit-slider-runnable-track,
+                    .slider-max::-webkit-slider-runnable-track {
+                      background: transparent;
+                    }
+                    
+                    .slider-min::-moz-range-track,
+                    .slider-max::-moz-range-track {
+                      background: transparent;
+                    }
+                  `}</style>
+                  
+                  {/* Action Buttons */}
+                  <div className="flex gap-2">
+                    <button
+                      onClick={handleCustomApply}
+                      className="flex-1 px-3 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700"
+                    >
+                      Apply
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowCustomInput(false)
+                        setTempMinValue(customRange?.min || 0)
+                        setTempMaxValue(customRange?.max || 100)
+                      }}
+                      className="flex-1 px-3 py-1.5 text-sm bg-slate-200 text-slate-700 rounded hover:bg-slate-300"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const Projects = () => {
   const { isAuthenticated } = useAuth()
   const [currentView, setCurrentView] = useState('projects') // 'projects', 'utilization', 'matrix', 'forecast', 'analytics', 'customer-projects'
@@ -307,7 +612,7 @@ const Projects = () => {
     analysis_type: '',
     metric: '',
     // Utilization filters
-    utilization_percentage: '',
+    utilization_percentage: '', // Keep for backward compatibility
     city: '',
     // Multi-select filters for utilization
     selected_departments: [],
@@ -315,6 +620,8 @@ const Projects = () => {
     selected_roles: [],
     selected_project_types: [],
     selected_locations: [],
+    selected_utilization_ranges: [], // New: array of selected predefined ranges
+    custom_utilization_range: null, // New: { min, max } or null
     // Multi-select filters for projects view
     selected_project_types_projects: [],
     selected_practices_projects: [],
@@ -881,6 +1188,32 @@ const Projects = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
                   </svg>
                     </button>
+
+                {/* Custom Filters Pills - Only show for utilization view */}
+                {currentView === 'utilization' && (
+                  <SavedFiltersManager
+                    currentFilters={{
+                      selected_departments: filters.selected_departments,
+                      selected_roles: filters.selected_roles,
+                      allocation_status: filters.allocation_status,
+                      selected_projects: filters.selected_projects,
+                      utilization_percentage: filters.utilization_percentage,
+                      selected_utilization_ranges: filters.selected_utilization_ranges,
+                      custom_utilization_range: filters.custom_utilization_range,
+                      selected_project_types: filters.selected_project_types,
+                      selected_practices_utilization: filters.selected_practices_utilization,
+                      selected_locations: filters.selected_locations
+                    }}
+                    onApplyFilter={(savedFilters) => {
+                      setFilters({
+                        ...filters,
+                        ...savedFilters
+                      })
+                    }}
+                    pageContext="overall_utilization"
+                    mode="apply"
+                  />
+                )}
               </div>
               
               {/* Section Summary Cards - Flex End */}
@@ -1334,22 +1667,13 @@ const Projects = () => {
                       searchPlaceholder="Filter projects..."
                     />
 
-                    {/* Utilization Percentage Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Utilization Percentage</label>
-                      <select 
-                        value={filters.utilization_percentage}
-                        onChange={(e) => setFilters({...filters, utilization_percentage: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      >
-                        <option value="">All Ranges</option>
-                        <option value="0-25">0–25%</option>
-                        <option value="26-50">26–50%</option>
-                        <option value="51-75">51–75%</option>
-                        <option value="76-100">76–100%</option>
-                        <option value="100+">100+%</option>
-                      </select>
-                    </div>
+                    {/* Utilization Percentage Filter - Multi-select with Custom Range */}
+                    <UtilizationPercentageFilter
+                      selectedRanges={filters.selected_utilization_ranges}
+                      customRange={filters.custom_utilization_range}
+                      onRangesChange={(ranges) => setFilters({...filters, selected_utilization_ranges: ranges})}
+                      onCustomRangeChange={(customRange) => setFilters({...filters, custom_utilization_range: customRange})}
+                    />
 
                     {/* Project Type Multi-Select Filter */}
                     <MultiSelect
@@ -1476,11 +1800,11 @@ const Projects = () => {
                 )}
               </div>
 
-              {/* Saved Filters Manager - Only show for utilization view */}
+              {/* Create Filter Button - Only show for utilization view */}
               {currentView === 'utilization' && (
                 <div className="mt-6 pt-4 border-t border-slate-300">
                   <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-sm font-semibold text-slate-900">Custom Filter Presets</h3>
+                    <h3 className="text-sm font-semibold text-slate-900">Save Current Filter Configuration</h3>
                   </div>
                   <SavedFiltersManager
                     currentFilters={{
@@ -1489,6 +1813,8 @@ const Projects = () => {
                       allocation_status: filters.allocation_status,
                       selected_projects: filters.selected_projects,
                       utilization_percentage: filters.utilization_percentage,
+                      selected_utilization_ranges: filters.selected_utilization_ranges,
+                      custom_utilization_range: filters.custom_utilization_range,
                       selected_project_types: filters.selected_project_types,
                       selected_practices_utilization: filters.selected_practices_utilization,
                       selected_locations: filters.selected_locations
@@ -1500,6 +1826,7 @@ const Projects = () => {
                       })
                     }}
                     pageContext="overall_utilization"
+                    mode="create"
                   />
                 </div>
               )}
@@ -1515,6 +1842,7 @@ const Projects = () => {
                     utilization_percentage: '', city: '',
                     selected_departments: [], selected_projects: [],
                     selected_roles: [], selected_project_types: [], selected_locations: [],
+                    selected_utilization_ranges: [], custom_utilization_range: null,
                     selected_project_types_projects: [], selected_practices_projects: [],
                     selected_projects_matrix: [], selected_project_types_matrix: [], selected_practices_matrix: [],
                     selected_departments_forecast: [], selected_roles_forecast: [],

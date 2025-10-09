@@ -5,12 +5,14 @@ import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 /**
  * SavedFiltersManager Component
  * Allows users to save, load, and delete custom filter combinations
+ * @param {string} mode - 'create' (shows only Create Filter button) or 'apply' (shows only saved filters pills) or 'full' (shows both)
  */
 const SavedFiltersManager = ({ 
   currentFilters, 
   onApplyFilter, 
   pageContext = 'overall_utilization',
-  className = ''
+  className = '',
+  mode = 'full' // 'create', 'apply', or 'full'
 }) => {
   const [savedFilters, setSavedFilters] = useState([])
   const [loading, setLoading] = useState(false)
@@ -232,68 +234,75 @@ const SavedFiltersManager = ({
         </div>
       )}
 
-      {/* Create Filter Button */}
-      <button
-        onClick={() => setShowCreateModal(true)}
-        disabled={!hasActiveFilters()}
-        className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
-          hasActiveFilters()
-            ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
-            : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
-        }`}
-        title={hasActiveFilters() ? 'Save current filter combination' : 'Apply some filters first'}
-      >
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/>
-        </svg>
-        Create Filter
-      </button>
-
-      {/* Custom Filters Label */}
-      {savedFilters.length > 0 && (
-        <div className="flex items-center gap-1 text-sm font-medium text-slate-600 px-2">
+      {/* Create Filter Button - Only show in 'create' or 'full' mode */}
+      {(mode === 'create' || mode === 'full') && (
+        <button
+          onClick={() => setShowCreateModal(true)}
+          disabled={!hasActiveFilters()}
+          className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
+            hasActiveFilters()
+              ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
+              : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+          }`}
+          title={hasActiveFilters() ? 'Save current filter combination' : 'Apply some filters first'}
+        >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/>
           </svg>
-          <span>Custom Filters:</span>
-        </div>
+          Create Filter
+        </button>
       )}
 
-      {/* Saved Filters as Horizontal Pills */}
-      {savedFilters.map((filter) => {
-        const isActive = activeFilterId === filter.id
-        return (
-          <div
-            key={filter.id}
-            className={`group inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-200 border cursor-pointer ${
-              isActive
-                ? 'bg-blue-50 text-blue-700 border-blue-500'
-                : 'bg-white text-slate-700 border-slate-300 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700'
-            }`}
-          >
-            <button
-              onClick={() => handleApplyFilter(filter)}
-              className="flex items-center"
-              title={isActive ? 'Click to clear filter' : `Click to apply (${filter.filter_values?.length || 0} filters)`}
-            >
-              {filter.filter_name}
-            </button>
-            
-            <button
-              onClick={(e) => {
-                e.stopPropagation()
-                handleDeleteFilter(filter.id, filter.filter_name)
-              }}
-              className="p-0.5 text-slate-400 hover:text-red-600 rounded transition-colors"
-              title="Delete filter"
-            >
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+      {/* Custom Filters Label and Pills - Only show in 'apply' or 'full' mode */}
+      {(mode === 'apply' || mode === 'full') && (
+        <>
+          {/* Custom Filters Label */}
+          {savedFilters.length > 0 && (
+            <div className="flex items-center gap-1 text-sm font-medium text-slate-600 px-2">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
               </svg>
-            </button>
-          </div>
-        )
-      })}
+              <span>Custom Filters:</span>
+            </div>
+          )}
+
+          {/* Saved Filters as Horizontal Pills */}
+          {savedFilters.map((filter) => {
+            const isActive = activeFilterId === filter.id
+            return (
+              <div
+                key={filter.id}
+                className={`group inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-200 border cursor-pointer ${
+                  isActive
+                    ? 'bg-blue-50 text-blue-700 border-blue-500'
+                    : 'bg-white text-slate-700 border-slate-300 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700'
+                }`}
+              >
+                <button
+                  onClick={() => handleApplyFilter(filter)}
+                  className="flex items-center"
+                  title={isActive ? 'Click to clear filter' : `Click to apply (${filter.filter_values?.length || 0} filters)`}
+                >
+                  {filter.filter_name}
+                </button>
+                
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleDeleteFilter(filter.id, filter.filter_name)
+                  }}
+                  className="p-0.5 text-slate-400 hover:text-red-600 rounded transition-colors"
+                  title="Delete filter"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                </button>
+              </div>
+            )
+          })}
+        </>
+      )}
 
       {/* Create Filter Modal */}
       {showCreateModal && (

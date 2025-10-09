@@ -195,8 +195,16 @@ const OverallUtilizationTab = memo(({
           return project && filters.selected_practices_utilization.includes(project.practice)
         }))
       
-      // Utilization percentage filter - based on current week
-      const matchesUtilizationPercentage = !filters.utilization_percentage || (() => {
+      // Utilization percentage filter - based on current week (supports multiselect and custom range)
+      const matchesUtilizationPercentage = (() => {
+        // Check if any utilization filters are active
+        const hasUtilizationFilter = 
+          (filters.selected_utilization_ranges && filters.selected_utilization_ranges.length > 0) ||
+          filters.custom_utilization_range ||
+          filters.utilization_percentage // Backward compatibility
+
+        if (!hasUtilizationFilter) return true
+
         // Get current week date range
         const today = new Date()
         const currentWeekStart = new Date(today)
@@ -237,21 +245,60 @@ const OverallUtilizationTab = memo(({
           return total + (allocation.allocation_percentage || 0)
         }, 0)
         
-        // Check if total utilization matches the selected range
-        switch (filters.utilization_percentage) {
-          case '0-25':
-            return totalUtilization >= 0 && totalUtilization <= 25
-          case '26-50':
-            return totalUtilization >= 26 && totalUtilization <= 50
-          case '51-75':
-            return totalUtilization >= 51 && totalUtilization <= 75
-          case '76-100':
-            return totalUtilization >= 76 && totalUtilization <= 100
-          case '100+':
-            return totalUtilization > 100
-          default:
-            return true
+        // Check against selected predefined ranges (multiselect)
+        if (filters.selected_utilization_ranges && filters.selected_utilization_ranges.length > 0) {
+          const matchesAnyRange = filters.selected_utilization_ranges.some(range => {
+            switch (range) {
+              case '0-25':
+                return totalUtilization >= 0 && totalUtilization <= 25
+              case '26-50':
+                return totalUtilization >= 26 && totalUtilization <= 50
+              case '51-75':
+                return totalUtilization >= 51 && totalUtilization <= 75
+              case '76-100':
+                return totalUtilization >= 76 && totalUtilization <= 100
+              case '100+':
+                return totalUtilization > 100
+              default:
+                return false
+            }
+          })
+          
+          // If custom range is also set, employee must match at least one condition
+          if (filters.custom_utilization_range) {
+            const matchesCustom = totalUtilization >= filters.custom_utilization_range.min && 
+                                  totalUtilization <= filters.custom_utilization_range.max
+            return matchesAnyRange || matchesCustom
+          }
+          
+          return matchesAnyRange
         }
+        
+        // Check against custom range only
+        if (filters.custom_utilization_range) {
+          return totalUtilization >= filters.custom_utilization_range.min && 
+                 totalUtilization <= filters.custom_utilization_range.max
+        }
+        
+        // Backward compatibility: check old single-select filter
+        if (filters.utilization_percentage) {
+          switch (filters.utilization_percentage) {
+            case '0-25':
+              return totalUtilization >= 0 && totalUtilization <= 25
+            case '26-50':
+              return totalUtilization >= 26 && totalUtilization <= 50
+            case '51-75':
+              return totalUtilization >= 51 && totalUtilization <= 75
+            case '76-100':
+              return totalUtilization >= 76 && totalUtilization <= 100
+            case '100+':
+              return totalUtilization > 100
+            default:
+              return true
+          }
+        }
+        
+        return true
       })()
       
       // Location filter - support both old single-value and new multi-select
