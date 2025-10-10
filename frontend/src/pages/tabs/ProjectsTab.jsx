@@ -2209,7 +2209,7 @@ const ProjectsTab = memo(({
 })
 
 // Edit Project Modal Component
-const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, employees, updatingProject, availablePractices = [] }) => {
+const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, employees, customers, updatingProject, availablePractices = [] }) => {
   // Check if the current practice is in the available practices list
   const isCustomPractice = project.practice && !availablePractices.includes(project.practice)
   
