@@ -1396,7 +1396,7 @@ const ProjectsTab = memo(({
         <div className="flex justify-between items-center">
           <div className="flex items-center gap-6">
             <h2 className="text-xl font-semibold text-slate-900">
-              {activeTab === 'active' ? 'All' : 'Archived'} Projects ({filteredProjects.length} projects)
+              {activeTab === 'active' ? 'All' : 'Archived'} Projects ({filteredProjects.length} {filteredProjects.length === 1 ? 'project' : 'projects'})
             </h2>
             
             {/* Tab Navigation */}
