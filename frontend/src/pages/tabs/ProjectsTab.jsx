@@ -310,10 +310,6 @@ const ProjectsTab = memo(({
   // State for project manager search
   const [projectManagerSearchTerm, setProjectManagerSearchTerm] = useState('')
   const [showProjectManagerDropdown, setShowProjectManagerDropdown] = useState(false)
-  
-  // State for customer search
-  const [customerSearchTerm, setCustomerSearchTerm] = useState('')
-  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false)
 
   // Calculate average utilization for a project
   const calculateProjectAvgUtilization = (projectId) => {
@@ -737,7 +733,7 @@ const ProjectsTab = memo(({
     }
 
     // Validate that if project type is "Customer Projects", customer_id must be provided
-    if (newProject.project_type === 'Customer Projects' && (!newProject.customer_id || newProject.customer_id === null)) {
+    if (newProject.project_type === 'Customer Projects' && !newProject.customer_id) {
       alert('Customer name is required for Customer Projects')
       return
     }
@@ -770,7 +766,6 @@ const ProjectsTab = memo(({
       }
 
       console.log('Sending project data:', projectData)
-      console.log('Customer ID type and value:', typeof projectData.customer_id, projectData.customer_id)
       
       const response = await fetch(`${getApiBaseUrl()}/api/projects`, {
         method: 'POST',
@@ -783,15 +778,8 @@ const ProjectsTab = memo(({
       
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}))
-        console.error('Project creation failed:', {
-          status: response.status,
-          statusText: response.statusText,
-          errorData: errorData,
-          projectData: projectData
-        })
-        const errorMessage = errorData.error || errorData.message || `Failed to create project (${response.status})`
-        alert(`Error creating project: ${errorMessage}`)
-        throw new Error(errorMessage)
+        console.error('Project creation failed:', errorData)
+        throw new Error(errorData.error || 'Failed to create project')
       }
       
       // Reset form
@@ -814,8 +802,6 @@ const ProjectsTab = memo(({
       })
       setProjectManagerSearchTerm('')
       setShowProjectManagerDropdown(false)
-      setCustomerSearchTerm('')
-      setShowCustomerDropdown(false)
       setShowCreateModal(false)
       
       // Refresh projects data without page refresh
@@ -1068,12 +1054,6 @@ const ProjectsTab = memo(({
     return employee ? `${employee.first_name} ${employee.last_name}` : 'Unknown Employee'
   }
 
-  // Helper function to get customer name
-  const getCustomerName = (customerId) => {
-    const customer = customers.find(customer => customer.id === customerId)
-    return customer ? `${customer.name} - ${customer.email}` : 'Unknown Customer'
-  }
-
   // Filter employees based on search term
   const getFilteredEmployees = () => {
     if (!projectManagerSearchTerm.trim()) {
@@ -1082,17 +1062,6 @@ const ProjectsTab = memo(({
     return employees.filter(employee => 
       `${employee.first_name} ${employee.last_name}`.toLowerCase().includes(projectManagerSearchTerm.toLowerCase()) ||
       employee.designation.toLowerCase().includes(projectManagerSearchTerm.toLowerCase())
-    )
-  }
-
-  // Filter customers based on search term
-  const getFilteredCustomers = () => {
-    if (!customerSearchTerm.trim()) {
-      return customers
-    }
-    return customers.filter(customer => 
-      customer.name.toLowerCase().includes(customerSearchTerm.toLowerCase()) ||
-      customer.email.toLowerCase().includes(customerSearchTerm.toLowerCase())
     )
   }
 
@@ -1116,46 +1085,10 @@ const ProjectsTab = memo(({
     }
   }
 
-  // Handle customer selection
-  const handleCustomerSelect = (customerId) => {
-    setNewProject({...newProject, customer_id: parseInt(customerId)})
-    setCustomerSearchTerm('')
-    setShowCustomerDropdown(false)
-  }
-
-  // Handle customer search input change
-  const handleCustomerSearchChange = (value) => {
-    setCustomerSearchTerm(value)
-    setShowCustomerDropdown(true)
-    
-    // If user is actively typing (searching), clear the current selection
-    if (value.trim() !== '') {
-      setNewProject({...newProject, customer_id: null})
-    }
-  }
-
-  // Handle customer input key down events
-  const handleCustomerKeyDown = (e) => {
-    if (e.key === 'Backspace' || e.key === 'Delete') {
-      // If user presses backspace/delete and there's a selected value, clear it
-      if (newProject.customer_id && customerSearchTerm === '') {
-        setNewProject({...newProject, customer_id: null})
-        setCustomerSearchTerm('')
-      }
-    }
-  }
-
   // Handle click outside for project manager dropdown
   const handleProjectManagerClickOutside = (e) => {
     if (showProjectManagerDropdown && !e.target.closest('.project-manager-dropdown-container')) {
       setShowProjectManagerDropdown(false)
-    }
-  }
-
-  // Handle click outside for customer dropdown
-  const handleCustomerClickOutside = (e) => {
-    if (showCustomerDropdown && !e.target.closest('.customer-dropdown-container')) {
-      setShowCustomerDropdown(false)
     }
   }
 
@@ -1166,14 +1099,6 @@ const ProjectsTab = memo(({
       return () => document.removeEventListener('click', handleProjectManagerClickOutside)
     }
   }, [showProjectManagerDropdown])
-
-  // Add click outside listener for customer dropdown
-  useEffect(() => {
-    if (showCustomerDropdown) {
-      document.addEventListener('click', handleCustomerClickOutside)
-      return () => document.removeEventListener('click', handleCustomerClickOutside)
-    }
-  }, [showCustomerDropdown])
 
 
 
@@ -1330,8 +1255,6 @@ const ProjectsTab = memo(({
               setShowCreateModal(true)
               setProjectManagerSearchTerm('')
               setShowProjectManagerDropdown(false)
-              setCustomerSearchTerm('')
-              setShowCustomerDropdown(false)
             }}
             disabled={creatingProject || updatingProject || deletingProject || movingProject}
             className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1652,8 +1575,6 @@ const ProjectsTab = memo(({
                   setShowCreateModal(true)
                   setProjectManagerSearchTerm('')
                   setShowProjectManagerDropdown(false)
-                  setCustomerSearchTerm('')
-                  setShowCustomerDropdown(false)
                 }}
                 className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
               >
@@ -1756,7 +1677,7 @@ const ProjectsTab = memo(({
                   </label>
                   <select
                     value={newProject.project_type || ''}
-                    onChange={(e) => setNewProject({...newProject, project_type: e.target.value, custom_project_type: '', customer_id: null})}
+                    onChange={(e) => setNewProject({...newProject, project_type: e.target.value, custom_project_type: ''})}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="">Select Project Type (Optional)</option>
@@ -1773,41 +1694,19 @@ const ProjectsTab = memo(({
                       <label className="block text-sm font-medium text-slate-700 mb-1">
                         Customer Name <span className="text-red-500">*</span>
                       </label>
-                      <div className="relative customer-dropdown-container">
-                        <input
-                          type="text"
-                          value={customerSearchTerm !== '' ? customerSearchTerm : (newProject.customer_id ? getCustomerName(newProject.customer_id) : '')}
-                          onChange={(e) => handleCustomerSearchChange(e.target.value)}
-                          onKeyDown={handleCustomerKeyDown}
-                          onFocus={() => setShowCustomerDropdown(true)}
-                          placeholder="Search customers..."
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                          required
-                        />
-                        {showCustomerDropdown && (
-                          <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 hover:scrollbar-thumb-gray-400">
-                            {getFilteredCustomers().length > 0 ? (
-                              getFilteredCustomers().map(customer => (
-                                <button
-                                  key={customer.id}
-                                  type="button"
-                                  onClick={() => handleCustomerSelect(customer.id)}
-                                  className="w-full text-left px-3 py-2 hover:bg-slate-50 transition-colors text-slate-900"
-                                >
-                                  <div className="flex items-center justify-between">
-                                    <span>{customer.name}</span>
-                                    <span className="text-sm text-slate-500">{customer.email}</span>
-                                  </div>
-                                </button>
-                              ))
-                            ) : (
-                              <div className="px-3 py-2 text-slate-500 text-sm">
-                                No customers found matching "{customerSearchTerm}"
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
+                      <select
+                        value={newProject.customer_id || ''}
+                        onChange={(e) => setNewProject({...newProject, customer_id: e.target.value ? parseInt(e.target.value) : null})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        required
+                      >
+                        <option value="">Select Customer</option>
+                        {customers.map(customer => (
+                          <option key={customer.id} value={customer.id}>
+                            {customer.name} - {customer.email}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">
@@ -1958,13 +1857,11 @@ const ProjectsTab = memo(({
             <div className="p-6 border-t border-slate-200">
               <div className="flex justify-end space-x-3">
                 <button
-                onClick={() => {
-                  setShowCreateModal(false)
-                  setProjectManagerSearchTerm('')
-                  setShowProjectManagerDropdown(false)
-                  setCustomerSearchTerm('')
-                  setShowCustomerDropdown(false)
-                }}
+                  onClick={() => {
+                    setShowCreateModal(false)
+                    setProjectManagerSearchTerm('')
+                    setShowProjectManagerDropdown(false)
+                  }}
                   disabled={creatingProject}
                   className="px-4 py-2 text-slate-600 hover:text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
@@ -1972,7 +1869,7 @@ const ProjectsTab = memo(({
                 </button>
                 <button
                   onClick={handleCreateProject}
-                  disabled={creatingProject || !newProject.name?.trim() || !newProject.start_date || !newProject.end_date || !newProject.practice || (newProject.practice === 'Others' && !newProject.practice_other?.trim()) || (newProject.project_type === 'Customer Projects' && (!newProject.customer_id || newProject.customer_id === null))}
+                  disabled={creatingProject || !newProject.name?.trim() || !newProject.start_date || !newProject.end_date || !newProject.practice || (newProject.practice === 'Others' && !newProject.practice_other?.trim()) || (newProject.project_type === 'Customer Projects' && !newProject.customer_id)}
                   className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                 >
                   {creatingProject ? (
@@ -1998,7 +1895,6 @@ const ProjectsTab = memo(({
           onCancel={() => setEditingProject(null)}
           projectTeamMembers={projectTeamMembers}
           employees={employees}
-          customers={customers}
           updatingProject={updatingProject}
         />
       )}
@@ -2113,7 +2009,7 @@ const ProjectsTab = memo(({
 })
 
 // Edit Project Modal Component
-const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, employees, customers, updatingProject }) => {
+const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, employees, updatingProject }) => {
   // Define the predefined practice options
   const predefinedPractices = ['Digital', 'Elastic', 'Data Engineering', 'ML', 'Agents', 'Looker', 'Infra', 'GenAI', 'Cloud']
   
@@ -2128,74 +2024,9 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
     priority: project.priority || 'Medium' // Default to Medium if no priority is set
   })
 
-  // State for customer search in edit modal
-  const [customerSearchTerm, setCustomerSearchTerm] = useState('')
-  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false)
-
   const handleSave = () => {
     onUpdate(project.id, editData)
   }
-
-  // Helper function to get customer name
-  const getCustomerName = (customerId) => {
-    const customer = customers.find(customer => customer.id === customerId)
-    return customer ? `${customer.name} - ${customer.email}` : 'Unknown Customer'
-  }
-
-  // Filter customers based on search term
-  const getFilteredCustomers = () => {
-    if (!customerSearchTerm.trim()) {
-      return customers
-    }
-    return customers.filter(customer => 
-      customer.name.toLowerCase().includes(customerSearchTerm.toLowerCase()) ||
-      customer.email.toLowerCase().includes(customerSearchTerm.toLowerCase())
-    )
-  }
-
-  // Handle customer selection
-  const handleCustomerSelect = (customerId) => {
-    setEditData({...editData, customer_id: parseInt(customerId)})
-    setCustomerSearchTerm('')
-    setShowCustomerDropdown(false)
-  }
-
-  // Handle customer search input change
-  const handleCustomerSearchChange = (value) => {
-    setCustomerSearchTerm(value)
-    setShowCustomerDropdown(true)
-    
-    // If user is actively typing (searching), clear the current selection
-    if (value.trim() !== '') {
-      setEditData({...editData, customer_id: null})
-    }
-  }
-
-  // Handle customer input key down events
-  const handleCustomerKeyDown = (e) => {
-    if (e.key === 'Backspace' || e.key === 'Delete') {
-      // If user presses backspace/delete and there's a selected value, clear it
-      if (editData.customer_id && customerSearchTerm === '') {
-        setEditData({...editData, customer_id: null})
-        setCustomerSearchTerm('')
-      }
-    }
-  }
-
-  // Handle click outside for customer dropdown
-  const handleCustomerClickOutside = (e) => {
-    if (showCustomerDropdown && !e.target.closest('.customer-dropdown-container')) {
-      setShowCustomerDropdown(false)
-    }
-  }
-
-  // Add click outside listener for customer dropdown
-  useEffect(() => {
-    if (showCustomerDropdown) {
-      document.addEventListener('click', handleCustomerClickOutside)
-      return () => document.removeEventListener('click', handleCustomerClickOutside)
-    }
-  }, [showCustomerDropdown])
 
   // Calculate actual team size from allocated employees
   const actualTeamSize = projectTeamMembers[project.id]?.length || 0
@@ -2258,7 +2089,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
             <label className="block text-sm font-medium text-slate-700 mb-1">Project Type</label>
             <select
               value={editData.project_type || ''}
-              onChange={(e) => setEditData({...editData, project_type: e.target.value, custom_project_type: '', customer_id: null})}
+              onChange={(e) => setEditData({...editData, project_type: e.target.value, custom_project_type: ''})}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="">Select Project Type</option>
@@ -2270,60 +2101,18 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
             </select>
           </div>
           {editData.project_type === 'Customer Projects' && (
-            <>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Customer Name <span className="text-red-500">*</span>
-                </label>
-                <div className="relative customer-dropdown-container">
-                  <input
-                    type="text"
-                    value={customerSearchTerm !== '' ? customerSearchTerm : (editData.customer_id ? getCustomerName(editData.customer_id) : '')}
-                    onChange={(e) => handleCustomerSearchChange(e.target.value)}
-                    onKeyDown={handleCustomerKeyDown}
-                    onFocus={() => setShowCustomerDropdown(true)}
-                    placeholder="Search customers..."
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  />
-                  {showCustomerDropdown && (
-                    <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 hover:scrollbar-thumb-gray-400">
-                      {getFilteredCustomers().length > 0 ? (
-                        getFilteredCustomers().map(customer => (
-                          <button
-                            key={customer.id}
-                            type="button"
-                            onClick={() => handleCustomerSelect(customer.id)}
-                            className="w-full text-left px-3 py-2 hover:bg-slate-50 transition-colors text-slate-900"
-                          >
-                            <div className="flex items-center justify-between">
-                              <span>{customer.name}</span>
-                              <span className="text-sm text-slate-500">{customer.email}</span>
-                            </div>
-                          </button>
-                        ))
-                      ) : (
-                        <div className="px-3 py-2 text-slate-500 text-sm">
-                          No customers found matching "{customerSearchTerm}"
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Custom Project Type</label>
-                <select
-                  value={editData.custom_project_type || ''}
-                  onChange={(e) => setEditData({...editData, custom_project_type: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">Select Custom Project Type (Optional)</option>
-                  <option value="Staff Augmented">Staff Augmented</option>
-                  <option value="SOW">SOW</option>
-                </select>
-              </div>
-            </>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Custom Project Type</label>
+              <select
+                value={editData.custom_project_type || ''}
+                onChange={(e) => setEditData({...editData, custom_project_type: e.target.value})}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">Select Custom Project Type</option>
+                <option value="Staff Augmented">Staff Augmented</option>
+                <option value="SOW">SOW</option>
+              </select>
+            </div>
           )}
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Practice</label>
