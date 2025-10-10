@@ -246,6 +246,25 @@ class Project(db.Model):
         }
 
 
+class Practice(db.Model):
+    __tablename__ = 'practices'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(255), unique=True, nullable=False)
+    is_predefined = db.Column(db.Boolean, default=False)  # True for predefined practices like 'Digital', 'Elastic', etc.
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'name': self.name,
+            'is_predefined': self.is_predefined,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
 class ProjectAllocation(db.Model):
     __tablename__ = 'project_allocations'
     

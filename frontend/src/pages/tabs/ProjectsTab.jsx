@@ -311,6 +311,64 @@ const ProjectsTab = memo(({
   const [projectManagerSearchTerm, setProjectManagerSearchTerm] = useState('')
   const [showProjectManagerDropdown, setShowProjectManagerDropdown] = useState(false)
   
+  // State for available practices
+  const [availablePractices, setAvailablePractices] = useState([
+    'Digital', 'Elastic', 'Data Engineering', 'ML', 'Agents', 
+    'Looker', 'Infra', 'GenAI', 'Cloud'
+  ])
+
+  // Fetch available practices from backend
+  const fetchAvailablePractices = async () => {
+    const token = getCookie(TOKEN)
+    if (!token) return
+
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/practices`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        const practiceNames = data.practices.map(practice => practice.name)
+        setAvailablePractices(practiceNames)
+      }
+    } catch (error) {
+      console.error('Error fetching practices:', error)
+    }
+  }
+
+  // Add custom practice to backend
+  const addCustomPractice = async (practiceName) => {
+    const token = getCookie(TOKEN)
+    if (!token) return false
+
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/practices`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ name: practiceName })
+      })
+      
+      if (response.ok) {
+        // Add to local state
+        setAvailablePractices(prev => [...prev, practiceName])
+        return true
+      } else {
+        const errorData = await response.json()
+        console.error('Error adding practice:', errorData)
+        return false
+      }
+    } catch (error) {
+      console.error('Error adding practice:', error)
+      return false
+    }
+  }
   // State for customer search
   const [customerSearchTerm, setCustomerSearchTerm] = useState('')
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false)
@@ -537,6 +595,13 @@ const ProjectsTab = memo(({
     }
   }
 
+  // Fetch available practices on component mount
+  useEffect(() => {
+    if (isAuthenticated()) {
+      fetchAvailablePractices()
+    }
+  }, [isAuthenticated])
+
   // Fetch team members for all projects when projects are loaded
   useEffect(() => {
     if (projects.length > 0 && isAuthenticated()) {
@@ -750,6 +815,23 @@ const ProjectsTab = memo(({
 
     setCreatingProject(true)
     try {
+      // Handle custom practice - add to backend if it's a new custom practice
+      let finalPractice = newProject.practice
+      if (newProject.practice === 'Others' && newProject.practice_other) {
+        const customPractice = newProject.practice_other.trim()
+        // Check if this custom practice already exists in our available practices
+        if (!availablePractices.includes(customPractice)) {
+          // Add the custom practice to backend
+          const success = await addCustomPractice(customPractice)
+          if (!success) {
+            alert('Failed to add custom practice. Please try again.')
+            setCreatingProject(false)
+            return
+          }
+        }
+        finalPractice = customPractice
+      }
+
       // Prepare project data with default values for empty fields
       const projectData = {
         name: newProject.name.trim(),
@@ -764,7 +846,7 @@ const ProjectsTab = memo(({
         project_type: newProject.project_type || null,
         custom_project_type: newProject.custom_project_type || null,
         customer_id: newProject.customer_id || null,
-        practice: newProject.practice === 'Others' ? newProject.practice_other : newProject.practice || null,
+        practice: finalPractice,
         priority: newProject.priority || 'Medium', // Default to Medium if no priority selected
         project_tab: 'active' // New projects are always created as active
       }
@@ -843,10 +925,27 @@ const ProjectsTab = memo(({
 
     setUpdatingProject(true)
     try {
+      // Handle custom practice - add to backend if it's a new custom practice
+      let finalPractice = updatedData.practice
+      if (updatedData.practice === 'Others' && updatedData.practice_other) {
+        const customPractice = updatedData.practice_other.trim()
+        // Check if this custom practice already exists in our available practices
+        if (!availablePractices.includes(customPractice)) {
+          // Add the custom practice to backend
+          const success = await addCustomPractice(customPractice)
+          if (!success) {
+            alert('Failed to add custom practice. Please try again.')
+            setUpdatingProject(false)
+            return
+          }
+        }
+        finalPractice = customPractice
+      }
+
       // Handle practice field - use custom value if "Others" is selected
       const processedData = {
         ...updatedData,
-        practice: updatedData.practice === 'Others' ? updatedData.practice_other : updatedData.practice
+        practice: finalPractice
       }
       
       // Remove practice_other field as it's not needed in the backend
@@ -1726,7 +1825,7 @@ const ProjectsTab = memo(({
                       className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                     {showProjectManagerDropdown && (
-                      <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                      <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 hover:scrollbar-thumb-gray-400">
                         {getFilteredEmployees().length > 0 ? (
                           getFilteredEmployees().map(employee => (
                             <button
@@ -1829,24 +1928,20 @@ const ProjectsTab = memo(({
                   <label className="block text-sm font-medium text-slate-700 mb-1">
                     Practice <span className="text-red-500">*</span>
                   </label>
-                  <select
+                  <SearchableDropdown
+                    options={[
+                      { value: '', label: 'Select Practice' },
+                      ...availablePractices.map(practice => ({
+                        value: practice,
+                        label: practice
+                      })),
+                      { value: 'Others', label: 'Others' }
+                    ]}
                     value={newProject.practice || ''}
-                    onChange={(e) => setNewProject({...newProject, practice: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  >
-                    <option value="">Select Practice</option>
-                    <option value="Digital">Digital</option>
-                    <option value="Elastic">Elastic</option>
-                    <option value="Data Engineering">Data Engineering</option>
-                    <option value="ML">ML</option>
-                    <option value="Agents">Agents</option>
-                    <option value="Looker">Looker</option>
-                    <option value="Infra">Infra</option>
-                    <option value="GenAI">GenAI</option>
-                    <option value="Cloud">Cloud</option>
-                    <option value="Others">Others</option>
-                  </select>
+                    onChange={(value) => setNewProject({...newProject, practice: value})}
+                    placeholder="Select Practice"
+                    className="w-full"
+                  />
                   {newProject.practice === 'Others' && (
                     <input
                       type="text"
@@ -2000,6 +2095,7 @@ const ProjectsTab = memo(({
           employees={employees}
           customers={customers}
           updatingProject={updatingProject}
+          availablePractices={availablePractices}
         />
       )}
 
@@ -2113,12 +2209,9 @@ const ProjectsTab = memo(({
 })
 
 // Edit Project Modal Component
-const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, employees, customers, updatingProject }) => {
-  // Define the predefined practice options
-  const predefinedPractices = ['Digital', 'Elastic', 'Data Engineering', 'ML', 'Agents', 'Looker', 'Infra', 'GenAI', 'Cloud']
-  
-  // Check if the current practice is in the predefined list
-  const isCustomPractice = project.practice && !predefinedPractices.includes(project.practice)
+const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, employees, updatingProject, availablePractices = [] }) => {
+  // Check if the current practice is in the available practices list
+  const isCustomPractice = project.practice && !availablePractices.includes(project.practice)
   
   const [editData, setEditData] = useState({ 
     ...project,
@@ -2327,23 +2420,20 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
           )}
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Practice</label>
-            <select
+            <SearchableDropdown
+              options={[
+                { value: '', label: 'Select Practice' },
+                ...availablePractices.map(practice => ({
+                  value: practice,
+                  label: practice
+                })),
+                { value: 'Others', label: 'Others' }
+              ]}
               value={editData.practice || ''}
-              onChange={(e) => setEditData({...editData, practice: e.target.value})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="">Select Practice</option>
-              <option value="Digital">Digital</option>
-              <option value="Elastic">Elastic</option>
-              <option value="Data Engineering">Data Engineering</option>
-              <option value="ML">ML</option>
-              <option value="Agents">Agents</option>
-              <option value="Looker">Looker</option>
-              <option value="Infra">Infra</option>
-              <option value="GenAI">GenAI</option>
-              <option value="Cloud">Cloud</option>
-              <option value="Others">Others</option>
-            </select>
+              onChange={(value) => setEditData({...editData, practice: value})}
+              placeholder="Select Practice"
+              className="w-full"
+            />
             {editData.practice === 'Others' && (
               <input
                 type="text"

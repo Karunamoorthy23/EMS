@@ -17,6 +17,10 @@ const ProjectDetails = () => {
   const [editingProject, setEditingProject] = useState(null)
   const [updatingProject, setUpdatingProject] = useState(false)
   const [employees, setEmployees] = useState([])
+  const [availablePractices, setAvailablePractices] = useState([
+    'Digital', 'Elastic', 'Data Engineering', 'ML', 'Agents', 
+    'Looker', 'Infra', 'GenAI', 'Cloud'
+  ])
 
   // Fetch project details
   const fetchProject = async () => {
@@ -183,10 +187,62 @@ const ProjectDetails = () => {
     }
   }
 
+  // Fetch available practices from backend
+  const fetchAvailablePractices = async () => {
+    const token = getCookie(TOKEN)
+    if (!token) return
+
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/practices`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        const practiceNames = data.practices.map(practice => practice.name)
+        setAvailablePractices(practiceNames)
+      }
+    } catch (error) {
+      console.error('Error fetching practices:', error)
+    }
+  }
+
+  // Add custom practice to backend
+  const addCustomPractice = async (practiceName) => {
+    const token = getCookie(TOKEN)
+    if (!token) return false
+
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/practices`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ name: practiceName })
+      })
+      
+      if (response.ok) {
+        setAvailablePractices(prev => [...prev, practiceName])
+        return true
+      } else {
+        const errorData = await response.json()
+        console.error('Error adding practice:', errorData)
+        return false
+      }
+    } catch (error) {
+      console.error('Error adding practice:', error)
+      return false
+    }
+  }
+
   useEffect(() => {
     const loadData = async () => {
       setLoading(true)
-      await Promise.all([fetchProject(), fetchTeamMembers(), fetchEmployees()])
+      await Promise.all([fetchProject(), fetchTeamMembers(), fetchEmployees(), fetchAvailablePractices()])
       setLoading(false)
     }
 
@@ -253,10 +309,27 @@ const ProjectDetails = () => {
 
     setUpdatingProject(true)
     try {
+      // Handle custom practice - add to backend if it's a new custom practice
+      let finalPractice = updatedData.practice
+      if (updatedData.practice === 'Others' && updatedData.practice_other) {
+        const customPractice = updatedData.practice_other.trim()
+        // Check if this custom practice already exists in our available practices
+        if (!availablePractices.includes(customPractice)) {
+          // Add the custom practice to backend
+          const success = await addCustomPractice(customPractice)
+          if (!success) {
+            alert('Failed to add custom practice. Please try again.')
+            setUpdatingProject(false)
+            return
+          }
+        }
+        finalPractice = customPractice
+      }
+
       // Handle practice field - use custom value if "Others" is selected
       const processedData = {
         ...updatedData,
-        practice: updatedData.practice === 'Others' ? updatedData.practice_other : updatedData.practice
+        practice: finalPractice
       }
       
       const response = await fetch(`${getApiBaseUrl()}/api/projects/${id}`, {
@@ -719,6 +792,7 @@ const ProjectDetails = () => {
           }}
           updatingProject={updatingProject}
           employees={employees}
+          availablePractices={availablePractices}
         />
       )}
     </div>
@@ -726,12 +800,9 @@ const ProjectDetails = () => {
 }
 
 // Edit Project Modal Component
-const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employees }) => {
-  // Define the predefined practice options
-  const predefinedPractices = ['Digital', 'Elastic', 'Data Engineering', 'ML', 'Agents', 'Looker', 'Infra', 'GenAI', 'Cloud']
-  
-  // Check if the current practice is in the predefined list
-  const isCustomPractice = project.practice && !predefinedPractices.includes(project.practice)
+const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employees, availablePractices = [] }) => {
+  // Check if the current practice is in the available practices list
+  const isCustomPractice = project.practice && !availablePractices.includes(project.practice)
   
   const [editData, setEditData] = useState({ 
     ...project,
@@ -896,15 +967,9 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
               className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="">Select Practice</option>
-              <option value="Digital">Digital</option>
-              <option value="Elastic">Elastic</option>
-              <option value="Data Engineering">Data Engineering</option>
-              <option value="ML">ML</option>
-              <option value="Agents">Agents</option>
-              <option value="Looker">Looker</option>
-              <option value="Infra">Infra</option>
-              <option value="GenAI">GenAI</option>
-              <option value="Cloud">Cloud</option>
+              {availablePractices.map(practice => (
+                <option key={practice} value={practice}>{practice}</option>
+              ))}
               <option value="Others">Others</option>
             </select>
             {editData.practice === 'Others' && (
