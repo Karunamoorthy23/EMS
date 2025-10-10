@@ -5,7 +5,7 @@ Run this script to create tables and seed initial data
 """
 
 from app import app
-from .models import db, User, Employee, Project, ProjectAllocation, Skill, EmployeeSkill, Certificate, CertificateManagement, EmployeeCertificate
+from .models import db, User, Employee, Project, ProjectAllocation, Skill, EmployeeSkill, Certificate, CertificateManagement, EmployeeCertificate, Practice
 from datetime import date, datetime
 
 def init_database():
@@ -289,6 +289,24 @@ def init_database():
                     print(f"[OK] Certificate {cert_data['certificate_name']} created for employee {cert_data['emp_id']}")
                 else:
                     print(f"[OK] Certificate {cert_data['certificate_name']} already exists for employee {cert_data['emp_id']}")
+        
+        # Create predefined practices
+        predefined_practices = [
+            'Digital', 'Elastic', 'Data Engineering', 'ML', 'Agents', 
+            'Looker', 'Infra', 'GenAI', 'Cloud'
+        ]
+        
+        for practice_name in predefined_practices:
+            existing_practice = Practice.query.filter_by(name=practice_name).first()
+            if not existing_practice:
+                practice = Practice(
+                    name=practice_name,
+                    is_predefined=True
+                )
+                db.session.add(practice)
+                print(f"[OK] Practice {practice_name} created")
+            else:
+                print(f"[OK] Practice {practice_name} already exists")
         
         # Commit all changes
         db.session.commit()
