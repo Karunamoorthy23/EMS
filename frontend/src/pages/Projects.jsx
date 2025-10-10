@@ -80,13 +80,14 @@ const animationStyles = `
 `
 
 // Multi-Select Component
-const MultiSelect = ({ 
-  label, 
-  options, 
-  selectedValues, 
-  onSelectionChange, 
+const MultiSelect = ({
+  label,
+  options,
+  selectedValues,
+  onSelectionChange,
   placeholder = "Select options...",
-  searchPlaceholder = "Filter options..."
+  searchPlaceholder = "Filter options...",
+  getEmployeeCount = null // New prop to get employee count for each option
 }) => {
   const [isOpen, setIsOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
@@ -141,7 +142,14 @@ const MultiSelect = ({
     if (selectedValues.length === 0) return placeholder
     if (selectedValues.length === 1) {
       const option = options.find(opt => opt.value === selectedValues[0])
-      return option ? option.label : placeholder
+      if (!option) return placeholder
+      
+      // If we have employee count function, show count
+      if (getEmployeeCount) {
+        const count = getEmployeeCount(option.value)
+        return `${option.label} (${count})`
+      }
+      return option.label
     }
     return `${selectedValues.length} selected`
   }
@@ -180,12 +188,16 @@ const MultiSelect = ({
             const option = options.find(opt => opt.value === value)
             if (!option) return null
             
+            // Get employee count if function is provided
+            const employeeCount = getEmployeeCount ? getEmployeeCount(value) : null
+            const displayText = employeeCount !== null ? `${option.label} (${employeeCount})` : option.label
+            
             return (
               <span
                 key={value}
                 className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-md"
               >
-                {option.label}
+                {displayText}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -644,6 +656,21 @@ const Projects = () => {
   const [employees, setEmployees] = useState([])
   const [customers, setCustomers] = useState([])
   const [weeklyAllocations, setWeeklyAllocations] = useState([])
+
+  // Helper function to calculate employee count for each project
+  const getProjectEmployeeCount = (projectId) => {
+    if (!employees.length || !weeklyAllocations.length) return 0
+    
+    // Get unique employee IDs who have allocations for this project
+    const employeeIds = new Set()
+    weeklyAllocations.forEach(allocation => {
+      if (allocation && allocation.project_id === projectId && allocation.employee_id) {
+        employeeIds.add(allocation.employee_id)
+      }
+    })
+    
+    return employeeIds.size
+  }
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [forecastLoading, setForecastLoading] = useState(false)
@@ -1665,6 +1692,7 @@ const Projects = () => {
                       onSelectionChange={(values) => setFilters({...filters, selected_projects: values})}
                       placeholder="All Projects"
                       searchPlaceholder="Filter projects..."
+                      getEmployeeCount={getProjectEmployeeCount}
                     />
 
                     {/* Utilization Percentage Filter - Multi-select with Custom Range */}
