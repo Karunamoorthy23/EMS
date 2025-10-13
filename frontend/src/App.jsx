@@ -14,6 +14,8 @@ import EditEmployee from './pages/EditEmployee.jsx'
 import Projects from './pages/Projects.jsx'
 import ProjectDetails from './pages/ProjectDetails.jsx'
 import Skills from './pages/Skills.jsx'
+import AdminLogin from './pages/AdminLogin.jsx'
+import AdminDashboard from './pages/AdminDashboard.jsx'
 
 // Styles
 import './styles/index.css'
@@ -30,6 +32,7 @@ function App() {
               <Routes>
                 {/* Public Routes */}
                 <Route path="/login" element={<Login />} />
+                <Route path="/admin/login" element={<AdminLogin />} />
                 
                 {/* Protected Routes */}
                 <Route path="/" element={
@@ -86,6 +89,8 @@ function App() {
                   </ProtectedRoute>
                 } />
                 
+                {/* Admin Routes */}
+                <Route path="/admin/dashboard" element={<AdminDashboard />} />
                 
                 {/* Catch all - redirect to workforce */}
                 <Route path="*" element={<Navigate to="/workforce" replace />} />
