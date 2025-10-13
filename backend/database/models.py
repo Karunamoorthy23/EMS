@@ -595,3 +595,101 @@ class SavedFilterValue(db.Model):
         }
 
 
+# =============================================
+# RBAC MODELS
+# =============================================
+
+class Permission(db.Model):
+    __tablename__ = 'permissions'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    permission_name = db.Column(db.String(100), unique=True, nullable=False)
+    permission_description = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    role_permissions = db.relationship('RolePermission', backref='permission', cascade='all, delete-orphan')
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'permission_name': self.permission_name,
+            'permission_description': self.permission_description,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
+class Role(db.Model):
+    __tablename__ = 'roles'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    role_name = db.Column(db.String(100), unique=True, nullable=False)
+    role_description = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    role_permissions = db.relationship('RolePermission', backref='role', cascade='all, delete-orphan')
+    employee_roles = db.relationship('EmployeeRole', backref='role', cascade='all, delete-orphan')
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'role_name': self.role_name,
+            'role_description': self.role_description,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
+class RolePermission(db.Model):
+    __tablename__ = 'role_permissions'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    role_id = db.Column(db.Integer, db.ForeignKey('roles.id'), nullable=False)
+    permission_id = db.Column(db.Integer, db.ForeignKey('permissions.id'), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    # Unique constraint to prevent duplicate role-permission pairs
+    __table_args__ = (
+        db.UniqueConstraint('role_id', 'permission_id', name='unique_role_permission'),
+    )
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'role_id': self.role_id,
+            'permission_id': self.permission_id,
+            'created_at': self.created_at.isoformat() if self.created_at else None
+        }
+
+
+class EmployeeRole(db.Model):
+    __tablename__ = 'employee_roles'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    role_id = db.Column(db.Integer, db.ForeignKey('roles.id'), nullable=False)
+    assigned_at = db.Column(db.DateTime, default=datetime.utcnow)
+    assigned_by = db.Column(db.String(120), nullable=True)  # Email of admin who assigned the role
+    
+    # Relationships
+    employee = db.relationship('Employee', foreign_keys=[employee_id], backref='employee_roles')
+    
+    # Unique constraint to prevent duplicate employee-role assignments
+    __table_args__ = (
+        db.UniqueConstraint('employee_id', 'role_id', name='unique_employee_role'),
+    )
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'employee_id': self.employee_id,
+            'role_id': self.role_id,
+            'assigned_at': self.assigned_at.isoformat() if self.assigned_at else None,
+            'assigned_by': self.assigned_by
+        }
+
+

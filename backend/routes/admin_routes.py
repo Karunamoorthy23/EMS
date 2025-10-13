@@ -1,0 +1,529 @@
+"""
+Admin routes for RBAC management
+"""
+from flask import Blueprint, request, jsonify
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from database.models import db, Permission, Role, RolePermission, EmployeeRole, Employee
+from utils.auth_utils import authenticate_user
+import logging
+import os
+from datetime import datetime
+
+logger = logging.getLogger(__name__)
+admin_bp = Blueprint('admin', __name__)
+
+# Admin credentials from environment
+ADMIN_EMAIL = os.getenv('ADMIN_EMAIL', 'admin@squareshift.co')
+ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD', 'i@pps_@dmin')
+
+def is_admin():
+    """Check if current user is admin"""
+    try:
+        current_user = get_jwt_identity()
+        claims = get_jwt()
+        return current_user == ADMIN_EMAIL and claims.get('role') == 'admin'
+    except:
+        return False
+
+@admin_bp.route('/login', methods=['POST'])
+def admin_login():
+    """Admin login endpoint"""
+    try:
+        data = request.get_json()
+        if not data:
+            return jsonify({'error': 'Request body is required'}), 400
+        
+        email = data.get('email')
+        password = data.get('password')
+        
+        if not email or not password:
+            return jsonify({'error': 'Email and password are required'}), 400
+        
+        # Check admin credentials
+        if email == ADMIN_EMAIL and password == ADMIN_PASSWORD:
+            from flask_jwt_extended import create_access_token
+            
+            # Create admin token
+            admin_payload = {
+                'email': email,
+                'name': 'System Administrator',
+                'role': 'admin',
+                'login_method': 'admin'
+            }
+            
+            token = create_access_token(
+                identity=email,
+                additional_claims=admin_payload
+            )
+            
+            logger.info(f'Admin login successful: {email}')
+            
+            return jsonify({
+                'token': token,
+                'user': {
+                    'email': email,
+                    'name': 'System Administrator',
+                    'role': 'admin'
+                },
+                'message': 'Admin login successful'
+            })
+        else:
+            return jsonify({'error': 'Invalid admin credentials'}), 401
+            
+    except Exception as e:
+        logger.error(f'Admin login error: {str(e)}')
+        return jsonify({'error': 'Internal server error'}), 500
+
+@admin_bp.route('/validate', methods=['GET'])
+@jwt_required()
+def validate_admin():
+    """Validate admin token"""
+    try:
+        if not is_admin():
+            return jsonify({'error': 'Admin access required'}), 403
+        
+        return jsonify({
+            'message': 'Admin token is valid',
+            'user': get_jwt_identity(),
+            'valid': True
+        })
+    except Exception as e:
+        logger.error(f'Admin validation error: {str(e)}')
+        return jsonify({'error': 'Error validating admin token'}), 500
+
+# =============================================
+# PERMISSIONS MANAGEMENT
+# =============================================
+
+@admin_bp.route('/permissions', methods=['GET'])
+@jwt_required()
+def get_permissions():
+    """Get all permissions"""
+    try:
+        if not is_admin():
+            return jsonify({'error': 'Admin access required'}), 403
+        
+        permissions = Permission.query.all()
+        return jsonify([permission.to_dict() for permission in permissions])
+    except Exception as e:
+        logger.error(f'Get permissions error: {str(e)}')
+        return jsonify({'error': 'Internal server error'}), 500
+
+@admin_bp.route('/permissions', methods=['POST'])
+@jwt_required()
+def create_permission():
+    """Create a new permission"""
+    try:
+        if not is_admin():
+            return jsonify({'error': 'Admin access required'}), 403
+        
+        data = request.get_json()
+        if not data:
+            return jsonify({'error': 'Request body is required'}), 400
+        
+        permission_name = data.get('permission_name')
+        permission_description = data.get('permission_description', '')
+        
+        if not permission_name:
+            return jsonify({'error': 'Permission name is required'}), 400
+        
+        # Check if permission already exists
+        existing_permission = Permission.query.filter_by(permission_name=permission_name).first()
+        if existing_permission:
+            return jsonify({'error': 'Permission already exists'}), 400
+        
+        # Create new permission
+        permission = Permission(
+            permission_name=permission_name,
+            permission_description=permission_description
+        )
+        
+        db.session.add(permission)
+        db.session.commit()
+        
+        logger.info(f'Permission created: {permission_name}')
+        return jsonify(permission.to_dict()), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Create permission error: {str(e)}')
+        return jsonify({'error': 'Internal server error'}), 500
+
+@admin_bp.route('/permissions/<int:permission_id>', methods=['PUT'])
+@jwt_required()
+def update_permission(permission_id):
+    """Update a permission"""
+    try:
+        if not is_admin():
+            return jsonify({'error': 'Admin access required'}), 403
+        
+        data = request.get_json()
+        if not data:
+            return jsonify({'error': 'Request body is required'}), 400
+        
+        permission = Permission.query.get_or_404(permission_id)
+        
+        permission_name = data.get('permission_name')
+        permission_description = data.get('permission_description')
+        
+        if permission_name:
+            # Check if new name conflicts with existing permission
+            existing = Permission.query.filter(
+                Permission.permission_name == permission_name,
+                Permission.id != permission_id
+            ).first()
+            if existing:
+                return jsonify({'error': 'Permission name already exists'}), 400
+            permission.permission_name = permission_name
+        
+        if permission_description is not None:
+            permission.permission_description = permission_description
+        
+        permission.updated_at = datetime.utcnow()
+        db.session.commit()
+        
+        logger.info(f'Permission updated: {permission_id}')
+        return jsonify(permission.to_dict())
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Update permission error: {str(e)}')
+        return jsonify({'error': 'Internal server error'}), 500
+
+@admin_bp.route('/permissions/<int:permission_id>', methods=['DELETE'])
+@jwt_required()
+def delete_permission(permission_id):
+    """Delete a permission"""
+    try:
+        if not is_admin():
+            return jsonify({'error': 'Admin access required'}), 403
+        
+        permission = Permission.query.get_or_404(permission_id)
+        
+        # Check if permission is assigned to any roles
+        role_permissions = RolePermission.query.filter_by(permission_id=permission_id).count()
+        if role_permissions > 0:
+            return jsonify({'error': 'Cannot delete permission that is assigned to roles'}), 400
+        
+        db.session.delete(permission)
+        db.session.commit()
+        
+        logger.info(f'Permission deleted: {permission_id}')
+        return jsonify({'message': 'Permission deleted successfully'})
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Delete permission error: {str(e)}')
+        return jsonify({'error': 'Internal server error'}), 500
+
+# =============================================
+# ROLES MANAGEMENT
+# =============================================
+
+@admin_bp.route('/roles', methods=['GET'])
+@jwt_required()
+def get_roles():
+    """Get all roles with their permissions"""
+    try:
+        if not is_admin():
+            return jsonify({'error': 'Admin access required'}), 403
+        
+        roles = Role.query.all()
+        result = []
+        
+        for role in roles:
+            role_dict = role.to_dict()
+            # Get permissions for this role
+            permissions = db.session.query(Permission).join(RolePermission).filter(
+                RolePermission.role_id == role.id
+            ).all()
+            role_dict['permissions'] = [p.to_dict() for p in permissions]
+            result.append(role_dict)
+        
+        return jsonify(result)
+    except Exception as e:
+        logger.error(f'Get roles error: {str(e)}')
+        return jsonify({'error': 'Internal server error'}), 500
+
+@admin_bp.route('/roles', methods=['POST'])
+@jwt_required()
+def create_role():
+    """Create a new role"""
+    try:
+        if not is_admin():
+            return jsonify({'error': 'Admin access required'}), 403
+        
+        data = request.get_json()
+        if not data:
+            return jsonify({'error': 'Request body is required'}), 400
+        
+        role_name = data.get('role_name')
+        role_description = data.get('role_description', '')
+        permission_ids = data.get('permission_ids', [])
+        
+        if not role_name:
+            return jsonify({'error': 'Role name is required'}), 400
+        
+        # Check if role already exists
+        existing_role = Role.query.filter_by(role_name=role_name).first()
+        if existing_role:
+            return jsonify({'error': 'Role already exists'}), 400
+        
+        # Create new role
+        role = Role(
+            role_name=role_name,
+            role_description=role_description
+        )
+        
+        db.session.add(role)
+        db.session.flush()  # Get the role ID
+        
+        # Assign permissions to role
+        for permission_id in permission_ids:
+            permission = Permission.query.get(permission_id)
+            if permission:
+                role_permission = RolePermission(
+                    role_id=role.id,
+                    permission_id=permission_id
+                )
+                db.session.add(role_permission)
+        
+        db.session.commit()
+        
+        logger.info(f'Role created: {role_name}')
+        return jsonify(role.to_dict()), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Create role error: {str(e)}')
+        return jsonify({'error': 'Internal server error'}), 500
+
+@admin_bp.route('/roles/<int:role_id>', methods=['PUT'])
+@jwt_required()
+def update_role(role_id):
+    """Update a role"""
+    try:
+        if not is_admin():
+            return jsonify({'error': 'Admin access required'}), 403
+        
+        data = request.get_json()
+        if not data:
+            return jsonify({'error': 'Request body is required'}), 400
+        
+        role = Role.query.get_or_404(role_id)
+        
+        role_name = data.get('role_name')
+        role_description = data.get('role_description')
+        permission_ids = data.get('permission_ids')
+        
+        if role_name:
+            # Check if new name conflicts with existing role
+            existing = Role.query.filter(
+                Role.role_name == role_name,
+                Role.id != role_id
+            ).first()
+            if existing:
+                return jsonify({'error': 'Role name already exists'}), 400
+            role.role_name = role_name
+        
+        if role_description is not None:
+            role.role_description = role_description
+        
+        # Update permissions if provided
+        if permission_ids is not None:
+            # Remove existing permissions
+            RolePermission.query.filter_by(role_id=role_id).delete()
+            
+            # Add new permissions
+            for permission_id in permission_ids:
+                permission = Permission.query.get(permission_id)
+                if permission:
+                    role_permission = RolePermission(
+                        role_id=role_id,
+                        permission_id=permission_id
+                    )
+                    db.session.add(role_permission)
+        
+        role.updated_at = datetime.utcnow()
+        db.session.commit()
+        
+        logger.info(f'Role updated: {role_id}')
+        return jsonify(role.to_dict())
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Update role error: {str(e)}')
+        return jsonify({'error': 'Internal server error'}), 500
+
+@admin_bp.route('/roles/<int:role_id>', methods=['DELETE'])
+@jwt_required()
+def delete_role(role_id):
+    """Delete a role"""
+    try:
+        if not is_admin():
+            return jsonify({'error': 'Admin access required'}), 403
+        
+        role = Role.query.get_or_404(role_id)
+        
+        # Check if role is assigned to any employees
+        employee_roles = EmployeeRole.query.filter_by(role_id=role_id).count()
+        if employee_roles > 0:
+            return jsonify({'error': 'Cannot delete role that is assigned to employees'}), 400
+        
+        db.session.delete(role)
+        db.session.commit()
+        
+        logger.info(f'Role deleted: {role_id}')
+        return jsonify({'message': 'Role deleted successfully'})
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Delete role error: {str(e)}')
+        return jsonify({'error': 'Internal server error'}), 500
+
+# =============================================
+# EMPLOYEE ROLE MANAGEMENT
+# =============================================
+
+@admin_bp.route('/employees', methods=['GET'])
+@jwt_required()
+def get_employees_with_roles():
+    """Get all employees with their roles"""
+    try:
+        if not is_admin():
+            return jsonify({'error': 'Admin access required'}), 403
+        
+        employees = Employee.query.all()
+        result = []
+        
+        for employee in employees:
+            employee_dict = employee.to_dict()
+            # Get roles for this employee
+            roles = db.session.query(Role).join(EmployeeRole).filter(
+                EmployeeRole.employee_id == employee.id
+            ).all()
+            employee_dict['roles'] = [r.to_dict() for r in roles]
+            result.append(employee_dict)
+        
+        return jsonify(result)
+    except Exception as e:
+        logger.error(f'Get employees error: {str(e)}')
+        return jsonify({'error': 'Internal server error'}), 500
+
+@admin_bp.route('/employees/<int:employee_id>/roles', methods=['POST'])
+@jwt_required()
+def assign_role_to_employee(employee_id):
+    """Assign a role to an employee"""
+    try:
+        if not is_admin():
+            return jsonify({'error': 'Admin access required'}), 403
+        
+        data = request.get_json()
+        if not data:
+            return jsonify({'error': 'Request body is required'}), 400
+        
+        role_id = data.get('role_id')
+        if not role_id:
+            return jsonify({'error': 'Role ID is required'}), 400
+        
+        # Check if employee exists
+        employee = Employee.query.get_or_404(employee_id)
+        
+        # Check if role exists
+        role = Role.query.get_or_404(role_id)
+        
+        # Check if assignment already exists
+        existing_assignment = EmployeeRole.query.filter_by(
+            employee_id=employee_id,
+            role_id=role_id
+        ).first()
+        
+        if existing_assignment:
+            return jsonify({'error': 'Role already assigned to employee'}), 400
+        
+        # Create assignment
+        employee_role = EmployeeRole(
+            employee_id=employee_id,
+            role_id=role_id,
+            assigned_by=get_jwt_identity()
+        )
+        
+        db.session.add(employee_role)
+        db.session.commit()
+        
+        logger.info(f'Role {role_id} assigned to employee {employee_id}')
+        return jsonify(employee_role.to_dict()), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Assign role error: {str(e)}')
+        return jsonify({'error': 'Internal server error'}), 500
+
+@admin_bp.route('/employees/<int:employee_id>/roles/<int:role_id>', methods=['DELETE'])
+@jwt_required()
+def remove_role_from_employee(employee_id, role_id):
+    """Remove a role from an employee"""
+    try:
+        if not is_admin():
+            return jsonify({'error': 'Admin access required'}), 403
+        
+        # Find the assignment
+        employee_role = EmployeeRole.query.filter_by(
+            employee_id=employee_id,
+            role_id=role_id
+        ).first()
+        
+        if not employee_role:
+            return jsonify({'error': 'Role assignment not found'}), 404
+        
+        db.session.delete(employee_role)
+        db.session.commit()
+        
+        logger.info(f'Role {role_id} removed from employee {employee_id}')
+        return jsonify({'message': 'Role removed successfully'})
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Remove role error: {str(e)}')
+        return jsonify({'error': 'Internal server error'}), 500
+
+@admin_bp.route('/employees/<int:employee_id>/roles', methods=['PUT'])
+@jwt_required()
+def update_employee_roles(employee_id):
+    """Update all roles for an employee"""
+    try:
+        if not is_admin():
+            return jsonify({'error': 'Admin access required'}), 403
+        
+        data = request.get_json()
+        if not data:
+            return jsonify({'error': 'Request body is required'}), 400
+        
+        role_ids = data.get('role_ids', [])
+        
+        # Check if employee exists
+        employee = Employee.query.get_or_404(employee_id)
+        
+        # Remove existing roles
+        EmployeeRole.query.filter_by(employee_id=employee_id).delete()
+        
+        # Add new roles
+        for role_id in role_ids:
+            role = Role.query.get(role_id)
+            if role:
+                employee_role = EmployeeRole(
+                    employee_id=employee_id,
+                    role_id=role_id,
+                    assigned_by=get_jwt_identity()
+                )
+                db.session.add(employee_role)
+        
+        db.session.commit()
+        
+        logger.info(f'Employee {employee_id} roles updated')
+        return jsonify({'message': 'Employee roles updated successfully'})
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Update employee roles error: {str(e)}')
+        return jsonify({'error': 'Internal server error'}), 500
