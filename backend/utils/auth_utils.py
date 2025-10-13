@@ -22,7 +22,7 @@ def validate_email_domain(email):
         return True
     return email.lower().endswith(ALLOWED_DOMAIN.lower())
 
-def create_user_payload(email, name=None, picture=None, login_method='email', google_sub=None):
+def create_user_payload(email, name=None, picture=None, login_method='email', google_sub=None, role=None):
     """Create standardized user payload for JWT token"""
     return {
         'email': email,
@@ -34,6 +34,7 @@ def create_user_payload(email, name=None, picture=None, login_method='email', go
         'sub': google_sub or f'local_{base64.b64encode(email.encode()).decode()}',
         'login_method': login_method,
         'domain': email.split('@')[1],
+        'role': role,
         'iat': datetime.datetime.utcnow().timestamp()
     }
 
@@ -56,6 +57,17 @@ def verify_google_token(token):
     except Exception as e:
         logger.error(f"Google token verification failed: {str(e)}")
         raise e
+
+def get_user_role_from_employee(email):
+    """Get user role from employee table by email"""
+    from database.models import Employee, Role
+    
+    employee = Employee.query.filter_by(email=email.lower()).first()
+    if employee and employee.user_role:
+        role = Role.query.get(employee.user_role)
+        if role:
+            return role.role_name
+    return None
 
 def authenticate_user(email, password):
     """Authenticate user with email and password using database"""

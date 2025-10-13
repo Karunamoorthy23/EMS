@@ -10,6 +10,7 @@ from utils.auth_utils import (
     create_user_payload, 
     verify_google_token, 
     authenticate_user,
+    get_user_role_from_employee,
     ALLOWED_DOMAIN
 )
 
@@ -63,13 +64,17 @@ def sso_success():
                     'code': 'INVALID_GOOGLE_TOKEN'
                 }), 401
         
+        # Get user role from employee table
+        user_role = get_user_role_from_employee(email)
+        
         # Create user payload
         user_payload = create_user_payload(
             email=email,
             name=google_payload.get('name') if google_payload else None,
             picture=google_payload.get('picture') if google_payload else None,
             login_method='google_sso' if google_payload else 'email',
-            google_sub=google_payload.get('sub') if google_payload else None
+            google_sub=google_payload.get('sub') if google_payload else None,
+            role=user_role
         )
         
         # Generate JWT token
@@ -133,11 +138,15 @@ def auth_login():
                 'code': 'INVALID_CREDENTIALS'
             }), 401
         
+        # Get user role from employee table
+        user_role = get_user_role_from_employee(user['email'])
+        
         # Create user payload
         user_payload = create_user_payload(
             email=user['email'],
             name=user['name'],
-            login_method='email_password'
+            login_method='email_password',
+            role=user_role
         )
         
         # Generate JWT token
