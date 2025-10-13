@@ -69,6 +69,7 @@ class Employee(db.Model):
     department_id = db.Column(db.Integer, db.ForeignKey('departments.department_id'), nullable=True)
     designation = db.Column(db.String(100), nullable=True)
     zoho_role = db.Column(db.String(100), nullable=True)
+    user_role = db.Column(db.Integer, db.ForeignKey('roles.id'), nullable=True)  # Direct role assignment
     work_location_state = db.Column(db.String(50), nullable=True)
     # Location Information
     city = db.Column(db.String(100), nullable=True)
@@ -113,6 +114,7 @@ class Employee(db.Model):
         backref='team_members'
     )
     department_rel = db.relationship('Department', foreign_keys=[department_id], backref='employees')
+    role = db.relationship('Role', foreign_keys=[user_role], backref='employees_with_role')
     
     def to_dict(self):
         """Convert employee to dictionary for JSON serialization"""
@@ -135,6 +137,7 @@ class Employee(db.Model):
             'department_id': self.department_id,
             'designation': self.designation,
             'zoho_role': self.zoho_role,
+            'user_role': self.user_role,
             'work_location_state': self.work_location_state,
             'city': self.city,
             'state': self.state,
@@ -155,7 +158,8 @@ class Employee(db.Model):
             'aadhaar': self.aadhaar,
             'pan': self.pan,
             'created_at': self.created_at.isoformat() if self.created_at else None,
-            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'role': self.role.to_dict() if self.role else None
         }
 
 
@@ -632,7 +636,6 @@ class Role(db.Model):
     
     # Relationships
     role_permissions = db.relationship('RolePermission', backref='role', cascade='all, delete-orphan')
-    employee_roles = db.relationship('EmployeeRole', backref='role', cascade='all, delete-orphan')
     
     def to_dict(self):
         return {
@@ -666,30 +669,5 @@ class RolePermission(db.Model):
         }
 
 
-class EmployeeRole(db.Model):
-    __tablename__ = 'employee_roles'
-    
-    id = db.Column(db.Integer, primary_key=True)
-    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
-    role_id = db.Column(db.Integer, db.ForeignKey('roles.id'), nullable=False)
-    assigned_at = db.Column(db.DateTime, default=datetime.utcnow)
-    assigned_by = db.Column(db.String(120), nullable=True)  # Email of admin who assigned the role
-    
-    # Relationships
-    employee = db.relationship('Employee', foreign_keys=[employee_id], backref='employee_roles')
-    
-    # Unique constraint to prevent duplicate employee-role assignments
-    __table_args__ = (
-        db.UniqueConstraint('employee_id', 'role_id', name='unique_employee_role'),
-    )
-    
-    def to_dict(self):
-        return {
-            'id': self.id,
-            'employee_id': self.employee_id,
-            'role_id': self.role_id,
-            'assigned_at': self.assigned_at.isoformat() if self.assigned_at else None,
-            'assigned_by': self.assigned_by
-        }
 
 

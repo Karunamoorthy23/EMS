@@ -3,7 +3,7 @@ Admin routes for RBAC management
 """
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
-from database.models import db, Permission, Role, RolePermission, EmployeeRole, Employee
+from database.models import db, Permission, Role, RolePermission, Employee
 from utils.auth_utils import authenticate_user
 import logging
 import os
@@ -365,9 +365,9 @@ def delete_role(role_id):
         
         role = Role.query.get_or_404(role_id)
         
-        # Check if role is assigned to any employees
-        employee_roles = EmployeeRole.query.filter_by(role_id=role_id).count()
-        if employee_roles > 0:
+        # Check if role is assigned to any employees using the new user_role column
+        employees_with_role = Employee.query.filter_by(user_role=role_id).count()
+        if employees_with_role > 0:
             return jsonify({'error': 'Cannot delete role that is assigned to employees'}), 400
         
         db.session.delete(role)
@@ -393,19 +393,18 @@ def get_employees_with_roles():
         if not is_admin():
             return jsonify({'error': 'Admin access required'}), 403
         
-        employees = Employee.query.all()
-        result = []
+        # Get employees with their role information in a single query
+        employees = db.session.query(Employee).options(
+            db.joinedload(Employee.role)
+        ).all()
         
+        result = []
         for employee in employees:
             employee_dict = employee.to_dict()
-            # Get roles for this employee
-            roles = db.session.query(Role).join(EmployeeRole).filter(
-                EmployeeRole.employee_id == employee.id
-            ).all()
-            employee_dict['roles'] = [r.to_dict() for r in roles]
+            # The role information is now included in the employee_dict via to_dict()
             result.append(employee_dict)
         
-        return jsonify(result)
+        return jsonify({'employees': result})
     except Exception as e:
         logger.error(f'Get employees error: {str(e)}')
         return jsonify({'error': 'Internal server error'}), 500
@@ -432,27 +431,12 @@ def assign_role_to_employee(employee_id):
         # Check if role exists
         role = Role.query.get_or_404(role_id)
         
-        # Check if assignment already exists
-        existing_assignment = EmployeeRole.query.filter_by(
-            employee_id=employee_id,
-            role_id=role_id
-        ).first()
-        
-        if existing_assignment:
-            return jsonify({'error': 'Role already assigned to employee'}), 400
-        
-        # Create assignment
-        employee_role = EmployeeRole(
-            employee_id=employee_id,
-            role_id=role_id,
-            assigned_by=get_jwt_identity()
-        )
-        
-        db.session.add(employee_role)
+        # Update the employee's user_role directly
+        employee.user_role = role_id
         db.session.commit()
         
         logger.info(f'Role {role_id} assigned to employee {employee_id}')
-        return jsonify(employee_role.to_dict()), 201
+        return jsonify({'message': 'Role assigned successfully', 'employee': employee.to_dict()}), 200
         
     except Exception as e:
         db.session.rollback()
@@ -467,16 +451,15 @@ def remove_role_from_employee(employee_id, role_id):
         if not is_admin():
             return jsonify({'error': 'Admin access required'}), 403
         
-        # Find the assignment
-        employee_role = EmployeeRole.query.filter_by(
-            employee_id=employee_id,
-            role_id=role_id
-        ).first()
+        # Get the employee
+        employee = Employee.query.get_or_404(employee_id)
         
-        if not employee_role:
-            return jsonify({'error': 'Role assignment not found'}), 404
+        # Check if the employee has this role
+        if employee.user_role != role_id:
+            return jsonify({'error': 'Employee does not have this role'}), 404
         
-        db.session.delete(employee_role)
+        # Remove the role by setting user_role to NULL
+        employee.user_role = None
         db.session.commit()
         
         logger.info(f'Role {role_id} removed from employee {employee_id}')
@@ -490,7 +473,7 @@ def remove_role_from_employee(employee_id, role_id):
 @admin_bp.route('/employees/<int:employee_id>/roles', methods=['PUT'])
 @jwt_required()
 def update_employee_roles(employee_id):
-    """Update all roles for an employee"""
+    """Update employee role (single role assignment)"""
     try:
         if not is_admin():
             return jsonify({'error': 'Admin access required'}), 403
@@ -504,24 +487,22 @@ def update_employee_roles(employee_id):
         # Check if employee exists
         employee = Employee.query.get_or_404(employee_id)
         
-        # Remove existing roles
-        EmployeeRole.query.filter_by(employee_id=employee_id).delete()
-        
-        # Add new roles
-        for role_id in role_ids:
+        # Since we now use single role assignment, take the first role_id
+        if role_ids:
+            role_id = role_ids[0]  # Take the first role
             role = Role.query.get(role_id)
             if role:
-                employee_role = EmployeeRole(
-                    employee_id=employee_id,
-                    role_id=role_id,
-                    assigned_by=get_jwt_identity()
-                )
-                db.session.add(employee_role)
+                employee.user_role = role_id
+            else:
+                return jsonify({'error': 'Invalid role ID'}), 400
+        else:
+            # If no roles provided, remove the role
+            employee.user_role = None
         
         db.session.commit()
         
-        logger.info(f'Employee {employee_id} roles updated')
-        return jsonify({'message': 'Employee roles updated successfully'})
+        logger.info(f'Employee {employee_id} role updated to {employee.user_role}')
+        return jsonify({'message': 'Employee role updated successfully', 'employee': employee.to_dict()})
         
     except Exception as e:
         db.session.rollback()
