@@ -140,6 +140,9 @@ export class SSOAuthService {
         throw new Error('No service token returned from backend');
       }
 
+      // Decode the service token to get permissions and role
+      const servicePayload = parseJwt(serviceToken);
+      
       // Store service token in secure cookie (not the Google credential)
       setCookie(TOKEN, serviceToken, 7); // 7 days expiry
 
@@ -154,6 +157,8 @@ export class SSOAuthService {
         email_verified: payload.email_verified,
         loginMethod: 'google_sso',
         loginTime: Date.now(),
+        permissions: servicePayload.permissions || [], // Get permissions from service token
+        role: servicePayload.role, // Get role from service token
       };
 
       localStorage.setItem('user_data', JSON.stringify(userData));
@@ -197,6 +202,7 @@ export class SSOAuthService {
         ...user,
         loginMethod: 'email_password',
         loginTime: Date.now(),
+        permissions: user.permissions || [], // Include permissions from backend response
       };
 
       localStorage.setItem('user_data', JSON.stringify(userData));

@@ -7,6 +7,7 @@ import logging
 from database.models import db, ProjectAllocation, Employee, Project
 from datetime import datetime, date
 from sqlalchemy.exc import IntegrityError
+from middlewares.permission_middleware import require_permission
 
 logger = logging.getLogger(__name__)
 allocation_bp = Blueprint('allocations', __name__)
@@ -220,6 +221,7 @@ def migrate_allocation_constraint_active_only():
 
 @allocation_bp.route('', methods=['POST'])
 @jwt_required()
+@require_permission('utilization-allocations-create')
 def create_allocation():
     """Create a new project allocation"""
     try:
@@ -350,6 +352,7 @@ def create_allocation():
 
 @allocation_bp.route('/<int:allocation_id>', methods=['PUT'])
 @jwt_required()
+@require_permission('utilization-allocations-edit')
 def update_allocation(allocation_id):
     """Update a project allocation using the new active flag logic"""
     try:
@@ -456,6 +459,7 @@ def update_allocation(allocation_id):
 
 @allocation_bp.route('/<int:allocation_id>', methods=['DELETE'])
 @jwt_required()
+@require_permission('utilization-allocations-delete')
 def delete_allocation(allocation_id):
     """Soft delete a project allocation by setting active = False"""
     try:
@@ -616,6 +620,7 @@ def get_available_employees():
 
 @allocation_bp.route('/split', methods=['POST'])
 @jwt_required()
+@require_permission('utilization-allocations-split')
 def split_allocation():
     """Split an existing allocation into multiple segments"""
     try:

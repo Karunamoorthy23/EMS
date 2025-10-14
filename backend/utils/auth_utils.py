@@ -22,7 +22,7 @@ def validate_email_domain(email):
         return True
     return email.lower().endswith(ALLOWED_DOMAIN.lower())
 
-def create_user_payload(email, name=None, picture=None, login_method='email', google_sub=None, role=None):
+def create_user_payload(email, name=None, picture=None, login_method='email', google_sub=None, role=None, permissions=None):
     """Create standardized user payload for JWT token"""
     return {
         'email': email,
@@ -35,6 +35,7 @@ def create_user_payload(email, name=None, picture=None, login_method='email', go
         'login_method': login_method,
         'domain': email.split('@')[1],
         'role': role,
+        'permissions': permissions or [],
         'iat': datetime.datetime.utcnow().timestamp()
     }
 
@@ -68,6 +69,23 @@ def get_user_role_from_employee(email):
         if role:
             return role.role_name
     return None
+
+def get_user_permissions_from_role(email):
+    """Get user permissions from role via employee table by email"""
+    from database.models import Employee, Role, Permission, RolePermission, db
+    
+    employee = Employee.query.filter_by(email=email.lower()).first()
+    if employee and employee.user_role:
+        # Get all permissions for this role
+        permissions = db.session.query(Permission.permission_name).join(
+            RolePermission, Permission.id == RolePermission.permission_id
+        ).filter(
+            RolePermission.role_id == employee.user_role
+        ).all()
+        
+        # Extract permission names from the query result
+        return [permission[0] for permission in permissions]
+    return []
 
 def authenticate_user(email, password):
     """Authenticate user with email and password using database"""
