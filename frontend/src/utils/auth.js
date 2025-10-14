@@ -146,7 +146,7 @@ export class SSOAuthService {
       // Store service token in secure cookie (not the Google credential)
       setCookie(TOKEN, serviceToken, 7); // 7 days expiry
 
-      // Store user data in localStorage for quick access
+      // Store user data in localStorage for quick access (without permissions - they come from user_info API)
       const userData = {
         id: payload.sub,
         email: payload.email,
@@ -157,8 +157,8 @@ export class SSOAuthService {
         email_verified: payload.email_verified,
         loginMethod: 'google_sso',
         loginTime: Date.now(),
-        permissions: servicePayload.permissions || [], // Get permissions from service token
-        role: servicePayload.role, // Get role from service token
+        // Note: permissions are now fetched separately from user_info API with encryption
+        role: servicePayload.role, // Keep role for reference
       };
 
       localStorage.setItem('user_data', JSON.stringify(userData));
@@ -197,12 +197,12 @@ export class SSOAuthService {
       // Store token in secure cookie
       setCookie(TOKEN, token, 7);
 
-      // Store user data
+      // Store user data (without permissions - they come from user_info API)
       const userData = {
         ...user,
         loginMethod: 'email_password',
         loginTime: Date.now(),
-        permissions: user.permissions || [], // Include permissions from backend response
+        // Note: permissions are now fetched separately from user_info API with encryption
       };
 
       localStorage.setItem('user_data', JSON.stringify(userData));

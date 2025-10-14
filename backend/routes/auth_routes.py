@@ -49,8 +49,14 @@ def sso_success():
                 google_token = auth_header.replace('Bearer ', '')
                 google_payload = verify_google_token(google_token)
                 
+                # Debug logging
+                logger.info(f'Google payload email: {google_payload.get("email")}')
+                logger.info(f'Request body email: {email}')
+                logger.info(f'Google payload sub: {google_payload.get("sub")}')
+                
                 # Ensure email matches
                 if google_payload.get('email') != email:
+                    logger.warning(f'Email mismatch: token={google_payload.get("email")}, request={email}')
                     return jsonify({
                         'error': 'Email mismatch between token and request',
                         'code': 'EMAIL_MISMATCH'
@@ -69,6 +75,11 @@ def sso_success():
         user_role = get_user_role_from_employee(email)
         user_permissions = get_user_permissions_from_role(email)
         
+        # Debug logging
+        logger.info(f'Looking up permissions for email: {email}')
+        logger.info(f'Found role: {user_role}')
+        logger.info(f'Found permissions: {user_permissions}')
+        
         # Create user payload
         user_payload = create_user_payload(
             email=email,
@@ -79,6 +90,10 @@ def sso_success():
             role=user_role,
             permissions=user_permissions
         )
+        
+        # Debug logging
+        logger.info(f'JWT identity will be: {email}')
+        logger.info(f'JWT payload: {user_payload}')
         
         # Generate JWT token
         service_token = create_access_token(

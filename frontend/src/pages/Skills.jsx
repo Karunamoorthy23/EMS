@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
+import { usePermissions } from '../context/PermissionContext.jsx'
 import Header from '../components/Header.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import apiClient, { uploadFile } from '../utils/auth.js'
-import { hasPermission } from '../utils/permissionUtils.js'
 
 const Skills = () => {
   const { user } = useAuth()
+  const { hasPermission } = usePermissions()
   const [employees, setEmployees] = useState([])
   const [skills, setSkills] = useState([])
   const [employeeSkills, setEmployeeSkills] = useState([])

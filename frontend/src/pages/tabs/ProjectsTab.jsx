@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getCookie } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
-import { hasPermission } from '../../utils/permissionUtils.js'
+import { usePermissions } from '../../context/PermissionContext.jsx'
 
 // CSS for animations
 const animationStyles = `
@@ -290,6 +290,7 @@ const ProjectsTab = memo(({
   fetchProjects
 }) => {
   const navigate = useNavigate()
+  const { hasPermission } = usePermissions()
   // Local loading states for project operations
   const [creatingProject, setCreatingProject] = useState(false)
   const [updatingProject, setUpdatingProject] = useState(false)

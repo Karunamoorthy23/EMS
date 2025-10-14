@@ -39,8 +39,17 @@ def require_permission(permission):
                 except jwt.InvalidTokenError:
                     return jsonify({'error': 'Invalid token'}), 401
                 
+                # Get user email from JWT payload
+                user_email = payload.get('email')
+                if not user_email:
+                    return jsonify({'error': 'No email found in token'}), 401
+                
+                # Get fresh permissions from database instead of JWT
+                from utils.auth_utils import get_user_permissions_from_role, get_user_role_from_employee
+                user_permissions = get_user_permissions_from_role(user_email)
+                user_role = get_user_role_from_employee(user_email)
+                
                 # Check if user has the required permission
-                user_permissions = payload.get('permissions', [])
                 if permission not in user_permissions:
                     return jsonify({
                         'error': 'Insufficient permissions',
@@ -51,9 +60,9 @@ def require_permission(permission):
                 # Store user info in g for use in the route
                 g.current_user = {
                     'id': payload.get('user_id'),
-                    'email': payload.get('email'),
+                    'email': user_email,
                     'permissions': user_permissions,
-                    'role': payload.get('role'),
+                    'role': user_role,
                     'domain': payload.get('domain')
                 }
                 
@@ -95,8 +104,17 @@ def require_any_permission(permissions):
                 except jwt.InvalidTokenError:
                     return jsonify({'error': 'Invalid token'}), 401
                 
+                # Get user email from JWT payload
+                user_email = payload.get('email')
+                if not user_email:
+                    return jsonify({'error': 'No email found in token'}), 401
+                
+                # Get fresh permissions from database instead of JWT
+                from utils.auth_utils import get_user_permissions_from_role, get_user_role_from_employee
+                user_permissions = get_user_permissions_from_role(user_email)
+                user_role = get_user_role_from_employee(user_email)
+                
                 # Check if user has any of the required permissions
-                user_permissions = payload.get('permissions', [])
                 has_permission = any(perm in user_permissions for perm in permissions)
                 
                 if not has_permission:
@@ -109,9 +127,9 @@ def require_any_permission(permissions):
                 # Store user info in g for use in the route
                 g.current_user = {
                     'id': payload.get('user_id'),
-                    'email': payload.get('email'),
+                    'email': user_email,
                     'permissions': user_permissions,
-                    'role': payload.get('role'),
+                    'role': user_role,
                     'domain': payload.get('domain')
                 }
                 
