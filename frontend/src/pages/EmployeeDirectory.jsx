@@ -21,7 +21,8 @@ const EmployeeDirectory = ({
     location: '',
     role: '',
     project: '',
-    status: 'Active'
+    status: 'Active',
+    experience: ''
   })
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
   const [showFilters, setShowFilters] = useState(false)
@@ -403,7 +404,8 @@ const EmployeeDirectory = ({
       location: '',
       role: '',
       project: '',
-      status: 'Active'
+      status: 'Active',
+      experience: ''
     })
     setSortConfig({ key: null, direction: 'asc' })
   }
@@ -861,6 +863,24 @@ const EmployeeDirectory = ({
                       <option value="Inactive">Inactive</option>
                       <option value="Resigned">Resigned</option>
                       <option value="Terminated">Terminated</option>
+                    </select>
+                  </div>
+                  
+                  {/* Experience Filter */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">Experience</label>
+                    <select 
+                      value={filters.experience}
+                      onChange={(e) => setFilters({...filters, experience: e.target.value})}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">All Experience</option>
+                      <option value="0-1">0-1 years</option>
+                      <option value="1-3">1-3 years</option>
+                      <option value="3-5">3-5 years</option>
+                      <option value="5-8">5-8 years</option>
+                      <option value="8-10">8-10 years</option>
+                      <option value="10+">10+ years</option>
                     </select>
                   </div>
                   
