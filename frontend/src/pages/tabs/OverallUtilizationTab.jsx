@@ -795,12 +795,11 @@ const OverallUtilizationTab = memo(({
 
             // Delete the original allocation
             const deleteResponse = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
-              method: 'PUT',
+              method: 'DELETE',
               headers: {
                 'Authorization': `Bearer ${token}`,
                 'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({ status: 'Inactive' })
+              }
             })
 
             if (!deleteResponse.ok) {
@@ -1360,6 +1359,7 @@ const OverallUtilizationTab = memo(({
            formatDateLocal={formatDateLocal}
            formatDateReadable={formatDateReadable}
            splitAllocations={splitAllocations}
+           hasPermission={hasPermission}
            setSplitAllocations={setSplitAllocations}
            setCurrentAllocationsEditModal={setCurrentAllocationsEditModal}
            onSave={async (updatedAllocations) => {
@@ -1732,11 +1732,12 @@ const AllocationEditModal = ({
   setDeleteConfirmation,
   getWeekNumber,
   formatDateLocal,
+  hasPermission,
   formatDateReadable,
   splitAllocations,
   setSplitAllocations,
   setCurrentAllocationsEditModal,
-  onSave 
+  onSave
 }) => {
   const [allocations, setAllocations] = useState([])
   const [originalAllocations, setOriginalAllocations] = useState([])
@@ -2169,12 +2170,11 @@ const AllocationEditModal = ({
 
           // Delete the original allocation
           const deleteResponse = await fetch(`${getApiBaseUrl()}/api/allocations/${existingAllocation.id}`, {
-            method: 'PUT',
+            method: 'DELETE',
             headers: {
               'Authorization': `Bearer ${token}`,
               'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ status: 'Inactive' })
+            }
           })
 
           if (!deleteResponse.ok) {
@@ -2393,12 +2393,11 @@ const AllocationEditModal = ({
           console.log('No valid new allocations to create, just deleting the original allocation')
           
           const deleteResponse = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
-            method: 'PUT',
+            method: 'DELETE',
             headers: {
               'Authorization': `Bearer ${token}`,
               'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ status: 'Inactive' })
+            }
           })
 
           if (!deleteResponse.ok) {
@@ -2521,12 +2520,11 @@ const AllocationEditModal = ({
 
             // Just soft delete the entire allocation
             const deleteResponse = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
-              method: 'PUT',
+              method: 'DELETE',
               headers: {
                 'Authorization': `Bearer ${token}`,
                 'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({ status: 'Inactive' })
+              }
             })
 
             if (!deleteResponse.ok) {
@@ -2852,12 +2850,11 @@ const AllocationEditModal = ({
 
       // Delete the original allocation
       const deleteResponse = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
-        method: 'PUT',
+        method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ status: 'Inactive' })
+        }
       })
 
       if (!deleteResponse.ok) {
@@ -3476,17 +3473,12 @@ const AllocationEditModal = ({
                                        return
                                      }
 
-                                     const updatePayload = {
-                                          status: 'Inactive'
-                                     }
-                                     
                                      const response = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
-                                       method: 'PUT',
+                                       method: 'DELETE',
                                        headers: {
                                          'Authorization': `Bearer ${token}`,
                                          'Content-Type': 'application/json'
-                                       },
-                                       body: JSON.stringify(updatePayload)
+                                       }
                                      })
 
                                      if (!response.ok) {
@@ -3598,6 +3590,7 @@ const AllocationEditModal = ({
                   isDeletingAllocation={isDeletingAllocation}
                   setIsDeletingAllocation={setIsDeletingAllocation}
                   isWeekInPast={isSelectedWeekInPast()}
+                  hasPermission={hasPermission}
                 />
               ))}
               
@@ -3611,6 +3604,7 @@ const AllocationEditModal = ({
                   onRemove={(allocationId) => {
                     setPendingAllocations(prev => prev.filter(alloc => alloc.id !== allocationId))
                   }}
+                  formatDateReadable={formatDateReadable}
                 />
               ))}
             </div>
@@ -3771,7 +3765,7 @@ const AllocationEditModal = ({
 }
 
 // AllocationEditCard Component
-const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, setDeleteConfirmation, isDeletingAllocation, setIsDeletingAllocation, isWeekInPast = false }) => {
+const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, setDeleteConfirmation, isDeletingAllocation, setIsDeletingAllocation, isWeekInPast = false, hasPermission }) => {
   const [isEditing, setIsEditing] = useState(false)
   const [editData, setEditData] = useState({
     project_id: allocation.project_id,
@@ -3945,7 +3939,7 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, s
 }
 
 // PendingAllocationCard Component
-const PendingAllocationCard = ({ allocation, index, projects, onRemove }) => {
+const PendingAllocationCard = ({ allocation, index, projects, onRemove, formatDateReadable }) => {
   const getProjectName = (projectId) => {
     const project = projects.find(p => p.id === projectId)
     return project ? project.name : 'Unknown Project'
