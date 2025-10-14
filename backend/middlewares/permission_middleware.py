@@ -27,7 +27,13 @@ def require_permission(permission):
                 
                 # Decode JWT token
                 try:
-                    payload = jwt.decode(token, os.getenv('JWT_SECRET_KEY', 'your-secret-key'), algorithms=['HS256'])
+                    payload = jwt.decode(
+                        token, 
+                        os.getenv('JWT_SECRET_KEY', 'your-secret-key'), 
+                        algorithms=['HS256'],
+                        audience=os.getenv('JWT_AUDIENCE', 'employee-app-frontend'),
+                        issuer=os.getenv('JWT_ISSUER', 'employee-app-backend')
+                    )
                 except jwt.ExpiredSignatureError:
                     return jsonify({'error': 'Token has expired'}), 401
                 except jwt.InvalidTokenError:
@@ -77,7 +83,13 @@ def require_any_permission(permissions):
                 
                 # Decode JWT token
                 try:
-                    payload = jwt.decode(token, os.getenv('JWT_SECRET_KEY', 'your-secret-key'), algorithms=['HS256'])
+                    payload = jwt.decode(
+                        token, 
+                        os.getenv('JWT_SECRET_KEY', 'your-secret-key'), 
+                        algorithms=['HS256'],
+                        audience=os.getenv('JWT_AUDIENCE', 'employee-app-frontend'),
+                        issuer=os.getenv('JWT_ISSUER', 'employee-app-backend')
+                    )
                 except jwt.ExpiredSignatureError:
                     return jsonify({'error': 'Token has expired'}), 401
                 except jwt.InvalidTokenError:
