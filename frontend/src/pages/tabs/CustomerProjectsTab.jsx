@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getCookie } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
+import { hasPermission } from '../../utils/permissionUtils.js'
 
 // CSS for animations
 const animationStyles = `
@@ -528,13 +529,15 @@ const CustomerProjectsTab = ({
           </div>
           
           <div className="flex items-center gap-4">
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2"
-            >
-              <span>+</span>
-              Add Customer Project
-            </button>
+            {hasPermission('customer-project-add') && (
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2"
+              >
+                <span>+</span>
+                Add Customer Project
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -614,8 +617,9 @@ const CustomerProjectsTab = ({
                         <div className="flex items-center gap-2">
                           <button 
                             onClick={() => handleEditCustomer(customer)}
-                            className="text-blue-600 hover:text-blue-900" 
-                            title="Edit Customer"
+                            disabled={!hasPermission('customer-project-edit')}
+                            className={`${hasPermission('customer-project-edit') ? 'text-blue-600 hover:text-blue-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
+                            title={hasPermission('customer-project-edit') ? "Edit Customer" : "Edit Customer (No Permission)"}
                           >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
@@ -623,9 +627,9 @@ const CustomerProjectsTab = ({
                           </button>
                           <button 
                             onClick={() => handleDeleteCustomer(customer.id)}
-                            disabled={isDeleting}
-                            className="text-red-600 hover:text-red-900 disabled:opacity-50 disabled:cursor-not-allowed" 
-                            title="Delete Customer"
+                            disabled={isDeleting || !hasPermission('customer-project-delete')}
+                            className={`${hasPermission('customer-project-delete') ? 'text-red-600 hover:text-red-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
+                            title={hasPermission('customer-project-delete') ? "Delete Customer" : "Delete Customer (No Permission)"}
                           >
                             {isDeleting ? (
                               <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">

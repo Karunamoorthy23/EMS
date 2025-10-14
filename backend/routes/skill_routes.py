@@ -5,6 +5,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required
 import logging
 from database.models import db, Skill, EmployeeSkill, Employee
+from middlewares.permission_middleware import require_permission
 
 logger = logging.getLogger(__name__)
 skill_bp = Blueprint('skills', __name__)
@@ -40,6 +41,7 @@ def get_skills():
 
 @skill_bp.route('', methods=['POST'])
 @jwt_required()
+@require_permission('add_skill_btn')
 def create_skill():
     """Create a new skill"""
     try:
@@ -107,6 +109,7 @@ def create_skill():
 
 @skill_bp.route('/<int:skill_id>', methods=['PUT'])
 @jwt_required()
+@require_permission('skill_edit_btn')
 def update_skill(skill_id):
     """Update a skill"""
     try:
@@ -166,6 +169,7 @@ def update_skill(skill_id):
 
 @skill_bp.route('/<int:skill_id>', methods=['DELETE'])
 @jwt_required()
+@require_permission('skill_delete_btn')
 def delete_skill(skill_id):
     """Delete a skill"""
     try:
