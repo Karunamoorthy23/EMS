@@ -2,6 +2,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { GoogleOAuthProvider } from '@react-oauth/google'
 import { AuthProvider } from './context/AuthContext.jsx'
 import { EmployeeProvider } from './context/EmployeeContext.jsx'
+import { PermissionProvider } from './context/PermissionContext.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 
 // Pages
@@ -27,7 +28,8 @@ function App() {
     <GoogleOAuthProvider clientId={googleClientId}>
       <AuthProvider>
         <EmployeeProvider>
-          <Router>
+          <PermissionProvider>
+            <Router>
             <div className="min-h-screen bg-slate-100 font-sans">
               <Routes>
                 {/* Public Routes */}
@@ -96,7 +98,8 @@ function App() {
                 <Route path="*" element={<Navigate to="/workforce" replace />} />
               </Routes>
             </div>
-          </Router>
+            </Router>
+          </PermissionProvider>
         </EmployeeProvider>
       </AuthProvider>
     </GoogleOAuthProvider>

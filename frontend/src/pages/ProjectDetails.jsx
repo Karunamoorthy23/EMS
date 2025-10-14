@@ -4,11 +4,12 @@ import Header from '../components/Header.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
-import { hasPermission } from '../utils/permissionUtils.js'
+import { usePermissions } from '../context/PermissionContext.jsx'
 
 const ProjectDetails = () => {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { hasPermission } = usePermissions()
   const [project, setProject] = useState(null)
   const [teamMembers, setTeamMembers] = useState([])
   const [loading, setLoading] = useState(true)

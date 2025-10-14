@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useEmployees } from '../context/EmployeeContext.jsx'
+import { usePermissions } from '../context/PermissionContext.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
-import { hasPermission } from '../utils/permissionUtils.js'
 
 const BulkImport = ({ onClose, onImportComplete }) => {
+  const { hasPermission } = usePermissions()
   const [dragActive, setDragActive] = useState(false)
   const [file, setFile] = useState(null)
   const [errors, setErrors] = useState([])

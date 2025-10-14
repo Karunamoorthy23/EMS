@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getCookie } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
-import { hasPermission } from '../../utils/permissionUtils.js'
+import { usePermissions } from '../../context/PermissionContext.jsx'
 
 // CSS for animations
 const animationStyles = `
@@ -284,6 +284,7 @@ const CustomerProjectsTab = ({
   isAuthenticated,
   fetchProjects 
 }) => {
+  const { hasPermission } = usePermissions()
   const [searchTerm, setSearchTerm] = useState('')
   const [allProjects, setAllProjects] = useState([])
   const [showCreateModal, setShowCreateModal] = useState(false)

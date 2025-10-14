@@ -2,7 +2,7 @@ import React, { useState, useEffect, memo, useRef } from 'react'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getCookie, isUserLoggedIn } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
-import { hasPermission } from '../../utils/permissionUtils.js'
+import { usePermissions } from '../../context/PermissionContext.jsx'
 
 // Notification Component
 const Notification = ({ type, message, onClose, isVisible }) => {
@@ -66,6 +66,7 @@ const OverallUtilizationTab = memo(({
   editingAllocation,
   setEditingAllocation
 }) => {
+  const { hasPermission } = usePermissions()
   const [viewType, setViewType] = useState('month') // 'month', 'quarter'
   const [currentDate, setCurrentDate] = useState(new Date())
   const [expandedEmployees, setExpandedEmployees] = useState(new Set())
@@ -1329,6 +1330,7 @@ const OverallUtilizationTab = memo(({
         creatingAllocationFor={creatingAllocationFor}
         setCreatingAllocationFor={setCreatingAllocationFor}
         isCurrentWeek={isCurrentWeek}
+        hasPermission={hasPermission}
       />
 
        {/* Allocation Editing Modal */}
@@ -1425,7 +1427,8 @@ const TimelineTable = ({
   viewType,
   creatingAllocationFor,
   setCreatingAllocationFor,
-  isCurrentWeek
+  isCurrentWeek,
+  hasPermission
 }) => {
   const periods = generateTimelinePeriods()
   const employeesByDept = getEmployeesByDepartment()

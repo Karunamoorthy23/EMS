@@ -1,9 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
+import { usePermissions } from '../context/PermissionContext.jsx'
 import Header from '../components/Header.jsx'
 import BulkImport from '../components/BulkImport.jsx'
-import { hasPermission } from '../utils/permissionUtils.js'
 
 const EmployeeDirectory = ({ 
   embedded = false, 
@@ -13,6 +13,7 @@ const EmployeeDirectory = ({
   allocationError = null 
 }) => {
   const { searchEmployees, getAllEmployees, loading, deleteEmployee, updateEmployee, refreshEmployees } = useEmployees()
+  const { hasPermission } = usePermissions()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchTerm, setSearchTerm] = useState('')
