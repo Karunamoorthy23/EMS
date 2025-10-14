@@ -158,7 +158,7 @@ def create_certificate():
 
 @certificate_bp.route('/management', methods=['POST'])
 @jwt_required()
-@require_permission('add_certificate_btn')
+@require_permission('certificate-add')
 def create_certificate_management():
     """Create a new certificate for management (without file upload)"""
     try:
@@ -265,7 +265,7 @@ def get_certificate_management():
 
 @certificate_bp.route('/management/<int:certificate_id>', methods=['PUT'])
 @jwt_required()
-@require_permission('certificate_edit_btn')
+@require_permission('certificate-edit')
 def update_certificate_management(certificate_id):
     """Update a certificate management record"""
     try:
@@ -311,7 +311,7 @@ def update_certificate_management(certificate_id):
 
 @certificate_bp.route('/management/<int:certificate_id>', methods=['DELETE'])
 @jwt_required()
-@require_permission('certificate_delete_btn')
+@require_permission('certificate-delete')
 def delete_certificate_management(certificate_id):
     """Delete a certificate management record"""
     try:

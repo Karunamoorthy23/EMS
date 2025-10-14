@@ -41,7 +41,7 @@ def get_skills():
 
 @skill_bp.route('', methods=['POST'])
 @jwt_required()
-@require_permission('add_skill_btn')
+@require_permission('skill-add')
 def create_skill():
     """Create a new skill"""
     try:
@@ -109,7 +109,7 @@ def create_skill():
 
 @skill_bp.route('/<int:skill_id>', methods=['PUT'])
 @jwt_required()
-@require_permission('skill_edit_btn')
+@require_permission('skill-edit')
 def update_skill(skill_id):
     """Update a skill"""
     try:
@@ -169,7 +169,7 @@ def update_skill(skill_id):
 
 @skill_bp.route('/<int:skill_id>', methods=['DELETE'])
 @jwt_required()
-@require_permission('skill_delete_btn')
+@require_permission('skill-delete')
 def delete_skill(skill_id):
     """Delete a skill"""
     try:

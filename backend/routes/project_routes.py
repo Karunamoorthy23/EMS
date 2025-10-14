@@ -59,7 +59,7 @@ def get_project(project_id):
 
 @project_bp.route('', methods=['POST'])
 @jwt_required()
-@require_permission('add_project_btn')
+@require_permission('project-add')
 def create_project():
     """Create a new project"""
     try:
@@ -160,7 +160,7 @@ def create_project():
 
 @project_bp.route('/<int:project_id>', methods=['PUT'])
 @jwt_required()
-@require_permission('show_project_actions_column')
+@require_permission('project-edit')
 def update_project(project_id):
     """Update a project"""
     try:
