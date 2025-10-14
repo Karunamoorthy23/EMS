@@ -384,6 +384,54 @@ export const EmployeeProvider = ({ children }) => {
           }
         })
       }
+      if (filters.experience) {
+        filtered = filtered.filter(emp => {
+          try {
+            const experience = emp.total_experience || emp.experience || 0
+            // Convert experience to years if it's a string
+            let experienceYears = 0
+            if (typeof experience === 'string') {
+              // Extract number from string like "5 years" or "12 months"
+              const match = experience.match(/(\d+(\.\d+)?)\s*(year|month|yr|mo)/i)
+              if (match) {
+                const value = parseFloat(match[1])
+                const unit = match[3].toLowerCase()
+                experienceYears = unit.startsWith('month') || unit.startsWith('mo') ? value / 12 : value
+              } else {
+                // Try to parse as a number
+                experienceYears = parseFloat(experience) || 0
+              }
+            } else {
+              // Handle numeric format
+              const value = Number(experience)
+              if (!isNaN(value)) {
+                // If value is less than 1.0, treat as months (multiply by 100)
+                experienceYears = value < 1.0 ? (value * 100) / 12 : value
+              }
+            }
+            
+            // Apply range filter
+            const range = filters.experience
+            if (range === '0-1') {
+              return experienceYears >= 0 && experienceYears < 1
+            } else if (range === '1-3') {
+              return experienceYears >= 1 && experienceYears < 3
+            } else if (range === '3-5') {
+              return experienceYears >= 3 && experienceYears < 5
+            } else if (range === '5-8') {
+              return experienceYears >= 5 && experienceYears < 8
+            } else if (range === '8-10') {
+              return experienceYears >= 8 && experienceYears < 10
+            } else if (range === '10+') {
+              return experienceYears >= 10
+            }
+            return true
+          } catch (error) {
+            console.warn('Error filtering by experience:', emp, error)
+            return false
+          }
+        })
+      }
 
       return filtered
     } catch (error) {
