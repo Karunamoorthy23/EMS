@@ -3636,7 +3636,7 @@ const AllocationEditModal = ({
       </div>
 
         {/* Add New Allocation */}
-        {!isSelectedWeekInPast() && (
+        {!isSelectedWeekInPast() && hasPermission('utilization-allocations-create') && (
         <div className="mb-6">
           <h4 className="text-lg font-medium text-slate-900 mb-4">Add New Allocation for This Week</h4>
           <p className="text-sm text-slate-600 mb-4">
@@ -3749,8 +3749,9 @@ const AllocationEditModal = ({
           </button>
           <button
             onClick={handleSave}
-            disabled={isSaving || (allocations.length === 0 && pendingAllocations.length === 0)}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+            disabled={isSaving || (allocations.length === 0 && pendingAllocations.length === 0) || !hasPermission('utilization-allocations-create')}
+            className={`${hasPermission('utilization-allocations-create') ? 'bg-blue-600 hover:bg-blue-700' : 'bg-gray-400 cursor-not-allowed'} px-4 py-2 text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2`}
+            title={hasPermission('utilization-allocations-create') ? "Save Allocations" : "Save Allocations (No Permission)"}
           >
             {isSaving && (
               <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
