@@ -5,6 +5,7 @@ Handles CRUD operations for user-defined custom filter presets
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from database.models import db, SavedFilter, SavedFilterValue
+from middlewares.permission_middleware import require_permission
 import json
 import logging
 
@@ -81,6 +82,7 @@ def get_saved_filter(filter_id):
 
 @saved_filter_bp.route('', methods=['POST'])
 @jwt_required()
+@require_permission('utilization-filters-create')
 def create_saved_filter():
     """
     Create a new saved filter
