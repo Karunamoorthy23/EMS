@@ -620,7 +620,7 @@ def get_available_employees():
 
 @allocation_bp.route('/split', methods=['POST'])
 @jwt_required()
-@require_permission('utilization-allocations-split')
+@require_permission('utilization-allocations-edit')
 def split_allocation():
     """Split an existing allocation into multiple segments"""
     try:
