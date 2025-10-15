@@ -8,28 +8,28 @@ const getBaseURL = () => {
   if (import.meta.env.VITE_BACKEND_BASE_URL) {
     return import.meta.env.VITE_BACKEND_BASE_URL;
   }
-  
+
   // Check if we're in production mode
   if (import.meta.env.VITE_APP_ENV === 'production') {
     return 'https://employee-app-475124303668.us-central1.run.app';
   }
-  
+
   if (typeof window !== 'undefined') {
     const hostname = window.location.hostname;
     const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0';
-    
+
     if (isLocalhost) {
-      return 'http://localhost:5000';  // local dev backend
+      return 'http://localhost:8080';  // local dev backend
     }
-    
+
     // If not localhost, assume production
     return 'https://employee-app-475124303668.us-central1.run.app';
   }
-  
+
   return 'https://employee-app-475124303668.us-central1.run.app'; // fallback for SSR
 };
 
-const baseURL = getBaseURL();  
+const baseURL = getBaseURL();
 
 const apiClient = axios.create({
   baseURL: baseURL,
@@ -70,11 +70,11 @@ apiClient.interceptors.response.use(
   async (error) => {
     const errorMessage = handleApiError(error);
     console.error('API Error:', errorMessage);
-    
+
     // Handle token expiration
     if (error.response?.status === 401) {
       const loginMethod = localStorage.getItem('login_method');
-      
+
       // For Google SSO, redirect to login since we can't refresh Google tokens
       if (loginMethod === 'google_sso') {
         console.warn('Service token expired, redirecting to login');
@@ -82,7 +82,7 @@ apiClient.interceptors.response.use(
         window.location.href = '/login';
         return Promise.reject(error);
       }
-      
+
       // For email/password, try to refresh token
       if (loginMethod === 'email_password') {
         try {
@@ -96,7 +96,7 @@ apiClient.interceptors.response.use(
         }
       }
     }
-    
+
     return Promise.reject(error);
   }
 );
@@ -111,9 +111,10 @@ export class SSOAuthService {
    * @returns {Promise<object>} - Authentication result
    */
   static async handleGoogleSSOSuccess(googleResponse) {
+    debugger
     try {
       const payload = parseJwt(googleResponse.credential);
-      
+
       if (!payload) {
         throw new Error('Invalid token payload');
       }
@@ -125,7 +126,7 @@ export class SSOAuthService {
       }
 
       // Send credential to backend for validation
-      
+
       const response = await apiClient.post(API_ENDPOINTS.SSO_SUCCESS, {
         email: payload.email,
       }, {
@@ -261,7 +262,7 @@ export class SSOAuthService {
   static clearAuthData() {
     // Clear cookies
     document.cookie = `${TOKEN}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
-    
+
     // Clear localStorage
     localStorage.removeItem('user_data');
     localStorage.removeItem('login_method');
@@ -311,7 +312,7 @@ export class SSOAuthService {
   static isAuthenticated() {
     const token = getCookie(TOKEN);
     const userData = this.getCurrentUser();
-    
+
     if (!token || !userData) {
       return false;
     }
@@ -319,7 +320,7 @@ export class SSOAuthService {
     // For service tokens, we'll validate with the backend
     // For Google credentials, check expiration
     const loginMethod = localStorage.getItem('login_method');
-    
+
     if (loginMethod === 'google_sso') {
       // For Google SSO, the token is now a service token, not a Google credential
       // We'll let the backend handle validation

@@ -70,9 +70,10 @@ class Config:
     #     )
     #     return conn
 
-    @staticmethod
-    def getconn() -> pg8000.dbapi.Connection:
+    def getconn():
         """Return a connection to Cloud SQL using pg8000"""
+        from google.cloud.sql.connector import Connector
+        connector = Connector()
         conn = connector.connect(
             os.environ["INSTANCE_CONNECTION_NAME"],
             "pg8000",
@@ -81,7 +82,8 @@ class Config:
             db=os.environ["DB_NAME"]
         )
         return conn
-    # Set the database URI to use the pool
+    
+    # Use Cloud SQL connection
     SQLALCHEMY_DATABASE_URI = "postgresql+pg8000://"
     SQLALCHEMY_ENGINE_OPTIONS = {
         'creator': getconn,

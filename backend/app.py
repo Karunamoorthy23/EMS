@@ -187,7 +187,7 @@ if __name__ == '__main__':
     )
     logger = logging.getLogger(__name__)
     
-    PORT = int(os.getenv('PORT', 5000))
+    PORT = int(os.getenv('PORT', 8080))
     ENVIRONMENT = os.getenv('FLASK_ENV', 'development')
     ALLOWED_DOMAIN = os.getenv('ALLOWED_DOMAIN', '@squareshift.co')
     GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID')
