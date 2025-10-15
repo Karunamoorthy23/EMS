@@ -1669,7 +1669,18 @@ const Projects = () => {
                     {/* Role Multi-Select Filter */}
                     <MultiSelect
                       label="Role"
-                      options={Array.from(new Set(employees.map(emp => emp.designation).filter(Boolean)))
+                      options={Array.from(new Set(employees
+                        .filter(emp => {
+                          // Only active employees
+                          const isActive = (emp.employee_status || 'Active') === 'Active'
+                          // If departments are selected, only include employees from those departments
+                          const matchesDepartment = !filters.selected_departments || 
+                            filters.selected_departments.length === 0 || 
+                            filters.selected_departments.includes(emp.department)
+                          return isActive && matchesDepartment
+                        })
+                        .map(emp => emp.designation)
+                        .filter(Boolean)))
                         .sort()
                         .map(role => ({ value: role, label: role }))}
                       selectedValues={filters.selected_roles}
