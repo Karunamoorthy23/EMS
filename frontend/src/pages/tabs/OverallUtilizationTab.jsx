@@ -55,6 +55,7 @@ const OverallUtilizationTab = memo(({
   employees, 
   weeklyAllocations,
   projects, 
+  customers,
   searchTerm, 
   filters,
   forecastLoading, 
@@ -64,11 +65,19 @@ const OverallUtilizationTab = memo(({
   isAuthenticated,
   fetchProjects,
   editingAllocation,
-  setEditingAllocation
+  setEditingAllocation,
+  onViewChange // Callback to notify parent of view changes
 }) => {
   const { hasPermission } = usePermissions()
   const [viewType, setViewType] = useState('month') // 'month', 'quarter'
   const [currentDate, setCurrentDate] = useState(new Date())
+  
+  // Notify parent component when view changes
+  useEffect(() => {
+    if (onViewChange) {
+      onViewChange({ viewType, currentDate })
+    }
+  }, [viewType, currentDate, onViewChange])
   const [expandedEmployees, setExpandedEmployees] = useState(new Set())
   const [notification, setNotification] = useState({ isVisible: false, type: '', message: '' })
   const [isSaving, setIsSaving] = useState(false)
@@ -86,6 +95,7 @@ const OverallUtilizationTab = memo(({
   const [selectedEmployeeIds, setSelectedEmployeeIds] = useState(new Set())
   const [employeeSearchTerm, setEmployeeSearchTerm] = useState('')
   const searchInputRef = useRef(null)
+  
 
   // Helper function to show notifications
   const showNotification = (type, message) => {
@@ -145,17 +155,25 @@ const OverallUtilizationTab = memo(({
         (!filters.role || employee.designation === filters.role) ||
         (filters.selected_roles && filters.selected_roles.includes(employee.designation))
       const matchesAllocationStatus = !filters.allocation_status || (() => {
-        // Get current week for allocation status calculation
-        const today = new Date()
-        const currentWeekStart = new Date(today)
-        currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
-        const currentWeekEnd = new Date(currentWeekStart)
-        currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
-        
-        // Check if employee has any allocations in the project_allocations table
-        const hasAllocations = weeklyAllocations.some(allocation => 
-          allocation && allocation.employee_id === employee.id && allocation.status === 'Active'
-        )
+        // Check if employee has any allocations 
+        const hasAllocations = weeklyAllocations.some(allocation => {
+          if (!allocation || allocation.employee_id !== employee.id || allocation.status !== 'Active') return false
+          
+          // If a specific week is selected, check if allocation overlaps with that week
+          if (filters.selected_week && filters.selected_week.start && filters.selected_week.end) {
+            const weekStart = new Date(filters.selected_week.start)
+            const weekEnd = new Date(filters.selected_week.end)
+            
+            if (!allocation.start_date || !allocation.end_date) return false
+            const allocationStart = new Date(allocation.start_date)
+            const allocationEnd = new Date(allocation.end_date)
+            
+            return allocationStart <= weekEnd && allocationEnd >= weekStart
+          }
+          
+          // If ALL weeks is selected (selected_week is null), check all active allocations
+          return true
+        })
         
         switch (filters.allocation_status) {
           case 'Available':
@@ -168,36 +186,137 @@ const OverallUtilizationTab = memo(({
       })()
       // Support both old single-value and new multi-select project filters
       const matchesProject = (!filters.selected_projects || filters.selected_projects.length === 0) && 
-        (!filters.project || weeklyAllocations.some(allocation => 
-          allocation && allocation.employee_id === employee.id && allocation.project_id === parseInt(filters.project)
-        )) ||
-        (filters.selected_projects && weeklyAllocations.some(allocation => 
-          allocation && allocation.employee_id === employee.id && 
-          filters.selected_projects.includes(allocation.project_id)
-        ))
+        (!filters.project || (() => {
+          return weeklyAllocations.some(allocation => {
+            if (!allocation || allocation.employee_id !== employee.id || allocation.project_id !== parseInt(filters.project)) return false
+            
+            // If a specific week is selected, check if allocation overlaps with that week
+            if (filters.selected_week && filters.selected_week.start && filters.selected_week.end) {
+              const weekStart = new Date(filters.selected_week.start)
+              const weekEnd = new Date(filters.selected_week.end)
+              
+              if (!allocation.start_date || !allocation.end_date) return false
+              const allocationStart = new Date(allocation.start_date)
+              const allocationEnd = new Date(allocation.end_date)
+              
+              return allocationStart <= weekEnd && allocationEnd >= weekStart
+            }
+            
+            // If ALL weeks is selected (selected_week is null), check all active allocations
+            return true
+          })
+        })()) ||
+        (filters.selected_projects && (() => {
+          return weeklyAllocations.some(allocation => {
+            if (!allocation || allocation.employee_id !== employee.id || !filters.selected_projects.includes(allocation.project_id)) return false
+            
+            // If a specific week is selected, check if allocation overlaps with that week
+            if (filters.selected_week && filters.selected_week.start && filters.selected_week.end) {
+              const weekStart = new Date(filters.selected_week.start)
+              const weekEnd = new Date(filters.selected_week.end)
+              
+              if (!allocation.start_date || !allocation.end_date) return false
+              const allocationStart = new Date(allocation.start_date)
+              const allocationEnd = new Date(allocation.end_date)
+              
+              return allocationStart <= weekEnd && allocationEnd >= weekStart
+            }
+            
+            // If ALL weeks is selected (selected_week is null), check all active allocations
+            return true
+          })
+        })())
+      
+      // Customer filter - multi-select
+      const matchesCustomer = (!filters.selected_customers || filters.selected_customers.length === 0) || 
+        (() => {
+          return weeklyAllocations.some(allocation => {
+            if (!allocation || allocation.employee_id !== employee.id) return false
+            
+            // If a specific week is selected, check if allocation overlaps with that week
+            if (filters.selected_week && filters.selected_week.start && filters.selected_week.end) {
+              const weekStart = new Date(filters.selected_week.start)
+              const weekEnd = new Date(filters.selected_week.end)
+              
+              if (!allocation.start_date || !allocation.end_date) return false
+              const allocationStart = new Date(allocation.start_date)
+              const allocationEnd = new Date(allocation.end_date)
+              
+              if (!(allocationStart <= weekEnd && allocationEnd >= weekStart)) return false
+            }
+            
+            const project = projects.find(p => p.id === allocation.project_id)
+            return project && filters.selected_customers.includes(project.customer_id)
+          })
+        })()
       
       // Project type filter - support both old single-value and new multi-select
       const matchesProjectType = (!filters.selected_project_types || filters.selected_project_types.length === 0) && 
-        (!filters.project_type || weeklyAllocations.some(allocation => {
-          if (!allocation || allocation.employee_id !== employee.id) return false
-          const project = projects.find(p => p.id === allocation.project_id)
-          return project && project.project_type === filters.project_type
-        })) ||
-        (filters.selected_project_types && weeklyAllocations.some(allocation => {
-          if (!allocation || allocation.employee_id !== employee.id) return false
-          const project = projects.find(p => p.id === allocation.project_id)
-          return project && filters.selected_project_types.includes(project.project_type)
-        }))
+        (!filters.project_type || (() => {
+          return weeklyAllocations.some(allocation => {
+            if (!allocation || allocation.employee_id !== employee.id) return false
+            
+            // If a specific week is selected, check if allocation overlaps with that week
+            if (filters.selected_week && filters.selected_week.start && filters.selected_week.end) {
+              const weekStart = new Date(filters.selected_week.start)
+              const weekEnd = new Date(filters.selected_week.end)
+              
+              if (!allocation.start_date || !allocation.end_date) return false
+              const allocationStart = new Date(allocation.start_date)
+              const allocationEnd = new Date(allocation.end_date)
+              
+              if (!(allocationStart <= weekEnd && allocationEnd >= weekStart)) return false
+            }
+            
+            const project = projects.find(p => p.id === allocation.project_id)
+            return project && project.project_type === filters.project_type
+          })
+        })()) ||
+        (filters.selected_project_types && (() => {
+          return weeklyAllocations.some(allocation => {
+            if (!allocation || allocation.employee_id !== employee.id) return false
+            
+            // If a specific week is selected, check if allocation overlaps with that week
+            if (filters.selected_week && filters.selected_week.start && filters.selected_week.end) {
+              const weekStart = new Date(filters.selected_week.start)
+              const weekEnd = new Date(filters.selected_week.end)
+              
+              if (!allocation.start_date || !allocation.end_date) return false
+              const allocationStart = new Date(allocation.start_date)
+              const allocationEnd = new Date(allocation.end_date)
+              
+              if (!(allocationStart <= weekEnd && allocationEnd >= weekStart)) return false
+            }
+            
+            const project = projects.find(p => p.id === allocation.project_id)
+            return project && filters.selected_project_types.includes(project.project_type)
+          })
+        })())
       
       // Practice filter - multi-select
       const matchesPractice = (!filters.selected_practices_utilization || filters.selected_practices_utilization.length === 0) ||
-        (filters.selected_practices_utilization && weeklyAllocations.some(allocation => {
-          if (!allocation || allocation.employee_id !== employee.id) return false
-          const project = projects.find(p => p.id === allocation.project_id)
-          return project && filters.selected_practices_utilization.includes(project.practice)
-        }))
+        (filters.selected_practices_utilization && (() => {
+          return weeklyAllocations.some(allocation => {
+            if (!allocation || allocation.employee_id !== employee.id) return false
+            
+            // If a specific week is selected, check if allocation overlaps with that week
+            if (filters.selected_week && filters.selected_week.start && filters.selected_week.end) {
+              const weekStart = new Date(filters.selected_week.start)
+              const weekEnd = new Date(filters.selected_week.end)
+              
+              if (!allocation.start_date || !allocation.end_date) return false
+              const allocationStart = new Date(allocation.start_date)
+              const allocationEnd = new Date(allocation.end_date)
+              
+              if (!(allocationStart <= weekEnd && allocationEnd >= weekStart)) return false
+            }
+            
+            const project = projects.find(p => p.id === allocation.project_id)
+            return project && filters.selected_practices_utilization.includes(project.practice)
+          })
+        })())
       
-      // Utilization percentage filter - based on current week (supports multiselect and custom range)
+      // Utilization percentage filter - based on selected week or all weeks (supports multiselect and custom range)
       const matchesUtilizationPercentage = (() => {
         // Check if any utilization filters are active
         const hasUtilizationFilter = 
@@ -207,34 +326,40 @@ const OverallUtilizationTab = memo(({
 
         if (!hasUtilizationFilter) return true
 
-        // Get current week date range
-        const today = new Date()
-        const currentWeekStart = new Date(today)
-        currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
-        const currentWeekEnd = new Date(currentWeekStart)
-        currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
-        
-        // Check if allocation overlaps with current week
-        const isAllocationInCurrentWeek = (allocation) => {
-          if (!allocation.start_date || !allocation.end_date) return false
+        // Get allocations for the employee
+        let employeeAllocations
+        if (filters.selected_week && filters.selected_week.start && filters.selected_week.end) {
+          // Specific week selected - filter allocations to that week
+          const weekStart = new Date(filters.selected_week.start)
+          const weekEnd = new Date(filters.selected_week.end)
           
-          const allocationStart = new Date(allocation.start_date)
-          const allocationEnd = new Date(allocation.end_date)
+          const isAllocationInSelectedWeek = (allocation) => {
+            if (!allocation.start_date || !allocation.end_date) return false
+            
+            const allocationStart = new Date(allocation.start_date)
+            const allocationEnd = new Date(allocation.end_date)
+            
+            return allocationStart <= weekEnd && allocationEnd >= weekStart
+          }
           
-          return allocationStart <= currentWeekEnd && allocationEnd >= currentWeekStart
+          employeeAllocations = weeklyAllocations.filter(allocation => 
+            allocation && 
+            allocation.employee_id === employee.id && 
+            allocation.status === 'Active' &&
+            isAllocationInSelectedWeek(allocation)
+          )
+        } else {
+          // ALL weeks selected - get all active allocations for the employee
+          employeeAllocations = weeklyAllocations.filter(allocation => 
+            allocation && 
+            allocation.employee_id === employee.id && 
+            allocation.status === 'Active'
+          )
         }
-        
-        // Get current week allocations for the employee
-        const currentWeekAllocations = weeklyAllocations.filter(allocation => 
-          allocation && 
-          allocation.employee_id === employee.id && 
-          allocation.status === 'Active' &&
-          isAllocationInCurrentWeek(allocation)
-        )
         
         // Group allocations by project to avoid double counting
         const projectAllocations = {}
-        currentWeekAllocations.forEach(allocation => {
+        employeeAllocations.forEach(allocation => {
           const projectId = allocation.project_id
           if (!projectAllocations[projectId] || 
               new Date(allocation.start_date) > new Date(projectAllocations[projectId].start_date)) {
@@ -242,7 +367,7 @@ const OverallUtilizationTab = memo(({
           }
         })
         
-        // Calculate total utilization percentage for current week
+        // Calculate total utilization percentage for selected week
         const totalUtilization = Object.values(projectAllocations).reduce((total, allocation) => {
           return total + (allocation.allocation_percentage || 0)
         }, 0)
@@ -308,7 +433,7 @@ const OverallUtilizationTab = memo(({
       const matchesLocation = (!filters.selected_locations || filters.selected_locations.length === 0) || 
         (filters.selected_locations && filters.selected_locations.includes(employeeLocation))
       
-      return isActiveEmployee && matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesProjectType && matchesPractice && matchesUtilizationPercentage && matchesLocation
+      return isActiveEmployee && matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesCustomer && matchesProjectType && matchesPractice && matchesUtilizationPercentage && matchesLocation
     } catch (error) {
       console.error('Error filtering employee:', employee, error)
       return false

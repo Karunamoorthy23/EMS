@@ -383,6 +383,14 @@ const Skills = () => {
         certificate_category: certificateCategory
       }
       
+      // Remove empty date fields to avoid database errors
+      if (!certificateData.issue_date || certificateData.issue_date.trim() === '') {
+        delete certificateData.issue_date
+      }
+      if (!certificateData.expiry_date || certificateData.expiry_date.trim() === '') {
+        delete certificateData.expiry_date
+      }
+      
       console.log('Sending certificate data:', certificateData)
       const response = await apiClient.post('/api/certificates/management', certificateData)
       setCertificates([...certificates, response.data.certificate])
@@ -431,6 +439,14 @@ const Skills = () => {
       const certificateData = {
         ...certificateManagementForm,
         certificate_category: certificateCategory
+      }
+      
+      // Remove empty date fields to avoid database errors
+      if (!certificateData.issue_date || certificateData.issue_date.trim() === '') {
+        delete certificateData.issue_date
+      }
+      if (!certificateData.expiry_date || certificateData.expiry_date.trim() === '') {
+        delete certificateData.expiry_date
       }
       
       const response = await apiClient.put(`/api/certificates/management/${editingCertificate.certificate_id}`, certificateData)
@@ -1371,8 +1387,6 @@ const Skills = () => {
                         difficulty_level: 'Easy',
                         issued_by: '',
                         certificate_number: '',
-                        issue_date: '',
-                        expiry_date: '',
                         custom_parent_category: ''
                       })
                       setIsCreatingCertificate(false)
@@ -1485,8 +1499,6 @@ const Skills = () => {
                                     difficulty_level: certificate.difficulty_level || 'Easy',
                                     issued_by: certificate.issued_by || '',
                                     certificate_number: certificate.certificate_number || '',
-                                    issue_date: certificate.issue_date || '',
-                                    expiry_date: certificate.expiry_date || '',
                                     custom_parent_category: ''
                                   })
                                   setIsCreatingCertificate(false)
@@ -1621,8 +1633,6 @@ const Skills = () => {
                                     difficulty_level: certificate.difficulty_level || 'Easy',
                                     issued_by: certificate.issued_by || '',
                                     certificate_number: certificate.certificate_number || '',
-                                    issue_date: certificate.issue_date || '',
-                                    expiry_date: certificate.expiry_date || '',
                                     custom_parent_category: ''
                                   })
                                   setIsCreatingCertificate(false)
