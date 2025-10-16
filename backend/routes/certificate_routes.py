@@ -281,14 +281,18 @@ def update_certificate_management(certificate_id):
         # Update certificate fields
         for field, value in data.items():
             if hasattr(certificate, field) and field not in ['certificate_id', 'created_at', 'updated_at']:
-                if field in ['issue_date', 'expiry_date'] and value:
-                    try:
-                        setattr(certificate, field, datetime.strptime(value, '%Y-%m-%d').date())
-                    except ValueError:
-                        return jsonify({
-                            'error': 'Invalid date format. Use YYYY-MM-DD',
-                            'code': 'INVALID_DATE_FORMAT'
-                        }), 400
+                if field in ['issue_date', 'expiry_date']:
+                    if value and value.strip():  # Check if value exists and is not just whitespace
+                        try:
+                            setattr(certificate, field, datetime.strptime(value, '%Y-%m-%d').date())
+                        except ValueError:
+                            return jsonify({
+                                'error': 'Invalid date format. Use YYYY-MM-DD',
+                                'code': 'INVALID_DATE_FORMAT'
+                            }), 400
+                    else:
+                        # Set to None for empty or whitespace-only values
+                        setattr(certificate, field, None)
                 else:
                     setattr(certificate, field, value)
         
@@ -303,6 +307,8 @@ def update_certificate_management(certificate_id):
     except Exception as e:
         db.session.rollback()
         logger.error(f'Error updating certificate management {certificate_id}: {str(e)}')
+        logger.error(f'Error type: {type(e).__name__}')
+        logger.error(f'Error details: {str(e)}')
         return jsonify({
             'error': 'Error updating certificate',
             'code': 'UPDATE_ERROR',

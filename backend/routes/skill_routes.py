@@ -178,6 +178,11 @@ def delete_skill(skill_id):
         # Store skill info for logging
         skill_name = skill.skill_name
         
+        # Check if skill has any employee skills associated
+        employee_skills_count = EmployeeSkill.query.filter_by(skill_id=skill_id).count()
+        logger.info(f'Found {employee_skills_count} employee skills associated with skill {skill_id}')
+        
+        # Delete the skill - this should cascade to employee_skills due to foreign key constraint
         db.session.delete(skill)
         db.session.commit()
         
@@ -185,12 +190,15 @@ def delete_skill(skill_id):
         
         return jsonify({
             'message': 'Skill deleted successfully',
-            'deleted_skill_id': skill_id
+            'deleted_skill_id': skill_id,
+            'cascaded_employee_skills': employee_skills_count
         })
         
     except Exception as e:
         db.session.rollback()
         logger.error(f'Error deleting skill {skill_id}: {str(e)}')
+        logger.error(f'Error type: {type(e).__name__}')
+        logger.error(f'Error details: {str(e)}')
         return jsonify({
             'error': 'Error deleting skill',
             'code': 'DELETE_ERROR',

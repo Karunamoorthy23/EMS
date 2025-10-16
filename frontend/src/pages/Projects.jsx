@@ -113,9 +113,10 @@ const MultiSelect = ({
 
   // Handle option selection
   const handleOptionToggle = (value) => {
-    const newSelection = selectedValues.includes(value)
-      ? selectedValues.filter(v => v !== value)
-      : [...selectedValues, value]
+    const currentValues = selectedValues || []
+    const newSelection = currentValues.includes(value)
+      ? currentValues.filter(v => v !== value)
+      : [...currentValues, value]
     
     // Ensure no duplicates
     const uniqueSelection = [...new Set(newSelection)]
@@ -124,24 +125,26 @@ const MultiSelect = ({
 
   // Handle select all
   const handleSelectAll = () => {
+    const currentValues = selectedValues || []
     const filteredValues = filteredOptions.map(opt => opt.value)
-    const allFilteredSelected = filteredValues.every(value => selectedValues.includes(value))
+    const allFilteredSelected = filteredValues.every(value => currentValues.includes(value))
     
     if (allFilteredSelected) {
       // Deselect all filtered options
-      onSelectionChange(selectedValues.filter(v => !filteredValues.includes(v)))
+      onSelectionChange(currentValues.filter(v => !filteredValues.includes(v)))
     } else {
       // Select all filtered options
-      const newSelection = [...new Set([...selectedValues, ...filteredValues])]
+      const newSelection = [...new Set([...currentValues, ...filteredValues])]
       onSelectionChange(newSelection)
     }
   }
 
   // Get display text for selected values
   const getDisplayText = () => {
-    if (selectedValues.length === 0) return placeholder
-    if (selectedValues.length === 1) {
-      const option = options.find(opt => opt.value === selectedValues[0])
+    const currentValues = selectedValues || []
+    if (currentValues.length === 0) return placeholder
+    if (currentValues.length === 1) {
+      const option = options.find(opt => opt.value === currentValues[0])
       if (!option) return placeholder
       
       // If we have employee count function, show count
@@ -151,12 +154,13 @@ const MultiSelect = ({
       }
       return option.label
     }
-    return `${selectedValues.length} selected`
+    return `${currentValues.length} selected`
   }
 
   // Check if all filtered options are selected
+  const currentValues = selectedValues || []
   const allFilteredSelected = filteredOptions.length > 0 && 
-    filteredOptions.every(opt => selectedValues.includes(opt.value))
+    filteredOptions.every(opt => currentValues.includes(opt.value))
 
   return (
     <div className="relative" ref={dropdownRef}>
@@ -182,9 +186,9 @@ const MultiSelect = ({
       </button>
 
       {/* Selected Tags */}
-      {selectedValues.length > 0 && (
+      {currentValues.length > 0 && (
         <div className="flex flex-wrap gap-1 mt-2">
-          {selectedValues.map(value => {
+          {currentValues.map((value, index) => {
             const option = options.find(opt => opt.value === value)
             if (!option) return null
             
@@ -194,7 +198,9 @@ const MultiSelect = ({
             
             return (
               <span
-                key={value}
+                key={typeof value === 'object' && value !== null 
+                  ? `${option.label}-${index}` 
+                  : value}
                 className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-md"
               >
                 {displayText}
@@ -269,14 +275,16 @@ const MultiSelect = ({
             {filteredOptions.length === 0 ? (
               <div className="px-3 py-2 text-sm text-gray-500">No options found</div>
             ) : (
-              filteredOptions.map(option => (
+              filteredOptions.map((option, index) => (
                 <label
-                  key={option.value}
+                  key={typeof option.value === 'object' && option.value !== null 
+                    ? `${option.label}-${index}` 
+                    : option.value}
                   className="flex items-center gap-2 px-3 py-2 hover:bg-gray-50 cursor-pointer"
                 >
                   <input
                     type="checkbox"
-                    checked={selectedValues.includes(option.value)}
+                    checked={currentValues.includes(option.value)}
                     onChange={() => handleOptionToggle(option.value)}
                     className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                   />
@@ -596,6 +604,144 @@ const UtilizationPercentageFilter = ({
   )
 }
 
+// Week Filter Component (Multi-Select)
+const WeekFilter = ({ selectedWeeks, onWeekChange, currentDate, viewType = 'month' }) => {
+  // Generate week options based on view type and current date
+  const generateWeekOptions = () => {
+    const options = []
+    
+    const today = new Date(currentDate)
+    let month1Start, month1End, month2Start, month2End
+    
+    if (viewType === 'quarter') {
+      // For quarter view, show 3 months
+      month1Start = new Date(today.getFullYear(), today.getMonth(), 1)
+      month1End = new Date(today.getFullYear(), today.getMonth() + 1, 0)
+      month2Start = new Date(today.getFullYear(), today.getMonth() + 1, 1)
+      month2End = new Date(today.getFullYear(), today.getMonth() + 3, 0) // Extended to 3 months
+    } else {
+      // For month view, show 2 months (same as before)
+      month1Start = new Date(today.getFullYear(), today.getMonth(), 1)
+      month1End = new Date(today.getFullYear(), today.getMonth() + 1, 0)
+      month2Start = new Date(today.getFullYear(), today.getMonth() + 1, 1)
+      month2End = new Date(today.getFullYear(), today.getMonth() + 2, 0)
+    }
+    
+    // Generate all weeks for the period
+    const allWeeks = []
+    const firstWeekStart = new Date(month1Start)
+    firstWeekStart.setDate(1)
+    // Adjust to start of week (Sunday)
+    firstWeekStart.setDate(firstWeekStart.getDate() - firstWeekStart.getDay())
+    
+    let weekStart = new Date(firstWeekStart)
+    
+    while (weekStart <= month2End) {
+      const weekEnd = new Date(weekStart)
+      weekEnd.setDate(weekStart.getDate() + 6)
+      
+      // Only include weeks that overlap with either month
+      if (weekStart <= month2End && weekEnd >= month1Start) {
+        const weekNumber = getWeekNumber(weekStart)
+        
+        allWeeks.push({
+          start: new Date(weekStart),
+          end: new Date(weekEnd),
+          label: `Week ${weekNumber} (${weekStart.getDate()}-${weekEnd.getDate()})`,
+          value: { start: new Date(weekStart), end: new Date(weekEnd), label: `Week ${weekNumber}` }
+        })
+      }
+      
+      weekStart.setDate(weekStart.getDate() + 7)
+    }
+    
+    // Add week options to the list
+    allWeeks.forEach(week => {
+      options.push({
+        value: week.value,
+        label: week.label
+      })
+    })
+    
+    return options
+  }
+
+  // Helper function to get week number of the year (ISO week calculation)
+  const getWeekNumber = (date) => {
+    const d = new Date(date)
+    const dayOfWeek = d.getDay() || 7
+    d.setDate(d.getDate() + 4 - dayOfWeek)
+    const yearStart = new Date(d.getFullYear(), 0, 1)
+    const weekNumber = Math.ceil((((d - yearStart) / 86400000) + 1) / 7)
+    return weekNumber
+  }
+
+  const weekOptions = generateWeekOptions()
+  
+  // Check if any selected weeks are no longer in the current week options
+  // If so, remove them automatically
+  useEffect(() => {
+    if (selectedWeeks && selectedWeeks.length > 0) {
+      const validWeeks = selectedWeeks.filter(selectedWeek => {
+        return weekOptions.some(option => 
+          option.value && 
+          option.value.start && 
+          option.value.end &&
+          selectedWeek.start && 
+          selectedWeek.end &&
+          option.value.start.getTime() === selectedWeek.start.getTime() &&
+          option.value.end.getTime() === selectedWeek.end.getTime()
+        )
+      })
+      
+      if (validWeeks.length !== selectedWeeks.length) {
+        // Update to only include valid weeks
+        onWeekChange(validWeeks)
+      }
+    }
+  }, [currentDate, viewType]) // Only run when view changes, not when selectedWeeks changes
+  
+  // Convert selected weeks to values for MultiSelect
+  const selectedValues = selectedWeeks ? selectedWeeks.map(week => {
+    // Find the matching option value for this week
+    const matchingOption = weekOptions.find(option => 
+      option.value && 
+      option.value.start && 
+      option.value.end &&
+      week.start && 
+      week.end &&
+      option.value.start.getTime() === week.start.getTime() &&
+      option.value.end.getTime() === week.end.getTime()
+    )
+    return matchingOption ? matchingOption.value : week
+  }) : []
+
+  // Handle selection change - convert values back to week objects
+  const handleWeekSelectionChange = (selectedValues) => {
+    const selectedWeeks = selectedValues.map(value => {
+      // If value is already a week object, return it
+      if (value && value.start && value.end) {
+        return value
+      }
+      // Otherwise, find the matching option and return its value
+      const matchingOption = weekOptions.find(option => option.value === value)
+      return matchingOption ? matchingOption.value : value
+    })
+    onWeekChange(selectedWeeks)
+  }
+
+  return (
+    <MultiSelect
+      label="Week Filter"
+      options={weekOptions}
+      selectedValues={selectedValues}
+      onSelectionChange={handleWeekSelectionChange}
+      placeholder="All weeks"
+      searchPlaceholder="Filter weeks..."
+    />
+  )
+}
+
 const Projects = () => {
   const { isAuthenticated } = useAuth()
   const [currentView, setCurrentView] = useState('projects') // 'projects', 'utilization', 'matrix', 'forecast', 'analytics', 'customer-projects'
@@ -603,6 +749,12 @@ const Projects = () => {
   const [statusFilter, setStatusFilter] = useState('All')
   const [showFilters, setShowFilters] = useState(false)
   const [savedFiltersRefreshTrigger, setSavedFiltersRefreshTrigger] = useState(0)
+  
+  // State for utilization timeline view
+  const [utilizationViewState, setUtilizationViewState] = useState({
+    viewType: 'month',
+    currentDate: new Date()
+  })
   const [filters, setFilters] = useState({
     // Projects filters
     status: '',
@@ -649,7 +801,11 @@ const Projects = () => {
     selected_project_types_forecast: [],
     selected_practices_forecast: [],
     // Multi-select filters for utilization view
-    selected_practices_utilization: []
+    selected_practices_utilization: [],
+    // Customer filter for utilization view
+    selected_customers: [],
+    // Week-based filter for utilization view (multi-select)
+    selected_weeks: [] // empty array means "ALL weeks", otherwise contains array of { start, end, label }
   })
 
   // Shared state for all tabs
@@ -967,7 +1123,10 @@ const Projects = () => {
           <ProjectsTab {...commonProps} />
         </div>
         <div style={{ display: currentView === 'utilization' ? 'block' : 'none' }}>
-          <OverallUtilizationTab {...commonProps} />
+          <OverallUtilizationTab 
+            {...commonProps}
+            onViewChange={setUtilizationViewState}
+          />
         </div>
         <div style={{ display: currentView === 'matrix' ? 'block' : 'none' }}>
           <div className="p-6">
@@ -1235,7 +1394,8 @@ const Projects = () => {
                       custom_utilization_range: filters.custom_utilization_range,
                       selected_project_types: filters.selected_project_types,
                       selected_practices_utilization: filters.selected_practices_utilization,
-                      selected_locations: filters.selected_locations
+                      selected_locations: filters.selected_locations,
+                      selected_weeks: filters.selected_weeks
                     }}
                     onApplyFilter={(savedFilters) => {
                       setFilters({
@@ -1654,6 +1814,14 @@ const Projects = () => {
 
                 {currentView === 'utilization' && (
                   <>
+                    {/* Week Filter */}
+                    <WeekFilter
+                      selectedWeeks={filters.selected_weeks}
+                      onWeekChange={(weeks) => setFilters({...filters, selected_weeks: weeks})}
+                      currentDate={utilizationViewState.currentDate}
+                      viewType={utilizationViewState.viewType}
+                    />
+
                     {/* Department Multi-Select Filter */}
                     <MultiSelect
                       label="Department"
@@ -1756,6 +1924,16 @@ const Projects = () => {
                       onSelectionChange={(values) => setFilters({...filters, selected_locations: values})}
                       placeholder="All Locations"
                       searchPlaceholder="Filter locations..."
+                    />
+
+                    {/* Customer Multi-Select Filter */}
+                    <MultiSelect
+                      label="Customer"
+                      options={customers.map(customer => ({ value: customer.id, label: customer.name }))}
+                      selectedValues={filters.selected_customers}
+                      onSelectionChange={(values) => setFilters({...filters, selected_customers: values})}
+                      placeholder="All Customers"
+                      searchPlaceholder="Filter customers..."
                     />
                   </>
                 )}
@@ -1864,7 +2042,8 @@ const Projects = () => {
                       custom_utilization_range: filters.custom_utilization_range,
                       selected_project_types: filters.selected_project_types,
                       selected_practices_utilization: filters.selected_practices_utilization,
-                      selected_locations: filters.selected_locations
+                      selected_locations: filters.selected_locations,
+                      selected_weeks: filters.selected_weeks
                     }}
                     onApplyFilter={(savedFilters) => {
                       setFilters({
@@ -1896,7 +2075,7 @@ const Projects = () => {
                     selected_projects_matrix: [], selected_project_types_matrix: [], selected_practices_matrix: [],
                     selected_departments_forecast: [], selected_roles_forecast: [],
                     selected_projects_forecast: [], selected_project_types_forecast: [], selected_practices_forecast: [],
-                    selected_practices_utilization: []
+                    selected_practices_utilization: [], selected_weeks: []
                   })}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
                 >
