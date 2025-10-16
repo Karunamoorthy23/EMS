@@ -78,6 +78,28 @@ const OverallUtilizationTab = memo(({
       onViewChange({ viewType, currentDate })
     }
   }, [viewType, currentDate, onViewChange])
+
+  // Helper function to check if allocation overlaps with any selected weeks
+  const isAllocationInSelectedWeeks = (allocation) => {
+    if (!filters.selected_weeks || filters.selected_weeks.length === 0) {
+      return true // No weeks selected means "ALL weeks"
+    }
+    
+    if (!allocation.start_date || !allocation.end_date) return false
+    
+    const allocationStart = new Date(allocation.start_date)
+    const allocationEnd = new Date(allocation.end_date)
+    
+    // Check if allocation overlaps with any of the selected weeks
+    return filters.selected_weeks.some(selectedWeek => {
+      if (!selectedWeek.start || !selectedWeek.end) return false
+      
+      const weekStart = new Date(selectedWeek.start)
+      const weekEnd = new Date(selectedWeek.end)
+      
+      return allocationStart <= weekEnd && allocationEnd >= weekStart
+    })
+  }
   const [expandedEmployees, setExpandedEmployees] = useState(new Set())
   const [notification, setNotification] = useState({ isVisible: false, type: '', message: '' })
   const [isSaving, setIsSaving] = useState(false)
@@ -159,20 +181,8 @@ const OverallUtilizationTab = memo(({
         const hasAllocations = weeklyAllocations.some(allocation => {
           if (!allocation || allocation.employee_id !== employee.id || allocation.status !== 'Active') return false
           
-          // If a specific week is selected, check if allocation overlaps with that week
-          if (filters.selected_week && filters.selected_week.start && filters.selected_week.end) {
-            const weekStart = new Date(filters.selected_week.start)
-            const weekEnd = new Date(filters.selected_week.end)
-            
-            if (!allocation.start_date || !allocation.end_date) return false
-            const allocationStart = new Date(allocation.start_date)
-            const allocationEnd = new Date(allocation.end_date)
-            
-            return allocationStart <= weekEnd && allocationEnd >= weekStart
-          }
-          
-          // If ALL weeks is selected (selected_week is null), check all active allocations
-          return true
+          // Check if allocation overlaps with any selected weeks
+          return isAllocationInSelectedWeeks(allocation)
         })
         
         switch (filters.allocation_status) {
@@ -190,40 +200,16 @@ const OverallUtilizationTab = memo(({
           return weeklyAllocations.some(allocation => {
             if (!allocation || allocation.employee_id !== employee.id || allocation.project_id !== parseInt(filters.project)) return false
             
-            // If a specific week is selected, check if allocation overlaps with that week
-            if (filters.selected_week && filters.selected_week.start && filters.selected_week.end) {
-              const weekStart = new Date(filters.selected_week.start)
-              const weekEnd = new Date(filters.selected_week.end)
-              
-              if (!allocation.start_date || !allocation.end_date) return false
-              const allocationStart = new Date(allocation.start_date)
-              const allocationEnd = new Date(allocation.end_date)
-              
-              return allocationStart <= weekEnd && allocationEnd >= weekStart
-            }
-            
-            // If ALL weeks is selected (selected_week is null), check all active allocations
-            return true
+            // Check if allocation overlaps with any selected weeks
+            return isAllocationInSelectedWeeks(allocation)
           })
         })()) ||
         (filters.selected_projects && (() => {
           return weeklyAllocations.some(allocation => {
             if (!allocation || allocation.employee_id !== employee.id || !filters.selected_projects.includes(allocation.project_id)) return false
             
-            // If a specific week is selected, check if allocation overlaps with that week
-            if (filters.selected_week && filters.selected_week.start && filters.selected_week.end) {
-              const weekStart = new Date(filters.selected_week.start)
-              const weekEnd = new Date(filters.selected_week.end)
-              
-              if (!allocation.start_date || !allocation.end_date) return false
-              const allocationStart = new Date(allocation.start_date)
-              const allocationEnd = new Date(allocation.end_date)
-              
-              return allocationStart <= weekEnd && allocationEnd >= weekStart
-            }
-            
-            // If ALL weeks is selected (selected_week is null), check all active allocations
-            return true
+            // Check if allocation overlaps with any selected weeks
+            return isAllocationInSelectedWeeks(allocation)
           })
         })())
       
@@ -328,34 +314,13 @@ const OverallUtilizationTab = memo(({
 
         // Get allocations for the employee
         let employeeAllocations
-        if (filters.selected_week && filters.selected_week.start && filters.selected_week.end) {
-          // Specific week selected - filter allocations to that week
-          const weekStart = new Date(filters.selected_week.start)
-          const weekEnd = new Date(filters.selected_week.end)
-          
-          const isAllocationInSelectedWeek = (allocation) => {
-            if (!allocation.start_date || !allocation.end_date) return false
-            
-            const allocationStart = new Date(allocation.start_date)
-            const allocationEnd = new Date(allocation.end_date)
-            
-            return allocationStart <= weekEnd && allocationEnd >= weekStart
-          }
-          
-          employeeAllocations = weeklyAllocations.filter(allocation => 
-            allocation && 
-            allocation.employee_id === employee.id && 
-            allocation.status === 'Active' &&
-            isAllocationInSelectedWeek(allocation)
-          )
-        } else {
-          // ALL weeks selected - get all active allocations for the employee
-          employeeAllocations = weeklyAllocations.filter(allocation => 
-            allocation && 
-            allocation.employee_id === employee.id && 
-            allocation.status === 'Active'
-          )
-        }
+        // Filter allocations based on selected weeks
+        employeeAllocations = weeklyAllocations.filter(allocation => 
+          allocation && 
+          allocation.employee_id === employee.id && 
+          allocation.status === 'Active' &&
+          isAllocationInSelectedWeeks(allocation)
+        )
         
         // Group allocations by project to avoid double counting
         const projectAllocations = {}
@@ -367,7 +332,7 @@ const OverallUtilizationTab = memo(({
           }
         })
         
-        // Calculate total utilization percentage for selected week
+        // Calculate total utilization percentage for selected weeks
         const totalUtilization = Object.values(projectAllocations).reduce((total, allocation) => {
           return total + (allocation.allocation_percentage || 0)
         }, 0)
