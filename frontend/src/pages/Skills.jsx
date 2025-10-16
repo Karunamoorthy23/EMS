@@ -57,6 +57,7 @@ const Skills = () => {
   const [editingCertificate, setEditingCertificate] = useState(null)
   const [selectedEmployee, setSelectedEmployee] = useState(null)
   const [selectedSkill, setSelectedSkill] = useState(null)
+  const [isMatrixCellClick, setIsMatrixCellClick] = useState(false)
   
   // Loading states
   const [isCreatingSkill, setIsCreatingSkill] = useState(false)
@@ -348,7 +349,19 @@ const Skills = () => {
         await refreshParentCategories()
       } catch (err) {
         console.error('Error deleting skill:', err)
-        setError('Failed to delete skill')
+        
+        // Check if it's a skill allocation error
+        if (err.response?.data?.code === 'SKILL_ALLOCATED_TO_EMPLOYEES') {
+          const errorMessage = err.response.data.error
+          const allocatedCount = err.response.data.allocated_count
+          const skillName = err.response.data.skill_name
+          
+          // Show a user-friendly popup message
+          alert(`Cannot delete skill "${skillName}" because it is allocated to ${allocatedCount} employee(s).\n\nPlease remove this skill from all employees first before deleting it.`)
+        } else {
+          // Generic error for other cases
+          setError('Failed to delete skill')
+        }
       }
     }
   }
@@ -482,7 +495,19 @@ const Skills = () => {
         await refreshParentCategories()
       } catch (err) {
         console.error('Error deleting certificate:', err)
-        setError('Failed to delete certificate')
+        
+        // Check if it's a certificate assignment error
+        if (err.response?.data?.code === 'CERTIFICATE_ASSIGNED_TO_EMPLOYEES') {
+          const errorMessage = err.response.data.error
+          const assignedCount = err.response.data.assigned_count
+          const certificateName = err.response.data.certificate_name
+          
+          // Show a user-friendly popup message
+          alert(`Cannot delete certificate "${certificateName}" because it is assigned to ${assignedCount} employee(s).\n\nPlease remove this certificate from all employees first before deleting it.`)
+        } else {
+          // Generic error for other cases
+          setError('Failed to delete certificate')
+        }
       }
     }
   }
@@ -783,6 +808,8 @@ const Skills = () => {
     setSelectedEmployee(employee)
     setSelectedSkill(skill)
     setError(null) // Clear any previous errors
+    setIsMatrixCellClick(true) // Mark that this modal was opened from matrix cell click
+    
     const existingEmployeeSkill = getEmployeeSkill(employee.id, skill.skill_id)
     
     if (existingEmployeeSkill) {
@@ -1176,7 +1203,7 @@ const Skills = () => {
               
               {/* Search and Filter Controls */}
               <div className="mb-6 space-y-4">
-                <div className="flex flex-col gap-4">
+                <div className="flex flex-row gap-4">
                   {/* Search Box */}
                   <div className="flex-1">
                     <input
@@ -1405,7 +1432,7 @@ const Skills = () => {
               
               {/* Search and Filter Controls */}
               <div className="mb-6 space-y-4">
-                <div className="flex flex-col gap-4">
+                <div className="flex flex-row gap-4">
                   {/* Search Box */}
                   <div className="flex-1">
                     <input
@@ -1549,7 +1576,7 @@ const Skills = () => {
                             {certificate.difficulty_level || 'Easy'}
                           </span>
                           <span className="text-sm text-slate-500">
-                            {certificate.issued_by ? `by ${certificate.issued_by}` : 'No issuer'}
+                            {employeeCertificateAssignments.filter(assignment => assignment.certificate_id === certificate.certificate_id).length} employees
                           </span>
                         </div>
                         {certificate.description && (
@@ -1603,7 +1630,7 @@ const Skills = () => {
                                 {certificate.difficulty_level || 'Easy'}
                               </span>
                               <span className="text-sm text-slate-500">
-                                {certificate.issued_by ? `by ${certificate.issued_by}` : 'No issuer'}
+                                {employeeCertificateAssignments.filter(assignment => assignment.certificate_id === certificate.certificate_id).length} employees
                               </span>
                               {certificate.certificate_number && (
                                 <span className="text-sm text-slate-600 bg-slate-100 px-2 py-1 rounded">
@@ -2494,39 +2521,57 @@ const Skills = () => {
                     <label className="block text-sm font-medium text-slate-700 mb-2">
                       Employee
                     </label>
-                    <select
-                      value={employeeSkillForm.emp_id}
-                      onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, emp_id: e.target.value})}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      required
-                      disabled={editingEmployeeSkill ? true : false}
-                    >
-                      <option value="">Select Employee</option>
-                      {employees.map(emp => (
-                        <option key={emp.id} value={emp.id}>
-                          {emp.first_name} {emp.last_name}
-                        </option>
-                      ))}
-                    </select>
+                    {isMatrixCellClick ? (
+                      <input
+                        type="text"
+                        value={selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : ''}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-slate-600"
+                        disabled
+                      />
+                    ) : (
+                      <select
+                        value={employeeSkillForm.emp_id}
+                        onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, emp_id: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        required
+                        disabled={editingEmployeeSkill ? true : false}
+                      >
+                        <option value="">Select Employee</option>
+                        {employees.map(emp => (
+                          <option key={emp.id} value={emp.id}>
+                            {emp.first_name} {emp.last_name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">
                       Skill
                     </label>
-                    <select
-                      value={employeeSkillForm.skill_id}
-                      onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, skill_id: e.target.value})}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      required
-                      disabled={editingEmployeeSkill ? true : false}
-                    >
-                      <option value="">Select Skill</option>
-                      {skills.map(skill => (
-                        <option key={skill.skill_id} value={skill.skill_id}>
-                          {skill.skill_name} ({skill.skill_category})
-                        </option>
-                      ))}
-                    </select>
+                    {isMatrixCellClick ? (
+                      <input
+                        type="text"
+                        value={selectedSkill ? `${selectedSkill.skill_name} (${selectedSkill.skill_category})` : ''}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-slate-600"
+                        disabled
+                      />
+                    ) : (
+                      <select
+                        value={employeeSkillForm.skill_id}
+                        onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, skill_id: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        required
+                        disabled={editingEmployeeSkill ? true : false}
+                      >
+                        <option value="">Select Skill</option>
+                        {skills.map(skill => (
+                          <option key={skill.skill_id} value={skill.skill_id}>
+                            {skill.skill_name} ({skill.skill_category})
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                 </div>
                 
