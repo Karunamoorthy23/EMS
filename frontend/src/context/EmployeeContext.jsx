@@ -390,24 +390,24 @@ export const EmployeeProvider = ({ children }) => {
             const experience = emp.total_experience || emp.experience || 0
             // Convert experience to years if it's a string
             let experienceYears = 0
-            if (typeof experience === 'string') {
-              // Extract number from string like "5 years" or "12 months"
-              const match = experience.match(/(\d+(\.\d+)?)\s*(year|month|yr|mo)/i)
-              if (match) {
-                const value = parseFloat(match[1])
-                const unit = match[3].toLowerCase()
-                experienceYears = unit.startsWith('month') || unit.startsWith('mo') ? value / 12 : value
-              } else {
-                // Try to parse as a number
-                experienceYears = parseFloat(experience) || 0
-              }
-            } else {
+            // if (typeof experience === 'string') {
+            //   // Extract number from string like "5 years" or "12 months"
+            //   const match = experience.match(/(\d+(\.\d+)?)\s*(year|month|yr|mo)/i)
+            //   if (match) {
+            //     const value = parseFloat(match[1])
+            //     const unit = match[3].toLowerCase()
+            //     experienceYears = unit.startsWith('month') || unit.startsWith('mo') ? value / 12 : value
+            //   } else {
+            //     // Try to parse as a number
+            //     experienceYears = parseFloat(experience) || 0
+            //   }
+            // } else {
               // Handle numeric format
               const value = Number(experience)
               if (!isNaN(value)) {
                 // If value is less than 1.0, treat as months (multiply by 100)
                 experienceYears = value < 1.0 ? (value * 100) / 12 : value
-              }
+              // }
             }
             
             // Apply range filter

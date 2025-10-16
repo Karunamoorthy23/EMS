@@ -8,6 +8,7 @@ from flask import request, jsonify, g
 import jwt
 import os
 from datetime import datetime
+from utils.auth_utils import get_user_permissions_from_role, get_user_role_from_employee
 
 def require_permission(permission):
     """
@@ -45,7 +46,6 @@ def require_permission(permission):
                     return jsonify({'error': 'No email found in token'}), 401
                 
                 # Get fresh permissions from database instead of JWT
-                from utils.auth_utils import get_user_permissions_from_role, get_user_role_from_employee
                 user_permissions = get_user_permissions_from_role(user_email)
                 user_role = get_user_role_from_employee(user_email)
                 
@@ -110,7 +110,6 @@ def require_any_permission(permissions):
                     return jsonify({'error': 'No email found in token'}), 401
                 
                 # Get fresh permissions from database instead of JWT
-                from utils.auth_utils import get_user_permissions_from_role, get_user_role_from_employee
                 user_permissions = get_user_permissions_from_role(user_email)
                 user_role = get_user_role_from_employee(user_email)
                 
