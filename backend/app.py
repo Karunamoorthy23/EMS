@@ -33,6 +33,7 @@ from routes.customer_routes import customer_bp
 from routes.saved_filter_routes import saved_filter_bp
 from routes.practice_routes import practice_bp
 from routes.admin_routes import admin_bp
+from routes.kra_routes import kra_bp
 
 # Import middlewares
 from middlewares.error_handlers import register_error_handlers, register_jwt_error_handlers
@@ -77,6 +78,7 @@ def create_app(config_name=None):
     app.register_blueprint(customer_bp, url_prefix='/api/customers')
     app.register_blueprint(saved_filter_bp, url_prefix='/api/saved-filters')
     app.register_blueprint(practice_bp, url_prefix='/api/practices')
+    app.register_blueprint(kra_bp, url_prefix='/api')
     app.register_blueprint(admin_bp, url_prefix='/admin')
     
     # Root route - serve frontend or API info
