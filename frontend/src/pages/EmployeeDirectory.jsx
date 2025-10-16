@@ -1,6 +1,3 @@
-// prettier-ignore-file
-/* eslint-disable */
-
 import React, { useState, useMemo, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
@@ -733,8 +730,8 @@ const EmployeeDirectory = ({
                 <button
                   onClick={() => setShowFilters(!showFilters)}
                   className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${showFilters || activeFiltersCount > 0
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                     }`}
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1068,12 +1065,12 @@ const EmployeeDirectory = ({
                           </td>
                           <td className="py-3 px-4">
                             <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${(employee.employee_status || 'Active') === 'Active'
-                                ? 'bg-green-100 text-green-800'
-                                : (employee.employee_status || 'Active') === 'Inactive'
-                                  ? 'bg-red-100 text-red-800'
-                                  : (employee.employee_status || 'Active') === 'On Leave'
-                                    ? 'bg-yellow-100 text-yellow-800'
-                                    : 'bg-gray-100 text-gray-800'
+                              ? 'bg-green-100 text-green-800'
+                              : (employee.employee_status || 'Active') === 'Inactive'
+                                ? 'bg-red-100 text-red-800'
+                                : (employee.employee_status || 'Active') === 'On Leave'
+                                  ? 'bg-yellow-100 text-yellow-800'
+                                  : 'bg-gray-100 text-gray-800'
                               }`}>
                               {employee.employee_status || 'Active'}
                             </span>
