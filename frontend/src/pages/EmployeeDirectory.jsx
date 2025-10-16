@@ -4,12 +4,12 @@ import { useEmployees } from '../context/EmployeeContext.jsx'
 import Header from '../components/Header.jsx'
 import BulkImport from '../components/BulkImport.jsx'
 
-const EmployeeDirectory = ({
-  embedded = false,
-  projects = [],
-  weeklyAllocations = [],
-  allocationLoading = false,
-  allocationError = null
+const EmployeeDirectory = ({ 
+  embedded = false, 
+  projects = [], 
+  weeklyAllocations = [], 
+  allocationLoading = false, 
+  allocationError = null 
 }) => {
   const { searchEmployees, getAllEmployees, loading, deleteEmployee, updateEmployee, refreshEmployees } = useEmployees()
   const navigate = useNavigate()
