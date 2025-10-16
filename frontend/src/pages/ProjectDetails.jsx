@@ -4,10 +4,12 @@ import Header from '../components/Header.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+import { usePermissions } from '../context/PermissionContext.jsx'
 
 const ProjectDetails = () => {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { hasPermission } = usePermissions()
   const [project, setProject] = useState(null)
   const [teamMembers, setTeamMembers] = useState([])
   const [loading, setLoading] = useState(true)
@@ -418,7 +420,9 @@ const ProjectDetails = () => {
             <div>
               <button 
                 onClick={handleEditProject}
-                className="px-3 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium"
+                disabled={!hasPermission('project-edit')}
+                className={`${hasPermission('project-edit') ? 'bg-blue-600 hover:bg-blue-700' : 'bg-gray-400 cursor-not-allowed'} px-3 py-2 text-sm text-white rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed`}
+                title={hasPermission('project-edit') ? "Edit Project" : "Edit Project (No Permission)"}
               >
                 Edit Project
               </button>

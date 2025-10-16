@@ -6,6 +6,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 import logging
 from database.models import db, Project, Employee, ProjectAllocation, Customer
 from datetime import datetime, date
+from middlewares.permission_middleware import require_permission
 
 logger = logging.getLogger(__name__)
 project_bp = Blueprint('projects', __name__)
@@ -58,6 +59,7 @@ def get_project(project_id):
 
 @project_bp.route('', methods=['POST'])
 @jwt_required()
+@require_permission('project-add')
 def create_project():
     """Create a new project"""
     try:
@@ -158,6 +160,7 @@ def create_project():
 
 @project_bp.route('/<int:project_id>', methods=['PUT'])
 @jwt_required()
+@require_permission('project-edit')
 def update_project(project_id):
     """Update a project"""
     try:

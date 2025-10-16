@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
+import { usePermissions } from '../context/PermissionContext.jsx'
 import Header from '../components/Header.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import apiClient, { uploadFile } from '../utils/auth.js'
 
 const Skills = () => {
   const { user } = useAuth()
+  const { hasPermission } = usePermissions()
   const [employees, setEmployees] = useState([])
   const [skills, setSkills] = useState([])
   const [employeeSkills, setEmployeeSkills] = useState([])
@@ -1137,21 +1139,23 @@ const Skills = () => {
             <div className="card p-6 mb-6">
               <div className="flex justify-between items-center mb-4">
                 <h3 className="text-lg font-semibold text-slate-900">Skills Management</h3>
-                <button 
-                  onClick={() => {
-                    setEditingSkill(null)
-                    setSkillForm({ skill_name: '', skill_category: 'Hard Skill', parent_skill: '', custom_parent_skill: '' })
-                    setIsCreatingSkill(false)
-                    setIsUpdatingSkill(false)
-                    setShowSkillModal(true)
-                  }}
-                  className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-all duration-200 flex items-center gap-2"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
-                  </svg>
-                  Add Skill
-                </button>
+                {hasPermission('skill-add') && (
+                  <button
+                    onClick={() => {
+                      setEditingSkill(null)
+                      setSkillForm({ skill_name: '', skill_category: 'Hard Skill', parent_skill: '', custom_parent_skill: '' })
+                      setIsCreatingSkill(false)
+                      setIsUpdatingSkill(false)
+                      setShowSkillModal(true)
+                    }}
+                    className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-all duration-200 flex items-center gap-2"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                    </svg>
+                    Add Skill
+                  </button>
+                )}
               </div>
               
               {/* Search and Filter Controls */}
@@ -1226,29 +1230,33 @@ const Skills = () => {
                         <div className="flex justify-between items-start mb-2">
                           <h4 className="font-semibold text-slate-900">{skill.skill_name}</h4>
                           <div className="flex gap-1">
-                            <button
-                            onClick={() => {
-                              setEditingSkill(skill)
-                          setSkillForm({
-                            skill_name: skill.skill_name,
-                            skill_category: skill.skill_category,
-                            parent_skill: skill.parent_skill || '',
-                            custom_parent_skill: ''
-                          })
-                              setIsCreatingSkill(false)
-                              setIsUpdatingSkill(false)
-                              setShowSkillModal(true)
-                            }}
-                              className="text-blue-600 hover:text-blue-800 text-sm"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              onClick={() => handleDeleteSkill(skill.skill_id)}
-                              className="text-red-600 hover:text-red-800 text-sm ml-2"
-                            >
-                              Delete
-                            </button>
+                            {hasPermission('skill-edit') && (
+                              <button
+                              onClick={() => {
+                                setEditingSkill(skill)
+                            setSkillForm({
+                              skill_name: skill.skill_name,
+                              skill_category: skill.skill_category,
+                              parent_skill: skill.parent_skill || '',
+                              custom_parent_skill: ''
+                            })
+                                setIsCreatingSkill(false)
+                                setIsUpdatingSkill(false)
+                                setShowSkillModal(true)
+                              }}
+                                className="text-blue-600 hover:text-blue-800 text-sm"
+                              >
+                                Edit
+                              </button>
+                            )}
+                            {hasPermission('skill-delete') && (
+                              <button
+                                onClick={() => handleDeleteSkill(skill.skill_id)}
+                                className="text-red-600 hover:text-red-800 text-sm ml-2"
+                              >
+                                Delete
+                              </button>
+                            )}
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1297,29 +1305,33 @@ const Skills = () => {
                             </div>
                           </div>
                           <div className="flex gap-2">
-                            <button
-                              onClick={() => {
-                                setEditingSkill(skill)
-                                setSkillForm({
-                                  skill_name: skill.skill_name,
-                                  skill_category: skill.skill_category,
-                                  parent_skill: skill.parent_skill || '',
-                                  custom_parent_skill: ''
-                                })
-                                setIsCreatingSkill(false)
-                                setIsUpdatingSkill(false)
-                                setShowSkillModal(true)
-                              }}
-                              className="px-3 py-1 text-blue-600 hover:text-blue-800 text-sm border border-blue-200 rounded hover:bg-blue-50"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              onClick={() => handleDeleteSkill(skill.skill_id)}
-                              className="px-3 py-1 text-red-600 hover:text-red-800 text-sm border border-red-200 rounded hover:bg-red-50"
-                            >
-                              Delete
-                            </button>
+                            {hasPermission('skill-edit') && (
+                              <button
+                                onClick={() => {
+                                  setEditingSkill(skill)
+                                  setSkillForm({
+                                    skill_name: skill.skill_name,
+                                    skill_category: skill.skill_category,
+                                    parent_skill: skill.parent_skill || '',
+                                    custom_parent_skill: ''
+                                  })
+                                  setIsCreatingSkill(false)
+                                  setIsUpdatingSkill(false)
+                                  setShowSkillModal(true)
+                                }}
+                                className="px-3 py-1 text-blue-600 hover:text-blue-800 text-sm border border-blue-200 rounded hover:bg-blue-50"
+                              >
+                                Edit
+                              </button>
+                            )}
+                            {hasPermission('skill-delete') && (
+                              <button
+                                onClick={() => handleDeleteSkill(skill.skill_id)}
+                                className="px-3 py-1 text-red-600 hover:text-red-800 text-sm border border-red-200 rounded hover:bg-red-50"
+                              >
+                                Delete
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1349,30 +1361,32 @@ const Skills = () => {
             <div className="card p-6 mb-6">
               <div className="flex justify-between items-center mb-4">
                 <h3 className="text-lg font-semibold text-slate-900">Certificate Management</h3>
-                <button 
-                  onClick={() => {
-                    setEditingCertificate(null)
-                    setCertificateManagementForm({
-                      certificate_name: '',
-                      certificate_category: 'Web Development',
-                      difficulty_level: 'Easy',
-                      issued_by: '',
-                      certificate_number: '',
-                      issue_date: '',
-                      expiry_date: '',
-                      custom_parent_category: ''
-                    })
-                    setIsCreatingCertificate(false)
-                    setIsUpdatingCertificate(false)
-                    setShowCertificateManagementModal(true)
-                  }}
-                  className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-all duration-200 flex items-center gap-2"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
-                  </svg>
-                  Add Certificate
-                </button>
+                {hasPermission('certificate-add') && (
+                  <button 
+                    onClick={() => {
+                      setEditingCertificate(null)
+                      setCertificateManagementForm({
+                        certificate_name: '',
+                        certificate_category: 'Web Development',
+                        difficulty_level: 'Easy',
+                        issued_by: '',
+                        certificate_number: '',
+                        issue_date: '',
+                        expiry_date: '',
+                        custom_parent_category: ''
+                      })
+                      setIsCreatingCertificate(false)
+                      setIsUpdatingCertificate(false)
+                      setShowCertificateManagementModal(true)
+                    }}
+                    className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-all duration-200 flex items-center gap-2"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                    </svg>
+                    Add Certificate
+                  </button>
+                )}
               </div>
               
               {/* Search and Filter Controls */}
@@ -1461,33 +1475,37 @@ const Skills = () => {
                         <div className="flex justify-between items-start mb-2">
                           <h4 className="font-semibold text-slate-900">{certificate.certificate_name}</h4>
                           <div className="flex gap-1">
-                            <button
-                              onClick={() => {
-                                setEditingCertificate(certificate)
-                                setCertificateManagementForm({
-                                  certificate_name: certificate.certificate_name,
-                                  certificate_category: certificate.certificate_category || 'Web Development',
-                                  difficulty_level: certificate.difficulty_level || 'Easy',
-                                  issued_by: certificate.issued_by || '',
-                                  certificate_number: certificate.certificate_number || '',
-                                  issue_date: certificate.issue_date || '',
-                                  expiry_date: certificate.expiry_date || '',
-                                  custom_parent_category: ''
-                                })
-                                setIsCreatingCertificate(false)
-                                setIsUpdatingCertificate(false)
-                                setShowCertificateManagementModal(true)
-                              }}
-                              className="text-blue-600 hover:text-blue-800 text-sm"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              onClick={() => handleDeleteCertificateManagement(certificate.certificate_id)}
-                              className="text-red-600 hover:text-red-800 text-sm ml-2"
-                            >
-                              Delete
-                            </button>
+                            {hasPermission('certificate-edit') && (
+                              <button
+                                onClick={() => {
+                                  setEditingCertificate(certificate)
+                                  setCertificateManagementForm({
+                                    certificate_name: certificate.certificate_name,
+                                    certificate_category: certificate.certificate_category || 'Web Development',
+                                    difficulty_level: certificate.difficulty_level || 'Easy',
+                                    issued_by: certificate.issued_by || '',
+                                    certificate_number: certificate.certificate_number || '',
+                                    issue_date: certificate.issue_date || '',
+                                    expiry_date: certificate.expiry_date || '',
+                                    custom_parent_category: ''
+                                  })
+                                  setIsCreatingCertificate(false)
+                                  setIsUpdatingCertificate(false)
+                                  setShowCertificateManagementModal(true)
+                                }}
+                                className="text-blue-600 hover:text-blue-800 text-sm"
+                              >
+                                Edit
+                              </button>
+                            )}
+                            {hasPermission('certificate-delete') && (
+                              <button
+                                onClick={() => handleDeleteCertificateManagement(certificate.certificate_id)}
+                                className="text-red-600 hover:text-red-800 text-sm ml-2"
+                              >
+                                Delete
+                              </button>
+                            )}
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1593,33 +1611,37 @@ const Skills = () => {
                             )}
                           </div>
                           <div className="flex gap-2">
-                            <button
-                              onClick={() => {
-                                setEditingCertificate(certificate)
-                                setCertificateManagementForm({
-                                  certificate_name: certificate.certificate_name,
-                                  certificate_category: certificate.certificate_category || 'Web Development',
-                                  difficulty_level: certificate.difficulty_level || 'Easy',
-                                  issued_by: certificate.issued_by || '',
-                                  certificate_number: certificate.certificate_number || '',
-                                  issue_date: certificate.issue_date || '',
-                                  expiry_date: certificate.expiry_date || '',
-                                  custom_parent_category: ''
-                                })
-                                setIsCreatingCertificate(false)
-                                setIsUpdatingCertificate(false)
-                                setShowCertificateManagementModal(true)
-                              }}
-                              className="px-3 py-1 text-blue-600 hover:text-blue-800 text-sm border border-blue-200 rounded hover:bg-blue-50"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              onClick={() => handleDeleteCertificateManagement(certificate.certificate_id)}
-                              className="px-3 py-1 text-red-600 hover:text-red-800 text-sm border border-red-200 rounded hover:bg-red-50"
-                            >
-                              Delete
-                            </button>
+                            {hasPermission('certificate-edit') && (
+                              <button
+                                onClick={() => {
+                                  setEditingCertificate(certificate)
+                                  setCertificateManagementForm({
+                                    certificate_name: certificate.certificate_name,
+                                    certificate_category: certificate.certificate_category || 'Web Development',
+                                    difficulty_level: certificate.difficulty_level || 'Easy',
+                                    issued_by: certificate.issued_by || '',
+                                    certificate_number: certificate.certificate_number || '',
+                                    issue_date: certificate.issue_date || '',
+                                    expiry_date: certificate.expiry_date || '',
+                                    custom_parent_category: ''
+                                  })
+                                  setIsCreatingCertificate(false)
+                                  setIsUpdatingCertificate(false)
+                                  setShowCertificateManagementModal(true)
+                                }}
+                                className="px-3 py-1 text-blue-600 hover:text-blue-800 text-sm border border-blue-200 rounded hover:bg-blue-50"
+                              >
+                                Edit
+                              </button>
+                            )}
+                            {hasPermission('certificate-delete') && (
+                              <button
+                                onClick={() => handleDeleteCertificateManagement(certificate.certificate_id)}
+                                className="px-3 py-1 text-red-600 hover:text-red-800 text-sm border border-red-200 rounded hover:bg-red-50"
+                              >
+                                Delete
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1684,31 +1706,37 @@ const Skills = () => {
               
               {/* Action Buttons - Mobile First */}
               <div className="flex gap-2 flex-wrap">
-                <button className="px-3 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-all duration-200 flex items-center gap-2 flex-1 sm:flex-none justify-center">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                  </svg>
-                  <span className="hidden sm:inline">Export</span>
-                </button>
-                <button className="px-3 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-all duration-200 flex items-center gap-2 flex-1 sm:flex-none justify-center">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10"/>
-                  </svg>
-                  <span className="hidden sm:inline">Import</span>
-                </button>
-                <button 
-                  onClick={() => {
-                    setEditingSkill(null)
-                    setSkillForm({ skill_name: '', skill_category: 'Hard Skill', parent_skill: '', custom_parent_skill: '' })
-                    setShowSkillModal(true)
-                  }}
-                  className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-all duration-200 flex items-center gap-2 flex-1 sm:flex-none justify-center"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
-                  </svg>
-                  <span className="hidden sm:inline">Add Skill</span>
-                </button>
+                {hasPermission('matrix-export') && (
+                  <button className="px-3 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-all duration-200 flex items-center gap-2 flex-1 sm:flex-none justify-center">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                    </svg>
+                    <span className="hidden sm:inline">Export</span>
+                  </button>
+                )}
+                {hasPermission('matrix-import') && (
+                  <button className="px-3 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-all duration-200 flex items-center gap-2 flex-1 sm:flex-none justify-center">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10"/>
+                    </svg>
+                    <span className="hidden sm:inline">Import</span>
+                  </button>
+                )}
+                {hasPermission('skill-add') && (
+                  <button 
+                    onClick={() => {
+                      setEditingSkill(null)
+                      setSkillForm({ skill_name: '', skill_category: 'Hard Skill', parent_skill: '', custom_parent_skill: '' })
+                      setShowSkillModal(true)
+                    }}
+                    className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-all duration-200 flex items-center gap-2 flex-1 sm:flex-none justify-center"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                    </svg>
+                    <span className="hidden sm:inline">Add Skill</span>
+                  </button>
+                )}
               </div>
             </div>
             
@@ -2162,8 +2190,12 @@ const Skills = () => {
                       return (
                         <td 
                           key={skill.skill_id} 
-                          onClick={() => handleCellClick(employee, skill)}
-                          className="border border-slate-200 p-1 sm:p-2 text-center cursor-pointer hover:bg-blue-50 hover:border-blue-300 transition-all duration-200 group min-w-16 sm:min-w-24"
+                          onClick={hasPermission('matrix-table-cells') ? () => handleCellClick(employee, skill) : undefined}
+                          className={`border border-slate-200 p-1 sm:p-2 text-center transition-all duration-200 group min-w-16 sm:min-w-24 ${
+                            hasPermission('matrix-table-cells') 
+                              ? 'cursor-pointer hover:bg-blue-50 hover:border-blue-300' 
+                              : 'cursor-default'
+                          }`}
                         >
                           {employeeSkill ? (
                             <div className="flex flex-col items-center gap-1">
@@ -2210,8 +2242,12 @@ const Skills = () => {
                       return (
                         <td 
                           key={skill.skill_id} 
-                          onClick={() => handleCellClick(employee, skill)}
-                          className="border border-slate-200 p-1 sm:p-2 text-center cursor-pointer hover:bg-blue-50 hover:border-blue-300 transition-all duration-200 group min-w-16 sm:min-w-24"
+                          onClick={hasPermission('matrix-table-cells') ? () => handleCellClick(employee, skill) : undefined}
+                          className={`border border-slate-200 p-1 sm:p-2 text-center transition-all duration-200 group min-w-16 sm:min-w-24 ${
+                            hasPermission('matrix-table-cells') 
+                              ? 'cursor-pointer hover:bg-blue-50 hover:border-blue-300' 
+                              : 'cursor-default'
+                          }`}
                         >
                           {employeeSkill ? (
                             <div className="flex flex-col items-center gap-1">

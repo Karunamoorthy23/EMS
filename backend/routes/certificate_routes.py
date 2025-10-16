@@ -10,6 +10,7 @@ from datetime import datetime, date
 from werkzeug.utils import secure_filename
 from database.models import db, Certificate, CertificateManagement, Employee, EmployeeCertificate
 from utils.gcs_utils import gcs_manager
+from middlewares.permission_middleware import require_permission
 
 logger = logging.getLogger(__name__)
 certificate_bp = Blueprint('certificates', __name__)
@@ -157,6 +158,7 @@ def create_certificate():
 
 @certificate_bp.route('/management', methods=['POST'])
 @jwt_required()
+@require_permission('certificate-add')
 def create_certificate_management():
     """Create a new certificate for management (without file upload)"""
     try:
@@ -263,6 +265,7 @@ def get_certificate_management():
 
 @certificate_bp.route('/management/<int:certificate_id>', methods=['PUT'])
 @jwt_required()
+@require_permission('certificate-edit')
 def update_certificate_management(certificate_id):
     """Update a certificate management record"""
     try:
@@ -308,6 +311,7 @@ def update_certificate_management(certificate_id):
 
 @certificate_bp.route('/management/<int:certificate_id>', methods=['DELETE'])
 @jwt_required()
+@require_permission('certificate-delete')
 def delete_certificate_management(certificate_id):
     """Delete a certificate management record"""
     try:

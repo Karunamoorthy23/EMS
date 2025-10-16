@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useEmployees } from '../context/EmployeeContext.jsx'
+import { usePermissions } from '../context/PermissionContext.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 
 const BulkImport = ({ onClose, onImportComplete }) => {
+  const { hasPermission } = usePermissions()
   const [dragActive, setDragActive] = useState(false)
   const [file, setFile] = useState(null)
   const [errors, setErrors] = useState([])
@@ -146,6 +148,13 @@ const BulkImport = ({ onClose, onImportComplete }) => {
     setLoading(true)
     
     try {
+      // Check if user has import permission
+      if (!hasPermission('workforce-import')) {
+        setErrors(['You do not have permission to import employees'])
+        setLoading(false)
+        return
+      }
+      
       // Check if user is authenticated
       if (!isAuthenticated()) {
         setErrors(['You must be logged in to import employees'])
