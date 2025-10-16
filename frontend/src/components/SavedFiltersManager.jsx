@@ -223,6 +223,17 @@ const SavedFiltersManager = ({
     })
   }
 
+  // Get title for create filter button
+  const getTitle = () => {
+    if (!hasPermission('utilization-filters-create')) {
+      return 'Insufficient permissions to create filters'
+    }
+    if (hasActiveFilters()) {
+      return 'Save current filter combination'
+    }
+    return 'Apply some filters first'
+  }
+
   return (
     <div className={`flex items-center gap-3 ${className}`}>
       {/* Notifications */}
@@ -258,13 +269,7 @@ const SavedFiltersManager = ({
               ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
               : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
           }`}
-          title={
-            !hasPermission('utilization-filters-create') 
-              ? 'Insufficient permissions to create filters' 
-              : hasActiveFilters() 
-                ? 'Save current filter combination' 
-                : 'Apply some filters first'
-          }
+          title={getTitle()}
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/>
