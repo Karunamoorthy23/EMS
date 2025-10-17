@@ -421,10 +421,11 @@ const CustomerProjectsTab = ({
   error, 
   isAuthenticated,
   fetchProjects,
-  filters
+  filters,
+  searchTerm,
+  setSearchTerm
 }) => {
   const { hasPermission } = usePermissions()
-  const [searchTerm, setSearchTerm] = useState('')
   const [allProjects, setAllProjects] = useState([])
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [showEditModal, setShowEditModal] = useState(false)
