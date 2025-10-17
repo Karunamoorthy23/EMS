@@ -121,6 +121,9 @@ def update_kra(kra_id):
             if 'expectations' in data:
                 current_details['expectations'] = data['expectations']
             kra.details = current_details
+            # Mark the details field as changed for SQLAlchemy
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(kra, 'details')
         
         # Update metadata
         kra.updated_at = datetime.utcnow()
