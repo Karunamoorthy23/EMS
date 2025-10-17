@@ -128,6 +128,22 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     }
   }
 
+  // Function to get impact level styling based on permission and impact value
+  const getImpactStyling = (hasEditPermission, impact) => {
+    if (!hasEditPermission) {
+      return 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+    }
+    
+    switch (impact) {
+      case 'High':
+        return 'bg-red-100 text-red-700 border-red-200 hover:bg-red-200'
+      case 'Medium':
+        return 'bg-yellow-100 text-yellow-700 border-yellow-200 hover:bg-yellow-200'
+      default:
+        return 'bg-green-100 text-green-700 border-green-200 hover:bg-green-200'
+    }
+  }
+
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200">
@@ -394,15 +410,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                         }}
                         onClick={(e) => e.stopPropagation()}
                         disabled={!hasPermission('kra-edit')}
-                        className={`text-xs font-semibold px-3 py-1.5 rounded-full border transition-all duration-200 ${
-                          !hasPermission('kra-edit')
-                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
-                            : kra.impact === 'High' 
-                            ? 'bg-red-100 text-red-700 border-red-200 hover:bg-red-200' 
-                            : kra.impact === 'Medium' 
-                            ? 'bg-yellow-100 text-yellow-700 border-yellow-200 hover:bg-yellow-200'
-                            : 'bg-green-100 text-green-700 border-green-200 hover:bg-green-200'
-                        }`}
+                        className={`text-xs font-semibold px-3 py-1.5 rounded-full border transition-all duration-200 ${getImpactStyling(hasPermission('kra-edit'), kra.impact)}`}
                       >
                         {impacts.map(impact => (
                           <option key={impact} value={impact} className="bg-white text-slate-700">{impact}</option>
