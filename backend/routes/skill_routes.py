@@ -5,6 +5,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required
 import logging
 from database.models import db, Skill, EmployeeSkill, Employee
+from middlewares.permission_middleware import require_permission
 
 logger = logging.getLogger(__name__)
 skill_bp = Blueprint('skills', __name__)
@@ -40,6 +41,7 @@ def get_skills():
 
 @skill_bp.route('', methods=['POST'])
 @jwt_required()
+@require_permission('skill-add')
 def create_skill():
     """Create a new skill"""
     try:
@@ -107,6 +109,7 @@ def create_skill():
 
 @skill_bp.route('/<int:skill_id>', methods=['PUT'])
 @jwt_required()
+@require_permission('skill-edit')
 def update_skill(skill_id):
     """Update a skill"""
     try:
@@ -166,6 +169,7 @@ def update_skill(skill_id):
 
 @skill_bp.route('/<int:skill_id>', methods=['DELETE'])
 @jwt_required()
+@require_permission('skill-delete')
 def delete_skill(skill_id):
     """Delete a skill"""
     try:
@@ -174,6 +178,20 @@ def delete_skill(skill_id):
         # Store skill info for logging
         skill_name = skill.skill_name
         
+        # Check if skill has any employee skills associated
+        employee_skills_count = EmployeeSkill.query.filter_by(skill_id=skill_id).count()
+        logger.info(f'Found {employee_skills_count} employee skills associated with skill {skill_id}')
+        
+        # If skill is allocated to employees, return a specific error
+        if employee_skills_count > 0:
+            return jsonify({
+                'error': f'Cannot delete skill "{skill_name}" because it is allocated to {employee_skills_count} employee(s). Please remove the skill from all employees first.',
+                'code': 'SKILL_ALLOCATED_TO_EMPLOYEES',
+                'allocated_count': employee_skills_count,
+                'skill_name': skill_name
+            }), 400
+        
+        # Delete the skill - this should cascade to employee_skills due to foreign key constraint
         db.session.delete(skill)
         db.session.commit()
         
@@ -187,6 +205,8 @@ def delete_skill(skill_id):
     except Exception as e:
         db.session.rollback()
         logger.error(f'Error deleting skill {skill_id}: {str(e)}')
+        logger.error(f'Error type: {type(e).__name__}')
+        logger.error(f'Error details: {str(e)}')
         return jsonify({
             'error': 'Error deleting skill',
             'code': 'DELETE_ERROR',

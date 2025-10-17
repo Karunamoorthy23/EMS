@@ -2,6 +2,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { GoogleOAuthProvider } from '@react-oauth/google'
 import { AuthProvider } from './context/AuthContext.jsx'
 import { EmployeeProvider } from './context/EmployeeContext.jsx'
+import { PermissionProvider } from './context/PermissionContext.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 
 // Pages
@@ -14,6 +15,7 @@ import EditEmployee from './pages/EditEmployee.jsx'
 import Projects from './pages/Projects.jsx'
 import ProjectDetails from './pages/ProjectDetails.jsx'
 import Skills from './pages/Skills.jsx'
+import KRA from './pages/KRA.jsx'
 import AdminLogin from './pages/AdminLogin.jsx'
 import AdminDashboard from './pages/AdminDashboard.jsx'
 
@@ -27,7 +29,8 @@ function App() {
     <GoogleOAuthProvider clientId={googleClientId}>
       <AuthProvider>
         <EmployeeProvider>
-          <Router>
+          <PermissionProvider>
+            <Router>
             <div className="min-h-screen bg-slate-100 font-sans">
               <Routes>
                 {/* Public Routes */}
@@ -89,6 +92,12 @@ function App() {
                   </ProtectedRoute>
                 } />
                 
+                <Route path="/kra" element={
+                  <ProtectedRoute>
+                    <KRA />
+                  </ProtectedRoute>
+                } />
+                
                 {/* Admin Routes */}
                 <Route path="/admin/dashboard" element={<AdminDashboard />} />
                 
@@ -96,7 +105,8 @@ function App() {
                 <Route path="*" element={<Navigate to="/workforce" replace />} />
               </Routes>
             </div>
-          </Router>
+            </Router>
+          </PermissionProvider>
         </EmployeeProvider>
       </AuthProvider>
     </GoogleOAuthProvider>

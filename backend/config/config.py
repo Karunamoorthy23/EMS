@@ -27,6 +27,8 @@ class Config:
     JWT_ALGORITHM = 'HS256'
     JWT_BLACKLIST_ENABLED = True
     JWT_BLACKLIST_TOKEN_CHECKS = ['access', 'refresh']
+    JWT_AUDIENCE = os.getenv('JWT_AUDIENCE', 'employee-app-frontend')
+    JWT_ISSUER = os.getenv('JWT_ISSUER', 'employee-app-backend')
     
     # Google OAuth settings
     GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID')

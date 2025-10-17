@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
+import { usePermissions } from '../context/PermissionContext.jsx'
 import TitleIcon from '../assets/title.png';
 
 
 const Header = () => {
   const { user, logout } = useAuth()
+  const { hasPermission } = usePermissions()
   const location = useLocation()
   const [showActivityDropdown, setShowActivityDropdown] = useState(false)
 
@@ -84,6 +86,18 @@ const Header = () => {
             >
               Skills
             </Link>
+            {hasPermission('kra-view') && (
+              <Link 
+                to="/kra" 
+                className={`font-medium transition-colors ${
+                  isActive('/kra') 
+                    ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                KRA
+              </Link>
+            )}
           </nav>
           
           {/* Right side - Activity Bell and User Menu */}

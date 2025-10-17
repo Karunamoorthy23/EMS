@@ -2,6 +2,7 @@ import React, { useState, useEffect, memo, useRef } from 'react'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getCookie, isUserLoggedIn } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
+import { usePermissions } from '../../context/PermissionContext.jsx'
 
 // Notification Component
 const Notification = ({ type, message, onClose, isVisible }) => {
@@ -54,6 +55,7 @@ const OverallUtilizationTab = memo(({
   employees, 
   weeklyAllocations,
   projects, 
+  customers,
   searchTerm, 
   filters,
   forecastLoading, 
@@ -63,10 +65,41 @@ const OverallUtilizationTab = memo(({
   isAuthenticated,
   fetchProjects,
   editingAllocation,
-  setEditingAllocation
+  setEditingAllocation,
+  onViewChange // Callback to notify parent of view changes
 }) => {
+  const { hasPermission } = usePermissions()
   const [viewType, setViewType] = useState('month') // 'month', 'quarter'
   const [currentDate, setCurrentDate] = useState(new Date())
+  
+  // Notify parent component when view changes
+  useEffect(() => {
+    if (onViewChange) {
+      onViewChange({ viewType, currentDate })
+    }
+  }, [viewType, currentDate, onViewChange])
+
+  // Helper function to check if allocation overlaps with any selected weeks
+  const isAllocationInSelectedWeeks = (allocation) => {
+    if (!filters.selected_weeks || filters.selected_weeks.length === 0) {
+      return true // No weeks selected means "ALL weeks" (fallback case)
+    }
+    
+    if (!allocation.start_date || !allocation.end_date) return false
+    
+    const allocationStart = new Date(allocation.start_date)
+    const allocationEnd = new Date(allocation.end_date)
+    
+    // Check if allocation overlaps with any of the selected weeks
+    return filters.selected_weeks.some(selectedWeek => {
+      if (!selectedWeek.start || !selectedWeek.end) return false
+      
+      const weekStart = new Date(selectedWeek.start)
+      const weekEnd = new Date(selectedWeek.end)
+      
+      return allocationStart <= weekEnd && allocationEnd >= weekStart
+    })
+  }
   const [expandedEmployees, setExpandedEmployees] = useState(new Set())
   const [notification, setNotification] = useState({ isVisible: false, type: '', message: '' })
   const [isSaving, setIsSaving] = useState(false)
@@ -84,6 +117,7 @@ const OverallUtilizationTab = memo(({
   const [selectedEmployeeIds, setSelectedEmployeeIds] = useState(new Set())
   const [employeeSearchTerm, setEmployeeSearchTerm] = useState('')
   const searchInputRef = useRef(null)
+  
 
   // Helper function to show notifications
   const showNotification = (type, message) => {
@@ -143,17 +177,13 @@ const OverallUtilizationTab = memo(({
         (!filters.role || employee.designation === filters.role) ||
         (filters.selected_roles && filters.selected_roles.includes(employee.designation))
       const matchesAllocationStatus = !filters.allocation_status || (() => {
-        // Get current week for allocation status calculation
-        const today = new Date()
-        const currentWeekStart = new Date(today)
-        currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
-        const currentWeekEnd = new Date(currentWeekStart)
-        currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
-        
-        // Check if employee has any allocations in the project_allocations table
-        const hasAllocations = weeklyAllocations.some(allocation => 
-          allocation && allocation.employee_id === employee.id && allocation.status === 'Active'
-        )
+        // Check if employee has any allocations 
+        const hasAllocations = weeklyAllocations.some(allocation => {
+          if (!allocation || allocation.employee_id !== employee.id || allocation.status !== 'Active') return false
+          
+          // Check if allocation overlaps with any selected weeks
+          return isAllocationInSelectedWeeks(allocation)
+        })
         
         switch (filters.allocation_status) {
           case 'Available':
@@ -166,36 +196,113 @@ const OverallUtilizationTab = memo(({
       })()
       // Support both old single-value and new multi-select project filters
       const matchesProject = (!filters.selected_projects || filters.selected_projects.length === 0) && 
-        (!filters.project || weeklyAllocations.some(allocation => 
-          allocation && allocation.employee_id === employee.id && allocation.project_id === parseInt(filters.project)
-        )) ||
-        (filters.selected_projects && weeklyAllocations.some(allocation => 
-          allocation && allocation.employee_id === employee.id && 
-          filters.selected_projects.includes(allocation.project_id)
-        ))
+        (!filters.project || (() => {
+          return weeklyAllocations.some(allocation => {
+            if (!allocation || allocation.employee_id !== employee.id || allocation.project_id !== parseInt(filters.project)) return false
+            
+            // Check if allocation overlaps with any selected weeks
+            return isAllocationInSelectedWeeks(allocation)
+          })
+        })()) ||
+        (filters.selected_projects && (() => {
+          return weeklyAllocations.some(allocation => {
+            if (!allocation || allocation.employee_id !== employee.id || !filters.selected_projects.includes(allocation.project_id)) return false
+            
+            // Check if allocation overlaps with any selected weeks
+            return isAllocationInSelectedWeeks(allocation)
+          })
+        })())
+      
+      // Customer filter - multi-select
+      const matchesCustomer = (!filters.selected_customers || filters.selected_customers.length === 0) || 
+        (() => {
+          return weeklyAllocations.some(allocation => {
+            if (!allocation || allocation.employee_id !== employee.id) return false
+            
+            // If a specific week is selected, check if allocation overlaps with that week
+            if (filters.selected_week && filters.selected_week.start && filters.selected_week.end) {
+              const weekStart = new Date(filters.selected_week.start)
+              const weekEnd = new Date(filters.selected_week.end)
+              
+              if (!allocation.start_date || !allocation.end_date) return false
+              const allocationStart = new Date(allocation.start_date)
+              const allocationEnd = new Date(allocation.end_date)
+              
+              if (!(allocationStart <= weekEnd && allocationEnd >= weekStart)) return false
+            }
+            
+            const project = projects.find(p => p.id === allocation.project_id)
+            return project && filters.selected_customers.includes(project.customer_id)
+          })
+        })()
       
       // Project type filter - support both old single-value and new multi-select
       const matchesProjectType = (!filters.selected_project_types || filters.selected_project_types.length === 0) && 
-        (!filters.project_type || weeklyAllocations.some(allocation => {
-          if (!allocation || allocation.employee_id !== employee.id) return false
-          const project = projects.find(p => p.id === allocation.project_id)
-          return project && project.project_type === filters.project_type
-        })) ||
-        (filters.selected_project_types && weeklyAllocations.some(allocation => {
-          if (!allocation || allocation.employee_id !== employee.id) return false
-          const project = projects.find(p => p.id === allocation.project_id)
-          return project && filters.selected_project_types.includes(project.project_type)
-        }))
+        (!filters.project_type || (() => {
+          return weeklyAllocations.some(allocation => {
+            if (!allocation || allocation.employee_id !== employee.id) return false
+            
+            // If a specific week is selected, check if allocation overlaps with that week
+            if (filters.selected_week && filters.selected_week.start && filters.selected_week.end) {
+              const weekStart = new Date(filters.selected_week.start)
+              const weekEnd = new Date(filters.selected_week.end)
+              
+              if (!allocation.start_date || !allocation.end_date) return false
+              const allocationStart = new Date(allocation.start_date)
+              const allocationEnd = new Date(allocation.end_date)
+              
+              if (!(allocationStart <= weekEnd && allocationEnd >= weekStart)) return false
+            }
+            
+            const project = projects.find(p => p.id === allocation.project_id)
+            return project && project.project_type === filters.project_type
+          })
+        })()) ||
+        (filters.selected_project_types && (() => {
+          return weeklyAllocations.some(allocation => {
+            if (!allocation || allocation.employee_id !== employee.id) return false
+            
+            // If a specific week is selected, check if allocation overlaps with that week
+            if (filters.selected_week && filters.selected_week.start && filters.selected_week.end) {
+              const weekStart = new Date(filters.selected_week.start)
+              const weekEnd = new Date(filters.selected_week.end)
+              
+              if (!allocation.start_date || !allocation.end_date) return false
+              const allocationStart = new Date(allocation.start_date)
+              const allocationEnd = new Date(allocation.end_date)
+              
+              if (!(allocationStart <= weekEnd && allocationEnd >= weekStart)) return false
+            }
+            
+            const project = projects.find(p => p.id === allocation.project_id)
+            return project && filters.selected_project_types.includes(project.project_type)
+          })
+        })())
       
       // Practice filter - multi-select
       const matchesPractice = (!filters.selected_practices_utilization || filters.selected_practices_utilization.length === 0) ||
-        (filters.selected_practices_utilization && weeklyAllocations.some(allocation => {
-          if (!allocation || allocation.employee_id !== employee.id) return false
-          const project = projects.find(p => p.id === allocation.project_id)
-          return project && filters.selected_practices_utilization.includes(project.practice)
-        }))
+        (filters.selected_practices_utilization && (() => {
+          return weeklyAllocations.some(allocation => {
+            if (!allocation || allocation.employee_id !== employee.id) return false
+            
+            // If a specific week is selected, check if allocation overlaps with that week
+            if (filters.selected_week && filters.selected_week.start && filters.selected_week.end) {
+              const weekStart = new Date(filters.selected_week.start)
+              const weekEnd = new Date(filters.selected_week.end)
+              
+              if (!allocation.start_date || !allocation.end_date) return false
+              const allocationStart = new Date(allocation.start_date)
+              const allocationEnd = new Date(allocation.end_date)
+              
+              if (!(allocationStart <= weekEnd && allocationEnd >= weekStart)) return false
+            }
+            
+            const project = projects.find(p => p.id === allocation.project_id)
+            return project && filters.selected_practices_utilization.includes(project.practice)
+          })
+        })())
       
-      // Utilization percentage filter - based on current week (supports multiselect and custom range)
+      // Utilization percentage filter - based on selected week or all weeks (supports multiselect and custom range)
       const matchesUtilizationPercentage = (() => {
         // Check if any utilization filters are active
         const hasUtilizationFilter = 
@@ -205,34 +312,19 @@ const OverallUtilizationTab = memo(({
 
         if (!hasUtilizationFilter) return true
 
-        // Get current week date range
-        const today = new Date()
-        const currentWeekStart = new Date(today)
-        currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
-        const currentWeekEnd = new Date(currentWeekStart)
-        currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
-        
-        // Check if allocation overlaps with current week
-        const isAllocationInCurrentWeek = (allocation) => {
-          if (!allocation.start_date || !allocation.end_date) return false
-          
-          const allocationStart = new Date(allocation.start_date)
-          const allocationEnd = new Date(allocation.end_date)
-          
-          return allocationStart <= currentWeekEnd && allocationEnd >= currentWeekStart
-        }
-        
-        // Get current week allocations for the employee
-        const currentWeekAllocations = weeklyAllocations.filter(allocation => 
+        // Get allocations for the employee
+        let employeeAllocations
+        // Filter allocations based on selected weeks
+        employeeAllocations = weeklyAllocations.filter(allocation => 
           allocation && 
           allocation.employee_id === employee.id && 
           allocation.status === 'Active' &&
-          isAllocationInCurrentWeek(allocation)
+          isAllocationInSelectedWeeks(allocation)
         )
         
         // Group allocations by project to avoid double counting
         const projectAllocations = {}
-        currentWeekAllocations.forEach(allocation => {
+        employeeAllocations.forEach(allocation => {
           const projectId = allocation.project_id
           if (!projectAllocations[projectId] || 
               new Date(allocation.start_date) > new Date(projectAllocations[projectId].start_date)) {
@@ -240,7 +332,7 @@ const OverallUtilizationTab = memo(({
           }
         })
         
-        // Calculate total utilization percentage for current week
+        // Calculate total utilization percentage for selected weeks
         const totalUtilization = Object.values(projectAllocations).reduce((total, allocation) => {
           return total + (allocation.allocation_percentage || 0)
         }, 0)
@@ -306,7 +398,7 @@ const OverallUtilizationTab = memo(({
       const matchesLocation = (!filters.selected_locations || filters.selected_locations.length === 0) || 
         (filters.selected_locations && filters.selected_locations.includes(employeeLocation))
       
-      return isActiveEmployee && matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesProjectType && matchesPractice && matchesUtilizationPercentage && matchesLocation
+      return isActiveEmployee && matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesCustomer && matchesProjectType && matchesPractice && matchesUtilizationPercentage && matchesLocation
     } catch (error) {
       console.error('Error filtering employee:', employee, error)
       return false
@@ -793,12 +885,11 @@ const OverallUtilizationTab = memo(({
 
             // Delete the original allocation
             const deleteResponse = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
-              method: 'PUT',
+              method: 'DELETE',
               headers: {
                 'Authorization': `Bearer ${token}`,
                 'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({ status: 'Inactive' })
+              }
             })
 
             if (!deleteResponse.ok) {
@@ -1211,27 +1302,29 @@ const OverallUtilizationTab = memo(({
           {/* View Type Toggle and Navigation */}
           <div className="flex items-center gap-4">
             {/* Custom Selection Button */}
-            <button
-              onClick={() => {
-                setEmployeeSearchTerm('')
-                setShowCustomSelection(true)
-              }}
-              className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
-                selectedEmployeeIds.size > 0
-                  ? 'bg-blue-600 text-white border-blue-600'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/>
-              </svg>
-              Select
-              {selectedEmployeeIds.size > 0 && (
-                <span className="bg-white text-blue-600 px-2 py-0.5 rounded-full text-xs font-bold">
-                  {selectedEmployeeIds.size}
-                </span>
-              )}
-            </button>
+            
+              <button
+                onClick={() => {
+                  setEmployeeSearchTerm('')
+                  setShowCustomSelection(true)
+                }}
+                className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
+                  selectedEmployeeIds.size > 0
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/>
+                </svg>
+                Select
+                {selectedEmployeeIds.size > 0 && (
+                  <span className="bg-white text-blue-600 px-2 py-0.5 rounded-full text-xs font-bold">
+                    {selectedEmployeeIds.size}
+                  </span>
+                )}
+              </button>
+            
 
             <div className="flex bg-slate-100 rounded-lg p-1">
               {['month', 'quarter'].map((type) => (
@@ -1287,7 +1380,7 @@ const OverallUtilizationTab = memo(({
             </div>
             
             <div className="flex gap-2">
-              {weeklyAllocations.length > 0 && (
+              {weeklyAllocations.length > 0 && hasPermission('utilization-export') && (
                 <button 
                   onClick={handleExportForecast}
                   className="bg-blue-600 text-white px-4 py-2 text-sm font-medium rounded-lg hover:bg-blue-700"
@@ -1326,6 +1419,7 @@ const OverallUtilizationTab = memo(({
         creatingAllocationFor={creatingAllocationFor}
         setCreatingAllocationFor={setCreatingAllocationFor}
         isCurrentWeek={isCurrentWeek}
+        hasPermission={hasPermission}
       />
 
        {/* Allocation Editing Modal */}
@@ -1355,6 +1449,7 @@ const OverallUtilizationTab = memo(({
            formatDateLocal={formatDateLocal}
            formatDateReadable={formatDateReadable}
            splitAllocations={splitAllocations}
+           hasPermission={hasPermission}
            setSplitAllocations={setSplitAllocations}
            setCurrentAllocationsEditModal={setCurrentAllocationsEditModal}
            onSave={async (updatedAllocations) => {
@@ -1422,7 +1517,8 @@ const TimelineTable = ({
   viewType,
   creatingAllocationFor,
   setCreatingAllocationFor,
-  isCurrentWeek
+  isCurrentWeek,
+  hasPermission
 }) => {
   const periods = generateTimelinePeriods()
   const employeesByDept = getEmployeesByDepartment()
@@ -1568,32 +1664,34 @@ const TimelineTable = ({
                           </div>
                         </div>
                         <div className="flex-shrink-0 ml-2">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setCreatingAllocationFor(employee.id)
-                              onEditAllocation({ 
-                                isNewAllocation: true, 
-                                employeeId: employee.id,
-                                employee: employee 
-                              })
-                            }}
-                            disabled={creatingAllocationFor === employee.id}
-                            className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
-                            title="Add Allocation"
-                          >
-                            {creatingAllocationFor === employee.id ? (
-                              <>
-                                <svg className="animate-spin h-3 w-3" fill="none" viewBox="0 0 24 24">
-                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                </svg>
-                                Creating...
-                              </>
-                            ) : (
-                              '+ Allocation'
-                            )}
-                          </button>
+                          {hasPermission('utilization-allocations-create') && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setCreatingAllocationFor(employee.id)
+                                onEditAllocation({ 
+                                  isNewAllocation: true, 
+                                  employeeId: employee.id,
+                                  employee: employee 
+                                })
+                              }}
+                              disabled={creatingAllocationFor === employee.id}
+                              className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                              title="Add Allocation"
+                            >
+                              {creatingAllocationFor === employee.id ? (
+                                <>
+                                  <svg className="animate-spin h-3 w-3" fill="none" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                  </svg>
+                                  Creating...
+                                </>
+                              ) : (
+                                '+ Allocation'
+                              )}
+                            </button>
+                          )}
                       </div>
                           </div>
                         </td>
@@ -1724,11 +1822,12 @@ const AllocationEditModal = ({
   setDeleteConfirmation,
   getWeekNumber,
   formatDateLocal,
+  hasPermission,
   formatDateReadable,
   splitAllocations,
   setSplitAllocations,
   setCurrentAllocationsEditModal,
-  onSave 
+  onSave
 }) => {
   const [allocations, setAllocations] = useState([])
   const [originalAllocations, setOriginalAllocations] = useState([])
@@ -2161,12 +2260,11 @@ const AllocationEditModal = ({
 
           // Delete the original allocation
           const deleteResponse = await fetch(`${getApiBaseUrl()}/api/allocations/${existingAllocation.id}`, {
-            method: 'PUT',
+            method: 'DELETE',
             headers: {
               'Authorization': `Bearer ${token}`,
               'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ status: 'Inactive' })
+            }
           })
 
           if (!deleteResponse.ok) {
@@ -2385,12 +2483,11 @@ const AllocationEditModal = ({
           console.log('No valid new allocations to create, just deleting the original allocation')
           
           const deleteResponse = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
-            method: 'PUT',
+            method: 'DELETE',
             headers: {
               'Authorization': `Bearer ${token}`,
               'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ status: 'Inactive' })
+            }
           })
 
           if (!deleteResponse.ok) {
@@ -2513,12 +2610,11 @@ const AllocationEditModal = ({
 
             // Just soft delete the entire allocation
             const deleteResponse = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
-              method: 'PUT',
+              method: 'DELETE',
               headers: {
                 'Authorization': `Bearer ${token}`,
                 'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({ status: 'Inactive' })
+              }
             })
 
             if (!deleteResponse.ok) {
@@ -2844,12 +2940,11 @@ const AllocationEditModal = ({
 
       // Delete the original allocation
       const deleteResponse = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
-        method: 'PUT',
+        method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ status: 'Inactive' })
+        }
       })
 
       if (!deleteResponse.ok) {
@@ -3437,6 +3532,7 @@ const AllocationEditModal = ({
                           </td>
                           <td className="border border-slate-300 px-4 py-3 text-center">
                             <div className="flex items-center justify-center space-x-2">
+                           {hasPermission('utilization-allocations-edit') && (
                            <button
                              onClick={() => {
                                   // Open Current Allocations Edit Modal
@@ -3452,6 +3548,8 @@ const AllocationEditModal = ({
                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                              </svg>
                            </button>
+                           )}
+                           {hasPermission('utilization-allocations-delete') && (
                            <button
                              onClick={() => {
                                   // Show delete confirmation popup
@@ -3465,17 +3563,12 @@ const AllocationEditModal = ({
                                        return
                                      }
 
-                                     const updatePayload = {
-                                          status: 'Inactive'
-                                     }
-                                     
                                      const response = await fetch(`${getApiBaseUrl()}/api/allocations/${allocation.id}`, {
-                                       method: 'PUT',
+                                       method: 'DELETE',
                                        headers: {
                                          'Authorization': `Bearer ${token}`,
                                          'Content-Type': 'application/json'
-                                       },
-                                       body: JSON.stringify(updatePayload)
+                                       }
                                      })
 
                                      if (!response.ok) {
@@ -3508,6 +3601,7 @@ const AllocationEditModal = ({
                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
                                </svg>
                            </button>
+                           )}
                          </div>
                           </td>
                         </tr>
@@ -3586,6 +3680,7 @@ const AllocationEditModal = ({
                   isDeletingAllocation={isDeletingAllocation}
                   setIsDeletingAllocation={setIsDeletingAllocation}
                   isWeekInPast={isSelectedWeekInPast()}
+                  hasPermission={hasPermission}
                 />
               ))}
               
@@ -3599,6 +3694,7 @@ const AllocationEditModal = ({
                   onRemove={(allocationId) => {
                     setPendingAllocations(prev => prev.filter(alloc => alloc.id !== allocationId))
                   }}
+                  formatDateReadable={formatDateReadable}
                 />
               ))}
             </div>
@@ -3627,7 +3723,7 @@ const AllocationEditModal = ({
       </div>
 
         {/* Add New Allocation */}
-        {!isSelectedWeekInPast() && (
+        {!isSelectedWeekInPast() && hasPermission('utilization-allocations-create') && (
         <div className="mb-6">
           <h4 className="text-lg font-medium text-slate-900 mb-4">Add New Allocation for This Week</h4>
           <p className="text-sm text-slate-600 mb-4">
@@ -3740,8 +3836,9 @@ const AllocationEditModal = ({
           </button>
           <button
             onClick={handleSave}
-            disabled={isSaving || (allocations.length === 0 && pendingAllocations.length === 0)}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+            disabled={isSaving || (allocations.length === 0 && pendingAllocations.length === 0) || !hasPermission('utilization-allocations-create')}
+            className={`${hasPermission('utilization-allocations-create') ? 'bg-blue-600 hover:bg-blue-700' : 'bg-gray-400 cursor-not-allowed'} px-4 py-2 text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2`}
+            title={hasPermission('utilization-allocations-create') ? "Save Allocations" : "Save Allocations (No Permission)"}
           >
             {isSaving && (
               <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
@@ -3758,7 +3855,7 @@ const AllocationEditModal = ({
 }
 
 // AllocationEditCard Component
-const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, setDeleteConfirmation, isDeletingAllocation, setIsDeletingAllocation, isWeekInPast = false }) => {
+const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, setDeleteConfirmation, isDeletingAllocation, setIsDeletingAllocation, isWeekInPast = false, hasPermission }) => {
   const [isEditing, setIsEditing] = useState(false)
   const [editData, setEditData] = useState({
     project_id: allocation.project_id,
@@ -3876,6 +3973,7 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, s
           </div>
           {!isWeekInPast && (
             <div className="flex items-center space-x-2">
+              {hasPermission('utilization-allocations-edit') && (
               <button
                 onClick={() => setIsEditing(true)}
                 className="text-blue-600 hover:text-blue-800 transition-colors"
@@ -3885,6 +3983,8 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, s
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                 </svg>
               </button>
+              )}
+              {hasPermission('utilization-allocations-delete') && (
               <button
                 onClick={() => {
                   // Show delete confirmation popup instead of alert
@@ -3919,6 +4019,7 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, s
                   </svg>
                 )}
               </button>
+              )}
             </div>
           )}
         </div>
@@ -3928,7 +4029,7 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, s
 }
 
 // PendingAllocationCard Component
-const PendingAllocationCard = ({ allocation, index, projects, onRemove }) => {
+const PendingAllocationCard = ({ allocation, index, projects, onRemove, formatDateReadable }) => {
   const getProjectName = (projectId) => {
     const project = projects.find(p => p.id === projectId)
     return project ? project.name : 'Unknown Project'

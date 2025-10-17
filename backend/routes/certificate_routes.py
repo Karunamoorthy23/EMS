@@ -10,6 +10,7 @@ from datetime import datetime, date
 from werkzeug.utils import secure_filename
 from database.models import db, Certificate, CertificateManagement, Employee, EmployeeCertificate
 from utils.gcs_utils import gcs_manager
+from middlewares.permission_middleware import require_permission
 
 logger = logging.getLogger(__name__)
 certificate_bp = Blueprint('certificates', __name__)
@@ -157,6 +158,7 @@ def create_certificate():
 
 @certificate_bp.route('/management', methods=['POST'])
 @jwt_required()
+@require_permission('certificate-add')
 def create_certificate_management():
     """Create a new certificate for management (without file upload)"""
     try:
@@ -263,6 +265,7 @@ def get_certificate_management():
 
 @certificate_bp.route('/management/<int:certificate_id>', methods=['PUT'])
 @jwt_required()
+@require_permission('certificate-edit')
 def update_certificate_management(certificate_id):
     """Update a certificate management record"""
     try:
@@ -278,14 +281,18 @@ def update_certificate_management(certificate_id):
         # Update certificate fields
         for field, value in data.items():
             if hasattr(certificate, field) and field not in ['certificate_id', 'created_at', 'updated_at']:
-                if field in ['issue_date', 'expiry_date'] and value:
-                    try:
-                        setattr(certificate, field, datetime.strptime(value, '%Y-%m-%d').date())
-                    except ValueError:
-                        return jsonify({
-                            'error': 'Invalid date format. Use YYYY-MM-DD',
-                            'code': 'INVALID_DATE_FORMAT'
-                        }), 400
+                if field in ['issue_date', 'expiry_date']:
+                    if value and value.strip():  # Check if value exists and is not just whitespace
+                        try:
+                            setattr(certificate, field, datetime.strptime(value, '%Y-%m-%d').date())
+                        except ValueError:
+                            return jsonify({
+                                'error': 'Invalid date format. Use YYYY-MM-DD',
+                                'code': 'INVALID_DATE_FORMAT'
+                            }), 400
+                    else:
+                        # Set to None for empty or whitespace-only values
+                        setattr(certificate, field, None)
                 else:
                     setattr(certificate, field, value)
         
@@ -300,6 +307,8 @@ def update_certificate_management(certificate_id):
     except Exception as e:
         db.session.rollback()
         logger.error(f'Error updating certificate management {certificate_id}: {str(e)}')
+        logger.error(f'Error type: {type(e).__name__}')
+        logger.error(f'Error details: {str(e)}')
         return jsonify({
             'error': 'Error updating certificate',
             'code': 'UPDATE_ERROR',
@@ -308,15 +317,32 @@ def update_certificate_management(certificate_id):
 
 @certificate_bp.route('/management/<int:certificate_id>', methods=['DELETE'])
 @jwt_required()
+@require_permission('certificate-delete')
 def delete_certificate_management(certificate_id):
     """Delete a certificate management record"""
     try:
         certificate = CertificateManagement.query.get_or_404(certificate_id)
         
+        # Store certificate info for logging
+        certificate_name = certificate.certificate_name
+        
+        # Check if certificate has any employee assignments
+        employee_certificates_count = EmployeeCertificate.query.filter_by(certificate_id=certificate_id).count()
+        logger.info(f'Found {employee_certificates_count} employee certificate assignments for certificate {certificate_id}')
+        
+        # If certificate is assigned to employees, return a specific error
+        if employee_certificates_count > 0:
+            return jsonify({
+                'error': f'Cannot delete certificate "{certificate_name}" because it is assigned to {employee_certificates_count} employee(s). Please remove the certificate from all employees first.',
+                'code': 'CERTIFICATE_ASSIGNED_TO_EMPLOYEES',
+                'assigned_count': employee_certificates_count,
+                'certificate_name': certificate_name
+            }), 400
+        
         db.session.delete(certificate)
         db.session.commit()
         
-        logger.info(f'Certificate management {certificate_id} deleted successfully')
+        logger.info(f'Certificate management {certificate_id} ({certificate_name}) deleted successfully')
         
         return jsonify({
             'message': 'Certificate deleted successfully'

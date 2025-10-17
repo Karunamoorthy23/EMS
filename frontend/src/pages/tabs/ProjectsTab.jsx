@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getCookie } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
+import { usePermissions } from '../../context/PermissionContext.jsx'
 
 // CSS for animations
 const animationStyles = `
@@ -289,6 +290,7 @@ const ProjectsTab = memo(({
   fetchProjects
 }) => {
   const navigate = useNavigate()
+  const { hasPermission } = usePermissions()
   // Local loading states for project operations
   const [creatingProject, setCreatingProject] = useState(false)
   const [updatingProject, setUpdatingProject] = useState(false)
@@ -1424,29 +1426,31 @@ const ProjectsTab = memo(({
             </div>
           </div>
           
-          <button
-            onClick={() => {
-              setShowCreateModal(true)
-              setProjectManagerSearchTerm('')
-              setShowProjectManagerDropdown(false)
-              setCustomerSearchTerm('')
-              setShowCustomerDropdown(false)
-            }}
-            disabled={creatingProject || updatingProject || deletingProject || movingProject}
-            className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {creatingProject ? (
-              <>
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                Creating...
-              </>
-            ) : (
-              <>
-                <span>+</span>
-                Add Project
-              </>
-            )}
-          </button>
+          {hasPermission('project-add') && (
+            <button
+              onClick={() => {
+                setShowCreateModal(true)
+                setProjectManagerSearchTerm('')
+                setShowProjectManagerDropdown(false)
+                setCustomerSearchTerm('')
+                setShowCustomerDropdown(false)
+              }}
+              disabled={creatingProject || updatingProject || deletingProject || movingProject}
+              className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {creatingProject ? (
+                <>
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                  Creating...
+                </>
+              ) : (
+                <>
+                  <span>+</span>
+                  Add Project
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
@@ -1615,9 +1619,9 @@ const ProjectsTab = memo(({
                             e.stopPropagation()
                             handleEditProject(project)
                           }}
-                          disabled={updatingProject || deletingProject || movingProject}
-                          className="text-blue-600 hover:text-blue-900 disabled:opacity-50 disabled:cursor-not-allowed"
-                          title="Edit Project"
+                          disabled={updatingProject || deletingProject || movingProject || !hasPermission('project-edit')}
+                          className={`${hasPermission('project-edit') ? 'text-blue-600 hover:text-blue-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
+                          title={hasPermission('project-edit') ? "Edit Project" : "Edit Project (No Permission)"}
                         >
                           {updatingProject ? (
                             <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
@@ -1635,9 +1639,9 @@ const ProjectsTab = memo(({
                               e.stopPropagation()
                               handleConfirmMove(project, 'archive')
                             }}
-                            disabled={updatingProject || deletingProject || movingProject}
-                            className="text-orange-600 hover:text-orange-900 disabled:opacity-50 disabled:cursor-not-allowed"
-                            title="Archive Project"
+                            disabled={updatingProject || deletingProject || movingProject || !hasPermission('project-archive')}
+                            className={`${hasPermission('project-archive') ? 'text-orange-600 hover:text-orange-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
+                            title={hasPermission('project-archive') ? "Archive Project" : "Archive Project (No Permission)"}
                           >
                             {movingProject ? (
                               <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-orange-600"></div>
@@ -1653,9 +1657,9 @@ const ProjectsTab = memo(({
                               e.stopPropagation()
                               handleConfirmMove(project, 'restore')
                             }}
-                            disabled={updatingProject || deletingProject || movingProject}
-                            className="text-green-600 hover:text-green-900 disabled:opacity-50 disabled:cursor-not-allowed"
-                            title="Restore Project"
+                            disabled={updatingProject || deletingProject || movingProject || !hasPermission('project-restore')}
+                            className={`${hasPermission('project-restore') ? 'text-green-600 hover:text-green-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
+                            title={hasPermission('project-restore') ? "Restore Project" : "Restore Project (No Permission)"}
                           >
                             {movingProject ? (
                               <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-green-600"></div>
@@ -1672,9 +1676,9 @@ const ProjectsTab = memo(({
                             e.stopPropagation()
                             handleDeleteProject(project.id)
                           }}
-                          disabled={updatingProject || deletingProject || movingProject}
-                          className="text-red-600 hover:text-red-900 disabled:opacity-50 disabled:cursor-not-allowed"
-                          title="Delete Project"
+                          disabled={updatingProject || deletingProject || movingProject || !hasPermission('project-delete')}
+                          className={`${hasPermission('project-delete') ? 'text-red-600 hover:text-red-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
+                          title={hasPermission('project-delete') ? "Delete Project" : "Delete Project (No Permission)"}
                         >
                           {deletingProject ? (
                             <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-red-600"></div>

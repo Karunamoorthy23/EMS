@@ -9,6 +9,7 @@ import json
 import math
 from database.models import db, Employee
 from utils.excel_utils import process_excel_data
+from middlewares.permission_middleware import require_permission
 
 logger = logging.getLogger(__name__)
 employee_bp = Blueprint('employees', __name__)
@@ -227,6 +228,7 @@ def calculate_match_percentage(existing_employee, import_data):
 
 @employee_bp.route('/bulk-import', methods=['POST'])
 @jwt_required()
+@require_permission('workforce-import')
 def bulk_import_employees():
     """Bulk import employees from Excel file with detailed analysis"""
     try:
@@ -478,6 +480,7 @@ def bulk_import_employees():
 
 @employee_bp.route('', methods=['POST'])
 @jwt_required()
+@require_permission('workforce-employees-add')
 def create_employee():
     """Create a new employee"""
     try:
@@ -766,6 +769,7 @@ def get_work_locations():
 
 @employee_bp.route('/<int:employee_id>', methods=['PUT'])
 @jwt_required()
+@require_permission('workforce-employees-edit')
 def update_employee(employee_id):
     """Update an employee"""
     try:
@@ -808,6 +812,7 @@ def update_employee(employee_id):
 
 @employee_bp.route('/<int:employee_id>', methods=['DELETE'])
 @jwt_required()
+@require_permission('workforce-employees-delete')
 def delete_employee(employee_id):
     """Delete an employee"""
     try:

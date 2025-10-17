@@ -11,6 +11,7 @@ from utils.auth_utils import (
     verify_google_token, 
     authenticate_user,
     get_user_role_from_employee,
+    get_user_permissions_from_role,
     ALLOWED_DOMAIN
 )
 
@@ -48,8 +49,14 @@ def sso_success():
                 google_token = auth_header.replace('Bearer ', '')
                 google_payload = verify_google_token(google_token)
                 
+                # Debug logging
+                logger.info(f'Google payload email: {google_payload.get("email")}')
+                logger.info(f'Request body email: {email}')
+                logger.info(f'Google payload sub: {google_payload.get("sub")}')
+                
                 # Ensure email matches
                 if google_payload.get('email') != email:
+                    logger.warning(f'Email mismatch: token={google_payload.get("email")}, request={email}')
                     return jsonify({
                         'error': 'Email mismatch between token and request',
                         'code': 'EMAIL_MISMATCH'
@@ -64,8 +71,14 @@ def sso_success():
                     'code': 'INVALID_GOOGLE_TOKEN'
                 }), 401
         
-        # Get user role from employee table
+        # Get user role and permissions from employee table
         user_role = get_user_role_from_employee(email)
+        user_permissions = get_user_permissions_from_role(email)
+        
+        # Debug logging
+        logger.info(f'Looking up permissions for email: {email}')
+        logger.info(f'Found role: {user_role}')
+        logger.info(f'Found permissions: {user_permissions}')
         
         # Create user payload
         user_payload = create_user_payload(
@@ -74,8 +87,13 @@ def sso_success():
             picture=google_payload.get('picture') if google_payload else None,
             login_method='google_sso' if google_payload else 'email',
             google_sub=google_payload.get('sub') if google_payload else None,
-            role=user_role
+            role=user_role,
+            permissions=user_permissions
         )
+        
+        # Debug logging
+        logger.info(f'JWT identity will be: {email}')
+        logger.info(f'JWT payload: {user_payload}')
         
         # Generate JWT token
         service_token = create_access_token(
@@ -138,15 +156,17 @@ def auth_login():
                 'code': 'INVALID_CREDENTIALS'
             }), 401
         
-        # Get user role from employee table
+        # Get user role and permissions from employee table
         user_role = get_user_role_from_employee(user['email'])
+        user_permissions = get_user_permissions_from_role(user['email'])
         
         # Create user payload
         user_payload = create_user_payload(
             email=user['email'],
             name=user['name'],
             login_method='email_password',
-            role=user_role
+            role=user_role,
+            permissions=user_permissions
         )
         
         # Generate JWT token
@@ -163,7 +183,8 @@ def auth_login():
                 'email': user_payload['email'],
                 'name': user_payload['name'],
                 'login_method': user_payload['login_method'],
-                'role': user.get('role', 'user')
+                'role': user_payload.get('role'),
+                'permissions': user_payload.get('permissions', [])
             },
             'message': 'Login successful'
         })
