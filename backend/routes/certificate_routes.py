@@ -323,10 +323,26 @@ def delete_certificate_management(certificate_id):
     try:
         certificate = CertificateManagement.query.get_or_404(certificate_id)
         
+        # Store certificate info for logging
+        certificate_name = certificate.certificate_name
+        
+        # Check if certificate has any employee assignments
+        employee_certificates_count = EmployeeCertificate.query.filter_by(certificate_id=certificate_id).count()
+        logger.info(f'Found {employee_certificates_count} employee certificate assignments for certificate {certificate_id}')
+        
+        # If certificate is assigned to employees, return a specific error
+        if employee_certificates_count > 0:
+            return jsonify({
+                'error': f'Cannot delete certificate "{certificate_name}" because it is assigned to {employee_certificates_count} employee(s). Please remove the certificate from all employees first.',
+                'code': 'CERTIFICATE_ASSIGNED_TO_EMPLOYEES',
+                'assigned_count': employee_certificates_count,
+                'certificate_name': certificate_name
+            }), 400
+        
         db.session.delete(certificate)
         db.session.commit()
         
-        logger.info(f'Certificate management {certificate_id} deleted successfully')
+        logger.info(f'Certificate management {certificate_id} ({certificate_name}) deleted successfully')
         
         return jsonify({
             'message': 'Certificate deleted successfully'

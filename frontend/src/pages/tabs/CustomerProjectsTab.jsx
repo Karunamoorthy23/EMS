@@ -32,14 +32,54 @@ const animationStyles = `
   .tab-content.loaded {
     opacity: 1;
   }
+  
+  /* Custom scrollbar styles for MultiSelect dropdowns */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: #f1f5f9;
+    border-radius: 3px;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 3px;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+  }
+  
+  .scrollbar-thumb-gray-300::-webkit-scrollbar-thumb {
+    background: #d1d5db;
+  }
+  
+  .scrollbar-track-gray-100::-webkit-scrollbar-track {
+    background: #f3f4f6;
+  }
+  
+  .hover\\:scrollbar-thumb-gray-400:hover::-webkit-scrollbar-thumb {
+    background: #9ca3af;
+  }
 `
+
 
 // Customer Project Creation/Edit Modal
 const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCustomer, isCreating, isUpdating }) => {
   const [formData, setFormData] = useState({
     customer_name: '',
     customer_email: '',
-    customer_phone: '',
+    customer_location: '',
+    domain_account: '',
+    account_manager_name: '',
+    account_status: 'Planning',
+    expiry_date: '',
     description: ''
   })
 
@@ -51,14 +91,22 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
       setFormData({
         customer_name: editingCustomer.name || '',
         customer_email: editingCustomer.email || '',
-        customer_phone: editingCustomer.phone || '',
+        customer_location: editingCustomer.customer_location || '',
+        domain_account: editingCustomer.domain_account || '',
+        account_manager_name: editingCustomer.account_manager_name || '',
+        account_status: editingCustomer.account_status || 'Planning',
+        expiry_date: editingCustomer.expiry_date || '',
         description: editingCustomer.description || ''
       })
     } else {
       setFormData({
         customer_name: '',
         customer_email: '',
-        customer_phone: '',
+        customer_location: '',
+        domain_account: '',
+        account_manager_name: '',
+        account_status: 'Planning',
+        expiry_date: '',
         description: ''
       })
     }
@@ -68,12 +116,6 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
   const handleInputChange = (e) => {
     const { name, value } = e.target
     let processedValue = value
-    
-    // Format phone number - only allow digits and limit to 10
-    if (name === 'customer_phone') {
-      const digitsOnly = value.replace(/\D/g, '')
-      processedValue = digitsOnly.slice(0, 10)
-    }
     
     setFormData(prev => ({
       ...prev,
@@ -103,11 +145,32 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
       newErrors.customer_email = 'Please enter a valid email address'
     }
     
-    // Phone validation - must be exactly 10 digits
-    if (!formData.customer_phone.trim()) {
-      newErrors.customer_phone = 'Customer phone is required'
-    } else if (!/^\d{10}$/.test(formData.customer_phone.replace(/\D/g, ''))) {
-      newErrors.customer_phone = 'Phone number must be exactly 10 digits'
+    // Customer location validation
+    if (!formData.customer_location.trim()) {
+      newErrors.customer_location = 'Customer location is required'
+    }
+    
+    // Domain account validation
+    if (!formData.domain_account.trim()) {
+      newErrors.domain_account = 'Domain account is required'
+    }
+    
+    // Account manager name validation
+    if (!formData.account_manager_name.trim()) {
+      newErrors.account_manager_name = 'Account manager name is required'
+    }
+    
+    // Expiry date validation
+    if (!formData.expiry_date.trim()) {
+      newErrors.expiry_date = 'Expiry date is required'
+    } else {
+      const selectedDate = new Date(formData.expiry_date)
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      
+      if (selectedDate < today) {
+        newErrors.expiry_date = 'Expiry date cannot be in the past'
+      }
     }
     
     setErrors(newErrors)
@@ -123,7 +186,11 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
       setFormData({
         customer_name: '',
         customer_email: '',
-        customer_phone: '',
+        customer_location: '',
+        domain_account: '',
+        account_manager_name: '',
+        account_status: 'Planning',
+        expiry_date: '',
         description: ''
       })
       setErrors({})
@@ -134,7 +201,11 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
     setFormData({
       customer_name: '',
       customer_email: '',
-      customer_phone: '',
+      customer_location: '',
+      domain_account: '',
+      account_manager_name: '',
+      account_status: 'Planning',
+      expiry_date: '',
       description: ''
     })
     setErrors({})
@@ -204,28 +275,95 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                   )}
                 </div>
 
-                <div className="md:col-span-2">
+                <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Customer Phone *
+                    Customer Location *
                   </label>
                   <input
-                    type="tel"
-                    name="customer_phone"
-                    value={formData.customer_phone}
+                    type="text"
+                    name="customer_location"
+                    value={formData.customer_location}
                     onChange={handleInputChange}
                     className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
-                      errors.customer_phone ? 'border-red-300' : 'border-slate-300'
+                      errors.customer_location ? 'border-red-300' : 'border-slate-300'
                     }`}
-                    placeholder="Enter 10-digit phone number"
-                    maxLength="10"
+                    placeholder="Enter customer location"
                   />
-                  {errors.customer_phone && (
-                    <p className="mt-1 text-sm text-red-600">{errors.customer_phone}</p>
+                  {errors.customer_location && (
+                    <p className="mt-1 text-sm text-red-600">{errors.customer_location}</p>
                   )}
-                  {!errors.customer_phone && formData.customer_phone && (
-                    <p className="mt-1 text-sm text-slate-500">
-                      {formData.customer_phone.length}/10 digits
-                    </p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Domain Account *
+                  </label>
+                  <input
+                    type="text"
+                    name="domain_account"
+                    value={formData.domain_account}
+                    onChange={handleInputChange}
+                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                      errors.domain_account ? 'border-red-300' : 'border-slate-300'
+                    }`}
+                    placeholder="Enter domain account"
+                  />
+                  {errors.domain_account && (
+                    <p className="mt-1 text-sm text-red-600">{errors.domain_account}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Account Manager Name *
+                  </label>
+                  <input
+                    type="text"
+                    name="account_manager_name"
+                    value={formData.account_manager_name}
+                    onChange={handleInputChange}
+                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                      errors.account_manager_name ? 'border-red-300' : 'border-slate-300'
+                    }`}
+                    placeholder="Enter account manager name"
+                  />
+                  {errors.account_manager_name && (
+                    <p className="mt-1 text-sm text-red-600">{errors.account_manager_name}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Account Status *
+                  </label>
+                  <select
+                    name="account_status"
+                    value={formData.account_status}
+                    onChange={handleInputChange}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  >
+                    <option value="Planning">Planning</option>
+                    <option value="Active">Active</option>
+                    <option value="Completed">Completed</option>
+                    <option value="Onhold">Onhold</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Expiry Date *
+                  </label>
+                  <input
+                    type="date"
+                    name="expiry_date"
+                    value={formData.expiry_date}
+                    onChange={handleInputChange}
+                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                      errors.expiry_date ? 'border-red-300' : 'border-slate-300'
+                    }`}
+                  />
+                  {errors.expiry_date && (
+                    <p className="mt-1 text-sm text-red-600">{errors.expiry_date}</p>
                   )}
                 </div>
 
@@ -282,7 +420,8 @@ const CustomerProjectsTab = ({
   loading, 
   error, 
   isAuthenticated,
-  fetchProjects 
+  fetchProjects,
+  filters
 }) => {
   const { hasPermission } = usePermissions()
   const [searchTerm, setSearchTerm] = useState('')
@@ -294,6 +433,7 @@ const CustomerProjectsTab = ({
   const [isUpdating, setIsUpdating] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [expandedCustomers, setExpandedCustomers] = useState(new Set())
+  
 
   // Set allProjects from projects prop
   useEffect(() => {
@@ -319,7 +459,11 @@ const CustomerProjectsTab = ({
         body: JSON.stringify({
           name: projectData.customer_name,
           email: projectData.customer_email,
-          phone: projectData.customer_phone,
+          customer_location: projectData.customer_location,
+          domain_account: projectData.domain_account,
+          account_manager_name: projectData.account_manager_name,
+          account_status: projectData.account_status,
+          expiry_date: projectData.expiry_date,
           description: projectData.description
         })
       })
@@ -370,7 +514,11 @@ const CustomerProjectsTab = ({
         body: JSON.stringify({
           name: customerData.customer_name,
           email: customerData.customer_email,
-          phone: customerData.customer_phone,
+          customer_location: customerData.customer_location,
+          domain_account: customerData.domain_account,
+          account_manager_name: customerData.account_manager_name,
+          account_status: customerData.account_status,
+          expiry_date: customerData.expiry_date,
           description: customerData.description
         })
       })
@@ -455,7 +603,7 @@ const CustomerProjectsTab = ({
     })
   }
 
-  // Filter customers based on search
+  // Filter customers based on search and filters
   const filteredCustomers = useMemo(() => {
     // Filter customers (all customers are customer projects)
     let filtered = customers || []
@@ -466,12 +614,30 @@ const CustomerProjectsTab = ({
       filtered = filtered.filter(customer => 
         customer.name?.toLowerCase().includes(searchLower) ||
         customer.email?.toLowerCase().includes(searchLower) ||
+        customer.customer_location?.toLowerCase().includes(searchLower) ||
+        customer.domain_account?.toLowerCase().includes(searchLower) ||
+        customer.account_manager_name?.toLowerCase().includes(searchLower) ||
+        customer.account_status?.toLowerCase().includes(searchLower) ||
         customer.description?.toLowerCase().includes(searchLower)
       )
     }
 
+    // Customer name filter (multi-select)
+    if (filters && filters.selected_customers && filters.selected_customers.length > 0) {
+      filtered = filtered.filter(customer => 
+        filters.selected_customers.includes(customer.id)
+      )
+    }
+
+    // Account status filter
+    if (filters && filters.account_status) {
+      filtered = filtered.filter(customer => 
+        customer.account_status === filters.account_status
+      )
+    }
+
     return filtered
-  }, [customers, searchTerm])
+  }, [customers, searchTerm, filters])
 
   // Memoize customer statistics
   const customerStats = useMemo(() => {
@@ -555,7 +721,19 @@ const CustomerProjectsTab = ({
                 EMAIL
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                PHONE NUMBER
+                LOCATION
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                DOMAIN ACCOUNT
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                ACCOUNT MANAGER
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                ACCOUNT STATUS
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                EXPIRY DATE
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                 PROJECT COUNT
@@ -568,7 +746,7 @@ const CustomerProjectsTab = ({
           <tbody className="bg-white divide-y divide-slate-200">
             {filteredCustomers.length === 0 ? (
               <tr>
-                <td colSpan="5" className="px-6 py-12 text-center text-slate-500">
+                <td colSpan="9" className="px-6 py-12 text-center text-slate-500">
                   No customers found
                 </td>
               </tr>
@@ -607,7 +785,27 @@ const CustomerProjectsTab = ({
                         {customer.email}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">
-                        {customer.phone || 'N/A'}
+                        {customer.customer_location || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">
+                        {customer.domain_account || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">
+                        {customer.account_manager_name || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">
+                        <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                          customer.account_status === 'Active' ? 'bg-green-100 text-green-800' :
+                          customer.account_status === 'Planning' ? 'bg-yellow-100 text-yellow-800' :
+                          customer.account_status === 'Completed' ? 'bg-blue-100 text-blue-800' :
+                          customer.account_status === 'Onhold' ? 'bg-red-100 text-red-800' :
+                          'bg-gray-100 text-gray-800'
+                        }`}>
+                          {customer.account_status || 'N/A'}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">
+                        {customer.expiry_date ? new Date(customer.expiry_date).toLocaleDateString() : 'N/A'}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">
                         <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
@@ -650,7 +848,7 @@ const CustomerProjectsTab = ({
                     {/* Expanded Projects Row */}
                     {isExpanded && (
                       <tr className="bg-slate-50">
-                        <td colSpan="5" className="px-6 py-4">
+                        <td colSpan="9" className="px-6 py-4">
                           <div className="ml-6">
                             <h4 className="text-sm font-medium text-slate-700 mb-3">Projects for {customer.name}</h4>
                             {customerProjects.length === 0 ? (

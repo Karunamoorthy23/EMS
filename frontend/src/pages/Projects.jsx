@@ -683,15 +683,28 @@ const WeekFilter = ({ selectedWeeks, onWeekChange, currentDate, viewType = 'mont
   useEffect(() => {
     if (selectedWeeks && selectedWeeks.length > 0) {
       const validWeeks = selectedWeeks.filter(selectedWeek => {
-        return weekOptions.some(option => 
-          option.value && 
-          option.value.start && 
-          option.value.end &&
-          selectedWeek.start && 
-          selectedWeek.end &&
-          option.value.start.getTime() === selectedWeek.start.getTime() &&
-          option.value.end.getTime() === selectedWeek.end.getTime()
-        )
+        return weekOptions.some(option => {
+          if (!option.value || !option.value.start || !option.value.end || !selectedWeek.start || !selectedWeek.end) {
+            return false
+          }
+          
+          const weekStart = selectedWeek.start instanceof Date ? selectedWeek.start : new Date(selectedWeek.start)
+          const weekEnd = selectedWeek.end instanceof Date ? selectedWeek.end : new Date(selectedWeek.end)
+          
+          // Normalize dates to start of day for comparison
+          const optionStart = new Date(option.value.start)
+          optionStart.setHours(0, 0, 0, 0)
+          const optionEnd = new Date(option.value.end)
+          optionEnd.setHours(23, 59, 59, 999)
+          
+          const weekStartNormalized = new Date(weekStart)
+          weekStartNormalized.setHours(0, 0, 0, 0)
+          const weekEndNormalized = new Date(weekEnd)
+          weekEndNormalized.setHours(23, 59, 59, 999)
+          
+          return optionStart.getTime() === weekStartNormalized.getTime() && 
+                 optionEnd.getTime() === weekEndNormalized.getTime()
+        })
       })
       
       if (validWeeks.length !== selectedWeeks.length) {
@@ -704,15 +717,28 @@ const WeekFilter = ({ selectedWeeks, onWeekChange, currentDate, viewType = 'mont
   // Convert selected weeks to values for MultiSelect
   const selectedValues = selectedWeeks ? selectedWeeks.map(week => {
     // Find the matching option value for this week
-    const matchingOption = weekOptions.find(option => 
-      option.value && 
-      option.value.start && 
-      option.value.end &&
-      week.start && 
-      week.end &&
-      option.value.start.getTime() === week.start.getTime() &&
-      option.value.end.getTime() === week.end.getTime()
-    )
+    const matchingOption = weekOptions.find(option => {
+      if (!option.value || !option.value.start || !option.value.end || !week.start || !week.end) {
+        return false
+      }
+      
+      const weekStart = week.start instanceof Date ? week.start : new Date(week.start)
+      const weekEnd = week.end instanceof Date ? week.end : new Date(week.end)
+      
+      // Normalize dates to start of day for comparison
+      const optionStart = new Date(option.value.start)
+      optionStart.setHours(0, 0, 0, 0)
+      const optionEnd = new Date(option.value.end)
+      optionEnd.setHours(23, 59, 59, 999)
+      
+      const weekStartNormalized = new Date(weekStart)
+      weekStartNormalized.setHours(0, 0, 0, 0)
+      const weekEndNormalized = new Date(weekEnd)
+      weekEndNormalized.setHours(23, 59, 59, 999)
+      
+      return optionStart.getTime() === weekStartNormalized.getTime() && 
+             optionEnd.getTime() === weekEndNormalized.getTime()
+    })
     return matchingOption ? matchingOption.value : week
   }) : []
 
@@ -804,8 +830,35 @@ const Projects = () => {
     selected_practices_utilization: [],
     // Customer filter for utilization view
     selected_customers: [],
+    // Customer projects filters
+    account_status: '',
     // Week-based filter for utilization view (multi-select)
-    selected_weeks: [] // empty array means "ALL weeks", otherwise contains array of { start, end, label }
+    selected_weeks: (() => {
+      // Default to current week instead of all weeks
+      const today = new Date()
+      const currentWeekStart = new Date(today)
+      currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
+      const currentWeekEnd = new Date(currentWeekStart)
+      currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
+      
+      // Get week number using the same logic as WeekFilter
+      const getWeekNumber = (date) => {
+        const d = new Date(date)
+        const dayOfWeek = d.getDay() || 7
+        d.setDate(d.getDate() + 4 - dayOfWeek)
+        const yearStart = new Date(d.getFullYear(), 0, 1)
+        const weekNumber = Math.ceil((((d - yearStart) / 86400000) + 1) / 7)
+        return weekNumber
+      }
+      
+      const weekNumber = getWeekNumber(currentWeekStart)
+      
+      return [{
+        start: new Date(currentWeekStart),
+        end: new Date(currentWeekEnd),
+        label: `Week ${weekNumber} (${currentWeekStart.getDate()}-${currentWeekEnd.getDate()})`
+      }]
+    })() // Default to current week, otherwise contains array of { start, end, label }
   })
 
   // Shared state for all tabs
@@ -827,6 +880,19 @@ const Projects = () => {
     })
     
     return employeeIds.size
+  }
+
+  // Helper function to get projects filtered by selected customers
+  const getFilteredProjectsByCustomer = () => {
+    // If no customers are selected, show all projects
+    if (!filters.selected_customers || filters.selected_customers.length === 0) {
+      return projects
+    }
+    
+    // Filter projects to only show those belonging to selected customers
+    return projects.filter(project => 
+      filters.selected_customers.includes(project.customer_id)
+    )
   }
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -1063,6 +1129,33 @@ const Projects = () => {
     setSavedFiltersRefreshTrigger(prev => prev + 1)
   }, [])
 
+  // Helper function to get default current week
+  const getDefaultCurrentWeek = useCallback(() => {
+    const today = new Date()
+    const currentWeekStart = new Date(today)
+    currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
+    const currentWeekEnd = new Date(currentWeekStart)
+    currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
+    
+    // Get week number using the same logic as WeekFilter
+    const getWeekNumber = (date) => {
+      const d = new Date(date)
+      const dayOfWeek = d.getDay() || 7
+      d.setDate(d.getDate() + 4 - dayOfWeek)
+      const yearStart = new Date(d.getFullYear(), 0, 1)
+      const weekNumber = Math.ceil((((d - yearStart) / 86400000) + 1) / 7)
+      return weekNumber
+    }
+    
+    const weekNumber = getWeekNumber(currentWeekStart)
+    
+    return [{
+      start: new Date(currentWeekStart),
+      end: new Date(currentWeekEnd),
+      label: `Week ${weekNumber} (${currentWeekStart.getDate()}-${currentWeekEnd.getDate()})`
+    }]
+  }, [])
+
   // Memoize common props to prevent unnecessary re-renders
   const commonProps = useMemo(() => ({
     // Data (read-only for child components)
@@ -1146,7 +1239,7 @@ const Projects = () => {
           <AllocationAnalysisTab {...commonProps} />
         </div>
         <div style={{ display: currentView === 'customer-projects' ? 'block' : 'none' }}>
-          <CustomerProjectsTab {...commonProps} />
+          <CustomerProjectsTab {...commonProps} filters={filters} />
         </div>
       </>
     )
@@ -1708,16 +1801,6 @@ const Projects = () => {
                       </select>
                     </div>
 
-                    {/* Project Multi-Select Filter */}
-                    <MultiSelect
-                      label="Project"
-                      options={projects.map(project => ({ value: project.id, label: project.name }))}
-                      selectedValues={filters.selected_projects_forecast}
-                      onSelectionChange={(values) => setFilters({...filters, selected_projects_forecast: values})}
-                      placeholder="All Projects"
-                      searchPlaceholder="Filter projects..."
-                    />
-
                     {/* Project Type Multi-Select Filter */}
                     <MultiSelect
                       label="Project Type"
@@ -1871,16 +1954,6 @@ const Projects = () => {
                       </select>
                     </div>
 
-                    {/* Project Multi-Select Filter */}
-                    <MultiSelect
-                      label="Project"
-                      options={projects.map(project => ({ value: project.id, label: project.name }))}
-                      selectedValues={filters.selected_projects}
-                      onSelectionChange={(values) => setFilters({...filters, selected_projects: values})}
-                      placeholder="All Projects"
-                      searchPlaceholder="Filter projects..."
-                      getEmployeeCount={getProjectEmployeeCount}
-                    />
 
                     {/* Utilization Percentage Filter - Multi-select with Custom Range */}
                     <UtilizationPercentageFilter
@@ -1931,13 +2004,31 @@ const Projects = () => {
                       label="Customer"
                       options={customers.map(customer => ({ value: customer.id, label: customer.name }))}
                       selectedValues={filters.selected_customers}
-                      onSelectionChange={(values) => setFilters({...filters, selected_customers: values})}
+                      onSelectionChange={(values) => {
+                        // Clear project selections when customer selection changes
+                        setFilters({
+                          ...filters, 
+                          selected_customers: values,
+                          selected_projects: [] // Clear project selections
+                        })
+                      }}
                       placeholder="All Customers"
                       searchPlaceholder="Filter customers..."
                     />
                   </>
                 )}
                 
+                  {/* Project Multi-Select Filter */}
+                  <MultiSelect
+                      label="Project"
+                      options={getFilteredProjectsByCustomer().map(project => ({ value: project.id, label: project.name }))}
+                      selectedValues={filters.selected_projects}
+                      onSelectionChange={(values) => setFilters({...filters, selected_projects: values})}
+                      placeholder="All Projects"
+                      searchPlaceholder="Filter projects..."
+                      getEmployeeCount={getProjectEmployeeCount}
+                    />
+
                 {/* Analytics and forecast filters still go here... */}
 
                 {currentView === 'analytics' && (
@@ -2023,6 +2114,36 @@ const Projects = () => {
                     </div>
                   </>
                 )}
+
+                {currentView === 'customer-projects' && (
+                  <>
+                    {/* Customer Name Multi-Select Filter */}
+                    <MultiSelect
+                      label="Customer Name"
+                      options={customers.map(customer => ({ value: customer.id, label: customer.name }))}
+                      selectedValues={filters.selected_customers}
+                      onSelectionChange={(values) => setFilters({...filters, selected_customers: values})}
+                      placeholder="All Customers"
+                      searchPlaceholder="Filter customers..."
+                    />
+
+                    {/* Account Status Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Status</label>
+                      <select 
+                        value={filters.account_status}
+                        onChange={(e) => setFilters({...filters, account_status: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Status</option>
+                        <option value="Planning">Planning</option>
+                        <option value="Active">Active</option>
+                        <option value="Completed">Completed</option>
+                        <option value="Onhold">Onhold</option>
+                      </select>
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Create Filter Button - Only show for utilization view */}
@@ -2075,7 +2196,7 @@ const Projects = () => {
                     selected_projects_matrix: [], selected_project_types_matrix: [], selected_practices_matrix: [],
                     selected_departments_forecast: [], selected_roles_forecast: [],
                     selected_projects_forecast: [], selected_project_types_forecast: [], selected_practices_forecast: [],
-                    selected_practices_utilization: [], selected_weeks: []
+                    selected_practices_utilization: [], selected_weeks: getDefaultCurrentWeek()
                   })}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
                 >

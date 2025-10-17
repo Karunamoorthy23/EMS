@@ -51,12 +51,15 @@ const Skills = () => {
   // Modal states
   const [showSkillModal, setShowSkillModal] = useState(false)
   const [showEmployeeSkillModal, setShowEmployeeSkillModal] = useState(false)
+  const [showMultiAllocSkillModal, setShowMultiAllocSkillModal] = useState(false)
+  const [showMultiAllocCertificateModal, setShowMultiAllocCertificateModal] = useState(false)
   const [showCertificateManagementModal, setShowCertificateManagementModal] = useState(false)
   const [editingSkill, setEditingSkill] = useState(null)
   const [editingEmployeeSkill, setEditingEmployeeSkill] = useState(null)
   const [editingCertificate, setEditingCertificate] = useState(null)
   const [selectedEmployee, setSelectedEmployee] = useState(null)
   const [selectedSkill, setSelectedSkill] = useState(null)
+  const [isMatrixCellClick, setIsMatrixCellClick] = useState(false)
   
   // Loading states
   const [isCreatingSkill, setIsCreatingSkill] = useState(false)
@@ -64,6 +67,8 @@ const Skills = () => {
   const [isCreatingEmployeeSkill, setIsCreatingEmployeeSkill] = useState(false)
   const [isUpdatingEmployeeSkill, setIsUpdatingEmployeeSkill] = useState(false)
   const [isDeletingEmployeeSkill, setIsDeletingEmployeeSkill] = useState(false)
+  const [isCreatingMultiAllocSkill, setIsCreatingMultiAllocSkill] = useState(false)
+  const [isCreatingMultiAllocCertificate, setIsCreatingMultiAllocCertificate] = useState(false)
   const [isCreatingCertificate, setIsCreatingCertificate] = useState(false)
   const [isUpdatingCertificate, setIsUpdatingCertificate] = useState(false)
   const [isUpdatingCertificateSelection, setIsUpdatingCertificateSelection] = useState({})
@@ -88,6 +93,66 @@ const Skills = () => {
     start_date: '',
     expiry_date: ''
   })
+  
+  // Multi-allocation form state
+  const [multiAllocSkillForm, setMultiAllocSkillForm] = useState({
+    emp_ids: [],
+    skill_id: '',
+    proficiency_level: 'Beginner',
+    certified: false,
+    certification_name: '',
+    last_assessed: '',
+    selected_certification: '',
+    custom_certification_name: '',
+    start_date: '',
+    expiry_date: ''
+  })
+  
+  // Multi-allocation certificate form state
+  const [multiAllocCertificateForm, setMultiAllocCertificateForm] = useState({
+    emp_ids: [],
+    certificate_id: '',
+    status: 'Not Started',
+    start_date: '',
+    expiry_date: ''
+  })
+  
+  // Multi-select employee dropdown state
+  const [showEmployeeDropdown, setShowEmployeeDropdown] = useState(false)
+  const [employeeSearchTerm, setEmployeeSearchTerm] = useState('')
+  
+  // Skill dropdown state
+  const [showSkillDropdown, setShowSkillDropdown] = useState(false)
+  const [multiAllocSkillSearchTerm, setMultiAllocSkillSearchTerm] = useState('')
+  
+  // Multi-allocate certificate dropdown states
+  const [showMultiAllocEmployeeDropdown, setShowMultiAllocEmployeeDropdown] = useState(false)
+  const [multiAllocEmployeeSearchTerm, setMultiAllocEmployeeSearchTerm] = useState('')
+  const [showMultiAllocCertificateDropdown, setShowMultiAllocCertificateDropdown] = useState(false)
+  const [multiAllocCertificateSearchTerm, setMultiAllocCertificateSearchTerm] = useState('')
+  
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (showEmployeeDropdown && !event.target.closest('.employee-dropdown-container')) {
+        setShowEmployeeDropdown(false)
+      }
+      if (showSkillDropdown && !event.target.closest('.skill-dropdown-container')) {
+        setShowSkillDropdown(false)
+      }
+      if (showMultiAllocEmployeeDropdown && !event.target.closest('.multi-alloc-employee-dropdown-container')) {
+        setShowMultiAllocEmployeeDropdown(false)
+      }
+      if (showMultiAllocCertificateDropdown && !event.target.closest('.multi-alloc-certificate-dropdown-container')) {
+        setShowMultiAllocCertificateDropdown(false)
+      }
+    }
+    
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [showEmployeeDropdown, showSkillDropdown, showMultiAllocEmployeeDropdown, showMultiAllocCertificateDropdown])
   
   
   // Certificate management form state
@@ -348,7 +413,19 @@ const Skills = () => {
         await refreshParentCategories()
       } catch (err) {
         console.error('Error deleting skill:', err)
-        setError('Failed to delete skill')
+        
+        // Check if it's a skill allocation error
+        if (err.response?.data?.code === 'SKILL_ALLOCATED_TO_EMPLOYEES') {
+          const errorMessage = err.response.data.error
+          const allocatedCount = err.response.data.allocated_count
+          const skillName = err.response.data.skill_name
+          
+          // Show a user-friendly popup message
+          alert(`Cannot delete skill "${skillName}" because it is allocated to ${allocatedCount} employee(s).\n\nPlease remove this skill from all employees first before deleting it.`)
+        } else {
+          // Generic error for other cases
+          setError('Failed to delete skill')
+        }
       }
     }
   }
@@ -482,7 +559,19 @@ const Skills = () => {
         await refreshParentCategories()
       } catch (err) {
         console.error('Error deleting certificate:', err)
-        setError('Failed to delete certificate')
+        
+        // Check if it's a certificate assignment error
+        if (err.response?.data?.code === 'CERTIFICATE_ASSIGNED_TO_EMPLOYEES') {
+          const errorMessage = err.response.data.error
+          const assignedCount = err.response.data.assigned_count
+          const certificateName = err.response.data.certificate_name
+          
+          // Show a user-friendly popup message
+          alert(`Cannot delete certificate "${certificateName}" because it is assigned to ${assignedCount} employee(s).\n\nPlease remove this certificate from all employees first before deleting it.`)
+        } else {
+          // Generic error for other cases
+          setError('Failed to delete certificate')
+        }
       }
     }
   }
@@ -759,9 +848,256 @@ const Skills = () => {
     }
   }
 
+  // Multi-allocation skill handler
+  const handleCreateMultiAllocSkill = async (e) => {
+    e.preventDefault()
+    if (isCreatingMultiAllocSkill) return // Prevent multiple submissions
+    
+    try {
+      setIsCreatingMultiAllocSkill(true)
+      setError(null) // Clear any previous errors
+      
+      // Validate required fields
+      if (!multiAllocSkillForm.emp_ids.length || !multiAllocSkillForm.skill_id) {
+        setError('Please select at least one employee and a skill')
+        setIsCreatingMultiAllocSkill(false)
+        return
+      }
+      
+      // Determine certification name based on selection
+      const certificationName = multiAllocSkillForm.selected_certification === 'Others' 
+        ? multiAllocSkillForm.custom_certification_name 
+        : multiAllocSkillForm.selected_certification
+      
+      // Create employee skills for all selected employees
+      const promises = multiAllocSkillForm.emp_ids.map(empId => {
+        const skillData = {
+          emp_id: parseInt(empId),
+          skill_id: parseInt(multiAllocSkillForm.skill_id),
+          proficiency_level: multiAllocSkillForm.proficiency_level,
+          certified: Boolean(multiAllocSkillForm.certified),
+          certification_name: certificationName || null,
+          last_assessed: multiAllocSkillForm.last_assessed || null,
+          start_date: multiAllocSkillForm.start_date || null,
+          expiry_date: multiAllocSkillForm.expiry_date || null
+        }
+        
+        return apiClient.post('/api/employee-skills', skillData)
+      })
+      
+      console.log('Creating multi-allocation skills for employees:', multiAllocSkillForm.emp_ids)
+      const responses = await Promise.all(promises)
+      console.log('Multi-allocation skills created successfully:', responses.length, 'skills')
+      
+      // Add all new employee skills to the state
+      const newEmployeeSkills = responses.map(response => response.data.employee_skill)
+      setEmployeeSkills([...employeeSkills, ...newEmployeeSkills])
+      
+      // Reset form and close modal
+      setMultiAllocSkillForm({
+        emp_ids: [],
+        skill_id: '',
+        proficiency_level: 'Beginner',
+        certified: false,
+        certification_name: '',
+        last_assessed: '',
+        selected_certification: '',
+        custom_certification_name: '',
+        start_date: '',
+        expiry_date: ''
+      })
+      setShowMultiAllocSkillModal(false)
+    } catch (err) {
+      console.error('Error creating multi-allocation skills:', err)
+      console.error('Error response:', err.response?.data)
+      const errorMessage = err.response?.data?.error || err.message || 'Failed to create multi-allocation skills'
+      setError(errorMessage)
+    } finally {
+      setIsCreatingMultiAllocSkill(false)
+    }
+  }
+
   // Get employee skill for a specific employee and skill
   const getEmployeeSkill = (employeeId, skillId) => {
     return employeeSkills.find(es => es.emp_id === employeeId && es.skill_id === skillId)
+  }
+
+  // Multi-select employee helper functions
+  const filteredEmployeesForMultiSelect = employees.filter(emp => {
+    const fullName = `${emp.first_name} ${emp.last_name}`.toLowerCase()
+    const designation = emp.designation.toLowerCase()
+    const searchTerm = employeeSearchTerm.toLowerCase()
+    return fullName.includes(searchTerm) || designation.includes(searchTerm)
+  })
+
+  const handleEmployeeToggle = (empId) => {
+    setMultiAllocSkillForm(prev => ({
+      ...prev,
+      emp_ids: prev.emp_ids.includes(empId)
+        ? prev.emp_ids.filter(id => id !== empId)
+        : [...prev.emp_ids, empId]
+    }))
+  }
+
+  const handleSelectAllEmployees = () => {
+    const allFilteredIds = filteredEmployeesForMultiSelect.map(emp => emp.id)
+    setMultiAllocSkillForm(prev => ({
+      ...prev,
+      emp_ids: allFilteredIds
+    }))
+  }
+
+  const handleDeselectAllEmployees = () => {
+    setMultiAllocSkillForm(prev => ({
+      ...prev,
+      emp_ids: []
+    }))
+  }
+
+  const removeSelectedEmployee = (empId) => {
+    setMultiAllocSkillForm(prev => ({
+      ...prev,
+      emp_ids: prev.emp_ids.filter(id => id !== empId)
+    }))
+  }
+
+  const getSelectedEmployeeNames = () => {
+    return multiAllocSkillForm.emp_ids.map(empId => {
+      const emp = employees.find(e => e.id === empId)
+      return emp ? `${emp.first_name} ${emp.last_name}` : ''
+    }).filter(name => name)
+  }
+
+  // Skill dropdown helper functions
+  const filteredSkillsForMultiSelect = skills.filter(skill => {
+    const skillName = skill.skill_name.toLowerCase()
+    const searchTerm = multiAllocSkillSearchTerm.toLowerCase()
+    return skillName.includes(searchTerm)
+  })
+
+  const handleSkillSelect = (skillId) => {
+    const selectedSkill = skills.find(s => s.skill_id === skillId)
+    setMultiAllocSkillForm(prev => ({
+      ...prev,
+      skill_id: skillId,
+      // Auto-populate certification name with selected skill when certified
+      certification_name: prev.certified ? selectedSkill.skill_name : prev.certification_name,
+      selected_certification: prev.certified ? selectedSkill.skill_name : prev.selected_certification
+    }))
+    setShowSkillDropdown(false)
+    setMultiAllocSkillSearchTerm('')
+  }
+
+  const getSelectedSkillName = () => {
+    const skill = skills.find(s => s.skill_id === multiAllocSkillForm.skill_id)
+    return skill ? `${skill.skill_name} (${skill.skill_category})` : ''
+  }
+
+  // Multi-allocate certificate helper functions
+  const filteredEmployeesForMultiAllocCert = employees.filter(emp => {
+    const fullName = `${emp.first_name} ${emp.last_name}`.toLowerCase()
+    const designation = emp.designation.toLowerCase()
+    const searchTerm = multiAllocEmployeeSearchTerm.toLowerCase()
+    return fullName.includes(searchTerm) || designation.includes(searchTerm)
+  })
+
+  const filteredCertificatesForMultiAlloc = certificates.filter(cert => {
+    const certName = cert.certificate_name.toLowerCase()
+    const searchTerm = multiAllocCertificateSearchTerm.toLowerCase()
+    return certName.includes(searchTerm)
+  })
+
+  const handleMultiAllocEmployeeToggle = (empId) => {
+    setMultiAllocCertificateForm(prev => ({
+      ...prev,
+      emp_ids: prev.emp_ids.includes(empId)
+        ? prev.emp_ids.filter(id => id !== empId)
+        : [...prev.emp_ids, empId]
+    }))
+  }
+
+  const handleMultiAllocCertificateSelect = (certificateId) => {
+    setMultiAllocCertificateForm(prev => ({
+      ...prev,
+      certificate_id: certificateId
+    }))
+    setShowMultiAllocCertificateDropdown(false)
+    setMultiAllocCertificateSearchTerm('')
+  }
+
+  const getSelectedMultiAllocEmployeeNames = () => {
+    return multiAllocCertificateForm.emp_ids.map(empId => {
+      const emp = employees.find(e => e.id === empId)
+      return emp ? `${emp.first_name} ${emp.last_name}` : ''
+    }).filter(name => name)
+  }
+
+  const getSelectedMultiAllocCertificateName = () => {
+    const certificate = certificates.find(c => c.certificate_id === multiAllocCertificateForm.certificate_id)
+    return certificate ? certificate.certificate_name : ''
+  }
+
+  const removeSelectedMultiAllocEmployee = (empId) => {
+    setMultiAllocCertificateForm(prev => ({
+      ...prev,
+      emp_ids: prev.emp_ids.filter(id => id !== empId)
+    }))
+  }
+
+  // Multi-allocation certificate handler
+  const handleCreateMultiAllocCertificate = async (e) => {
+    e.preventDefault()
+    if (isCreatingMultiAllocCertificate) return // Prevent multiple submissions
+    
+    try {
+      setIsCreatingMultiAllocCertificate(true)
+      setError(null) // Clear any previous errors
+      
+      // Validate required fields
+      if (!multiAllocCertificateForm.emp_ids.length || !multiAllocCertificateForm.certificate_id) {
+        setError('Please select at least one employee and a certificate')
+        setIsCreatingMultiAllocCertificate(false)
+        return
+      }
+      
+      // Create certificate statuses for all selected employees
+      const promises = multiAllocCertificateForm.emp_ids.map(empId => {
+        const certificateData = {
+          emp_id: parseInt(empId),
+          certificate_id: parseInt(multiAllocCertificateForm.certificate_id),
+          status: multiAllocCertificateForm.status,
+          start_date: multiAllocCertificateForm.start_date || null,
+          expiry_date: multiAllocCertificateForm.expiry_date || null
+        }
+        
+        return apiClient.post('/api/certificates/employee-certificates', certificateData)
+      })
+      
+      console.log('Creating multi-allocation certificates for employees:', multiAllocCertificateForm.emp_ids)
+      const responses = await Promise.all(promises)
+      console.log('Multi-allocation certificates created successfully:', responses.length, 'certificates')
+      
+      // Add all new certificate statuses to the state
+      const newCertificateStatuses = responses.map(response => response.data.certificate_status)
+      setEmployeeCertificateAssignments([...employeeCertificateAssignments, ...newCertificateStatuses])
+      
+      // Reset form and close modal
+      setMultiAllocCertificateForm({
+        emp_ids: [],
+        certificate_id: '',
+        status: 'Not Started',
+        start_date: '',
+        expiry_date: ''
+      })
+      setShowMultiAllocCertificateModal(false)
+    } catch (err) {
+      console.error('Error creating multi-allocation certificates:', err)
+      console.error('Error response:', err.response?.data)
+      const errorMessage = err.response?.data?.error || err.message || 'Failed to create multi-allocation certificates'
+      setError(errorMessage)
+    } finally {
+      setIsCreatingMultiAllocCertificate(false)
+    }
   }
 
   // Handle accordion toggle for skill categories
@@ -783,6 +1119,8 @@ const Skills = () => {
     setSelectedEmployee(employee)
     setSelectedSkill(skill)
     setError(null) // Clear any previous errors
+    setIsMatrixCellClick(true) // Mark that this modal was opened from matrix cell click
+    
     const existingEmployeeSkill = getEmployeeSkill(employee.id, skill.skill_id)
     
     if (existingEmployeeSkill) {
@@ -1176,7 +1514,7 @@ const Skills = () => {
               
               {/* Search and Filter Controls */}
               <div className="mb-6 space-y-4">
-                <div className="flex flex-col gap-4">
+                <div className="flex flex-row gap-4">
                   {/* Search Box */}
                   <div className="flex-1">
                     <input
@@ -1405,7 +1743,7 @@ const Skills = () => {
               
               {/* Search and Filter Controls */}
               <div className="mb-6 space-y-4">
-                <div className="flex flex-col gap-4">
+                <div className="flex flex-row gap-4">
                   {/* Search Box */}
                   <div className="flex-1">
                     <input
@@ -1549,7 +1887,7 @@ const Skills = () => {
                             {certificate.difficulty_level || 'Easy'}
                           </span>
                           <span className="text-sm text-slate-500">
-                            {certificate.issued_by ? `by ${certificate.issued_by}` : 'No issuer'}
+                            {employeeCertificateAssignments.filter(assignment => assignment.certificate_id === certificate.certificate_id).length} employees
                           </span>
                         </div>
                         {certificate.description && (
@@ -1603,7 +1941,7 @@ const Skills = () => {
                                 {certificate.difficulty_level || 'Easy'}
                               </span>
                               <span className="text-sm text-slate-500">
-                                {certificate.issued_by ? `by ${certificate.issued_by}` : 'No issuer'}
+                                {employeeCertificateAssignments.filter(assignment => assignment.certificate_id === certificate.certificate_id).length} employees
                               </span>
                               {certificate.certificate_number && (
                                 <span className="text-sm text-slate-600 bg-slate-100 px-2 py-1 rounded">
@@ -1712,6 +2050,69 @@ const Skills = () => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
                 </svg>
               </button>
+            </div>
+            
+            {/* Multi Alloc Skill Button */}
+            <div className="flex justify-center">
+              {hasPermission('skill-add') && (
+                <button
+                  onClick={() => {
+                    setMultiAllocSkillForm({
+                      emp_ids: [],
+                      skill_id: '',
+                      proficiency_level: 'Beginner',
+                      certified: false,
+                      certification_name: '',
+                      last_assessed: '',
+                      selected_certification: '',
+                      custom_certification_name: '',
+                      start_date: '',
+                      expiry_date: ''
+                    })
+                    setEmployeeSearchTerm('')
+                    setShowEmployeeDropdown(false)
+                    setMultiAllocSkillSearchTerm('')
+                    setShowSkillDropdown(false)
+                    setIsCreatingMultiAllocSkill(false)
+                    setShowMultiAllocSkillModal(true)
+                  }}
+                  className="px-4 py-2 bg-purple-600 text-white rounded-lg text-sm font-medium hover:bg-purple-700 transition-all duration-200 flex items-center gap-2"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                  </svg>
+                  Multi Alloc Skill
+                </button>
+              )}
+            </div>
+            
+            {/* Multi Allocate Certificate Button */}
+            <div className="flex justify-center">
+              {hasPermission('certificate-add') && (
+                <button
+                  onClick={() => {
+                    setMultiAllocCertificateForm({
+                      emp_ids: [],
+                      certificate_id: '',
+                      status: 'Not Started',
+                      start_date: '',
+                      expiry_date: ''
+                    })
+                    setMultiAllocEmployeeSearchTerm('')
+                    setShowMultiAllocEmployeeDropdown(false)
+                    setMultiAllocCertificateSearchTerm('')
+                    setShowMultiAllocCertificateDropdown(false)
+                    setIsCreatingMultiAllocCertificate(false)
+                    setShowMultiAllocCertificateModal(true)
+                  }}
+                  className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700 transition-all duration-200 flex items-center gap-2"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                  </svg>
+                  Multi Alloc Certificate
+                </button>
+              )}
             </div>
               
               {/* Action Buttons - Mobile First */}
@@ -2494,39 +2895,66 @@ const Skills = () => {
                     <label className="block text-sm font-medium text-slate-700 mb-2">
                       Employee
                     </label>
-                    <select
-                      value={employeeSkillForm.emp_id}
-                      onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, emp_id: e.target.value})}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      required
-                      disabled={editingEmployeeSkill ? true : false}
-                    >
-                      <option value="">Select Employee</option>
-                      {employees.map(emp => (
-                        <option key={emp.id} value={emp.id}>
-                          {emp.first_name} {emp.last_name}
-                        </option>
-                      ))}
-                    </select>
+                    {isMatrixCellClick ? (
+                      <input
+                        type="text"
+                        value={selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : ''}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-slate-600"
+                        disabled
+                      />
+                    ) : (
+                      <select
+                        value={employeeSkillForm.emp_id}
+                        onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, emp_id: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        required
+                        disabled={editingEmployeeSkill ? true : false}
+                      >
+                        <option value="">Select Employee</option>
+                        {employees.map(emp => (
+                          <option key={emp.id} value={emp.id}>
+                            {emp.first_name} {emp.last_name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">
                       Skill
                     </label>
-                    <select
-                      value={employeeSkillForm.skill_id}
-                      onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, skill_id: e.target.value})}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      required
-                      disabled={editingEmployeeSkill ? true : false}
-                    >
-                      <option value="">Select Skill</option>
-                      {skills.map(skill => (
-                        <option key={skill.skill_id} value={skill.skill_id}>
-                          {skill.skill_name} ({skill.skill_category})
-                        </option>
-                      ))}
-                    </select>
+                    {isMatrixCellClick ? (
+                      <input
+                        type="text"
+                        value={selectedSkill ? `${selectedSkill.skill_name} (${selectedSkill.skill_category})` : ''}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-slate-600"
+                        disabled
+                      />
+                    ) : (
+                      <select
+                        value={employeeSkillForm.skill_id}
+                        onChange={(e) => {
+                          const selectedSkill = skills.find(s => s.skill_id === e.target.value)
+                          setEmployeeSkillForm(prev => ({
+                            ...prev,
+                            skill_id: e.target.value,
+                            // Auto-populate certification name with selected skill when certified
+                            certification_name: prev.certified && selectedSkill ? selectedSkill.skill_name : prev.certification_name,
+                            selected_certification: prev.certified && selectedSkill ? selectedSkill.skill_name : prev.selected_certification
+                          }))
+                        }}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        required
+                        disabled={editingEmployeeSkill ? true : false}
+                      >
+                        <option value="">Select Skill</option>
+                        {skills.map(skill => (
+                          <option key={skill.skill_id} value={skill.skill_id}>
+                            {skill.skill_name} ({skill.skill_category})
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                 </div>
                 
@@ -2552,7 +2980,17 @@ const Skills = () => {
                       <input
                         type="checkbox"
                         checked={employeeSkillForm.certified}
-                        onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, certified: e.target.checked})}
+                        onChange={(e) => {
+                          const isCertified = e.target.checked
+                          const selectedSkill = skills.find(s => s.skill_id === employeeSkillForm.skill_id)
+                          setEmployeeSkillForm(prev => ({
+                            ...prev,
+                            certified: isCertified,
+                            // Auto-populate certification name with selected skill when certified
+                            certification_name: isCertified && selectedSkill ? selectedSkill.skill_name : '',
+                            selected_certification: isCertified && selectedSkill ? selectedSkill.skill_name : ''
+                          }))
+                        }}
                         className="mr-2"
                       />
                       <span className="text-sm font-medium text-slate-700">Certified</span>
@@ -2564,39 +3002,22 @@ const Skills = () => {
                   <>
                     <div className="mb-4">
                       <label className="block text-sm font-medium text-slate-700 mb-2">
-                        Select Certification
+                        Certification Name
                       </label>
-                      <select
-                        value={employeeSkillForm.selected_certification}
-                        onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, selected_certification: e.target.value, certification_name: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        required
-                      >
-                        <option value="">Select a certification</option>
-                        {skills.map(skill => (
-                          <option key={skill.skill_id} value={skill.skill_name}>
-                            {skill.skill_name}
-                          </option>
-                        ))}
-                        <option value="Others">Others (Custom Certification)</option>
-                      </select>
+                      {employeeSkillForm.skill_id ? (
+                        <div className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-slate-600">
+                          {employeeSkillForm.certification_name || (() => {
+                            const skill = skills.find(s => s.skill_id === employeeSkillForm.skill_id)
+                            return skill ? skill.skill_name : ''
+                          })()}
+                          <span className="text-xs text-slate-500 ml-2">(Auto-filled from selected skill)</span>
+                        </div>
+                      ) : (
+                        <div className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-slate-400">
+                          Please select a skill first
+                        </div>
+                      )}
                     </div>
-                    
-                    {employeeSkillForm.selected_certification === 'Others' && (
-                      <div className="mb-4">
-                        <label className="block text-sm font-medium text-slate-700 mb-2">
-                          Certification Name
-                        </label>
-                        <input
-                          type="text"
-                          value={employeeSkillForm.custom_certification_name}
-                          onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, custom_certification_name: e.target.value, certification_name: e.target.value})}
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                          placeholder="e.g., AWS Solutions Architect"
-                          required
-                        />
-                      </div>
-                    )}
                     
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                       <div>
@@ -2943,6 +3364,667 @@ const Skills = () => {
                       </svg>
                     )}
                     {isCreatingCertificateStatus ? 'Creating...' : isUpdatingCertificateStatus ? 'Updating...' : (editingCertificateStatus ? 'Update' : 'Create')}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Multi Alloc Skill Modal */}
+        {showMultiAllocSkillModal && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-lg p-4 sm:p-6 w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto">
+              <h3 className="text-lg font-semibold mb-4">
+                Multi Allocate Skill
+              </h3>
+              
+              {error && (
+                <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
+                  <p className="text-red-800 text-sm">{error}</p>
+                </div>
+              )}
+              
+              <form onSubmit={handleCreateMultiAllocSkill}>
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Select Employees (Multiple)
+                  </label>
+                  
+                  {/* Custom Multi-Select Dropdown */}
+                  <div className="relative employee-dropdown-container">
+                    {/* Input Field with Selected Tags */}
+                    <div 
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[40px] cursor-pointer flex flex-wrap items-center gap-1"
+                      onClick={() => setShowEmployeeDropdown(!showEmployeeDropdown)}
+                    >
+                      {multiAllocSkillForm.emp_ids.length > 0 ? (
+                        <>
+                          {getSelectedEmployeeNames().map((name, index) => {
+                            const empId = multiAllocSkillForm.emp_ids[index]
+                            return (
+                              <span
+                                key={empId}
+                                className="inline-flex items-center gap-1 px-2 py-1 bg-purple-100 text-purple-800 text-xs rounded-full"
+                              >
+                                {name}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    removeSelectedEmployee(empId)
+                                  }}
+                                  className="text-purple-600 hover:text-purple-800"
+                                >
+                                  ×
+                                </button>
+                              </span>
+                            )
+                          })}
+                        </>
+                      ) : (
+                        <span className="text-slate-400">Select employees...</span>
+                      )}
+                      <svg 
+                        className={`w-4 h-4 ml-auto transition-transform duration-200 ${showEmployeeDropdown ? 'rotate-180' : ''}`} 
+                        fill="none" 
+                        stroke="currentColor" 
+                        viewBox="0 0 24 24"
+                      >
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                      </svg>
+                    </div>
+
+                    {/* Dropdown Panel */}
+                    {showEmployeeDropdown && (
+                      <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-64 overflow-hidden">
+                        {/* Search Bar */}
+                        <div className="p-3 border-b border-slate-200">
+                          <div className="relative">
+                            <svg className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                            <input
+                              type="text"
+                              placeholder="Filter employees..."
+                              value={employeeSearchTerm}
+                              onChange={(e) => setEmployeeSearchTerm(e.target.value)}
+                              className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Select All/None Options */}
+                        <div className="p-2 border-b border-slate-200">
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleSelectAllEmployees()
+                              }}
+                              className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+                            >
+                              Select All
+                            </button>
+                            <span className="text-slate-300">|</span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleDeselectAllEmployees()
+                              }}
+                              className="text-xs text-red-600 hover:text-red-800 font-medium"
+                            >
+                              Select None
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Employee List */}
+                        <div className="max-h-48 overflow-y-auto">
+                          {filteredEmployeesForMultiSelect.length > 0 ? (
+                            filteredEmployeesForMultiSelect.map(emp => (
+                              <div
+                                key={emp.id}
+                                className="flex items-center gap-3 p-3 hover:bg-slate-50 cursor-pointer"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleEmployeeToggle(emp.id)
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={multiAllocSkillForm.emp_ids.includes(emp.id)}
+                                  onChange={() => {}} // Handled by parent onClick
+                                  className="w-4 h-4 text-purple-600 border-slate-300 rounded focus:ring-purple-500"
+                                />
+                                <div className="flex-1">
+                                  <div className="text-sm font-medium text-slate-900">
+                                    {emp.first_name} {emp.last_name}
+                                  </div>
+                                  <div className="text-xs text-slate-500">
+                                    {emp.designation}
+                                  </div>
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="p-3 text-sm text-slate-500 text-center">
+                              No employees found
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  
+                  {multiAllocSkillForm.emp_ids.length > 0 && (
+                    <p className="text-xs text-slate-500 mt-1">
+                      {multiAllocSkillForm.emp_ids.length} employee(s) selected
+                    </p>
+                  )}
+                </div>
+                
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Skill
+                  </label>
+                  
+                  {/* Custom Searchable Skill Dropdown */}
+                  <div className="relative skill-dropdown-container">
+                    {/* Input Field */}
+                    <div 
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[40px] cursor-pointer flex items-center"
+                      onClick={() => setShowSkillDropdown(!showSkillDropdown)}
+                    >
+                      <span className={multiAllocSkillForm.skill_id ? "text-slate-900" : "text-slate-400"}>
+                        {multiAllocSkillForm.skill_id ? getSelectedSkillName() : "Select Skill"}
+                      </span>
+                      <svg 
+                        className={`w-4 h-4 ml-auto transition-transform duration-200 ${showSkillDropdown ? 'rotate-180' : ''}`} 
+                        fill="none" 
+                        stroke="currentColor" 
+                        viewBox="0 0 24 24"
+                      >
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                      </svg>
+                    </div>
+
+                    {/* Dropdown Panel */}
+                    {showSkillDropdown && (
+                      <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-64 overflow-hidden">
+                        {/* Search Bar */}
+                        <div className="p-3 border-b border-slate-200">
+                          <div className="relative">
+                            <svg className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                            <input
+                              type="text"
+                              placeholder="Filter skills..."
+                              value={multiAllocSkillSearchTerm}
+                              onChange={(e) => setMultiAllocSkillSearchTerm(e.target.value)}
+                              className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Skill List */}
+                        <div className="max-h-48 overflow-y-auto">
+                          {filteredSkillsForMultiSelect.length > 0 ? (
+                            filteredSkillsForMultiSelect.map(skill => (
+                              <div
+                                key={skill.skill_id}
+                                className="flex items-center gap-3 p-3 hover:bg-slate-50 cursor-pointer"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleSkillSelect(skill.skill_id)
+                                }}
+                              >
+                                <div className="flex-1">
+                                  <div className="text-sm font-medium text-slate-900">
+                                    {skill.skill_name}
+                                  </div>
+                                  <div className="text-xs text-slate-500">
+                                    {skill.skill_category}
+                                  </div>
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="p-3 text-sm text-slate-500 text-center">
+                              No skills found
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">
+                      Proficiency Level
+                    </label>
+                    <select
+                      value={multiAllocSkillForm.proficiency_level}
+                      onChange={(e) => setMultiAllocSkillForm({...multiAllocSkillForm, proficiency_level: e.target.value})}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      required
+                    >
+                      <option value="Beginner">Beginner</option>
+                      <option value="Intermediate">Intermediate</option>
+                      <option value="Advanced">Advanced</option>
+                      <option value="Expert">Expert</option>
+                    </select>
+                  </div>
+                  <div className="flex items-center">
+                    <label className="flex items-center">
+                      <input
+                        type="checkbox"
+                        checked={multiAllocSkillForm.certified}
+                        onChange={(e) => {
+                          const isCertified = e.target.checked
+                          const selectedSkill = skills.find(s => s.skill_id === multiAllocSkillForm.skill_id)
+                          setMultiAllocSkillForm(prev => ({
+                            ...prev,
+                            certified: isCertified,
+                            // Auto-populate certification name with selected skill when certified
+                            certification_name: isCertified && selectedSkill ? selectedSkill.skill_name : '',
+                            selected_certification: isCertified && selectedSkill ? selectedSkill.skill_name : ''
+                          }))
+                        }}
+                        className="mr-2"
+                      />
+                      <span className="text-sm font-medium text-slate-700">Certified</span>
+                    </label>
+                  </div>
+                </div>
+
+                {multiAllocSkillForm.certified && (
+                  <>
+                    <div className="mb-4">
+                      <label className="block text-sm font-medium text-slate-700 mb-2">
+                        Certification Name
+                      </label>
+                      {multiAllocSkillForm.skill_id ? (
+                        <div className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-slate-600">
+                          {multiAllocSkillForm.certification_name || getSelectedSkillName().split(' (')[0]}
+                          <span className="text-xs text-slate-500 ml-2">(Auto-filled from selected skill)</span>
+                        </div>
+                      ) : (
+                        <div className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-slate-400">
+                          Please select a skill first
+                        </div>
+                      )}
+                    </div>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-2">
+                          Start Date
+                        </label>
+                        <input
+                          type="date"
+                          value={multiAllocSkillForm.start_date}
+                          onChange={(e) => setMultiAllocSkillForm({...multiAllocSkillForm, start_date: e.target.value})}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-2">
+                          Expiry Date
+                        </label>
+                        <input
+                          type="date"
+                          value={multiAllocSkillForm.expiry_date}
+                          onChange={(e) => setMultiAllocSkillForm({...multiAllocSkillForm, expiry_date: e.target.value})}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                <div className="mb-6">
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Last Assessed
+                  </label>
+                  <input
+                    type="date"
+                    value={multiAllocSkillForm.last_assessed}
+                    onChange={(e) => setMultiAllocSkillForm({...multiAllocSkillForm, last_assessed: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <div className="flex gap-3 justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMultiAllocSkillModal(false)
+                      setError(null)
+                      setIsCreatingMultiAllocSkill(false)
+                      setEmployeeSearchTerm('')
+                      setShowEmployeeDropdown(false)
+                      setMultiAllocSkillSearchTerm('')
+                      setShowSkillDropdown(false)
+                    }}
+                    className="px-4 py-2 text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isCreatingMultiAllocSkill}
+                    className={`px-4 py-2 text-white rounded-lg flex items-center gap-2 ${
+                      isCreatingMultiAllocSkill
+                        ? 'bg-purple-400 cursor-not-allowed'
+                        : 'bg-purple-600 hover:bg-purple-700'
+                    }`}
+                  >
+                    {isCreatingMultiAllocSkill && (
+                      <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                    )}
+                    {isCreatingMultiAllocSkill ? 'Creating...' : 'Create'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Multi Allocate Certificate Modal */}
+        {showMultiAllocCertificateModal && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-lg p-4 sm:p-6 w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto">
+              <h3 className="text-lg font-semibold mb-4">
+                Multi Allocate Certificate
+              </h3>
+              
+              {error && (
+                <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
+                  <p className="text-red-800 text-sm">{error}</p>
+                </div>
+              )}
+              
+              <form onSubmit={handleCreateMultiAllocCertificate}>
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Select Employees (Multiple)
+                  </label>
+                  
+                  {/* Custom Multi-Select Employee Dropdown */}
+                  <div className="relative multi-alloc-employee-dropdown-container">
+                    {/* Input Field with Selected Tags */}
+                    <div 
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[40px] cursor-pointer flex flex-wrap items-center gap-1"
+                      onClick={() => setShowMultiAllocEmployeeDropdown(!showMultiAllocEmployeeDropdown)}
+                    >
+                      {multiAllocCertificateForm.emp_ids.length > 0 ? (
+                        <>
+                          {getSelectedMultiAllocEmployeeNames().map((name, index) => {
+                            const empId = multiAllocCertificateForm.emp_ids[index]
+                            return (
+                              <span
+                                key={empId}
+                                className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-800 text-xs rounded-full"
+                              >
+                                {name}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    removeSelectedMultiAllocEmployee(empId)
+                                  }}
+                                  className="text-green-600 hover:text-green-800"
+                                >
+                                  ×
+                                </button>
+                              </span>
+                            )
+                          })}
+                        </>
+                      ) : (
+                        <span className="text-slate-400">Select employees...</span>
+                      )}
+                      <svg 
+                        className={`w-4 h-4 ml-auto transition-transform duration-200 ${showMultiAllocEmployeeDropdown ? 'rotate-180' : ''}`} 
+                        fill="none" 
+                        stroke="currentColor" 
+                        viewBox="0 0 24 24"
+                      >
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                      </svg>
+                    </div>
+
+                    {/* Dropdown Panel */}
+                    {showMultiAllocEmployeeDropdown && (
+                      <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-64 overflow-hidden">
+                        {/* Search Bar */}
+                        <div className="p-3 border-b border-slate-200">
+                          <div className="relative">
+                            <svg className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                            <input
+                              type="text"
+                              placeholder="Filter employees..."
+                              value={multiAllocEmployeeSearchTerm}
+                              onChange={(e) => setMultiAllocEmployeeSearchTerm(e.target.value)}
+                              className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Employee List */}
+                        <div className="max-h-48 overflow-y-auto">
+                          {filteredEmployeesForMultiAllocCert.length > 0 ? (
+                            filteredEmployeesForMultiAllocCert.map(emp => (
+                              <div
+                                key={emp.id}
+                                className="flex items-center gap-3 p-3 hover:bg-slate-50 cursor-pointer"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleMultiAllocEmployeeToggle(emp.id)
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={multiAllocCertificateForm.emp_ids.includes(emp.id)}
+                                  onChange={() => {}} // Handled by parent onClick
+                                  className="w-4 h-4 text-green-600 border-slate-300 rounded focus:ring-green-500"
+                                />
+                                <div className="flex-1">
+                                  <div className="text-sm font-medium text-slate-900">
+                                    {emp.first_name} {emp.last_name}
+                                  </div>
+                                  <div className="text-xs text-slate-500">
+                                    {emp.designation}
+                                  </div>
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="p-3 text-sm text-slate-500 text-center">
+                              No employees found
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  
+                  {multiAllocCertificateForm.emp_ids.length > 0 && (
+                    <p className="text-xs text-slate-500 mt-1">
+                      {multiAllocCertificateForm.emp_ids.length} employee(s) selected
+                    </p>
+                  )}
+                </div>
+                
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Certificate
+                  </label>
+                  
+                  {/* Custom Searchable Certificate Dropdown */}
+                  <div className="relative multi-alloc-certificate-dropdown-container">
+                    {/* Input Field */}
+                    <div 
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[40px] cursor-pointer flex items-center"
+                      onClick={() => setShowMultiAllocCertificateDropdown(!showMultiAllocCertificateDropdown)}
+                    >
+                      <span className={multiAllocCertificateForm.certificate_id ? "text-slate-900" : "text-slate-400"}>
+                        {multiAllocCertificateForm.certificate_id ? getSelectedMultiAllocCertificateName() : "Select Certificate"}
+                      </span>
+                      <svg 
+                        className={`w-4 h-4 ml-auto transition-transform duration-200 ${showMultiAllocCertificateDropdown ? 'rotate-180' : ''}`} 
+                        fill="none" 
+                        stroke="currentColor" 
+                        viewBox="0 0 24 24"
+                      >
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                      </svg>
+                    </div>
+
+                    {/* Dropdown Panel */}
+                    {showMultiAllocCertificateDropdown && (
+                      <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-64 overflow-hidden">
+                        {/* Search Bar */}
+                        <div className="p-3 border-b border-slate-200">
+                          <div className="relative">
+                            <svg className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                            <input
+                              type="text"
+                              placeholder="Filter certificates..."
+                              value={multiAllocCertificateSearchTerm}
+                              onChange={(e) => setMultiAllocCertificateSearchTerm(e.target.value)}
+                              className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Certificate List */}
+                        <div className="max-h-48 overflow-y-auto">
+                          {filteredCertificatesForMultiAlloc.length > 0 ? (
+                            filteredCertificatesForMultiAlloc.map(certificate => (
+                              <div
+                                key={certificate.certificate_id}
+                                className="flex items-center gap-3 p-3 hover:bg-slate-50 cursor-pointer"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleMultiAllocCertificateSelect(certificate.certificate_id)
+                                }}
+                              >
+                                <div className="flex-1">
+                                  <div className="text-sm font-medium text-slate-900">
+                                    {certificate.certificate_name}
+                                  </div>
+                                  <div className="text-xs text-slate-500">
+                                    {certificate.certificate_category}
+                                  </div>
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="p-3 text-sm text-slate-500 text-center">
+                              No certificates found
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Status
+                  </label>
+                  <select
+                    value={multiAllocCertificateForm.status}
+                    onChange={(e) => setMultiAllocCertificateForm({...multiAllocCertificateForm, status: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                  >
+                    <option value="Not Started">Not Started</option>
+                    <option value="In-Progress">In-Progress</option>
+                    <option value="Completed">Completed</option>
+                  </select>
+                </div>
+                
+                {/* Only show Start Date and Expiry Date when status is not "Not Started" */}
+                {multiAllocCertificateForm.status !== 'Not Started' && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">
+                        Start Date
+                      </label>
+                      <input
+                        type="date"
+                        value={multiAllocCertificateForm.start_date}
+                        onChange={(e) => setMultiAllocCertificateForm({...multiAllocCertificateForm, start_date: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
+                    
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">
+                        {multiAllocCertificateForm.status === 'In-Progress' ? 'End Date' : 'Expiry Date'}
+                      </label>
+                      <input
+                        type="date"
+                        value={multiAllocCertificateForm.expiry_date}
+                        onChange={(e) => setMultiAllocCertificateForm({...multiAllocCertificateForm, expiry_date: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex gap-3 justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMultiAllocCertificateModal(false)
+                      setError(null)
+                      setIsCreatingMultiAllocCertificate(false)
+                      setMultiAllocEmployeeSearchTerm('')
+                      setShowMultiAllocEmployeeDropdown(false)
+                      setMultiAllocCertificateSearchTerm('')
+                      setShowMultiAllocCertificateDropdown(false)
+                    }}
+                    className="px-4 py-2 text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isCreatingMultiAllocCertificate}
+                    className={`px-4 py-2 text-white rounded-lg flex items-center gap-2 ${
+                      isCreatingMultiAllocCertificate
+                        ? 'bg-green-400 cursor-not-allowed'
+                        : 'bg-green-600 hover:bg-green-700'
+                    }`}
+                  >
+                    {isCreatingMultiAllocCertificate && (
+                      <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                    )}
+                    {isCreatingMultiAllocCertificate ? 'Creating...' : 'Create'}
                   </button>
                 </div>
               </form>

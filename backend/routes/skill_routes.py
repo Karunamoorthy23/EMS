@@ -182,6 +182,15 @@ def delete_skill(skill_id):
         employee_skills_count = EmployeeSkill.query.filter_by(skill_id=skill_id).count()
         logger.info(f'Found {employee_skills_count} employee skills associated with skill {skill_id}')
         
+        # If skill is allocated to employees, return a specific error
+        if employee_skills_count > 0:
+            return jsonify({
+                'error': f'Cannot delete skill "{skill_name}" because it is allocated to {employee_skills_count} employee(s). Please remove the skill from all employees first.',
+                'code': 'SKILL_ALLOCATED_TO_EMPLOYEES',
+                'allocated_count': employee_skills_count,
+                'skill_name': skill_name
+            }), 400
+        
         # Delete the skill - this should cascade to employee_skills due to foreign key constraint
         db.session.delete(skill)
         db.session.commit()
@@ -190,8 +199,7 @@ def delete_skill(skill_id):
         
         return jsonify({
             'message': 'Skill deleted successfully',
-            'deleted_skill_id': skill_id,
-            'cascaded_employee_skills': employee_skills_count
+            'deleted_skill_id': skill_id
         })
         
     except Exception as e:

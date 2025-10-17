@@ -82,7 +82,7 @@ const OverallUtilizationTab = memo(({
   // Helper function to check if allocation overlaps with any selected weeks
   const isAllocationInSelectedWeeks = (allocation) => {
     if (!filters.selected_weeks || filters.selected_weeks.length === 0) {
-      return true // No weeks selected means "ALL weeks"
+      return true // No weeks selected means "ALL weeks" (fallback case)
     }
     
     if (!allocation.start_date || !allocation.end_date) return false
