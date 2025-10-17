@@ -169,7 +169,11 @@ class Customer(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
     email = db.Column(db.String(120), nullable=False)
-    phone = db.Column(db.String(20), nullable=True)
+    customer_location = db.Column(db.String(255), nullable=True)
+    domain_account = db.Column(db.String(255), nullable=True)
+    account_manager_name = db.Column(db.String(255), nullable=True)
+    account_status = db.Column(db.String(50), nullable=False, default='Planning')
+    expiry_date = db.Column(db.Date, nullable=True)
     description = db.Column(db.Text, nullable=True)
     
     # System fields
@@ -185,7 +189,11 @@ class Customer(db.Model):
             'id': self.id,
             'name': self.name,
             'email': self.email,
-            'phone': self.phone,
+            'customer_location': self.customer_location,
+            'domain_account': self.domain_account,
+            'account_manager_name': self.account_manager_name,
+            'account_status': self.account_status,
+            'expiry_date': self.expiry_date.isoformat() if self.expiry_date else None,
             'description': self.description,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None

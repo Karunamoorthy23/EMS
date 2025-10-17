@@ -828,6 +828,19 @@ const Projects = () => {
     
     return employeeIds.size
   }
+
+  // Helper function to get projects filtered by selected customers
+  const getFilteredProjectsByCustomer = () => {
+    // If no customers are selected, show all projects
+    if (!filters.selected_customers || filters.selected_customers.length === 0) {
+      return projects
+    }
+    
+    // Filter projects to only show those belonging to selected customers
+    return projects.filter(project => 
+      filters.selected_customers.includes(project.customer_id)
+    )
+  }
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [forecastLoading, setForecastLoading] = useState(false)
@@ -1708,16 +1721,6 @@ const Projects = () => {
                       </select>
                     </div>
 
-                    {/* Project Multi-Select Filter */}
-                    <MultiSelect
-                      label="Project"
-                      options={projects.map(project => ({ value: project.id, label: project.name }))}
-                      selectedValues={filters.selected_projects_forecast}
-                      onSelectionChange={(values) => setFilters({...filters, selected_projects_forecast: values})}
-                      placeholder="All Projects"
-                      searchPlaceholder="Filter projects..."
-                    />
-
                     {/* Project Type Multi-Select Filter */}
                     <MultiSelect
                       label="Project Type"
@@ -1871,16 +1874,6 @@ const Projects = () => {
                       </select>
                     </div>
 
-                    {/* Project Multi-Select Filter */}
-                    <MultiSelect
-                      label="Project"
-                      options={projects.map(project => ({ value: project.id, label: project.name }))}
-                      selectedValues={filters.selected_projects}
-                      onSelectionChange={(values) => setFilters({...filters, selected_projects: values})}
-                      placeholder="All Projects"
-                      searchPlaceholder="Filter projects..."
-                      getEmployeeCount={getProjectEmployeeCount}
-                    />
 
                     {/* Utilization Percentage Filter - Multi-select with Custom Range */}
                     <UtilizationPercentageFilter
@@ -1931,13 +1924,31 @@ const Projects = () => {
                       label="Customer"
                       options={customers.map(customer => ({ value: customer.id, label: customer.name }))}
                       selectedValues={filters.selected_customers}
-                      onSelectionChange={(values) => setFilters({...filters, selected_customers: values})}
+                      onSelectionChange={(values) => {
+                        // Clear project selections when customer selection changes
+                        setFilters({
+                          ...filters, 
+                          selected_customers: values,
+                          selected_projects: [] // Clear project selections
+                        })
+                      }}
                       placeholder="All Customers"
                       searchPlaceholder="Filter customers..."
                     />
                   </>
                 )}
                 
+                  {/* Project Multi-Select Filter */}
+                  <MultiSelect
+                      label="Project"
+                      options={getFilteredProjectsByCustomer().map(project => ({ value: project.id, label: project.name }))}
+                      selectedValues={filters.selected_projects}
+                      onSelectionChange={(values) => setFilters({...filters, selected_projects: values})}
+                      placeholder="All Projects"
+                      searchPlaceholder="Filter projects..."
+                      getEmployeeCount={getProjectEmployeeCount}
+                    />
+
                 {/* Analytics and forecast filters still go here... */}
 
                 {currentView === 'analytics' && (

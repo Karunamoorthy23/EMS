@@ -73,7 +73,7 @@ def create_customer():
             }), 400
         
         # Validate required fields
-        required_fields = ['name', 'email']
+        required_fields = ['name', 'email', 'customer_location', 'domain_account', 'account_manager_name', 'expiry_date']
         for field in required_fields:
             if not data.get(field):
                 return jsonify({
@@ -93,7 +93,11 @@ def create_customer():
         customer = Customer(
             name=data['name'],
             email=data['email'],
-            phone=data.get('phone'),
+            customer_location=data['customer_location'],
+            domain_account=data['domain_account'],
+            account_manager_name=data['account_manager_name'],
+            account_status=data.get('account_status', 'Planning'),
+            expiry_date=datetime.strptime(data['expiry_date'], '%Y-%m-%d').date() if data['expiry_date'] else None,
             description=data.get('description')
         )
         
@@ -141,8 +145,16 @@ def update_customer(customer_id):
                     'code': 'EMAIL_EXISTS'
                 }), 400
             customer.email = data['email']
-        if 'phone' in data:
-            customer.phone = data['phone']
+        if 'customer_location' in data:
+            customer.customer_location = data['customer_location']
+        if 'domain_account' in data:
+            customer.domain_account = data['domain_account']
+        if 'account_manager_name' in data:
+            customer.account_manager_name = data['account_manager_name']
+        if 'account_status' in data:
+            customer.account_status = data['account_status']
+        if 'expiry_date' in data:
+            customer.expiry_date = datetime.strptime(data['expiry_date'], '%Y-%m-%d').date() if data['expiry_date'] else None
         if 'description' in data:
             customer.description = data['description']
         
