@@ -6,7 +6,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 import logging
 import pandas as pd
 from middlewares.permission_middleware import require_permission
-from config.firestore_config import get_firestore_client, get_kras_collection
+from database.models import db, KRA, Department
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -18,21 +18,13 @@ kra_bp = Blueprint('kras', __name__)
 def get_kras():
     """Get all KRAs"""
     try:
-        kras_ref = get_kras_collection()
+        # Get all KRAs with department information
+        kras = db.session.query(KRA).join(Department).order_by(KRA.kra_title).all()
         
-        # Get all documents
-        docs = kras_ref.stream()
+        # Convert to dictionary format
+        kras_data = [kra.to_dict() for kra in kras]
         
-        kras = []
-        for doc in docs:
-            kra_data = doc.to_dict()
-            kra_data['id'] = doc.id
-            kras.append(kra_data)
-        
-        # Sort by title
-        kras.sort(key=lambda x: x.get('kraTitle', ''))
-        
-        return jsonify(kras), 200
+        return jsonify(kras_data), 200
         
     except Exception as e:
         logger.error(f"Error fetching KRAs: {e}")
@@ -46,8 +38,8 @@ def create_kra():
     try:
         data = request.get_json()
         
-        # Validate required fields
-        required_fields = ['kraTitle', 'department', 'role', 'impact']
+        # Validate required fields (using snake_case)
+        required_fields = ['kra_title', 'department_id', 'role', 'impact']
         for field in required_fields:
             if field not in data or not data[field]:
                 return jsonify({'error': f'Missing required field: {field}'}), 400
@@ -56,23 +48,35 @@ def create_kra():
         if data['impact'] not in ['Low', 'Medium', 'High']:
             return jsonify({'error': 'Impact must be Low, Medium, or High'}), 400
         
-        # Add timestamps
-        data['createdAt'] = datetime.utcnow()
-        data['updatedAt'] = datetime.utcnow()
-        data['createdBy'] = get_jwt_identity()
+        # Validate department exists
+        department = Department.query.get(data['department_id'])
+        if not department:
+            return jsonify({'error': 'Department not found'}), 400
         
-        # Save to Firestore
-        kras_ref = get_kras_collection()
-        doc_ref = kras_ref.add(data)
+        # Prepare details JSON
+        details = {
+            'description': data.get('description', ''),
+            'expectations': data.get('expectations', [])
+        }
         
-        # Get the created document
-        kra_id = doc_ref[1].id
-        created_kra = data.copy()
-        created_kra['id'] = kra_id
+        # Create new KRA (using snake_case)
+        new_kra = KRA(
+            kra_title=data['kra_title'],
+            department_id=data['department_id'],
+            role=data['role'],
+            impact=data['impact'],
+            details=details,
+            created_by=get_jwt_identity(),
+            updated_by=get_jwt_identity()
+        )
         
-        return jsonify(created_kra), 201
+        db.session.add(new_kra)
+        db.session.commit()
+        
+        return jsonify(new_kra.to_dict()), 201
         
     except Exception as e:
+        db.session.rollback()
         logger.error(f"Error creating KRA: {e}")
         return jsonify({'error': 'Failed to create KRA'}), 500
 
@@ -84,33 +88,50 @@ def update_kra(kra_id):
     try:
         data = request.get_json()
         
+        # Find the KRA
+        kra = KRA.query.get(kra_id)
+        if not kra:
+            return jsonify({'error': 'KRA not found'}), 404
+        
         # Validate impact value if provided
         if 'impact' in data and data['impact'] not in ['Low', 'Medium', 'High']:
             return jsonify({'error': 'Impact must be Low, Medium, or High'}), 400
         
-        # Add update timestamp
-        data['updatedAt'] = datetime.utcnow()
-        data['updatedBy'] = get_jwt_identity()
+        # Validate department if provided
+        if 'department_id' in data:
+            department = Department.query.get(data['department_id'])
+            if not department:
+                return jsonify({'error': 'Department not found'}), 400
         
-        # Update in Firestore
-        kras_ref = get_kras_collection()
-        doc_ref = kras_ref.document(kra_id)
+        # Update fields
+        if 'kra_title' in data:
+            kra.kra_title = data['kra_title']
+        if 'department_id' in data:
+            kra.department_id = data['department_id']
+        if 'role' in data:
+            kra.role = data['role']
+        if 'impact' in data:
+            kra.impact = data['impact']
         
-        # Check if document exists
-        if not doc_ref.get().exists:
-            return jsonify({'error': 'KRA not found'}), 404
+        # Update details if provided
+        if 'description' in data or 'expectations' in data:
+            current_details = kra.details or {}
+            if 'description' in data:
+                current_details['description'] = data['description']
+            if 'expectations' in data:
+                current_details['expectations'] = data['expectations']
+            kra.details = current_details
         
-        # Update the document
-        doc_ref.update(data)
+        # Update metadata
+        kra.updated_at = datetime.utcnow()
+        kra.updated_by = get_jwt_identity()
         
-        # Get the updated document
-        updated_doc = doc_ref.get()
-        updated_kra = updated_doc.to_dict()
-        updated_kra['id'] = kra_id
+        db.session.commit()
         
-        return jsonify(updated_kra), 200
+        return jsonify(kra.to_dict()), 200
         
     except Exception as e:
+        db.session.rollback()
         logger.error(f"Error updating KRA: {e}")
         return jsonify({'error': 'Failed to update KRA'}), 500
 
@@ -120,19 +141,19 @@ def update_kra(kra_id):
 def delete_kra(kra_id):
     """Delete a KRA"""
     try:
-        kras_ref = get_kras_collection()
-        doc_ref = kras_ref.document(kra_id)
-        
-        # Check if document exists
-        if not doc_ref.get().exists:
+        # Find the KRA
+        kra = KRA.query.get(kra_id)
+        if not kra:
             return jsonify({'error': 'KRA not found'}), 404
         
-        # Delete the document
-        doc_ref.delete()
+        # Delete the KRA
+        db.session.delete(kra)
+        db.session.commit()
         
         return jsonify({'message': 'KRA deleted successfully'}), 200
         
     except Exception as e:
+        db.session.rollback()
         logger.error(f"Error deleting KRA: {e}")
         return jsonify({'error': 'Failed to delete KRA'}), 500
 
@@ -202,18 +223,27 @@ def import_kras():
             imported_count = 0
             for kra_data in processed_data:
                 try:
-                    # Add timestamps
-                    kra_data['createdAt'] = datetime.utcnow()
-                    kra_data['updatedAt'] = datetime.utcnow()
-                    kra_data['createdBy'] = get_jwt_identity()
+                    # Create new KRA with SQLAlchemy
+                    new_kra = KRA(
+                        kra_title=kra_data['kra_title'],
+                        department_id=kra_data['department_id'],
+                        role=kra_data['role'],
+                        impact=kra_data['impact'],
+                        details={
+                            'description': kra_data.get('description', ''),
+                            'expectations': kra_data.get('expectations', [])
+                        },
+                        created_by=get_jwt_identity(),
+                        updated_by=get_jwt_identity()
+                    )
                     
-                    # Save to Firestore
-                    kras_ref = get_kras_collection()
-                    kras_ref.add(kra_data)
+                    db.session.add(new_kra)
+                    db.session.commit()
                     imported_count += 1
                 except Exception as e:
+                    db.session.rollback()
                     logger.error(f'Error importing KRA: {e}')
-                    validation_errors.append(f'Failed to import KRA: {kra_data.get("kraTitle", "Unknown")}')
+                    validation_errors.append(f'Failed to import KRA: {kra_data.get("kra_title", "Unknown")}')
             
             return jsonify({
                 'imported_count': imported_count,
@@ -245,8 +275,8 @@ def process_kra_excel_data(df):
     for index, row in df.iterrows():
         try:
             kra_data = {
-                'kraTitle': str(row['KRA Title']).strip() if pd.notna(row['KRA Title']) else '',
-                'department': str(row['Department']).strip() if pd.notna(row['Department']) else '',
+                'kra_title': str(row['KRA Title']).strip() if pd.notna(row['KRA Title']) else '',
+                'department_name': str(row['Department']).strip() if pd.notna(row['Department']) else '',
                 'role': str(row['Role']).strip() if pd.notna(row['Role']) else '',
                 'description': str(row['Description']).strip() if pd.notna(row['Description']) else '',
                 'impact': 'Low',  # Default value
@@ -254,10 +284,10 @@ def process_kra_excel_data(df):
             }
             
             # Validate required fields
-            if not kra_data['kraTitle']:
+            if not kra_data['kra_title']:
                 validation_errors.append(f'Row {index + 2}: KRA Title is required')
                 continue
-            if not kra_data['department']:
+            if not kra_data['department_name']:
                 validation_errors.append(f'Row {index + 2}: Department is required')
                 continue
             if not kra_data['role']:
@@ -266,6 +296,14 @@ def process_kra_excel_data(df):
             if not kra_data['description']:
                 validation_errors.append(f'Row {index + 2}: Description is required')
                 continue
+            
+            # Find department ID by name
+            department = Department.query.filter_by(department_name=kra_data['department_name']).first()
+            if not department:
+                validation_errors.append(f'Row {index + 2}: Department "{kra_data["department_name"]}" not found')
+                continue
+            
+            kra_data['department_id'] = department.department_id
             
             # Handle optional fields
             if 'Impact' in df.columns and pd.notna(row['Impact']):

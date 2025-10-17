@@ -3,6 +3,121 @@ import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 
 /**
+ * Custom hook for managing Department operations
+ * Provides CRUD operations and state management for Departments
+ */
+export const useDepartments = () => {
+  const [departments, setDepartments] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+
+  // Get authentication token
+  const getAuthToken = useCallback(() => {
+    const token = getCookie(TOKEN)
+    if (!token) {
+      throw new Error('No authentication token found')
+    }
+    return token
+  }, [])
+
+  // Make authenticated API request
+  const makeRequest = useCallback(async (url, options = {}) => {
+    const token = getAuthToken()
+    
+    const defaultOptions = {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        ...options.headers
+      }
+    }
+
+    const response = await fetch(`${getApiBaseUrl()}${url}`, {
+      ...defaultOptions,
+      ...options
+    })
+
+    if (!response.ok) {
+      // Try to get the error message from the response
+      let errorMessage = `API Error: ${response.status} ${response.statusText}`
+      try {
+        const errorData = await response.json()
+        if (errorData.error) {
+          errorMessage = errorData.error
+        }
+        console.error('API Error Response:', errorData)
+      } catch (e) {
+        console.error('Could not parse error response:', e)
+      }
+      throw new Error(errorMessage)
+    }
+
+    return response.json()
+  }, [getAuthToken])
+
+  // Fetch all departments
+  const fetchDepartments = useCallback(async () => {
+    try {
+      setLoading(true)
+      setError(null)
+      
+      const data = await makeRequest('/api/departments')
+      setDepartments(data.departments || [])
+      return data.departments || []
+    } catch (err) {
+      console.error('Error fetching departments:', err)
+      setError(err.message)
+      throw err
+    } finally {
+      setLoading(false)
+    }
+  }, [makeRequest])
+
+  // Create a new department
+  const createDepartment = useCallback(async (departmentData) => {
+    try {
+      setLoading(true)
+      setError(null)
+      
+      const newDepartment = await makeRequest('/api/departments', {
+        method: 'POST',
+        body: JSON.stringify(departmentData)
+      })
+      
+      setDepartments(prev => [...prev, newDepartment.department])
+      return { success: true, data: newDepartment.department }
+    } catch (err) {
+      console.error('Error creating department:', err)
+      setError(err.message)
+      return { success: false, error: err.message }
+    } finally {
+      setLoading(false)
+    }
+  }, [makeRequest])
+
+  // Clear error
+  const clearError = useCallback(() => {
+    setError(null)
+  }, [])
+
+  return {
+    // State
+    departments,
+    loading,
+    error,
+    
+    // Actions
+    fetchDepartments,
+    createDepartment,
+    clearError,
+    
+    // Computed
+    hasDepartments: departments.length > 0,
+    departmentsCount: departments.length
+  }
+}
+
+/**
  * Custom hook for managing KRA operations
  * Provides CRUD operations and state management for KRAs
  */
@@ -38,7 +153,18 @@ export const useKRAs = () => {
     })
 
     if (!response.ok) {
-      throw new Error(`API Error: ${response.status} ${response.statusText}`)
+      // Try to get the error message from the response
+      let errorMessage = `API Error: ${response.status} ${response.statusText}`
+      try {
+        const errorData = await response.json()
+        if (errorData.error) {
+          errorMessage = errorData.error
+        }
+        console.error('API Error Response:', errorData)
+      } catch (e) {
+        console.error('Could not parse error response:', e)
+      }
+      throw new Error(errorMessage)
     }
 
     return response.json()
@@ -69,6 +195,8 @@ export const useKRAs = () => {
     try {
       setLoading(true)
       setError(null)
+      
+      console.log('Creating KRA with data:', kraData)
       
       const newKRA = await makeRequest('/api/kras', {
         method: 'POST',

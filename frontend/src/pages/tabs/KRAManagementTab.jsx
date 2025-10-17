@@ -36,7 +36,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
   const filteredKRAs = useMemo(() => {
     return kras.filter(kra => {
       const matchesSearch = !searchTerm || 
-        kra.kraTitle.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        kra.kra_title.toLowerCase().includes(searchTerm.toLowerCase()) ||
         kra.description?.toLowerCase().includes(searchTerm.toLowerCase())
       
       const matchesDepartment = !filters.department || kra.department === filters.department
@@ -396,7 +396,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
                           </svg>
                         </button>
-                        <span className="text-blue-600 font-medium">{kra.kraTitle}</span>
+                        <span className="text-blue-600 font-medium">{kra.kra_title}</span>
                       </div>
                     </td>
                     <td className="py-3 px-4 text-slate-700">{kra.department}</td>
