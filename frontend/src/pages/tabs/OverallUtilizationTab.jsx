@@ -1302,7 +1302,7 @@ const OverallUtilizationTab = memo(({
           {/* View Type Toggle and Navigation */}
           <div className="flex items-center gap-4">
             {/* Custom Selection Button */}
-            {hasPermission('utilization-employees-select') && (
+            
               <button
                 onClick={() => {
                   setEmployeeSearchTerm('')
@@ -1324,7 +1324,7 @@ const OverallUtilizationTab = memo(({
                   </span>
                 )}
               </button>
-            )}
+            
 
             <div className="flex bg-slate-100 rounded-lg p-1">
               {['month', 'quarter'].map((type) => (

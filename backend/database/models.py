@@ -608,6 +608,50 @@ class SavedFilterValue(db.Model):
 
 
 # =============================================
+# KRA MODELS
+# =============================================
+
+class KRA(db.Model):
+    __tablename__ = 'kras'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    kra_title = db.Column(db.String(255), nullable=False)
+    department_id = db.Column(db.Integer, db.ForeignKey('departments.department_id'), nullable=False)
+    role = db.Column(db.String(255), nullable=False)
+    impact = db.Column(db.String(20), nullable=False)
+    details = db.Column(db.JSON, nullable=True)  # JSONB for description and expectations
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_by = db.Column(db.String(255), nullable=True)
+    updated_by = db.Column(db.String(255), nullable=True)
+    
+    # Relationships
+    department = db.relationship('Department', foreign_keys=[department_id], backref='kras')
+    
+    # Constraints
+    __table_args__ = (
+        db.CheckConstraint("impact IN ('Low', 'Medium', 'High')", name='chk_kra_impact'),
+    )
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'kra_title': self.kra_title,
+            'department_id': self.department_id,
+            'department': self.department.department_name if self.department else None,
+            'role': self.role,
+            'impact': self.impact,
+            'description': self.details.get('description') if self.details else None,
+            'expectations': self.details.get('expectations') if self.details else [],
+            'details': self.details,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'created_by': self.created_by,
+            'updated_by': self.updated_by
+        }
+
+
+# =============================================
 # RBAC MODELS
 # =============================================
 
