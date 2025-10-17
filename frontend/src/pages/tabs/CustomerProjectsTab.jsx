@@ -32,7 +32,43 @@ const animationStyles = `
   .tab-content.loaded {
     opacity: 1;
   }
+  
+  /* Custom scrollbar styles for MultiSelect dropdowns */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: #f1f5f9;
+    border-radius: 3px;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 3px;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+  }
+  
+  .scrollbar-thumb-gray-300::-webkit-scrollbar-thumb {
+    background: #d1d5db;
+  }
+  
+  .scrollbar-track-gray-100::-webkit-scrollbar-track {
+    background: #f3f4f6;
+  }
+  
+  .hover\\:scrollbar-thumb-gray-400:hover::-webkit-scrollbar-thumb {
+    background: #9ca3af;
+  }
 `
+
 
 // Customer Project Creation/Edit Modal
 const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCustomer, isCreating, isUpdating }) => {
@@ -384,7 +420,8 @@ const CustomerProjectsTab = ({
   loading, 
   error, 
   isAuthenticated,
-  fetchProjects 
+  fetchProjects,
+  filters
 }) => {
   const { hasPermission } = usePermissions()
   const [searchTerm, setSearchTerm] = useState('')
@@ -396,6 +433,7 @@ const CustomerProjectsTab = ({
   const [isUpdating, setIsUpdating] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [expandedCustomers, setExpandedCustomers] = useState(new Set())
+  
 
   // Set allProjects from projects prop
   useEffect(() => {
@@ -565,7 +603,7 @@ const CustomerProjectsTab = ({
     })
   }
 
-  // Filter customers based on search
+  // Filter customers based on search and filters
   const filteredCustomers = useMemo(() => {
     // Filter customers (all customers are customer projects)
     let filtered = customers || []
@@ -584,8 +622,22 @@ const CustomerProjectsTab = ({
       )
     }
 
+    // Customer name filter (multi-select)
+    if (filters && filters.selected_customers && filters.selected_customers.length > 0) {
+      filtered = filtered.filter(customer => 
+        filters.selected_customers.includes(customer.id)
+      )
+    }
+
+    // Account status filter
+    if (filters && filters.account_status) {
+      filtered = filtered.filter(customer => 
+        customer.account_status === filters.account_status
+      )
+    }
+
     return filtered
-  }, [customers, searchTerm])
+  }, [customers, searchTerm, filters])
 
   // Memoize customer statistics
   const customerStats = useMemo(() => {

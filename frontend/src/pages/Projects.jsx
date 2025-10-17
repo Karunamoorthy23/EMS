@@ -804,6 +804,8 @@ const Projects = () => {
     selected_practices_utilization: [],
     // Customer filter for utilization view
     selected_customers: [],
+    // Customer projects filters
+    account_status: '',
     // Week-based filter for utilization view (multi-select)
     selected_weeks: [] // empty array means "ALL weeks", otherwise contains array of { start, end, label }
   })
@@ -1159,7 +1161,7 @@ const Projects = () => {
           <AllocationAnalysisTab {...commonProps} />
         </div>
         <div style={{ display: currentView === 'customer-projects' ? 'block' : 'none' }}>
-          <CustomerProjectsTab {...commonProps} />
+          <CustomerProjectsTab {...commonProps} filters={filters} />
         </div>
       </>
     )
@@ -2030,6 +2032,36 @@ const Projects = () => {
                           .map(type => (
                             <option key={type} value={type}>{type}</option>
                           ))}
+                      </select>
+                    </div>
+                  </>
+                )}
+
+                {currentView === 'customer-projects' && (
+                  <>
+                    {/* Customer Name Multi-Select Filter */}
+                    <MultiSelect
+                      label="Customer Name"
+                      options={customers.map(customer => ({ value: customer.id, label: customer.name }))}
+                      selectedValues={filters.selected_customers}
+                      onSelectionChange={(values) => setFilters({...filters, selected_customers: values})}
+                      placeholder="All Customers"
+                      searchPlaceholder="Filter customers..."
+                    />
+
+                    {/* Account Status Filter */}
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Status</label>
+                      <select 
+                        value={filters.account_status}
+                        onChange={(e) => setFilters({...filters, account_status: e.target.value})}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">All Status</option>
+                        <option value="Planning">Planning</option>
+                        <option value="Active">Active</option>
+                        <option value="Completed">Completed</option>
+                        <option value="Onhold">Onhold</option>
                       </select>
                     </div>
                   </>
