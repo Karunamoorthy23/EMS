@@ -31,6 +31,9 @@ class Config:
     # Google OAuth settings
     GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID')
     
+    # AI/LLM settings
+    GEMINI_API_KEY = os.getenv('GEMINI_API_KEY')
+    
     # Domain settings
     ALLOWED_DOMAIN = os.getenv('ALLOWED_DOMAIN', '@squareshift.co')
     

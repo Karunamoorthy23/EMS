@@ -111,7 +111,6 @@ export class SSOAuthService {
    * @returns {Promise<object>} - Authentication result
    */
   static async handleGoogleSSOSuccess(googleResponse) {
-    debugger
     try {
       const payload = parseJwt(googleResponse.credential);
 
