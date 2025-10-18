@@ -4,6 +4,7 @@ import ResourceAllocationMatrix from '../components/ResourceAllocationMatrix.jsx
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import SavedFiltersManager from '../components/SavedFiltersManager.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
+import { usePermissions } from '../context/PermissionContext.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 
@@ -770,6 +771,7 @@ const WeekFilter = ({ selectedWeeks, onWeekChange, currentDate, viewType = 'mont
 
 const Projects = () => {
   const { isAuthenticated } = useAuth()
+  const { hasPermission } = usePermissions()
   const [currentView, setCurrentView] = useState('projects') // 'projects', 'utilization', 'matrix', 'forecast', 'analytics', 'customer-projects'
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
@@ -1093,6 +1095,25 @@ const Projects = () => {
     }
   }, [isAuthenticated, fetchAllData])
 
+  // Set default tab based on permissions
+  useEffect(() => {
+    if (hasPermission) {
+      if (hasPermission('view-account-dashboard')) {
+        setCurrentView('customer-projects')
+      } else if (hasPermission('view-project-dashboard')) {
+        setCurrentView('projects')
+      } else if (hasPermission('view-allocations-dashboard')) {
+        setCurrentView('utilization')
+      } else if (hasPermission('view-this-week-dashboard')) {
+        setCurrentView('matrix')
+      } else if (hasPermission('view-six-weeks-dashboard')) {
+        setCurrentView('forecast')
+      } else if (hasPermission('view-allocation-analysis-dashboard')) {
+        setCurrentView('analytics')
+      }
+    }
+  }, [hasPermission])
+
   // Memoize budget calculations to prevent unnecessary recalculations
   const budgetStats = useMemo(() => {
     const totalBudget = projects.reduce((sum, project) => {
@@ -1212,16 +1233,20 @@ const Projects = () => {
   const renderTabContent = () => {
     return (
       <>
-        <div style={{ display: currentView === 'projects' ? 'block' : 'none' }}>
-          <ProjectsTab {...commonProps} />
-        </div>
-        <div style={{ display: currentView === 'utilization' ? 'block' : 'none' }}>
-          <OverallUtilizationTab 
-            {...commonProps}
-            onViewChange={setUtilizationViewState}
-          />
-        </div>
-        <div style={{ display: currentView === 'matrix' ? 'block' : 'none' }}>
+        {currentView === 'projects' && hasPermission('view-project-dashboard') && (
+          <div>
+            <ProjectsTab {...commonProps} />
+          </div>
+        )}
+        {currentView === 'utilization' && hasPermission('view-allocations-dashboard') && (
+          <div>
+            <OverallUtilizationTab 
+              {...commonProps}
+              onViewChange={setUtilizationViewState}
+            />
+          </div>
+        )}
+        {currentView === 'matrix' && hasPermission('view-this-week-dashboard') && (
           <div className="p-6">
             <ResourceAllocationMatrix 
               employees={employees}
@@ -1231,16 +1256,22 @@ const Projects = () => {
               filters={filters}
             />
           </div>
-        </div>
-        <div style={{ display: currentView === 'forecast' ? 'block' : 'none' }}>
-          <SixWeekForecastTab {...commonProps} />
-        </div>
-        <div style={{ display: currentView === 'analytics' ? 'block' : 'none' }}>
-          <AllocationAnalysisTab {...commonProps} />
-        </div>
-        <div style={{ display: currentView === 'customer-projects' ? 'block' : 'none' }}>
-          <CustomerProjectsTab {...commonProps} filters={filters} />
-        </div>
+        )}
+        {currentView === 'forecast' && hasPermission('view-six-weeks-dashboard') && (
+          <div>
+            <SixWeekForecastTab {...commonProps} />
+          </div>
+        )}
+        {currentView === 'analytics' && hasPermission('view-allocation-analysis-dashboard') && (
+          <div>
+            <AllocationAnalysisTab {...commonProps} />
+          </div>
+        )}
+        {currentView === 'customer-projects' && hasPermission('view-account-dashboard') && (
+          <div>
+            <CustomerProjectsTab {...commonProps} filters={filters} />
+          </div>
+        )}
       </>
     )
   }
@@ -1329,96 +1360,128 @@ const Projects = () => {
         {/* Navigation Tabs */}
         <div className="flex space-x-1 mb-8 bg-slate-100 p-1 rounded-lg">
           {/* Customer Projects Tab */}
-          <button
-            onClick={() => handleTabSwitch('customer-projects')}
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
-              currentView === 'customer-projects'
-                ? 'bg-white text-blue-600 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
-            }`}
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
-            </svg>
-            Accounts
-          </button>
+          {hasPermission('view-account-dashboard') && (
+            <button
+              onClick={() => handleTabSwitch('customer-projects')}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+                currentView === 'customer-projects'
+                  ? 'bg-white text-blue-600 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+              </svg>
+              Accounts
+            </button>
+          )}
           {/* Projects Tab */}
-          <button
-            onClick={() => handleTabSwitch('projects')}
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
-              currentView === 'projects'
-                ? 'bg-white text-blue-600 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
-            }`}
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
-            </svg>
-            Projects
-          </button>
+          {hasPermission('view-project-dashboard') && (
+            <button
+              onClick={() => handleTabSwitch('projects')}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+                currentView === 'projects'
+                  ? 'bg-white text-blue-600 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
+              </svg>
+              Projects
+            </button>
+          )}
 
           {/* Utilization Forecast Tab */}
-          <button
-            onClick={() => handleTabSwitch('utilization')}
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
-              currentView === 'utilization'
-                ? 'bg-white text-blue-600 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
-            }`}
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
-            </svg>
-            Allocations
-          </button>
+          {hasPermission('view-allocations-dashboard') && (
+            <button
+              onClick={() => handleTabSwitch('utilization')}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+                currentView === 'utilization'
+                  ? 'bg-white text-blue-600 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+              </svg>
+              Allocations
+            </button>
+          )}
 
           {/* Current Allocations Tab */}
-          <button
-            onClick={() => handleTabSwitch('matrix')}
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
-              currentView === 'matrix'
-                ? 'bg-white text-blue-600 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
-            }`}
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
-            </svg>
-            This Week
-          </button>
+          {hasPermission('view-this-week-dashboard') && (
+            <button
+              onClick={() => handleTabSwitch('matrix')}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+                currentView === 'matrix'
+                  ? 'bg-white text-blue-600 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
+              </svg>
+              This Week
+            </button>
+          )}
 
           {/* 6-week View Tab */}
-          <button
-            onClick={() => handleTabSwitch('forecast')}
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
-              currentView === 'forecast'
-                ? 'bg-white text-blue-600 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
-            }`}
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-            </svg>
-            6-weeks
-          </button>
+          {hasPermission('view-six-weeks-dashboard') && (
+            <button
+              onClick={() => handleTabSwitch('forecast')}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+                currentView === 'forecast'
+                  ? 'bg-white text-blue-600 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+              </svg>
+              6-weeks
+            </button>
+          )}
 
           {/* Allocation Analysis(TBD) Tab */}
-          <button
-            onClick={() => handleTabSwitch('analytics')}
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
-              currentView === 'analytics'
-                ? 'bg-white text-blue-600 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
-            }`}
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 8v8m-4-5v5m-4-2v2m-2 4h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-            </svg>
-            Allocation Analysis(TBD)
-          </button>
+          {hasPermission('view-allocation-analysis-dashboard') && (
+            <button
+              onClick={() => handleTabSwitch('analytics')}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+                currentView === 'analytics'
+                  ? 'bg-white text-blue-600 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 8v8m-4-5v5m-4-2v2m-2 4h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+              </svg>
+              Allocation Analysis(TBD)
+            </button>
+          )}
         </div>
 
+        {/* No permissions message */}
+        {!hasPermission('view-account-dashboard') && 
+         !hasPermission('view-project-dashboard') && 
+         !hasPermission('view-allocations-dashboard') && 
+         !hasPermission('view-this-week-dashboard') && 
+         !hasPermission('view-six-weeks-dashboard') && 
+         !hasPermission('view-allocation-analysis-dashboard') && (
+          <div className="text-center py-12">
+            <div className="mx-auto w-24 h-24 bg-slate-100 rounded-full flex items-center justify-center mb-4">
+              <svg className="w-12 h-12 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+              </svg>
+            </div>
+            <h3 className="text-lg font-medium text-slate-900 mb-2">Access Restricted</h3>
+            <p className="text-slate-500">You don't have permission to access any of the Projects & Allocations features.</p>
+            <p className="text-sm text-slate-400 mt-2">Please contact your administrator for access.</p>
+          </div>
+        )}
+
         {/* Dynamic Content Section */}
+        {hasPermission('view-filter-container') && (
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
           {/* Dynamic Header Panel */}
           <div className="px-6 py-4 border-b border-slate-200">
@@ -1446,33 +1509,33 @@ const Projects = () => {
                 </div>
                 
                 {/* Filter Button */}
-                    <button
-                  onClick={() => setShowFilters(!showFilters)}
-                  className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
-                    showFilters || Object.values(filters).some(filter => 
-                      Array.isArray(filter) ? filter.length > 0 : filter !== ''
-                    )
-                          ? 'bg-blue-600 text-white border-blue-600'
-                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                      }`}
-                    >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
-                  </svg>
-                  Filters
-                  {/* {Object.values(filters).filter(filter => 
-                    Array.isArray(filter) ? filter.length > 0 : filter !== ''
-                  ).length > 0 && (
-                    <span className="bg-white text-blue-600 px-2 py-0.5 rounded-full text-xs font-bold">
-                      {Object.values(filters).filter(filter => 
+                  <button
+                    onClick={() => setShowFilters(!showFilters)}
+                    className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
+                      showFilters || Object.values(filters).some(filter => 
                         Array.isArray(filter) ? filter.length > 0 : filter !== ''
-                      ).length}
-                    </span>
-                  )} */}
-                  <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
-                  </svg>
-                    </button>
+                      )
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+                    </svg>
+                    Filters
+                    {/* {Object.values(filters).filter(filter => 
+                      Array.isArray(filter) ? filter.length > 0 : filter !== ''
+                    ).length > 0 && (
+                      <span className="bg-white text-blue-600 px-2 py-0.5 rounded-full text-xs font-bold">
+                        {Object.values(filters).filter(filter => 
+                          Array.isArray(filter) ? filter.length > 0 : filter !== ''
+                        ).length}
+                      </span>
+                    )} */}
+                    <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                  </button>
 
                 {/* Custom Filters Pills - Only show for utilization view */}
                 {currentView === 'utilization' && (
@@ -1665,7 +1728,7 @@ const Projects = () => {
           </div>
 
           {/* Expandable Filters Panel */}
-          {showFilters && (
+          {showFilters && hasPermission('view-filter-container') && (
             <div className="px-6 py-4 border-b border-slate-200 bg-slate-50 animate-fade-in">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-sm font-semibold text-slate-900">Filter Options</h3>
@@ -2211,6 +2274,8 @@ const Projects = () => {
             {renderTabContent()}
           </div>
                 </div>
+                )}
+                {/* permission denied message */}
             </div>
     </div>
   )
