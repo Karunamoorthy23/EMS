@@ -5,12 +5,12 @@ import { usePermissions } from '../context/PermissionContext.jsx'
 import Header from '../components/Header.jsx'
 import BulkImport from '../components/BulkImport.jsx'
 
-const EmployeeDirectory = ({ 
-  embedded = false, 
-  projects = [], 
-  weeklyAllocations = [], 
-  allocationLoading = false, 
-  allocationError = null 
+const EmployeeDirectory = ({
+  embedded = false,
+  projects = [],
+  weeklyAllocations = [],
+  allocationLoading = false,
+  allocationError = null
 }) => {
   const { searchEmployees, getAllEmployees, loading, deleteEmployee, updateEmployee, refreshEmployees } = useEmployees()
   const { hasPermission } = usePermissions()
@@ -37,7 +37,7 @@ const EmployeeDirectory = ({
   const [expandedRows, setExpandedRows] = useState(new Set())
 
   const allEmployees = getAllEmployees()
-  
+
   // Get current week date range
   const getCurrentWeekRange = () => {
     const today = new Date()
@@ -45,7 +45,7 @@ const EmployeeDirectory = ({
     currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
     const currentWeekEnd = new Date(currentWeekStart)
     currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
-    
+
     return {
       start: currentWeekStart,
       end: currentWeekEnd
@@ -59,14 +59,14 @@ const EmployeeDirectory = ({
     }
 
     const weekRange = getCurrentWeekRange()
-    
+
     // Check if allocation overlaps with current week
     const isAllocationInCurrentWeek = (allocation) => {
       if (!allocation.start_date || !allocation.end_date) return false
-      
+
       const allocationStart = new Date(allocation.start_date)
       const allocationEnd = new Date(allocation.end_date)
-      
+
       return allocationStart <= weekRange.end && allocationEnd >= weekRange.start
     }
 
@@ -87,10 +87,10 @@ const EmployeeDirectory = ({
     // Process each employee (matching AllocationAnalysis approach)
     allEmployees.forEach(employee => {
       const allocations = employeeAllocations[employee.id] || []
-      
+
       if (allocations.length > 0) {
         employeesWithAllocations++
-        
+
         // Calculate total allocation for this employee
         const totalAllocation = allocations.reduce((sum, alloc) => {
           return sum + (alloc.allocation_percentage || 0)
@@ -107,24 +107,24 @@ const EmployeeDirectory = ({
   // Check if allocation overlaps with current week
   const isAllocationInCurrentWeek = (allocation) => {
     if (!allocation.start_date || !allocation.end_date) return false
-    
+
     const weekRange = getCurrentWeekRange()
     const allocationStart = new Date(allocation.start_date)
     const allocationEnd = new Date(allocation.end_date)
-    
+
     return allocationStart <= weekRange.end && allocationEnd >= weekRange.start
   }
 
   // Get current week projects for an employee
   const getEmployeeCurrentProjects = (employeeId) => {
     if (!weeklyAllocations || !Array.isArray(weeklyAllocations)) return []
-    
+
     const employeeAllocations = weeklyAllocations.filter(
-      alloc => alloc.employee_id === employeeId && 
-                alloc.status === 'Active' &&
-                isAllocationInCurrentWeek(alloc)
+      alloc => alloc.employee_id === employeeId &&
+        alloc.status === 'Active' &&
+        isAllocationInCurrentWeek(alloc)
     )
-    
+
     // Get unique projects with their allocation percentages
     const projectMap = new Map()
     employeeAllocations.forEach(allocation => {
@@ -142,28 +142,28 @@ const EmployeeDirectory = ({
         }
       }
     })
-    
+
     return Array.from(projectMap.values())
   }
-  
+
   // Handle navigation state messages
   useEffect(() => {
     if (location.state?.message) {
       setSuccessMessage(location.state.message)
-      
+
       // Refresh employee data when returning from edit page
       if (refreshEmployees) {
         refreshEmployees()
       }
-      
+
       // Clear the message after 5 seconds
       const timer = setTimeout(() => {
         setSuccessMessage('')
       }, 5000)
-      
+
       // Clear the location state to prevent message from showing again on refresh
       navigate(location.pathname, { replace: true, state: {} })
-      
+
       return () => clearTimeout(timer)
     }
   }, [location.state, navigate, location.pathname, refreshEmployees])
@@ -174,11 +174,11 @@ const EmployeeDirectory = ({
       const timer = setTimeout(() => {
         setSuccessMessage('')
       }, 5000)
-      
+
       return () => clearTimeout(timer)
     }
   }, [successMessage])
-  
+
   // Get unique values for filter dropdowns
   const uniqueDepartments = [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))]
   const uniqueLocations = [...new Set(allEmployees.map(emp => emp.city || emp.location).filter(Boolean))]
@@ -198,11 +198,11 @@ const EmployeeDirectory = ({
       // Apply project filter if specified
       if (filters.project && projects && weeklyAllocations) {
         const projectId = parseInt(filters.project)
-        const projectAllocations = weeklyAllocations.filter(alloc => 
+        const projectAllocations = weeklyAllocations.filter(alloc =>
           alloc.project_id === projectId && alloc.status === 'Active'
         )
         const employeeIdsInProject = new Set(projectAllocations.map(alloc => alloc.employee_id))
-        
+
         filtered = filtered.filter(emp => {
           const empId = emp.id || emp.employee_id || emp.employeeId
           return employeeIdsInProject.has(parseInt(empId))
@@ -214,7 +214,7 @@ const EmployeeDirectory = ({
         filtered.sort((a, b) => {
           try {
             let aValue, bValue
-            
+
             if (sortConfig.key === 'name') {
               aValue = `${a.first_name || a.firstName || ''} ${a.last_name || a.lastName || ''}`.trim()
               bValue = `${b.first_name || b.firstName || ''} ${b.last_name || b.lastName || ''}`.trim()
@@ -231,14 +231,14 @@ const EmployeeDirectory = ({
               aValue = a[sortConfig.key] || ''
               bValue = b[sortConfig.key] || ''
             }
-            
+
             // Handle numeric values
             if (sortConfig.key === 'total_experience') {
               const aNum = typeof aValue === 'string' ? parseFloat(aValue) || 0 : aValue
               const bNum = typeof bValue === 'string' ? parseFloat(bValue) || 0 : bValue
               return sortConfig.direction === 'asc' ? aNum - bNum : bNum - aNum
             }
-            
+
             // Handle string values
             if (aValue < bValue) {
               return sortConfig.direction === 'asc' ? -1 : 1
@@ -278,12 +278,12 @@ const EmployeeDirectory = ({
   // Get all active projects for an employee (for export purposes)
   const getEmployeeAllActiveProjects = (employeeId) => {
     if (!weeklyAllocations || !Array.isArray(weeklyAllocations)) return []
-    
+
     const employeeAllocations = weeklyAllocations.filter(
-      alloc => alloc.employee_id === employeeId && 
-                alloc.status === 'Active'
+      alloc => alloc.employee_id === employeeId &&
+        alloc.status === 'Active'
     )
-    
+
     // Get unique projects with their allocation percentages
     const projectMap = new Map()
     employeeAllocations.forEach(allocation => {
@@ -301,7 +301,7 @@ const EmployeeDirectory = ({
         }
       }
     })
-    
+
     return Array.from(projectMap.values())
   }
 
@@ -312,17 +312,17 @@ const EmployeeDirectory = ({
       projects: projects?.length || 0,
       employees: filteredAndSortedEmployees?.length || 0
     })
-    
+
     const exportData = filteredAndSortedEmployees.map(employee => {
       // Get all active projects for this employee (not just current week)
       const activeProjects = getEmployeeAllActiveProjects(employee.id)
       const projectNames = activeProjects.map(p => p.name).join('; ')
-      
+
       console.log(`Employee ${employee.id} (${employee.first_name} ${employee.last_name}):`, {
         activeProjects: activeProjects.length,
         projectNames: projectNames || 'No projects'
       })
-      
+
       return {
         'Employee ID': employee.employee_id || employee.employeeId || employee.id,
         'Name': `${employee.first_name || employee.firstName || ''} ${employee.last_name || employee.lastName || ''}`.trim(),
@@ -360,16 +360,16 @@ const EmployeeDirectory = ({
   // Helper function to convert months to years for display
   const formatExperience = (experience) => {
     if (!experience || experience === 0) return 'N/A'
-    
+
     // Handle string format like "5 years"
     if (typeof experience === 'string') {
       return experience
     }
-    
+
     // Handle numeric format
     const value = Number(experience)
     if (isNaN(value)) return 'N/A'
-    
+
     // If value is less than 1.0, treat as months (multiply by 100)
     if (value < 1.0) {
       const months = Math.round(value * 100)
@@ -377,7 +377,7 @@ const EmployeeDirectory = ({
     } else {
       // If value is 1.0 or above, treat as years
       const formatted = value.toFixed(2)
-      
+
       // Handle specific formatting rules
       if (formatted.endsWith('.00')) {
         // 2.00 → 2 years
@@ -485,7 +485,7 @@ const EmployeeDirectory = ({
     console.log('Saving employee changes:', backendData)
     const result = await updateEmployee(selectedEmployee.id, backendData)
     console.log('Save result:', result)
-    
+
     if (result.success) {
       setIsEditing(false)
       // Update the selected employee with new data
@@ -527,7 +527,7 @@ const EmployeeDirectory = ({
         // Ensure we have the correct employee ID format
         const idToDelete = employeeId || selectedEmployee?.id || selectedEmployee?.employee_id || selectedEmployee?.employeeId
         console.log('Deleting employee with ID:', idToDelete)
-        
+
         const result = await deleteEmployee(idToDelete)
         if (result.success) {
           setShowEmployeeModal(false)
@@ -553,15 +553,14 @@ const EmployeeDirectory = ({
   }
 
   const SortIcon = ({ column }) => (
-    <svg 
-      className={`w-4 h-4 transition-transform duration-200 ${
-        sortConfig.key === column && sortConfig.direction === 'desc' ? 'rotate-180' : ''
-      } ${sortConfig.key === column ? 'text-blue-600' : 'text-slate-400'}`}
-      fill="none" 
-      stroke="currentColor" 
+    <svg
+      className={`w-4 h-4 transition-transform duration-200 ${sortConfig.key === column && sortConfig.direction === 'desc' ? 'rotate-180' : ''
+        } ${sortConfig.key === column ? 'text-blue-600' : 'text-slate-400'}`}
+      fill="none"
+      stroke="currentColor"
       viewBox="0 0 24 24"
     >
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16V4m0 0L3 8m4-4l4 4"/>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16V4m0 0L3 8m4-4l4 4" />
     </svg>
   )
 
@@ -580,23 +579,23 @@ const EmployeeDirectory = ({
     <div className="flex items-center justify-center py-12">
       <div className="text-center">
         <svg className="mx-auto h-12 w-12 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
         </svg>
         <h3 className="mt-2 text-sm font-medium text-slate-900">No employees found</h3>
         <p className="mt-1 text-sm text-slate-500">
-          {searchTerm || Object.values(filters).some(f => f !== '') 
-            ? 'Try adjusting your search or filters.' 
+          {searchTerm || Object.values(filters).some(f => f !== '')
+            ? 'Try adjusting your search or filters.'
             : 'Get started by adding your first employee.'
           }
         </p>
         {!searchTerm && !Object.values(filters).some(f => f !== '') && (
           <div className="mt-6">
-            <Link 
-              to="/employee/create" 
+            <Link
+              to="/employee/create"
               className="btn-primary"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
               </svg>
               Add Employee
             </Link>
@@ -609,7 +608,7 @@ const EmployeeDirectory = ({
   return (
     <div className={embedded ? "" : "min-h-screen bg-slate-100 font-sans"}>
       {!embedded && <Header />}
-      
+
       <main className={embedded ? "" : "max-w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8"}>
         {!embedded && (
           <div className="mb-8 animate-fade-in">
@@ -617,15 +616,17 @@ const EmployeeDirectory = ({
             <p className="page-subtitle">Manage and search your organization's workforce</p>
           </div>
         )}
-        
-        {/* Success Message */}
+
+    {hasPermission('view-workforce') && (
+      <>
+          {/* Success Message */ }
         {successMessage && (
           <div className="mb-6 animate-slide-in">
             <div className="bg-green-50 border border-green-200 rounded-lg p-4 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">
                   <svg className="w-3 h-3 text-green-600" fill="currentColor" viewBox="0 0 24 24">
-                    <path fillRule="evenodd" d="M19.916 4.626a.75.75 0 01.208 1.04l-9 13.5a.75.75 0 01-1.154.114l-6-6a.75.75 0 011.06-1.06l5.353 5.353 8.493-12.739a.75.75 0 011.04-.208z" clipRule="evenodd"/>
+                    <path fillRule="evenodd" d="M19.916 4.626a.75.75 0 01.208 1.04l-9 13.5a.75.75 0 01-1.154.114l-6-6a.75.75 0 011.06-1.06l5.353 5.353 8.493-12.739a.75.75 0 011.04-.208z" clipRule="evenodd" />
                   </svg>
                 </div>
                 <p className="text-green-800 font-medium">{successMessage}</p>
@@ -636,7 +637,7 @@ const EmployeeDirectory = ({
                 title="Close message"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             </div>
@@ -654,7 +655,7 @@ const EmployeeDirectory = ({
               </div>
               <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
                 <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                 </svg>
               </div>
             </div>
@@ -669,7 +670,7 @@ const EmployeeDirectory = ({
               </div>
               <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
                 <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
                 </svg>
               </div>
             </div>
@@ -692,13 +693,13 @@ const EmployeeDirectory = ({
               </div>
               <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
                 <svg className="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
                 </svg>
               </div>
             </div>
           </div>
         </div>
-
+        
         <div className="card p-6 animate-slide-in">
           {/* Enhanced Search Bar */}
           <div className="mb-6">
@@ -707,14 +708,14 @@ const EmployeeDirectory = ({
               <div className="relative max-w-md">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                   <svg className="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                   </svg>
                 </div>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search employees..." 
+                  placeholder="Search employees..."
                   className="input-field pl-10 text-sm py-2 shadow-sm w-96"
                 />
                 {searchTerm && (
@@ -723,25 +724,24 @@ const EmployeeDirectory = ({
                     className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition-colors"
                   >
                     <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
                     </svg>
                   </button>
                 )}
               </div>
-              
+
               {/* Action Buttons - Aligned to the right */}
               <div className="flex gap-2">
                 {/* Filters Button */}
                 <button
                   onClick={() => setShowFilters(!showFilters)}
-                  className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
-                    showFilters || activeFiltersCount > 0
+                  className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${showFilters || activeFiltersCount > 0
                       ? 'bg-blue-600 text-white border-blue-600'
                       : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
                   </svg>
                   Filters
                   {/* {activeFiltersCount > 0 && (
@@ -750,17 +750,17 @@ const EmployeeDirectory = ({
                     </span>
                   )} */}
                   <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
                   </svg>
                 </button>
-                
+
                 {hasPermission('workforce-employees-add') && (
-                  <Link 
-                    to="/employee/create" 
+                  <Link
+                    to="/employee/create"
                     className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                     </svg>
                     Add Employee
                   </Link>
@@ -771,7 +771,7 @@ const EmployeeDirectory = ({
                     className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6"/>
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6" />
                     </svg>
                     Import
                   </button>
@@ -782,7 +782,7 @@ const EmployeeDirectory = ({
                     className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                     </svg>
                     Export
                   </button>
@@ -800,18 +800,18 @@ const EmployeeDirectory = ({
                     className="text-slate-400 hover:text-slate-600 transition-colors"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
                     </svg>
                   </button>
                 </div>
-                
+
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                   {/* Department Filter */}
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">Department</label>
-                    <select 
+                    <select
                       value={filters.department}
-                      onChange={(e) => setFilters({...filters, department: e.target.value})}
+                      onChange={(e) => setFilters({ ...filters, department: e.target.value })}
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
                       <option value="">All Departments</option>
@@ -820,13 +820,13 @@ const EmployeeDirectory = ({
                       ))}
                     </select>
                   </div>
-                  
+
                   {/* Location Filter */}
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">Location</label>
-                    <select 
+                    <select
                       value={filters.location}
-                      onChange={(e) => setFilters({...filters, location: e.target.value})}
+                      onChange={(e) => setFilters({ ...filters, location: e.target.value })}
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
                       <option value="">All Locations</option>
@@ -835,13 +835,13 @@ const EmployeeDirectory = ({
                       ))}
                     </select>
                   </div>
-                  
+
                   {/* Role Filter */}
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">Role</label>
-                    <select 
+                    <select
                       value={filters.role}
-                      onChange={(e) => setFilters({...filters, role: e.target.value})}
+                      onChange={(e) => setFilters({ ...filters, role: e.target.value })}
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
                       <option value="">All Roles</option>
@@ -850,13 +850,13 @@ const EmployeeDirectory = ({
                       ))}
                     </select>
                   </div>
-                  
+
                   {/* Status Filter */}
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">Status</label>
-                    <select 
+                    <select
                       value={filters.status}
-                      onChange={(e) => setFilters({...filters, status: e.target.value})}
+                      onChange={(e) => setFilters({ ...filters, status: e.target.value })}
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
                       <option value="">All Status</option>
@@ -866,13 +866,13 @@ const EmployeeDirectory = ({
                       <option value="Terminated">Terminated</option>
                     </select>
                   </div>
-                  
+
                   {/* Experience Filter */}
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">Experience</label>
-                    <select 
+                    <select
                       value={filters.experience}
-                      onChange={(e) => setFilters({...filters, experience: e.target.value})}
+                      onChange={(e) => setFilters({ ...filters, experience: e.target.value })}
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
                       <option value="">All Experience</option>
@@ -884,7 +884,7 @@ const EmployeeDirectory = ({
                       <option value="10+">10+ years</option>
                     </select>
                   </div>
-                  
+
                   {/* All Skills Filter */}
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">All Skills</label>
@@ -892,13 +892,13 @@ const EmployeeDirectory = ({
                       <option value="">All Skills</option>
                     </select>
                   </div>
-                  
+
                   {/* All Projects Filter */}
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">All Projects</label>
-                    <select 
+                    <select
                       value={filters.project}
-                      onChange={(e) => setFilters({...filters, project: e.target.value})}
+                      onChange={(e) => setFilters({ ...filters, project: e.target.value })}
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
                       <option value="">All Projects</option>
@@ -907,7 +907,7 @@ const EmployeeDirectory = ({
                       ))}
                     </select>
                   </div>
-                  
+
                   {/* All Rates Filter */}
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">All Rates</label>
@@ -916,16 +916,16 @@ const EmployeeDirectory = ({
                     </select>
                   </div>
                 </div>
-                
+
                 {/* Filter Actions */}
                 <div className="flex justify-end gap-2 mt-4 pt-4 border-t border-slate-200">
-                  <button 
+                  <button
                     onClick={clearFilters}
                     className="px-3 py-2 text-sm text-slate-600 hover:text-slate-800 font-medium transition-colors"
                   >
                     Clear All
                   </button>
-                  <button 
+                  <button
                     onClick={() => setShowFilters(false)}
                     className="px-3 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
                   >
@@ -948,7 +948,7 @@ const EmployeeDirectory = ({
                 <thead className="bg-gradient-to-r from-slate-50 to-slate-100">
                   <tr>
                     <th className="text-left py-3 px-4 font-semibold text-slate-700 w-8"></th>
-                    <th 
+                    <th
                       className="text-left py-3 px-4 font-semibold text-slate-700 cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
                       onClick={() => handleSort('employee_id')}
                     >
@@ -957,7 +957,7 @@ const EmployeeDirectory = ({
                         <SortIcon column="employee_id" />
                       </div>
                     </th>
-                    <th 
+                    <th
                       className="text-left py-3 px-4 font-semibold text-slate-700 cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
                       onClick={() => handleSort('name')}
                     >
@@ -967,7 +967,7 @@ const EmployeeDirectory = ({
                       </div>
                     </th>
                     <th className="text-left py-3 px-4 font-semibold text-slate-700">Email</th>
-                    <th 
+                    <th
                       className="text-left py-3 px-4 font-semibold text-slate-700 cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
                       onClick={() => handleSort('department')}
                     >
@@ -976,7 +976,7 @@ const EmployeeDirectory = ({
                         <SortIcon column="department" />
                       </div>
                     </th>
-                    <th 
+                    <th
                       className="text-left py-3 px-4 font-semibold text-slate-700 cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
                       onClick={() => handleSort('designation')}
                     >
@@ -986,7 +986,7 @@ const EmployeeDirectory = ({
                       </div>
                     </th>
                     <th className="text-left py-3 px-4 font-semibold text-slate-700">Manager</th>
-                    <th 
+                    <th
                       className="text-left py-3 px-4 font-semibold text-slate-700 cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
                       onClick={() => handleSort('total_experience')}
                     >
@@ -1006,7 +1006,7 @@ const EmployeeDirectory = ({
                     const isExpanded = expandedRows.has(employee.id)
                     return (
                       <React.Fragment key={employee.id}>
-                        <tr 
+                        <tr
                           className="hover:bg-blue-50 transition-all duration-200 group cursor-pointer"
                           onClick={() => handleRowClick(employee)}
                         >
@@ -1024,13 +1024,13 @@ const EmployeeDirectory = ({
                               }}
                               className="text-slate-400 hover:text-slate-600 transition-colors"
                             >
-                              <svg 
-                                className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}`} 
-                                fill="none" 
-                                stroke="currentColor" 
+                              <svg
+                                className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}`}
+                                fill="none"
+                                stroke="currentColor"
                                 viewBox="0 0 24 24"
                               >
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
                               </svg>
                             </button>
                           </td>
@@ -1094,15 +1094,14 @@ const EmployeeDirectory = ({
                             })()}
                           </td>
                           <td className="py-3 px-4">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                              (employee.employee_status || 'Active') === 'Active' 
-                                ? 'bg-green-100 text-green-800' 
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${(employee.employee_status || 'Active') === 'Active'
+                                ? 'bg-green-100 text-green-800'
                                 : (employee.employee_status || 'Active') === 'Inactive'
-                                ? 'bg-red-100 text-red-800'
-                                : (employee.employee_status || 'Active') === 'On Leave'
-                                ? 'bg-yellow-100 text-yellow-800'
-                                : 'bg-gray-100 text-gray-800'
-                            }`}>
+                                  ? 'bg-red-100 text-red-800'
+                                  : (employee.employee_status || 'Active') === 'On Leave'
+                                    ? 'bg-yellow-100 text-yellow-800'
+                                    : 'bg-gray-100 text-gray-800'
+                              }`}>
                               {employee.employee_status || 'Active'}
                             </span>
                           </td>
@@ -1118,7 +1117,7 @@ const EmployeeDirectory = ({
                                     <p>No skills data available</p>
                                   </div>
                                 </div>
-                                
+
                                 {/* Current Projects */}
                                 <div className="card p-4">
                                   <h4 className="font-semibold text-slate-900 mb-2">Current Projects</h4>
@@ -1159,7 +1158,7 @@ const EmployeeDirectory = ({
                                     })()}
                                   </div>
                                 </div>
-                                
+
                                 {/* Rate History */}
                                 <div className="card p-4">
                                   <h4 className="font-semibold text-slate-900 mb-2">Rate History</h4>
@@ -1167,7 +1166,7 @@ const EmployeeDirectory = ({
                                     <p>No rate history available</p>
                                   </div>
                                 </div>
-                                
+
                                 {/* Documents */}
                                 <div className="card p-4">
                                   <h4 className="font-semibold text-slate-900 mb-2">Documents</h4>
@@ -1206,12 +1205,12 @@ const EmployeeDirectory = ({
                 )}
               </div>
               {(activeFiltersCount > 0 || searchTerm) && (
-                <button 
+                <button
                   onClick={clearFilters}
                   className="text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg font-semibold transition-all duration-200 flex items-center gap-2"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                   </svg>
                   Reset All Filters
                 </button>
@@ -1219,11 +1218,26 @@ const EmployeeDirectory = ({
             </div>
           )}
         </div>
+        </>
+        )}
+        {/* No permissions message */}
+        {!hasPermission('view-workforce') && (
+          <div className="text-center py-12">
+            <div className="mx-auto w-24 h-24 bg-slate-100 rounded-full flex items-center justify-center mb-4">
+              <svg className="w-12 h-12 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+              </svg>
+            </div>
+            <h3 className="text-lg font-medium text-slate-900 mb-2">Access Restricted</h3>
+            <p className="text-slate-500">You don't have permission to access the Employee Directory.</p>
+            <p className="text-sm text-slate-400 mt-2">Please contact your administrator for access.</p>
+          </div>
+        )}
       </main>
 
       {/* Bulk Import Modal */}
       {showBulkImportModal && (
-        <BulkImport 
+        <BulkImport
           onClose={() => setShowBulkImportModal(false)}
           onImportComplete={(result) => {
             setShowBulkImportModal(false)
@@ -1258,7 +1272,7 @@ const EmployeeDirectory = ({
                 className="text-slate-400 hover:text-slate-600 transition-colors"
               >
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             </div>
@@ -1269,7 +1283,7 @@ const EmployeeDirectory = ({
                 {/* Personal Information */}
                 <div className="space-y-4">
                   <h3 className="text-lg font-semibold text-slate-900 border-b border-slate-200 pb-2">Personal Information</h3>
-                  
+
                   {/* Employee ID - Read Only */}
                   <div>
                     <label className="block text-sm font-medium text-slate-600">Employee ID</label>
@@ -1357,7 +1371,7 @@ const EmployeeDirectory = ({
                 {/* Job Information */}
                 <div className="space-y-4">
                   <h3 className="text-lg font-semibold text-slate-900 border-b border-slate-200 pb-2">Job Information</h3>
-                  
+
                   {/* Title/Designation */}
                   <div>
                     <label className="block text-sm font-medium text-slate-600">Role</label>
@@ -1483,7 +1497,7 @@ const EmployeeDirectory = ({
                   Close
                 </button>
               </div>
-              
+
               <div className="flex items-center gap-2">
                 {hasPermission('workforce-employees-edit') && (
                   <button
@@ -1491,7 +1505,7 @@ const EmployeeDirectory = ({
                     className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                     </svg>
                     Edit Employee
                   </button>
@@ -1510,7 +1524,7 @@ const EmployeeDirectory = ({
                     ) : (
                       <>
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                         </svg>
                         Delete Employee
                       </>
