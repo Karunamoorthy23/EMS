@@ -2,10 +2,11 @@
 Customer management routes
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 from database.models import db, Customer, Project
 from datetime import datetime
+from utils.audit_utils import log_audit_action
 
 logger = logging.getLogger(__name__)
 customer_bp = Blueprint('customers', __name__)
@@ -106,6 +107,32 @@ def create_customer():
         
         logger.info(f'Customer {customer.id} created successfully')
         
+        # Log customer creation
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for CUSTOMER CREATE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for CUSTOMER CREATE: {jwt_payload}")
+        logger.info(f"Logging customer creation for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Customer",
+                action_performed="CREATE",
+                entity_id=customer.id,
+                entity_name=customer.name,
+                new_values=customer.to_dict(),
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
         return jsonify({
             'message': 'Customer created successfully',
             'customer': customer.to_dict()
@@ -124,14 +151,26 @@ def create_customer():
 def update_customer(customer_id):
     """Update a customer"""
     try:
+        logger.info(f'Customer edit route called - customer_id: {customer_id}')
+        logger.info(f'Request method: {request.method}')
+        logger.info(f'Request URL: {request.url}')
+        
         customer = Customer.query.get_or_404(customer_id)
         data = request.get_json()
+        
+        logger.info(f'Updating customer {customer_id} with data: {data}')
         
         if not data:
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
             }), 400
+        
+        # Capture old values for audit logging
+        old_values = {}
+        for field in data.keys():
+            if hasattr(customer, field):
+                old_values[field] = getattr(customer, field)
         
         # Update fields
         if 'name' in data:
@@ -162,6 +201,37 @@ def update_customer(customer_id):
         db.session.commit()
         
         logger.info(f'Customer {customer_id} updated successfully')
+        
+        # Log customer update
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for CUSTOMER EDIT: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for CUSTOMER EDIT: {jwt_payload}")
+        logger.info(f"Logging customer edit for user: {user_name} ({user_email})")
+        
+        logger.info(f"About to call log_audit_action for customer edit")
+        try:
+            result = log_audit_action(
+                action_page="Customer",
+                action_performed="EDIT",
+                entity_id=customer.id,
+                entity_name=customer.name,
+                old_values=old_values,
+                new_values=data,
+                user_name=user_name,
+                user_email=user_email
+            )
+            logger.info(f"log_audit_action result: {result}")
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            import traceback
+            logger.error(f"Audit error traceback: {traceback.format_exc()}")
+            # Don't fail the main operation if audit logging fails
         
         return jsonify({
             'message': 'Customer updated successfully',
@@ -196,6 +266,10 @@ def delete_customer(customer_id):
                 'live_projects_count': live_projects
             }), 400
         
+        # Store customer data for audit logging
+        customer_name = customer.name
+        customer_data = customer.to_dict()
+        
         # Delete all projects for this customer first
         Project.query.filter_by(customer_id=customer_id).delete()
         
@@ -204,6 +278,32 @@ def delete_customer(customer_id):
         db.session.commit()
         
         logger.info(f'Customer {customer_id} and their projects deleted successfully')
+        
+        # Log customer deletion
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for CUSTOMER DELETE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for CUSTOMER DELETE: {jwt_payload}")
+        logger.info(f"Logging customer deletion for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Customer",
+                action_performed="DELETE",
+                entity_id=customer_id,
+                entity_name=customer_name,
+                old_values=customer_data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         return jsonify({
             'message': 'Customer and their projects deleted successfully'

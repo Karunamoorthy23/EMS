@@ -525,9 +525,11 @@ const CustomerProjectsTab = ({
       })
 
       if (!response.ok) {
+        const errorText = await response.text()
         throw new Error('Failed to update customer')
       }
 
+      const responseData = await response.json()
       // Refresh projects list
       if (fetchProjects) {
         await fetchProjects()

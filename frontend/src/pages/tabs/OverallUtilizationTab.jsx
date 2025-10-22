@@ -907,12 +907,14 @@ const OverallUtilizationTab = memo(({
                 body: JSON.stringify(newAlloc)
               })
 
-              if (!createResponse.ok) {
-                const errorData = await createResponse.json()
-                throw new Error(`Failed to create new allocation: ${errorData.error || 'Unknown error'}`)
-              }
+            if (!createResponse.ok) {
+              const errorData = await createResponse.json()
+              throw new Error(`Failed to create new allocation: ${errorData.error || 'Unknown error'}`)
+            }
 
-              return await createResponse.json()
+            const responseData = await createResponse.json()
+            console.log('Allocation created successfully:', responseData)
+            return responseData
             })
 
             return await Promise.all(createPromises)
@@ -947,7 +949,9 @@ const OverallUtilizationTab = memo(({
               throw new Error(errorData.error || 'Failed to update allocation')
             }
 
-            return await response.json()
+            const responseData = await response.json()
+            console.log('Allocation updated successfully:', responseData)
+            return responseData
           }
         })
         promises.push(...updatePromises)
@@ -2337,6 +2341,7 @@ const AllocationEditModal = ({
 
         const createdAllocation = await response.json()
         console.log('Allocation created successfully:', createdAllocation)
+        showNotification('success', 'Allocation created successfully!')
         
         // Reset form
         setNewAllocation({

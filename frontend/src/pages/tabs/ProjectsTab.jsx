@@ -304,6 +304,10 @@ const ProjectsTab = memo(({
   const [showConfirmModal, setShowConfirmModal] = useState(false)
   const [confirmAction, setConfirmAction] = useState(null) // { type: 'archive'|'restore', project: projectObject }
   
+  // State for completion confirmation modal
+  const [showCompletionModal, setShowCompletionModal] = useState(false)
+  const [completionProjectData, setCompletionProjectData] = useState(null)
+  
   // State for context menu
   const [showContextMenu, setShowContextMenu] = useState(false)
   const [contextMenuPosition, setContextMenuPosition] = useState({ x: 0, y: 0 })
@@ -878,6 +882,10 @@ const ProjectsTab = memo(({
         throw new Error(errorMessage)
       }
       
+      const responseData = await response.json()
+      console.log('Project created successfully:', responseData)
+      alert('Project created successfully!')
+      
       // Reset form
       setNewProject({
         name: '',
@@ -919,6 +927,26 @@ const ProjectsTab = memo(({
   }
 
   const handleUpdateProject = async (id, updatedData) => {
+    const token = getCookie(TOKEN)
+    if (!token) {
+      console.error('Authentication token not found')
+      return
+    }
+
+    // Check if status is being changed to "Completed"
+    const originalProject = projects.find(p => p.id === id)
+    if (updatedData.status === 'Completed' && originalProject && originalProject.status !== 'Completed') {
+      // Show completion confirmation modal
+      setCompletionProjectData({ id, updatedData })
+      setShowCompletionModal(true)
+      return
+    }
+
+    // Proceed with normal update
+    await performProjectUpdate(id, updatedData, false)
+  }
+
+  const performProjectUpdate = async (id, updatedData, shouldArchive = false) => {
     const token = getCookie(TOKEN)
     if (!token) {
       console.error('Authentication token not found')
@@ -970,6 +998,17 @@ const ProjectsTab = memo(({
         throw new Error(errorData.error || 'Failed to update project')
       }
       
+      const responseData = await response.json()
+      console.log('Project updated successfully:', responseData)
+      
+      // If should archive, move project to archive
+      if (shouldArchive) {
+        await handleMoveProject(id, 'archive')
+        alert('Project updated and moved to archive successfully!')
+      } else {
+        alert('Project updated successfully!')
+      }
+      
       setEditingProject(null)
       
       // Refresh projects data without page refresh
@@ -978,7 +1017,7 @@ const ProjectsTab = memo(({
       }
     } catch (err) {
       console.error('Error updating project:', err)
-      // You could add a toast notification here
+      alert(`Error updating project: ${err.message}`)
     } finally {
       setUpdatingProject(false)
     }
@@ -1005,6 +1044,10 @@ const ProjectsTab = memo(({
         if (!response.ok) {
           throw new Error('Failed to delete project')
         }
+        
+        const responseData = await response.json()
+        console.log('Project deleted successfully:', responseData)
+        alert('Project deleted successfully!')
         
         // Refresh projects data without page refresh
         if (fetchProjects) {
@@ -1043,6 +1086,10 @@ const ProjectsTab = memo(({
         throw new Error(errorData.error || 'Failed to move project')
       }
       
+      const responseData = await response.json()
+      console.log('Project moved successfully:', responseData)
+      alert(`Project ${newTab === 'archive' ? 'archived' : 'restored'} successfully!`)
+      
       // Refresh projects data without page refresh
       if (fetchProjects) {
         await fetchProjects()
@@ -1074,6 +1121,20 @@ const ProjectsTab = memo(({
   const cancelMoveAction = () => {
     setShowConfirmModal(false)
     setConfirmAction(null)
+  }
+
+  // Handle completion confirmation
+  const handleCompletionConfirm = async (shouldArchive) => {
+    if (completionProjectData) {
+      await performProjectUpdate(completionProjectData.id, completionProjectData.updatedData, shouldArchive)
+    }
+    setShowCompletionModal(false)
+    setCompletionProjectData(null)
+  }
+
+  const cancelCompletionAction = () => {
+    setShowCompletionModal(false)
+    setCompletionProjectData(null)
   }
 
   const handleProjectClick = async (project) => {
@@ -2206,6 +2267,79 @@ const ProjectsTab = memo(({
             </svg>
             Open in New Tab
           </button>
+        </div>
+      )}
+
+      {/* Completion Confirmation Modal */}
+      {showCompletionModal && completionProjectData && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
+            <div className="flex items-center mb-4">
+              <div className="flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center bg-blue-100">
+                <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+              </div>
+              <div className="ml-4">
+                <h3 className="text-lg font-medium text-slate-900">
+                  Project Completed
+                </h3>
+                <p className="text-sm text-slate-500">
+                  This project is being marked as completed. Would you like to move it to the archived section?
+                </p>
+              </div>
+            </div>
+            
+            <div className="bg-slate-50 rounded-lg p-4 mb-6">
+              <h4 className="font-medium text-slate-900 mb-1">
+                {(() => {
+                  const project = projects.find(p => p.id === completionProjectData.id)
+                  return project ? project.name : 'Unknown Project'
+                })()}
+              </h4>
+              <p className="text-sm text-slate-600">
+                Status: <span className="font-medium text-blue-600">Completed</span>
+              </p>
+            </div>
+            
+            <div className="flex justify-end space-x-3">
+              <button
+                onClick={cancelCompletionAction}
+                disabled={updatingProject}
+                className="px-4 py-2 text-slate-600 hover:text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleCompletionConfirm(false)}
+                disabled={updatingProject}
+                className="px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+              >
+                {updatingProject ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                    Updating...
+                  </>
+                ) : (
+                  'No, Keep Active'
+                )}
+              </button>
+              <button
+                onClick={() => handleCompletionConfirm(true)}
+                disabled={updatingProject}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+              >
+                {updatingProject ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                    Archiving...
+                  </>
+                ) : (
+                  'Yes, Move to Archive'
+                )}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </>

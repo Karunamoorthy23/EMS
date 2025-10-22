@@ -17,7 +17,7 @@ export const useEmployees = () => {
 export const EmployeeProvider = ({ children }) => {
   const [employees, setEmployees] = useState([])
   const [loading, setLoading] = useState(false)
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, user } = useAuth()
 
   // Refresh employees from backend
   const refreshEmployees = async () => {
@@ -202,8 +202,18 @@ export const EmployeeProvider = ({ children }) => {
         })
 
         if (!response.ok) {
-          const errorData = await response.json()
-          throw new Error(errorData.error || 'Failed to update employee')
+          let errorMessage = 'Failed to update employee'
+          try {
+            const errorData = await response.json()
+            errorMessage = errorData.error || errorMessage
+            console.error('Backend error response:', errorData)
+            console.error('Response status:', response.status)
+            console.error('Response headers:', response.headers)
+          } catch (parseError) {
+            console.error('Failed to parse error response:', parseError)
+            errorMessage = `Server error: ${response.status} ${response.statusText}`
+          }
+          throw new Error(errorMessage)
         }
 
         const data = await response.json()

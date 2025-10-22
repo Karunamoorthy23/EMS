@@ -2,10 +2,11 @@
 Project management routes
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 from database.models import db, Project, Employee, ProjectAllocation, Customer
 from datetime import datetime, date
+from utils.audit_utils import log_audit_action
 from middlewares.permission_middleware import require_permission
 
 logger = logging.getLogger(__name__)
@@ -145,6 +146,32 @@ def create_project():
         
         logger.info(f'Project {project.id} created successfully')
         
+        # Log project creation
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for PROJECT CREATE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for PROJECT CREATE: {jwt_payload}")
+        logger.info(f"Logging project creation for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Project",
+                action_performed="CREATE",
+                entity_id=project.id,
+                entity_name=project.name,
+                new_values=project.to_dict(),
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
         return jsonify({
             'message': 'Project created successfully',
             'project': project.to_dict()
@@ -188,6 +215,12 @@ def update_project(project_id):
         # Fields that should not be set directly (relationship fields and system fields)
         excluded_fields = {'id', 'customer', 'project_manager', 'allocations', 'created_at', 'updated_at'}
         
+        # Capture old values for audit logging
+        old_values = {}
+        for field in data.keys():
+            if hasattr(project, field) and field not in excluded_fields:
+                old_values[field] = getattr(project, field)
+        
         # Update project fields
         for field, value in data.items():
             if hasattr(project, field) and field not in excluded_fields:
@@ -200,6 +233,33 @@ def update_project(project_id):
         
         db.session.commit()
         logger.info(f'Project {project_id} updated successfully')
+        
+        # Log project update
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for PROJECT EDIT: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for PROJECT EDIT: {jwt_payload}")
+        logger.info(f"Logging project edit for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Project",
+                action_performed="EDIT",
+                entity_id=project.id,
+                entity_name=project.name,
+                old_values=old_values,
+                new_values=data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         return jsonify({
             'message': 'Project updated successfully',
@@ -226,12 +286,39 @@ def delete_project(project_id):
         
         # Store project info for logging
         project_name = project.name
+        project_data = project.to_dict()  # Capture data before deletion
         
         # Delete project (allocations will be cascade deleted)
         db.session.delete(project)
         db.session.commit()
         
         logger.info(f'Project {project_id} ({project_name}) deleted successfully')
+        
+        # Log project deletion
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for PROJECT DELETE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for PROJECT DELETE: {jwt_payload}")
+        logger.info(f"Logging project deletion for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Project",
+                action_performed="DELETE",
+                entity_id=project_id,
+                entity_name=project_name,
+                old_values=project_data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         return jsonify({
             'message': 'Project deleted successfully',
