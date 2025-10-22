@@ -1,0 +1,335 @@
+"""
+KRA Assignment management routes
+"""
+from flask import Blueprint, request, jsonify
+from flask_jwt_extended import jwt_required, get_jwt_identity
+import logging
+from middlewares.permission_middleware import require_permission
+from database.models import db, KRAAssignment, KRA, Employee
+from datetime import datetime
+
+logger = logging.getLogger(__name__)
+kra_assignment_bp = Blueprint('kra_assignments', __name__)
+
+@kra_assignment_bp.route('/kra-assignments', methods=['GET'])
+@jwt_required()
+@require_permission('kra-assign-view')
+def get_kra_assignments():
+    """Get all KRA assignments"""
+    try:
+        # Get all KRA assignments
+        assignments = db.session.query(KRAAssignment).all()
+        
+        # Convert to dictionary format
+        assignments_data = [assignment.to_dict() for assignment in assignments]
+        
+        return jsonify(assignments_data), 200
+        
+    except Exception as e:
+        logger.error(f"Error fetching KRA assignments: {e}")
+        return jsonify({'error': 'Failed to fetch KRA assignments'}), 500
+
+@kra_assignment_bp.route('/kra-assignments/employee/<int:employee_id>', methods=['GET'])
+@jwt_required()
+@require_permission('kra-assign-view')
+def get_employee_kra_assignments(employee_id):
+    """Get KRA assignments for a specific employee"""
+    try:
+        # Get assignments for the employee
+        assignments = db.session.query(KRAAssignment).filter_by(employee_id=employee_id).all()
+        logger.info(f"Found {len(assignments)} assignments for employee {employee_id}")
+        
+        # Convert to dictionary format
+        assignments_data = []
+        for assignment in assignments:
+            try:
+                # Try to get KRA data manually if relationship fails
+                kra_data = None
+                try:
+                    if assignment.kra:
+                        kra_data = assignment.kra.to_dict()
+                except:
+                    # If KRA relationship fails, try to get KRA data directly
+                    try:
+                        from database.models import KRA
+                        kra = KRA.query.get(assignment.kra_id)
+                        if kra:
+                            kra_data = kra.to_dict()
+                    except:
+                        logger.warning(f"Could not load KRA data for assignment {assignment.id}")
+                
+                # Try to get Employee data manually if relationship fails
+                employee_data = None
+                try:
+                    if assignment.employee:
+                        employee_data = assignment.employee.to_dict()
+                except:
+                    # If Employee relationship fails, try to get Employee data directly
+                    try:
+                        from database.models import Employee
+                        employee = Employee.query.get(assignment.employee_id)
+                        if employee:
+                            employee_data = employee.to_dict()
+                    except:
+                        logger.warning(f"Could not load Employee data for assignment {assignment.id}")
+                
+                # Create assignment dict with manually loaded data
+                assignment_dict = {
+                    'id': assignment.id,
+                    'employee_id': assignment.employee_id,
+                    'kra_id': assignment.kra_id,
+                    'assigned_by': assignment.assigned_by,
+                    'created_at': assignment.created_at.isoformat() if assignment.created_at else None,
+                    'updated_at': assignment.updated_at.isoformat() if assignment.updated_at else None,
+                    'kra': kra_data,
+                    'employee': employee_data
+                }
+                
+                assignments_data.append(assignment_dict)
+                logger.info(f"Successfully converted assignment {assignment.id} to dict")
+                
+            except Exception as dict_error:
+                logger.error(f"Error converting assignment {assignment.id} to dict: {dict_error}")
+                # Add a basic assignment dict without relationships
+                assignments_data.append({
+                    'id': assignment.id,
+                    'employee_id': assignment.employee_id,
+                    'kra_id': assignment.kra_id,
+                    'assigned_by': assignment.assigned_by,
+                    'created_at': assignment.created_at.isoformat() if assignment.created_at else None,
+                    'updated_at': assignment.updated_at.isoformat() if assignment.updated_at else None,
+                    'kra': None,
+                    'employee': None
+                })
+        
+        return jsonify({
+            'success': True,
+            'data': {
+                'assignments': assignments_data
+            }
+        }), 200
+        
+    except Exception as e:
+        logger.error(f"Error fetching employee KRA assignments: {e}")
+        logger.error(f"Error type: {type(e)}")
+        logger.error(f"Error details: {str(e)}")
+        return jsonify({'success': False, 'error': f'Failed to fetch employee KRA assignments: {str(e)}'}), 500
+
+@kra_assignment_bp.route('/kra-assignments', methods=['POST'])
+@jwt_required()
+@require_permission('kra-assign')
+def create_kra_assignment():
+    """Create a new KRA assignment"""
+    try:
+        data = request.get_json()
+        
+        # Validate required fields
+        required_fields = ['employee_id', 'kra_id']
+        for field in required_fields:
+            if field not in data or not data[field]:
+                return jsonify({'error': f'Missing required field: {field}'}), 400
+        
+        # Check if assignment already exists
+        existing_assignment = KRAAssignment.query.filter_by(
+            employee_id=data['employee_id'],
+            kra_id=data['kra_id']
+        ).first()
+        
+        if existing_assignment:
+            return jsonify({'error': 'KRA assignment already exists'}), 400
+        
+        # Validate employee exists
+        employee = Employee.query.get(data['employee_id'])
+        if not employee:
+            return jsonify({'error': 'Employee not found'}), 400
+        
+        # Validate KRA exists
+        kra = KRA.query.get(data['kra_id'])
+        if not kra:
+            return jsonify({'error': 'KRA not found'}), 400
+        
+        # Create new assignment
+        new_assignment = KRAAssignment(
+            employee_id=data['employee_id'],
+            kra_id=data['kra_id'],
+            assigned_by=get_jwt_identity()
+        )
+        
+        db.session.add(new_assignment)
+        db.session.commit()
+        
+        return jsonify(new_assignment.to_dict()), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Error creating KRA assignment: {e}")
+        return jsonify({'error': 'Failed to create KRA assignment'}), 500
+
+@kra_assignment_bp.route('/kra-assignments/bulk', methods=['POST'])
+@jwt_required()
+@require_permission('kra-assign')
+def bulk_create_kra_assignments():
+    """Create multiple KRA assignments at once"""
+    try:
+        data = request.get_json()
+        
+        # Validate required fields
+        if 'assignments' not in data or not isinstance(data['assignments'], list):
+            return jsonify({'error': 'Missing or invalid assignments array'}), 400
+        
+        assignments = data['assignments']
+        if not assignments:
+            return jsonify({'error': 'No assignments provided'}), 400
+        
+        created_assignments = []
+        errors = []
+        
+        for assignment_data in assignments:
+            try:
+                # Validate required fields for each assignment
+                if 'employee_id' not in assignment_data or 'kra_id' not in assignment_data:
+                    errors.append(f'Missing required fields in assignment: {assignment_data}')
+                    continue
+                
+                # Check if assignment already exists
+                existing_assignment = KRAAssignment.query.filter_by(
+                    employee_id=assignment_data['employee_id'],
+                    kra_id=assignment_data['kra_id']
+                ).first()
+                
+                if existing_assignment:
+                    errors.append(f'KRA assignment already exists for employee {assignment_data["employee_id"]} and KRA {assignment_data["kra_id"]}')
+                    continue
+                
+                # Validate employee exists
+                employee = Employee.query.get(assignment_data['employee_id'])
+                if not employee:
+                    errors.append(f'Employee not found: {assignment_data["employee_id"]}')
+                    continue
+                
+                # Validate KRA exists
+                kra = KRA.query.get(assignment_data['kra_id'])
+                if not kra:
+                    errors.append(f'KRA not found: {assignment_data["kra_id"]}')
+                    continue
+                
+                # Create new assignment
+                new_assignment = KRAAssignment(
+                    employee_id=assignment_data['employee_id'],
+                    kra_id=assignment_data['kra_id'],
+                    assigned_by=get_jwt_identity()
+                )
+                
+                db.session.add(new_assignment)
+                created_assignments.append(new_assignment)
+                
+            except Exception as e:
+                errors.append(f'Error processing assignment {assignment_data}: {str(e)}')
+                continue
+        
+        # Commit all assignments
+        db.session.commit()
+        
+        # Convert created assignments to dictionary format
+        created_assignments_data = [assignment.to_dict() for assignment in created_assignments]
+        
+        return jsonify({
+            'success': True,
+            'data': {
+                'created_assignments': created_assignments_data,
+                'created_count': len(created_assignments),
+                'errors': errors
+            }
+        }), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Error creating bulk KRA assignments: {e}")
+        return jsonify({'success': False, 'error': 'Failed to create bulk KRA assignments'}), 500
+
+@kra_assignment_bp.route('/kra-assignments/<int:assignment_id>', methods=['PUT'])
+@jwt_required()
+@require_permission('kra-assign')
+def update_kra_assignment(assignment_id):
+    """Update an existing KRA assignment"""
+    try:
+        data = request.get_json()
+        # Find the assignment
+        assignment = KRAAssignment.query.get(assignment_id)
+        if not assignment:
+            return jsonify({'error': 'KRA assignment not found'}), 404
+        
+        # Update fields if provided
+        if 'employee_id' in data:
+            # Validate employee exists
+            employee = Employee.query.get(data['employee_id'])
+            if not employee:
+                return jsonify({'error': 'Employee not found'}), 400
+            assignment.employee_id = data['employee_id']
+        
+        if 'kra_id' in data:
+            # Validate KRA exists
+            kra = KRA.query.get(data['kra_id'])
+            if not kra:
+                return jsonify({'error': 'KRA not found'}), 400
+            assignment.kra_id = data['kra_id']
+        
+        # Update metadata
+        assignment.updated_at = datetime.utcnow()
+        
+        db.session.commit()
+        
+        return jsonify(assignment.to_dict()), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Error updating KRA assignment: {e}")
+        return jsonify({'error': 'Failed to update KRA assignment'}), 500
+
+@kra_assignment_bp.route('/kra-assignments/<int:assignment_id>', methods=['DELETE'])
+@jwt_required()
+@require_permission('kra-assign')
+def delete_kra_assignment(assignment_id):
+    """Delete a KRA assignment"""
+    try:
+        # Find the assignment
+        assignment = KRAAssignment.query.get(assignment_id)
+        if not assignment:
+            return jsonify({'error': 'KRA assignment not found'}), 404
+        
+        db.session.delete(assignment)
+        db.session.commit()
+        
+        return jsonify({'message': 'KRA assignment deleted successfully'}), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Error deleting KRA assignment: {e}")
+        return jsonify({'error': 'Failed to delete KRA assignment'}), 500
+
+@kra_assignment_bp.route('/kra-assignments/available/<int:employee_id>', methods=['GET'])
+@jwt_required()
+@require_permission('kra-assign-view')
+def get_available_kras_for_employee(employee_id):
+    """Get KRAs that are not assigned to a specific employee"""
+    try:
+        # Get employee's current assignments
+        assigned_kra_ids = db.session.query(KRAAssignment.kra_id).filter_by(employee_id=employee_id).all()
+        assigned_kra_ids = [kra_id[0] for kra_id in assigned_kra_ids]
+        
+        # Get all KRAs except those already assigned
+        available_kras = db.session.query(KRA).filter(~KRA.id.in_(assigned_kra_ids)).all()
+        
+        # Convert to dictionary format
+        kras_data = [kra.to_dict() for kra in available_kras]
+        
+        return jsonify({
+            'success': True,
+            'data': {
+                'available_kras': kras_data
+            }
+        }), 200
+        
+    except Exception as e:
+        logger.error(f"Error fetching available KRAs for employee: {e}")
+        return jsonify({'success': False, 'error': 'Failed to fetch available KRAs'}), 500

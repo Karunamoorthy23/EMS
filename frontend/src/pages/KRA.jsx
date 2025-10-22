@@ -1,8 +1,10 @@
-import React from 'react'
+import React, { useState, useEffect } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import Header from '../components/Header.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import { useKRAs } from '../hooks/useKRAs.js'
 import KRAManagementTab from './tabs/KRAManagementTab.jsx'
+import KRAAssignmentTab from './tabs/KRAAssignmentTab.jsx'
 
 const KRA = () => {
   const { hasPermission } = usePermissions()
@@ -16,6 +18,22 @@ const KRA = () => {
     refresh,
     clearError 
   } = useKRAs()
+  
+  const location = useLocation()
+  const navigate = useNavigate()
+  
+  // Determine active tab based on current route
+  const getActiveTab = () => {
+    if (location.pathname === '/kra/assignment') return 'assignment'
+    return 'management'
+  }
+  
+  const [activeTab, setActiveTab] = useState(getActiveTab())
+  
+  // Update active tab when route changes
+  useEffect(() => {
+    setActiveTab(getActiveTab())
+  }, [location.pathname])
 
   // Check permission
   if (!hasPermission('kra-view')) {
@@ -69,27 +87,53 @@ const KRA = () => {
           </div>
         )}
 
-        {/* Tab Navigation - Single tab for now */}
+        {/* Tab Navigation */}
         <div className="flex space-x-1 mb-8 bg-slate-100 p-1 rounded-lg">
           <button
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md bg-white text-blue-600 shadow-sm"
+            onClick={() => navigate('/kra')}
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
+              activeTab === 'management' 
+                ? 'bg-white text-blue-600 shadow-sm' 
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
             </svg>
             KRA Management
           </button>
+          {hasPermission('kra-assign-view') && (
+            <button
+              onClick={() => navigate('/kra/assignment')}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
+                activeTab === 'assignment' 
+                  ? 'bg-white text-blue-600 shadow-sm' 
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+              </svg>
+              KRA Assignment
+            </button>
+          )}
         </div>
 
         {/* Tab Content */}
-        <KRAManagementTab 
-          kras={kras}
-          loading={loading}
-          onAdd={createKRA}
-          onUpdate={updateKRA}
-          onDelete={deleteKRA}
-          onRefresh={refresh}
-        />
+        {activeTab === 'management' && (
+          <KRAManagementTab 
+            kras={kras}
+            loading={loading}
+            onAdd={createKRA}
+            onUpdate={updateKRA}
+            onDelete={deleteKRA}
+            onRefresh={refresh} 
+          />
+        )}
+        
+        {activeTab === 'assignment' && hasPermission('kra-assign-view') && (
+          <KRAAssignmentTab />
+        )}
       </div>
     </div>
   )
