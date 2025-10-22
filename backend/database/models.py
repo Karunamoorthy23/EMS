@@ -651,6 +651,40 @@ class KRA(db.Model):
         }
 
 
+class KRAAssignment(db.Model):
+    __tablename__ = 'kra_assignments'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    kra_id = db.Column(db.Integer, db.ForeignKey('kras.id'), nullable=False)
+    assigned_by = db.Column(db.String(255), nullable=True)
+    
+    # System fields
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    employee = db.relationship('Employee', foreign_keys=[employee_id], backref='kra_assignments')
+    kra = db.relationship('KRA', foreign_keys=[kra_id], backref='assignments')
+    
+    # Constraints
+    __table_args__ = (
+        db.UniqueConstraint('employee_id', 'kra_id', name='unique_employee_kra_assignment'),
+    )
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'employee_id': self.employee_id,
+            'kra_id': self.kra_id,
+            'employee': self.employee.to_dict() if self.employee else None,
+            'kra': self.kra.to_dict() if self.kra else None,
+            'assigned_by': self.assigned_by,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
 # =============================================
 # RBAC MODELS
 # =============================================

@@ -102,6 +102,9 @@ function App() {
                 <Route path="/audit-log" element={
                   <ProtectedRoute>
                     <AuditLog />
+                <Route path="/kra/assignment" element={
+                  <ProtectedRoute>
+                    <KRA />
                   </ProtectedRoute>
                 } />
                 

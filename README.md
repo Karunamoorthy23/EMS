@@ -57,7 +57,7 @@ npm install
 ```
 
 **Frontend Configuration:**
-The frontend is pre-configured to connect to the backend at `http://localhost:5000`. If you need to change this, update the API base URL in the source files.
+The frontend is pre-configured to connect to the backend at `http://localhost:8080`. If you need to change this, update the API base URL in the source files.
 
 **Running the Frontend:**
 
@@ -100,7 +100,7 @@ pip install -r requirements.txt
 The backend uses environment variables defined in `config/flask.env`. Key configurations include:
 
 - `FLASK_ENV`: Set to `development` or `production`
-- `PORT`: Backend server port (default: 5000)
+- `PORT`: Backend server port (default: 8080)
 - `JWT_SECRET_KEY`: Secret key for JWT tokens
 - `FRONTEND_ORIGINS`: Allowed CORS origins
 - `GOOGLE_CLIENT_ID`: Google OAuth client ID
@@ -114,7 +114,7 @@ The backend uses environment variables defined in `config/flask.env`. Key config
 # Make sure you're in the backend directory with venv activated
 python app.py
 
-# The API will run at http://localhost:5000
+# The API will run at http://localhost:8080
 ```
 
 ### 4. Database Setup
@@ -171,8 +171,8 @@ INSTANCE_CONNECTION_NAME=your-project:region:employee-management-db
 
 3. **Access the Application:**
    - Frontend: `http://localhost:5173`
-   - Backend API: `http://localhost:5000`
-   - API Health Check: `http://localhost:5000/api/health`
+   - Backend API: `http://localhost:8080`
+   - API Health Check: `http://localhost:8080/api/health`
 
 ---
 

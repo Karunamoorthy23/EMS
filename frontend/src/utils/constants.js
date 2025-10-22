@@ -10,24 +10,24 @@ export const getApiBaseUrl = () => {
   if (import.meta.env.VITE_BACKEND_BASE_URL) {
     return import.meta.env.VITE_BACKEND_BASE_URL;
   }
-  
+
   // Check if we're in production mode
   if (import.meta.env.VITE_APP_ENV === 'production') {
     return 'https://employee-app-475124303668.us-central1.run.app';
   }
-  
+
   if (typeof window !== 'undefined') {
     const hostname = window.location.hostname;
     const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0';
-    
+
     if (isLocalhost) {
-      return 'http://localhost:5000';  // local dev backend
+      return 'http://localhost:8080';  // local dev backend
     }
-    
+
     // If not localhost, assume production
     return 'https://employee-app-475124303668.us-central1.run.app';
   }
-  
+
   return 'https://employee-app-475124303668.us-central1.run.app'; // fallback for SSR
 };
 

@@ -1,0 +1,1135 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react'
+import { usePermissions } from '../../context/PermissionContext.jsx'
+import { useAuth } from '../../context/AuthContext.jsx'
+import { useKRAAssignments } from '../../hooks/useKRAAssignments.js'
+import { useKRAs } from '../../hooks/useKRAs.js'
+import { useEmployees } from '../../context/EmployeeContext.jsx'
+import MultiSelect from '../../components/MultiSelect.jsx'
+
+const KRAAssignmentTab = () => {
+  const { hasPermission } = usePermissions()
+  const { user } = useAuth()
+  const { 
+    assignments, 
+    loading, 
+    error, 
+    fetchAssignments,
+    createAssignment,
+    updateAssignment,
+    deleteAssignment,
+    bulkAssignKRAs,
+    getEmployeeAssignments,
+    getAvailableKRAs,
+    clearError 
+  } = useKRAAssignments()
+  
+  const { kras, loading: krasLoading } = useKRAs()
+  const { getAllEmployees, loading: employeesLoading } = useEmployees()
+  const employees = getAllEmployees()
+
+  // State management
+  const [selectedEmployee, setSelectedEmployee] = useState(null)
+  const [filters, setFilters] = useState({
+    department: [],
+    role: []
+  })
+  const [availableKRAs, setAvailableKRAs] = useState([])
+  const [employeeAssignments, setEmployeeAssignments] = useState([])
+  const [selectedKRAs, setSelectedKRAs] = useState([])
+  const [loadingAssignments, setLoadingAssignments] = useState(false)
+  const [showBulkAssign, setShowBulkAssign] = useState(false)
+  const [showOnlyUnassigned, setShowOnlyUnassigned] = useState(false)
+  const [searchTerm, setSearchTerm] = useState('')
+  const [showFilters, setShowFilters] = useState(false)
+  const [pendingAssignments, setPendingAssignments] = useState([])
+  const [saving, setSaving] = useState(false)
+  const [saveSuccess, setSaveSuccess] = useState(false)
+  const [deletingAssignment, setDeletingAssignment] = useState(null)
+  const [employeeSearchTerm, setEmployeeSearchTerm] = useState('')
+  const [showEmployeeDropdown, setShowEmployeeDropdown] = useState(false)
+  const [showAllEmployees, setShowAllEmployees] = useState(false)
+  const employeeDropdownRef = useRef(null)
+  const [expandedKRAs, setExpandedKRAs] = useState(new Set())
+
+  // Dynamic filter options
+  const departments = [...new Set(employees.map(emp => emp.department).filter(Boolean))].sort()
+  const roles = [...new Set(employees.map(emp => emp.designation || emp.zoho_role).filter(Boolean))].sort()
+
+  // Filter employees based on filters
+  const filteredEmployees = useMemo(() => {
+    return employees.filter(emp => {
+      const matchesDepartment = filters.department.length === 0 || filters.department.includes(emp.department)
+      const matchesRole = filters.role.length === 0 || 
+        filters.role.includes(emp.designation) || 
+        filters.role.includes(emp.zoho_role)
+      return matchesDepartment && matchesRole
+    })
+  }, [employees, filters])
+
+  // Filter employees for search dropdown
+  const searchableEmployees = useMemo(() => {
+    if (!employeeSearchTerm.trim()) {
+      // Show first 20 employees when no search term, or all if showAllEmployees is true
+      return showAllEmployees ? filteredEmployees : filteredEmployees.slice(0, 20)
+    }
+    
+    // When searching, filter through all employees and show up to 20 results
+    return filteredEmployees.filter(emp => {
+      const fullName = `${emp.first_name} ${emp.last_name}`.toLowerCase()
+      const email = emp.email?.toLowerCase() || ''
+      const department = emp.department?.toLowerCase() || ''
+      const designation = emp.designation?.toLowerCase() || ''
+      const searchLower = employeeSearchTerm.toLowerCase()
+      
+      return fullName.includes(searchLower) || 
+             email.includes(searchLower) || 
+             department.includes(searchLower) || 
+             designation.includes(searchLower)
+    }).slice(0, 20) // Show up to 20 results
+  }, [filteredEmployees, employeeSearchTerm, showAllEmployees])
+
+  // Filter available KRAs based on search, assignment status, and other filters
+  const filteredAvailableKRAs = useMemo(() => {
+    let filtered = availableKRAs
+
+    // Apply search filter
+    if (searchTerm) {
+      filtered = filtered.filter(kra => 
+        kra.kra_title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        kra.department?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        kra.role?.toLowerCase().includes(searchTerm.toLowerCase())
+      )
+    }
+
+    // Apply department filter
+    if (filters.department.length > 0) {
+      filtered = filtered.filter(kra => filters.department.includes(kra.department))
+    }
+
+    // Apply role filter
+    if (filters.role.length > 0) {
+      filtered = filtered.filter(kra => filters.role.includes(kra.role))
+    }
+
+    // Apply unassigned filter
+    if (selectedEmployee && showOnlyUnassigned) {
+      const assignedKraIds = employeeAssignments.map(assignment => assignment.kra_id)
+      filtered = filtered.filter(kra => !assignedKraIds.includes(kra.id))
+    }
+
+    return filtered
+  }, [availableKRAs, searchTerm, filters, selectedEmployee, employeeAssignments, showOnlyUnassigned])
+
+  // Load employee assignments when employee is selected
+  useEffect(() => {
+    if (selectedEmployee) {
+      loadEmployeeAssignments(selectedEmployee.id)
+    }
+  }, [selectedEmployee])
+
+  // Load all KRAs on component mount
+  useEffect(() => {
+    if (kras.length > 0) {
+      setAvailableKRAs(kras)
+    }
+  }, [kras]) // Depend on kras from useKRAs hook
+
+  // Handle click outside to close employee dropdown
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (employeeDropdownRef.current && !employeeDropdownRef.current.contains(event.target)) {
+        setShowEmployeeDropdown(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [])
+
+
+  const loadEmployeeAssignments = async (employeeId) => {
+    setLoadingAssignments(true)
+    try {
+      console.log('Loading employee assignments for:', employeeId)
+      const result = await getEmployeeAssignments(employeeId)
+      console.log('Load employee assignments result:', result)
+      if (result.success) {
+        console.log('Full result data:', result.data)
+        console.log('Assignments from result:', result.data.data?.assignments)
+        
+        // Debug each assignment to check KRA data
+        if (result.data.data?.assignments) {
+          result.data.data.assignments.forEach((assignment, index) => {
+            console.log(`Assignment ${index}:`, assignment)
+            console.log(`Assignment ${index} KRA:`, assignment.kra)
+          })
+        }
+        
+        setEmployeeAssignments(result.data.data?.assignments || [])
+        console.log('Set employee assignments:', result.data.data?.assignments)
+      } else {
+        console.error('Failed to load employee assignments:', result.error)
+      }
+    } catch (err) {
+      console.error('Error loading employee assignments:', err)
+    } finally {
+      setLoadingAssignments(false)
+    }
+  }
+
+  const handleEmployeeSelect = (employee) => {
+    setSelectedEmployee(employee)
+    setSelectedKRAs([])
+    setEmployeeSearchTerm(`${employee.first_name} ${employee.last_name}`)
+    setShowEmployeeDropdown(false)
+  }
+
+  const handleEmployeeSearchChange = (value) => {
+    setEmployeeSearchTerm(value)
+    setShowEmployeeDropdown(true)
+    setShowAllEmployees(false) // Reset show all when searching
+    if (!value) {
+      setSelectedEmployee(null)
+      setEmployeeAssignments([]) // Clear assigned KRAs when search is cleared
+      setPendingAssignments([]) // Clear pending assignments as well
+    }
+  }
+
+  const clearEmployeeSelection = () => {
+    setSelectedEmployee(null)
+    setEmployeeSearchTerm('')
+    setShowEmployeeDropdown(false)
+    setShowAllEmployees(false)
+    setEmployeeAssignments([]) // Clear assigned KRAs when employee is cleared
+    setPendingAssignments([]) // Clear pending assignments as well
+  }
+
+  const handleKRAAdd = (kra) => {
+    if (!hasPermission('kra-assign')) {
+      alert('You do not have permission to assign KRAs.')
+      return
+    }
+
+    if (!selectedEmployee) {
+      alert('Please select an employee first before assigning KRAs.')
+      return
+    }
+
+    // Add to pending assignments
+    const newAssignment = {
+      id: `pending-${Date.now()}`, // Temporary ID for pending assignments
+      kra: kra,
+      isPending: true
+    }
+    
+    setPendingAssignments(prev => [...prev, newAssignment])
+  }
+
+  // Check if a KRA is already assigned or pending
+  const isKRAAssigned = (kraId) => {
+    const assignedKraIds = employeeAssignments.map(assignment => assignment.kra_id)
+    const pendingKraIds = pendingAssignments.map(assignment => assignment.kra.id)
+    return assignedKraIds.includes(kraId) || pendingKraIds.includes(kraId)
+  }
+
+  const handleKRARemove = async (assignment) => {
+    if (!hasPermission('kra-assign')) {
+      alert('You do not have permission to remove KRA assignments.')
+      return
+    }
+
+    // Show confirmation dialog
+    const isConfirmed = window.confirm(
+      `Are you sure you want to remove the KRA "${assignment.kra.kra_title}" from ${selectedEmployee?.first_name} ${selectedEmployee?.last_name}?`
+    )
+    
+    if (!isConfirmed) {
+      return // User cancelled the deletion
+    }
+
+    setDeletingAssignment(assignment.id) // Set loading state
+
+    try {
+      if (assignment.isPending) {
+        // Remove from pending assignments
+        setPendingAssignments(prev => prev.filter(p => p.id !== assignment.id))
+      } else {
+        // Remove from database
+        const result = await deleteAssignment(assignment.id)
+        if (result.success) {
+          await loadEmployeeAssignments(selectedEmployee.id)
+        }
+      }
+    } catch (error) {
+      console.error('Error removing KRA assignment:', error)
+    } finally {
+      setDeletingAssignment(null) // Clear loading state
+    }
+  }
+
+  const handleSaveAssignments = async () => {
+    if (!selectedEmployee || pendingAssignments.length === 0) return
+
+    setSaving(true)
+    try {
+      const assignments = pendingAssignments.map(assignment => ({
+        employee_id: selectedEmployee.id,
+        kra_id: assignment.kra.id
+      }))
+
+      console.log('Saving assignments:', assignments) // Debug log
+      const result = await bulkAssignKRAs(assignments)
+      console.log('Save result:', result) // Debug log
+      
+      if (result.success) {
+        // Clear pending assignments
+        setPendingAssignments([])
+        // Refresh employee assignments
+        await loadEmployeeAssignments(selectedEmployee.id)
+        console.log('Assignments saved successfully!') // Success feedback
+        
+        // Show success feedback
+        setSaveSuccess(true)
+        setTimeout(() => setSaveSuccess(false), 3000) // Hide after 3 seconds
+      } else {
+        console.error('Failed to save assignments:', result.error)
+        // You could add a toast notification here
+      }
+    } catch (error) {
+      console.error('Error saving assignments:', error)
+      // You could add a toast notification here
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleExport = () => {
+    if (!hasPermission('kra-export')) {
+      alert('You do not have permission to export KRA assignment data.')
+      return
+    }
+
+    // Prepare export data
+    const exportData = []
+    
+    // Add all employee assignments
+    employeeAssignments.forEach(assignment => {
+      exportData.push({
+        'Employee Name': `${assignment.employee?.first_name || ''} ${assignment.employee?.last_name || ''}`.trim(),
+        'Employee Email': assignment.employee?.email || '',
+        'Employee Department': assignment.employee?.department || '',
+        'KRA Title': assignment.kra?.kra_title || '',
+        'KRA Department': assignment.kra?.department || '',
+        'KRA Role': assignment.kra?.role || '',
+        'Impact': assignment.kra?.impact || '',
+        'Assigned By': assignment.assigned_by || '',
+        // 'Assigned At': assignment.assigned_at ? new Date(assignment.assigned_at).toLocaleDateString() : '',
+        'Status': 'Assigned'
+      })
+    })
+
+    // Add pending assignments
+    pendingAssignments.forEach(assignment => {
+      exportData.push({
+        'Employee Name': selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '',
+        'Employee Email': selectedEmployee?.email || '',
+        'Employee Department': selectedEmployee?.department || '',
+        'KRA Title': assignment.kra?.kra_title || '',
+        'KRA Department': assignment.kra?.department || '',
+        'KRA Role': assignment.kra?.role || '',
+        'Impact': assignment.kra?.impact || '',
+        'Assigned By': '',
+        // 'Assigned At': '',
+        'Status': 'Pending'
+      })
+    })
+
+    if (exportData.length === 0) {
+      alert('No KRA assignment data to export.')
+      return
+    }
+
+    // Convert to CSV
+    const headers = Object.keys(exportData[0])
+    const csvContent = [
+      headers.join(','),
+      ...exportData.map(row => 
+        headers.map(header => {
+          const value = row[header] || ''
+          // Escape commas and quotes in CSV
+          return `"${value.toString().replace(/"/g, '""')}"`
+        }).join(',')
+      )
+    ].join('\n')
+
+    // Download CSV file
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const link = document.createElement('a')
+    const url = URL.createObjectURL(blob)
+    link.setAttribute('href', url)
+    link.setAttribute('download', `kra-assignments-${new Date().toISOString().split('T')[0]}.csv`)
+    link.style.visibility = 'hidden'
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+  }
+
+  const handleBulkAssign = async () => {
+    if (!selectedEmployee || selectedKRAs.length === 0) return
+
+    const assignments = selectedKRAs.map(kra => ({
+      employee_id: selectedEmployee.id,
+      kra_id: kra.id,
+      status: 'Active'
+    }))
+
+    const result = await bulkAssignKRAs(assignments)
+    if (result.success) {
+      setSelectedKRAs([])
+      // Refresh employee assignments
+      await loadEmployeeAssignments(selectedEmployee.id)
+      // If showing only unassigned, the filtered list will automatically update
+    }
+  }
+
+  // Removed handleKRAStatusChange as status column is no longer needed
+
+  const toggleKRASelection = (kra) => {
+    setSelectedKRAs(prev => {
+      const isSelected = prev.some(selected => selected.id === kra.id)
+      if (isSelected) {
+        return prev.filter(selected => selected.id !== kra.id)
+      } else {
+        return [...prev, kra]
+      }
+    })
+  }
+
+  const getImpactColor = (impact) => {
+    switch (impact) {
+      case 'High': return 'bg-red-100 text-red-800'
+      case 'Medium': return 'bg-yellow-100 text-yellow-800'
+      case 'Low': return 'bg-green-100 text-green-800'
+      default: return 'bg-gray-100 text-gray-800'
+    }
+  }
+
+  const toggleKRAExpansion = (kraId) => {
+    setExpandedKRAs(prev => {
+      const newSet = new Set(prev)
+      if (newSet.has(kraId)) {
+        newSet.delete(kraId)
+      } else {
+        newSet.add(kraId)
+      }
+      return newSet
+    })
+  }
+
+  // Removed getStatusColor as status column is no longer needed
+
+  if (!hasPermission('kra-assign-view')) {
+    return (
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
+        <h2 className="text-xl font-bold text-slate-900 mb-2">Access Denied</h2>
+        <p className="text-slate-600">You don't have permission to view KRA Assignments.</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Error Display */}
+      {error && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center">
+              <svg className="w-5 h-5 text-red-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              </svg>
+              <p className="text-red-800">Error: {error}</p>
+            </div>
+            <button
+              onClick={clearError}
+              className="text-red-600 hover:text-red-800 transition-colors"
+              title="Dismiss error"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Search and Filters Bar */}
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+        <div className="flex items-center justify-between">
+          {/* Search Bar */}
+          <div className="relative">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <svg className="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+              </svg>
+            </div>
+            <input 
+              type="text" 
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search KRAs..." 
+              className="input-field pl-10 text-sm py-2 shadow-sm w-96"
+            />
+            {searchTerm && (
+              <button
+                onClick={() => setSearchTerm('')}
+                className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition-colors"
+              >
+                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              </button>
+            )}
+          </div>
+          
+          {/* Action Buttons */}
+          <div className="flex gap-2">
+            <button
+              onClick={() => setShowFilters(!showFilters)}
+              className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
+                showFilters
+                  ? 'bg-blue-600 text-white border-blue-600'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+              </svg>
+              Filters
+              <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+              </svg>
+            </button>
+            
+            {hasPermission('kra-export') && (
+              <button
+                onClick={handleExport}
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-transparent bg-blue-600 text-white hover:bg-blue-700 transition-all duration-200"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                </svg>
+                Export
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Filters Panel */}
+        {showFilters && (
+          <div className="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-lg animate-fade-in">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-slate-900">Filter Options</h3>
+              <button
+                onClick={() => setShowFilters(false)}
+                className="text-slate-400 hover:text-slate-600 transition-colors"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              </button>
+            </div>
+            
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <MultiSelect
+                label="Department"
+                options={departments.map(dept => ({ value: dept, label: dept }))}
+                selectedValues={filters.department}
+                onSelectionChange={(values) => setFilters(prev => ({ ...prev, department: values }))}
+                placeholder="All Departments"
+                searchPlaceholder="Filter departments..."
+              />
+
+              <MultiSelect
+                label="Role"
+                options={roles.map(role => ({ value: role, label: role }))}
+                selectedValues={filters.role}
+                onSelectionChange={(values) => setFilters(prev => ({ ...prev, role: values }))}
+                placeholder="All Roles"
+                searchPlaceholder="Filter roles..."
+              />
+            </div>
+            
+            <div className="flex justify-end gap-2 mt-4">
+              <button
+                onClick={() => setFilters({ department: [], role: [] })}
+                className="px-3 py-3 text-sm text-slate-600 hover:text-slate-800 font-medium transition-colors"
+                disabled={filters.department.length === 0 && filters.role.length === 0}
+              >
+                Clear All
+              </button>
+              <button
+                onClick={() => setShowFilters(false)}
+                className="px-3 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Main Content */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Available KRAs */}
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200">
+          <div className="px-6 py-4 border-b border-slate-200">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-slate-900">Available KRAs</h3>
+              {selectedEmployee && (
+                <label className="flex items-center gap-2 text-sm text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={showOnlyUnassigned}
+                    onChange={(e) => setShowOnlyUnassigned(e.target.checked)}
+                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  Show only unassigned
+                </label>
+              )}
+            </div>
+          </div>
+          <div className="p-6">
+            {krasLoading ? (
+              <div className="flex justify-center items-center py-12">
+                <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
+                <span className="ml-3 text-slate-600">Loading KRAs...</span>
+              </div>
+            ) : filteredAvailableKRAs.length === 0 ? (
+              <div className="text-center py-8 text-slate-500 text-sm">
+                {showOnlyUnassigned && selectedEmployee 
+                  ? 'No unassigned KRAs available for this employee' 
+                  : 'No KRAs available'}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                        {filteredAvailableKRAs.map(kra => {
+                          const isAssigned = isKRAAssigned(kra.id)
+                          const isExpanded = expandedKRAs.has(kra.id)
+                          return (
+                            <div key={kra.id} className={`border rounded-lg transition-colors ${
+                              isAssigned 
+                                ? 'border-slate-200 bg-slate-50 opacity-60' 
+                                : 'border-slate-200 hover:bg-slate-50'
+                            }`}>
+                              <div className="p-3">
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-3 flex-1">
+                                    {/* Accordion Toggle Button */}
+                                    <button
+                                      onClick={() => toggleKRAExpansion(kra.id)}
+                                      className="flex-shrink-0 w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors"
+                                      title={isExpanded ? "Collapse details" : "Expand details"}
+                                    >
+                                      <svg 
+                                        className={`w-4 h-4 text-slate-600 transition-transform duration-200 ${
+                                          isExpanded ? 'rotate-180' : ''
+                                        }`} 
+                                        fill="none" 
+                                        stroke="currentColor" 
+                                        viewBox="0 0 24 24"
+                                      >
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                                      </svg>
+                                    </button>
+                                    
+                                    <div className="flex-1">
+                                      <h4 className={`font-medium text-sm mb-1 ${
+                                        isAssigned ? 'text-blue-600' : 'text-blue-600'
+                                      }`}>{kra.kra_title}</h4>
+                                      <div className="flex items-center gap-1 text-xs text-slate-600">
+                                        <span>{kra.department}</span>
+                                        <span>•</span>
+                                        <span>{kra.role}</span>
+                                        {isAssigned && <span className="text-slate-500">(Already assigned)</span>}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  
+                                  <div className="flex items-center gap-2">
+                                    <span className={`px-2 py-1 rounded-full text-xs font-medium ${getImpactColor(kra.impact)}`}>
+                                      {kra.impact}
+                                    </span>
+                                    {hasPermission('kra-assign') ? (
+                                      <button
+                                        onClick={() => !isAssigned && handleKRAAdd(kra)}
+                                        disabled={isAssigned}
+                                        className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
+                                          isAssigned
+                                            ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
+                                            : 'bg-blue-600 text-white hover:bg-blue-700'
+                                        }`}
+                                        title={isAssigned ? "Already assigned" : "Assign KRA"}
+                                      >
+                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                                        </svg>
+                                      </button>
+                                    ) : (
+                                      <div className="w-7 h-7 rounded-lg bg-slate-200 flex items-center justify-center" title="No permission to assign KRAs">
+                                        <svg className="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                                        </svg>
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                              
+                              {/* Accordion Content */}
+                              {isExpanded && (
+                                <div className="border-t border-slate-200 bg-slate-50 p-4 space-y-4">
+                                  {/* Description Card */}
+                                  {kra.description && (
+                                    <div className="bg-white rounded-lg border border-slate-200 p-4">
+                                      <h5 className="font-semibold text-sm text-slate-900 mb-2 flex items-center gap-2">
+                                        <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                        </svg>
+                                        Description
+                                      </h5>
+                                      <p className="text-sm text-slate-700 leading-relaxed">{kra.description}</p>
+                                    </div>
+                                  )}
+                                  
+                                  {/* Expectations/KPI Card */}
+                                  {kra.expectations && kra.expectations.length > 0 && (
+                                    <div className="bg-white rounded-lg border border-slate-200 p-4">
+                                      <h5 className="font-semibold text-sm text-slate-900 mb-3 flex items-center gap-2">
+                                        <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+                                        </svg>
+                                        Expectations & KPIs
+                                      </h5>
+                                      <ul className="space-y-2">
+                                        {kra.expectations.map((expectation, index) => (
+                                          <li key={index} className="flex items-start gap-2 text-sm text-slate-700">
+                                            <span className="flex-shrink-0 w-1.5 h-1.5 bg-blue-600 rounded-full mt-2"></span>
+                                            <span className="leading-relaxed">{expectation}</span>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    </div>
+                                  )}
+                                  
+                                  {/* Show message if no details available */}
+                                  {!kra.description && (!kra.expectations || kra.expectations.length === 0) && (
+                                    <div className="bg-white rounded-lg border border-slate-200 p-4 text-center">
+                                      <p className="text-sm text-slate-500">No additional details available for this KRA</p>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Assigned KRAs */}
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200">
+          <div className="px-6 py-4 border-b border-slate-200">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-slate-900">
+                Assigned KRAs for {selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '--'} 
+                
+              </h3>
+                            {/* Employee Selection */}
+                            <div className="w-64 relative" ref={employeeDropdownRef}>
+                              <div className="relative">
+                                <input
+                                  type="text"
+                                  value={employeeSearchTerm}
+                                  onChange={(e) => handleEmployeeSearchChange(e.target.value)}
+                                  onFocus={() => setShowEmployeeDropdown(true)}
+                                  placeholder="Search employees..."
+                                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                                />
+                                {employeeSearchTerm && (
+                                  <button
+                                    onClick={clearEmployeeSelection}
+                                    className="absolute inset-y-0 right-6 flex items-center text-slate-400 hover:text-slate-600"
+                                  >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                                    </svg>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setShowEmployeeDropdown(!showEmployeeDropdown)}
+                                  className="absolute inset-y-0 right-0 flex items-center px-2 text-slate-400 hover:text-slate-600 focus:outline-none"
+                                >
+                                  <svg className={`w-4 h-4 transition-transform duration-200 ${showEmployeeDropdown ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                                  </svg>
+                                </button>
+                              </div>
+                              
+                              {/* Dropdown */}
+                              {showEmployeeDropdown && (
+                                <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-md shadow-lg max-h-60 overflow-auto">
+                                  {searchableEmployees.length === 0 ? (
+                                    <div className="px-3 py-2 text-sm text-slate-500">
+                                      No employees found
+                                    </div>
+                                  ) : (
+                                    <>
+                                      {searchableEmployees.map(emp => (
+                                        <button
+                                          key={emp.id}
+                                          onClick={() => handleEmployeeSelect(emp)}
+                                          className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
+                                        >
+                                          <div className="font-medium text-slate-900">
+                                            {emp.first_name} {emp.last_name}
+                                          </div>
+                                          <div className="text-xs text-slate-500">
+                                            {emp.department} • {emp.designation || emp.zoho_role}
+                                          </div>
+                                        </button>
+                                      ))}
+                                      
+                                      {/* Show more button when not searching and there are more employees */}
+                                      {!employeeSearchTerm.trim() && !showAllEmployees && filteredEmployees.length > 20 && (
+                                        <button
+                                          onClick={() => setShowAllEmployees(true)}
+                                          className="w-full text-left px-3 py-2 text-sm text-blue-600 hover:bg-blue-50 focus:bg-blue-50 focus:outline-none border-t border-slate-200"
+                                        >
+                                          Show all {filteredEmployees.length} employees...
+                                        </button>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+            </div>
+          </div>
+          <div className="p-6">
+            {loadingAssignments ? (
+              <div className="flex justify-center items-center py-12">
+                <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
+                <span className="ml-3 text-slate-600">Loading assigned KRAs...</span>
+              </div>
+            ) : (employeeAssignments.length === 0 && pendingAssignments.length === 0) ? (
+              <div className="text-center py-8 text-slate-500 text-sm">
+                {selectedEmployee ? 'No KRAs assigned to this employee' : 'Select an employee to view assigned KRAs'}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {/* Debug info */}
+                {console.log('Rendering employeeAssignments:', employeeAssignments)}
+                {/* Existing assignments */}
+                {employeeAssignments.map(assignment => {
+                  // Safety check for KRA data
+                  if (!assignment.kra) {
+                    console.warn('Assignment missing KRA data:', assignment)
+                    return null
+                  }
+                  
+                  const isExpanded = expandedKRAs.has(assignment.kra.id)
+                  return (
+                    <div key={assignment.id} className="border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">
+                      <div className="p-3">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-3 flex-1">
+                            {/* Accordion Toggle Button */}
+                            <button
+                              onClick={() => toggleKRAExpansion(assignment.kra.id)}
+                              className="flex-shrink-0 w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors"
+                              title={isExpanded ? "Collapse details" : "Expand details"}
+                            >
+                              <svg 
+                                className={`w-4 h-4 text-slate-600 transition-transform duration-200 ${
+                                  isExpanded ? 'rotate-180' : ''
+                                }`} 
+                                fill="none" 
+                                stroke="currentColor" 
+                                viewBox="0 0 24 24"
+                              >
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                              </svg>
+                            </button>
+                            
+                            <div className="flex-1">
+                              <h4 className="font-medium text-blue-600 text-sm mb-1">{assignment.kra.kra_title}</h4>
+                              <div className="flex items-center gap-4 text-xs text-slate-600">
+                                <span>{assignment.kra.department}</span>
+                                <span>•</span>
+                                <span>{assignment.kra.role}</span>
+                              </div>
+                            </div>
+                          </div>
+                          
+                          <div className="flex items-center gap-2">
+                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${getImpactColor(assignment.kra.impact)}`}>
+                              {assignment.kra.impact}
+                            </span>
+                            {hasPermission('kra-assign') ? (
+                              <button
+                                onClick={() => handleKRARemove(assignment)}
+                                disabled={deletingAssignment === assignment.id}
+                                className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
+                                  deletingAssignment === assignment.id
+                                    ? 'bg-red-400 cursor-not-allowed'
+                                    : 'bg-red-600 hover:bg-red-700'
+                                }`}
+                                title={deletingAssignment === assignment.id ? "Removing..." : "Remove KRA"}
+                              >
+                                {deletingAssignment === assignment.id ? (
+                                  <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                                ) : (
+                                  <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                                  </svg>
+                                )}
+                              </button>
+                            ) : (
+                              <div className="w-7 h-7 rounded-lg bg-slate-200 flex items-center justify-center" title="No permission to remove KRAs">
+                                <svg className="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                                </svg>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      
+                      {/* Accordion Content */}
+                      {isExpanded && (
+                        <div className="border-t border-slate-200 bg-slate-50 p-4 space-y-4">
+                          {/* Description Card */}
+                          {assignment.kra.description && (
+                            <div className="bg-white rounded-lg border border-slate-200 p-4">
+                              <h5 className="font-semibold text-sm text-slate-900 mb-2 flex items-center gap-2">
+                                <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                </svg>
+                                Description
+                              </h5>
+                              <p className="text-sm text-slate-700 leading-relaxed">{assignment.kra.description}</p>
+                            </div>
+                          )}
+                          
+                          {/* Expectations/KPI Card */}
+                          {assignment.kra.expectations && assignment.kra.expectations.length > 0 && (
+                            <div className="bg-white rounded-lg border border-slate-200 p-4">
+                              <h5 className="font-semibold text-sm text-slate-900 mb-3 flex items-center gap-2">
+                                <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+                                </svg>
+                                Expectations & KPIs
+                              </h5>
+                              <ul className="space-y-2">
+                                {assignment.kra.expectations.map((expectation, index) => (
+                                  <li key={index} className="flex items-start gap-2 text-sm text-slate-700">
+                                    <span className="flex-shrink-0 w-1.5 h-1.5 bg-blue-600 rounded-full mt-2"></span>
+                                    <span className="leading-relaxed">{expectation}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          
+                          {/* Show message if no details available */}
+                          {!assignment.kra.description && (!assignment.kra.expectations || assignment.kra.expectations.length === 0) && (
+                            <div className="bg-white rounded-lg border border-slate-200 p-4 text-center">
+                              <p className="text-sm text-slate-500">No additional details available for this KRA</p>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+                
+                {/* Pending assignments */}
+                {pendingAssignments.map(assignment => {
+                  // Safety check for KRA data
+                  if (!assignment.kra) {
+                    console.warn('Pending assignment missing KRA data:', assignment)
+                    return null
+                  }
+                  
+                  const isExpanded = expandedKRAs.has(assignment.kra.id)
+                  return (
+                    <div key={assignment.id} className="border border-blue-200 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors">
+                      <div className="p-3">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-3 flex-1">
+                            {/* Accordion Toggle Button */}
+                            <button
+                              onClick={() => toggleKRAExpansion(assignment.kra.id)}
+                              className="flex-shrink-0 w-6 h-6 rounded-full bg-blue-100 hover:bg-blue-200 flex items-center justify-center transition-colors"
+                              title={isExpanded ? "Collapse details" : "Expand details"}
+                            >
+                              <svg 
+                                className={`w-4 h-4 text-blue-600 transition-transform duration-200 ${
+                                  isExpanded ? 'rotate-180' : ''
+                                }`} 
+                                fill="none" 
+                                stroke="currentColor" 
+                                viewBox="0 0 24 24"
+                              >
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                              </svg>
+                            </button>
+                            
+                            <div className="flex-1">
+                              <h4 className="font-medium text-slate-900 text-sm mb-1">{assignment.kra.kra_title}</h4>
+                              <div className="flex items-center gap-4 text-xs text-slate-600">
+                                <span>{assignment.kra.department}</span>
+                                <span>•</span>
+                                <span>{assignment.kra.role}</span>
+                              </div>
+                            </div>
+                          </div>
+                          
+                          <div className="flex items-center gap-2">
+                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${getImpactColor(assignment.kra.impact)}`}>
+                              {assignment.kra.impact}
+                            </span>
+                            {hasPermission('kra-assign') ? (
+                              <button
+                                onClick={() => handleKRARemove(assignment)}
+                                disabled={deletingAssignment === assignment.id}
+                                className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${
+                                  deletingAssignment === assignment.id
+                                    ? 'bg-red-400 cursor-not-allowed'
+                                    : 'bg-red-600 hover:bg-red-700'
+                                }`}
+                                title={deletingAssignment === assignment.id ? "Removing..." : "Remove KRA"}
+                              >
+                                {deletingAssignment === assignment.id ? (
+                                  <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                                ) : (
+                                  <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                                  </svg>
+                                )}
+                              </button>
+                            ) : (
+                              <div className="w-7 h-7 rounded-md bg-slate-200 flex items-center justify-center" title="No permission to remove KRAs">
+                                <svg className="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                                </svg>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      
+                      {/* Accordion Content */}
+                      {isExpanded && (
+                        <div className="border-t border-blue-200 bg-blue-100 p-4 space-y-4">
+                          {/* Description Card */}
+                          {assignment.kra.description && (
+                            <div className="bg-white rounded-lg border border-slate-200 p-4">
+                              <h5 className="font-semibold text-sm text-slate-900 mb-2 flex items-center gap-2">
+                                <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                </svg>
+                                Description
+                              </h5>
+                              <p className="text-sm text-slate-700 leading-relaxed">{assignment.kra.description}</p>
+                            </div>
+                          )}
+                          
+                          {/* Expectations/KPI Card */}
+                          {assignment.kra.expectations && assignment.kra.expectations.length > 0 && (
+                            <div className="bg-white rounded-lg border border-slate-200 p-4">
+                              <h5 className="font-semibold text-sm text-slate-900 mb-3 flex items-center gap-2">
+                                <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+                                </svg>
+                                Expectations & KPIs
+                              </h5>
+                              <ul className="space-y-2">
+                                {assignment.kra.expectations.map((expectation, index) => (
+                                  <li key={index} className="flex items-start gap-2 text-sm text-slate-700">
+                                    <span className="flex-shrink-0 w-1.5 h-1.5 bg-blue-600 rounded-full mt-2"></span>
+                                    <span className="leading-relaxed">{expectation}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          
+                          {/* Show message if no details available */}
+                          {!assignment.kra.description && (!assignment.kra.expectations || assignment.kra.expectations.length === 0) && (
+                            <div className="bg-white rounded-lg border border-slate-200 p-4 text-center">
+                              <p className="text-sm text-slate-500">No additional details available for this KRA</p>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+          
+          {/* Save Button */}
+          {pendingAssignments.length > 0 && hasPermission('kra-assign') && (
+            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-slate-600">
+                  {pendingAssignments.length} KRA{pendingAssignments.length !== 1 ? 's' : ''} assignment
+                </span>
+                <button
+                  onClick={handleSaveAssignments}
+                  disabled={saving}
+                  className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 ${
+                    saving
+                      ? 'bg-blue-400 cursor-not-allowed'
+                      : saveSuccess
+                      ? 'bg-green-600 text-white'
+                      : 'bg-blue-600 text-white hover:bg-blue-700'
+                  }`}
+                >
+                  {saving ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                      <span className="text-white">Saving...</span>
+                    </>
+                  ) : saveSuccess ? (
+                    <>
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
+                      </svg>
+                      Saved!
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
+                      </svg>
+                      Save Assignments
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default KRAAssignmentTab
