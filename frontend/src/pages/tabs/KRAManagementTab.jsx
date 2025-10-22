@@ -3,15 +3,16 @@ import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import KRAForm from '../../components/KRAForm.jsx'
 import KRAImport from '../../components/KRAImport.jsx'
+import MultiSelect from '../../components/MultiSelect.jsx'
 
 const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh }) => {
   const { hasPermission } = usePermissions()
   const { user } = useAuth()
   const [searchTerm, setSearchTerm] = useState('')
   const [filters, setFilters] = useState({
-    department: '',
-    role: '',
-    impact: ''
+    department: [],
+    role: [],
+    impact: []
   })
   const [expandedKRA, setExpandedKRA] = useState(null)
   const [showForm, setShowForm] = useState(false)
@@ -21,15 +22,15 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
   const [showImport, setShowImport] = useState(false)
 
   // Dynamic filter options based on actual data
-  const departments = ['', ...new Set(kras.map(kra => kra.department).filter(Boolean))].sort()
-  const roles = ['', ...new Set(kras.map(kra => kra.role).filter(Boolean))].sort()
+  const departments = [...new Set(kras.map(kra => kra.department).filter(Boolean))].sort()
+  const roles = [...new Set(kras.map(kra => kra.role).filter(Boolean))].sort()
   
   // Impact options
   const impacts = ['Low', 'Medium', 'High']
 
   // Count active filters
   const activeFiltersCount = Object.entries(filters).filter(([key, value]) => {
-    return value !== ''
+    return Array.isArray(value) ? value.length > 0 : value !== ''
   }).length
 
   // Filter KRAs based on search and filters (optimized with useMemo)
@@ -39,9 +40,9 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
         kra.kra_title.toLowerCase().includes(searchTerm.toLowerCase()) ||
         kra.description?.toLowerCase().includes(searchTerm.toLowerCase())
       
-      const matchesDepartment = !filters.department || kra.department === filters.department
-      const matchesRole = !filters.role || kra.role === filters.role
-      const matchesImpact = !filters.impact || kra.impact === filters.impact
+      const matchesDepartment = filters.department.length === 0 || filters.department.includes(kra.department)
+      const matchesRole = filters.role.length === 0 || filters.role.includes(kra.role)
+      const matchesImpact = filters.impact.length === 0 || filters.impact.includes(kra.impact)
       
       return matchesSearch && matchesDepartment && matchesRole && matchesImpact
     })
@@ -50,9 +51,9 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
   const clearFilters = () => {
     setSearchTerm('')
     setFilters({
-      department: '',
-      role: '',
-      impact: ''
+      department: [],
+      role: [],
+      impact: []
     })
   }
 
@@ -247,64 +248,41 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                      </button>
                    </div>
             
-                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                   <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                      {/* Department Filter */}
-                     <div>
-                       <label className="block text-sm font-medium text-slate-700 mb-2">
-                         Department
-                       </label>
-                       <select
-                         value={filters.department}
-                         onChange={(e) => setFilters({...filters, department: e.target.value})}
-                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                         disabled={departments.filter(d => d).length === 0}
-                       >
-                         <option value="">All Departments</option>
-                         {departments.filter(d => d).map(dept => (
-                           <option key={dept} value={dept}>{dept}</option>
-                         ))}
-                       </select>
-                       {departments.filter(d => d).length === 0 && (
-                         <p className="mt-1 text-xs text-slate-500">No departments found in current data</p>
-                       )}
+                     <div className="space-y-1">
+                       <MultiSelect
+                         label="Department"
+                         options={departments.map(dept => ({ value: dept, label: dept }))}
+                         selectedValues={filters.department}
+                         onSelectionChange={(values) => setFilters({...filters, department: values})}
+                         placeholder="All Departments"
+                         searchPlaceholder="Filter departments..."
+                       />
                      </div>
 
                      {/* Role Filter */}
-                     <div>
-                       <label className="block text-sm font-medium text-slate-700 mb-2">
-                         Role
-                       </label>
-                       <select
-                         value={filters.role}
-                         onChange={(e) => setFilters({...filters, role: e.target.value})}
-                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                         disabled={roles.filter(r => r).length === 0}
-                       >
-                         <option value="">All Roles</option>
-                         {roles.filter(r => r).map(role => (
-                           <option key={role} value={role}>{role}</option>
-                         ))}
-                       </select>
-                       {roles.filter(r => r).length === 0 && (
-                         <p className="mt-1 text-xs text-slate-500">No roles found in current data</p>
-                       )}
+                     <div className="space-y-1">
+                       <MultiSelect
+                         label="Role"
+                         options={roles.map(role => ({ value: role, label: role }))}
+                         selectedValues={filters.role}
+                         onSelectionChange={(values) => setFilters({...filters, role: values})}
+                         placeholder="All Roles"
+                         searchPlaceholder="Filter roles..."
+                       />
                      </div>
 
                      {/* Impact Filter */}
-                     <div>
-                       <label className="block text-sm font-medium text-slate-700 mb-2">
-                         Impact
-                       </label>
-                       <select
-                         value={filters.impact}
-                         onChange={(e) => setFilters({...filters, impact: e.target.value})}
-                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                       >
-                         <option value="">All Impact Levels</option>
-                         {impacts.map(impact => (
-                           <option key={impact} value={impact}>{impact}</option>
-                         ))}
-                       </select>
+                     <div className="space-y-1">
+                       <MultiSelect
+                         label="Impact"
+                         options={impacts.map(impact => ({ value: impact, label: impact }))}
+                         selectedValues={filters.impact}
+                         onSelectionChange={(values) => setFilters({...filters, impact: values})}
+                         placeholder="All Impact Levels"
+                         searchPlaceholder="Filter impact levels..."
+                       />
                      </div>
                    </div>
             

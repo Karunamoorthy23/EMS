@@ -11,7 +11,13 @@ const Header = () => {
   const location = useLocation()
   const [showActivityDropdown, setShowActivityDropdown] = useState(false)
 
-  const isActive = (path) => location.pathname === path
+  const isActive = (path) => {
+    if (path === '/kra') {
+      // For KRA, match both /kra and /kra/assignment
+      return location.pathname === '/kra' || location.pathname.startsWith('/kra/')
+    }
+    return location.pathname === path
+  }
 
   const recentActivities = [
     {
