@@ -4,6 +4,7 @@ import { useEmployees } from '../context/EmployeeContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import Header from '../components/Header.jsx'
 import BulkImport from '../components/BulkImport.jsx'
+import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
 
 const EmployeeDirectory = ({
   embedded = false,
@@ -27,6 +28,8 @@ const EmployeeDirectory = ({
   })
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
   const [showFilters, setShowFilters] = useState(false)
+  const [showAIFilter, setShowAIFilter] = useState(false)
+  const [aiFilteredEmployees, setAiFilteredEmployees] = useState(null)
   const [showBulkImportModal, setShowBulkImportModal] = useState(false)
   const [selectedEmployee, setSelectedEmployee] = useState(null)
   const [showEmployeeModal, setShowEmployeeModal] = useState(false)
@@ -193,10 +196,11 @@ const EmployeeDirectory = ({
   // Filter and sort employees
   const filteredAndSortedEmployees = useMemo(() => {
     try {
-      let filtered = searchEmployees(searchTerm, filters) || []
+      // Use AI filtered employees if available, otherwise use regular filtering.
+      let filtered = aiFilteredEmployees || searchEmployees(searchTerm, filters) || []
 
-      // Apply project filter if specified
-      if (filters.project && projects && weeklyAllocations) {
+      // Apply project filter if specified (only if not using AI filters).
+      if (!aiFilteredEmployees && filters.project && projects && weeklyAllocations) {
         const projectId = parseInt(filters.project)
         const projectAllocations = weeklyAllocations.filter(alloc =>
           alloc.project_id === projectId && alloc.status === 'Active'
@@ -259,7 +263,7 @@ const EmployeeDirectory = ({
       console.error('Error in filteredAndSortedEmployees:', error)
       return []
     }
-  }, [searchTerm, filters, sortConfig, searchEmployees, projects, weeklyAllocations])
+  }, [searchTerm, filters, sortConfig, searchEmployees, projects, weeklyAllocations, aiFilteredEmployees])
 
   // Debug filter state
   useEffect(() => {
@@ -409,7 +413,61 @@ const EmployeeDirectory = ({
       experience: ''
     })
     setSortConfig({ key: null, direction: 'asc' })
+    setShowAIFilter(false)
+    setShowFilters(false)
+    setAiFilteredEmployees(null) // Clear AI filtered results
   }
+
+  // Handle AI filter application - work directly with employee data
+  const handleAIFilterApply = (aiFilters) => {
+    console.log('Applying AI filters:', aiFilters)
+
+    // Apply AI filters directly to the data
+    // This will work with the existing employee data structure
+    const filteredEmployees = applyAIFiltersToEmployees(allEmployees, aiFilters)
+
+    // Update the filtered employees state
+    if (!aiFilters || aiFilters.length === 0) {
+      // Clear AI filters - show all employees
+      setAiFilteredEmployees(null)
+    } else {
+      // Apply filters
+      setAiFilteredEmployees(filteredEmployees)
+    }
+
+    // Keep AI filter open - don't close the chatbot
+    // setShowAIFilter(false) // Removed - keep chatbot open
+    setShowFilters(false) // Hide regular filters when AI filter is applied
+  }
+
+  // Apply AI filters directly to employee data
+  const applyAIFiltersToEmployees = (employees, aiFilters) => {
+    if (!aiFilters || aiFilters.length === 0) {
+      return employees // Return all employees if no filters
+    }
+
+    return employees.filter(employee => {
+      return aiFilters.every(filter => {
+        const { field, value } = filter
+
+        try {
+          // Direct property access - much simpler!
+          let employeeValue = employee[field]
+
+          if (employeeValue === null || employeeValue === undefined) {
+            return false
+          }
+
+          // Simple string matching - no complex operators needed
+          return employeeValue.toString().toLowerCase().includes(value.toString().toLowerCase())
+        } catch (error) {
+          console.warn('Error applying AI filter:', filter, error)
+          return false
+        }
+      })
+    })
+  }
+
 
   const removeFilter = (filterKey) => {
     setFilters(prev => ({ ...prev, [filterKey]: '' }))
@@ -732,27 +790,50 @@ const EmployeeDirectory = ({
 
               {/* Action Buttons - Aligned to the right */}
               <div className="flex gap-2">
-                {/* Filters Button */}
-                <button
-                  onClick={() => setShowFilters(!showFilters)}
-                  className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${showFilters || activeFiltersCount > 0
+                {/* AI Filter Button - Only show when regular filters are not active */}
+                {!showFilters && activeFiltersCount === 0 ? (
+                  <button
+                    onClick={() => {
+                      setShowAIFilter(!showAIFilter)
+                      if (showAIFilter) {
+                        setShowFilters(false) // Hide regular filters when AI filter is shown
+                      }
+                    }}
+                    className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${showAIFilter
                       ? 'bg-blue-600 text-white border-blue-600'
                       : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                    }`}
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-                  </svg>
-                  Filters
-                  {/* {activeFiltersCount > 0 && (
-                    <span className="bg-white text-blue-600 px-2 py-0.5 rounded-full text-xs font-bold">
-                      {activeFiltersCount}
-                    </span>
-                  )} */}
-                  <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-                  </svg>
-                </button>
+                      }`}
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                    </svg>
+                    AI Filter
+                  </button>
+                ) : null}
+
+                {/* Regular Filters Button - Only show when AI filter is not active */}
+                {!showAIFilter && !aiFilteredEmployees ? (
+                  <button
+                    onClick={() => {
+                      setShowFilters(!showFilters)
+                      if (showFilters) {
+                        setShowAIFilter(false) // Hide AI filter when regular filters are shown
+                      }
+                    }}
+                    className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${showFilters || activeFiltersCount > 0
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                      }`}
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                    </svg>
+                    Filters
+                    <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
+                ) : null}
 
                 {hasPermission('workforce-employees-add') && (
                   <Link
@@ -1095,12 +1176,12 @@ const EmployeeDirectory = ({
                           </td>
                           <td className="py-3 px-4">
                             <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${(employee.employee_status || 'Active') === 'Active'
-                                ? 'bg-green-100 text-green-800'
-                                : (employee.employee_status || 'Active') === 'Inactive'
-                                  ? 'bg-red-100 text-red-800'
-                                  : (employee.employee_status || 'Active') === 'On Leave'
-                                    ? 'bg-yellow-100 text-yellow-800'
-                                    : 'bg-gray-100 text-gray-800'
+                              ? 'bg-green-100 text-green-800'
+                              : (employee.employee_status || 'Active') === 'Inactive'
+                                ? 'bg-red-100 text-red-800'
+                                : (employee.employee_status || 'Active') === 'On Leave'
+                                  ? 'bg-yellow-100 text-yellow-800'
+                                  : 'bg-gray-100 text-gray-800'
                               }`}>
                               {employee.employee_status || 'Active'}
                             </span>
@@ -1193,18 +1274,23 @@ const EmployeeDirectory = ({
                 <div className="text-sm text-slate-600 font-medium">
                   Showing <span className="font-bold text-slate-900">{filteredAndSortedEmployees.length}</span> of <span className="font-bold text-slate-900">{allEmployees.length}</span> employees
                 </div>
+                {aiFilteredEmployees ? (
+                  <div className="text-xs text-purple-600 bg-purple-50 px-2 py-1 rounded-full font-medium">
+                    AI Filtered
+                  </div>
+                ) : null}
                 {searchTerm && (
                   <div className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded-full font-medium">
                     Search: "{searchTerm}"
                   </div>
                 )}
-                {filteredAndSortedEmployees.length !== allEmployees.length && !searchTerm && (
+                {filteredAndSortedEmployees.length !== allEmployees.length && !searchTerm && !aiFilteredEmployees && (
                   <div className="text-xs text-amber-600 bg-amber-50 px-2 py-1 rounded-full font-medium">
                     Filtered results
                   </div>
                 )}
               </div>
-              {(activeFiltersCount > 0 || searchTerm) && (
+              {(activeFiltersCount > 0 || searchTerm || aiFilteredEmployees) && (
                 <button
                   onClick={clearFilters}
                   className="text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg font-semibold transition-all duration-200 flex items-center gap-2"
@@ -1536,6 +1622,13 @@ const EmployeeDirectory = ({
           </div>
         </div>
       )}
+      {/* AI Filter Chatbot */}
+      {showAIFilter ? (
+        <AIFilterChatbot
+          onClose={() => setShowAIFilter(false)}
+          onApplyFilters={handleAIFilterApply}
+        />
+      ) : null}
 
     </div>
   )

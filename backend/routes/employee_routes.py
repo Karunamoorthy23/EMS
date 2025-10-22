@@ -856,3 +856,66 @@ def delete_employee(employee_id):
             'code': 'DELETE_ERROR',
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500
+
+@employee_bp.route('/ai-employee-filter', methods=['POST'])
+@jwt_required()
+def ai_filter_employees():
+    """AI-powered employee filtering using natural language queries"""
+    try:
+        from utils.ai_service import GeminiService
+        
+        data = request.get_json()
+        if not data or 'query' not in data:
+            return jsonify({'error': 'Query is required'}), 400
+        
+        query = data['query']
+        history = data.get('history', [])
+        
+        # Initialize AI service
+        ai_service = GeminiService()
+        
+        # Build conversation context from history - focus on last 6 messages for better context
+        context = None
+        if history:
+            # Get last 6 messages for better context management
+            recent_messages = history[-6:] if len(history) > 6 else history
+            context = "\n".join([
+                f"{'User' if msg.get('type') == 'user' else 'Assistant'}: {msg.get('content', '')}"
+                for msg in recent_messages
+            ])
+            logger.info(f'AI Filter Context ({len(recent_messages)} messages): {context}')
+        
+        # Process the query with AI
+        result = ai_service.process_query(query, context)
+        
+        if result['needs_clarification']:
+            return jsonify({
+                'clarification': result['clarification_question'],
+                'filters': None,
+                'message': None
+            })
+        
+        # Check if this is a conversational response (no filters generated)
+        if not result['filters'] or len(result['filters']) == 0:
+            # This is a conversational response, not a filter request
+            return jsonify({
+                'filters': None,
+                'message': result.get('clarification_question', 'I\'m here to help you filter employees. What would you like to find?'),
+                'clarification': None
+            })
+        
+        # Generate confirmation message for actual filter requests
+        confirmation_message = ai_service.generate_confirmation_message(result['filters'])
+        
+        return jsonify({
+            'filters': result['filters'],
+            'message': confirmation_message,
+            'clarification': None
+        })
+        
+    except Exception as e:
+        logger.error(f'Error in AI filter: {str(e)}')
+        return jsonify({
+            'error': 'Error processing AI filter request',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
