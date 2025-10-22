@@ -721,5 +721,50 @@ class RolePermission(db.Model):
         }
 
 
+# =============================================
+# AUDIT LOG MODELS
+# =============================================
+
+class AuditLog(db.Model):
+    __tablename__ = 'audit_logs'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    user_name = db.Column(db.String(255), nullable=False)
+    user_email = db.Column(db.String(255), nullable=False)
+    action_page = db.Column(db.String(100), nullable=False)  # Main page (Project, Employee, Skill, etc.)
+    action_performed = db.Column(db.String(50), nullable=False)  # CREATE, DELETE, EDIT
+    entity_id = db.Column(db.Integer, nullable=True)  # ID of the affected entity
+    entity_name = db.Column(db.String(255), nullable=True)  # Name/title of the affected entity
+    old_values = db.Column(db.JSON, nullable=True)  # Previous values (for EDIT operations)
+    new_values = db.Column(db.JSON, nullable=True)  # New values (for CREATE/EDIT operations)
+    timestamp = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    ip_address = db.Column(db.String(45), nullable=True)  # IPv4 or IPv6
+    user_agent = db.Column(db.Text, nullable=True)  # Browser/client information
+    
+    # Indexes for better query performance
+    __table_args__ = (
+        db.Index('idx_audit_user_email', 'user_email'),
+        db.Index('idx_audit_timestamp', 'timestamp'),
+        db.Index('idx_audit_action_page', 'action_page'),
+        db.Index('idx_audit_action_performed', 'action_performed'),
+    )
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'user_name': self.user_name,
+            'user_email': self.user_email,
+            'action_page': self.action_page,
+            'action_performed': self.action_performed,
+            'entity_id': self.entity_id,
+            'entity_name': self.entity_name,
+            'old_values': self.old_values,
+            'new_values': self.new_values,
+            'timestamp': self.timestamp.isoformat() if self.timestamp else None,
+            'ip_address': self.ip_address,
+            'user_agent': self.user_agent
+        }
+
+
 
 

@@ -2,9 +2,10 @@
 Skill management routes
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 from database.models import db, Skill, EmployeeSkill, Employee
+from utils.audit_utils import log_audit_action
 from middlewares.permission_middleware import require_permission
 
 logger = logging.getLogger(__name__)
@@ -93,6 +94,32 @@ def create_skill():
         
         logger.info(f'Skill {skill.skill_name} created successfully')
         
+        # Log skill creation
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for SKILL CREATE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for SKILL CREATE: {jwt_payload}")
+        logger.info(f"Logging skill creation for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Skill Management",
+                action_performed="CREATE",
+                entity_id=skill.skill_id,
+                entity_name=skill.skill_name,
+                new_values=skill.to_dict(),
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
         return jsonify({
             'message': 'Skill created successfully',
             'skill': skill.to_dict()
@@ -121,6 +148,9 @@ def update_skill(skill_id):
                 'error': 'No data provided',
                 'code': 'NO_DATA'
             }), 400
+        
+        # Store old values for audit logging
+        old_values = skill.to_dict()
         
         # Validate skill category if provided
         if 'skill_category' in data:
@@ -153,6 +183,33 @@ def update_skill(skill_id):
         db.session.commit()
         logger.info(f'Skill {skill_id} updated successfully')
         
+        # Log skill update
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for SKILL EDIT: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for SKILL EDIT: {jwt_payload}")
+        logger.info(f"Logging skill edit for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Skill Management",
+                action_performed="EDIT",
+                entity_id=skill.skill_id,
+                entity_name=skill.skill_name,
+                old_values=old_values,
+                new_values=data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
         return jsonify({
             'message': 'Skill updated successfully',
             'skill': skill.to_dict()
@@ -177,6 +234,7 @@ def delete_skill(skill_id):
         
         # Store skill info for logging
         skill_name = skill.skill_name
+        skill_data = skill.to_dict()  # Capture data before deletion
         
         # Check if skill has any employee skills associated
         employee_skills_count = EmployeeSkill.query.filter_by(skill_id=skill_id).count()
@@ -196,6 +254,32 @@ def delete_skill(skill_id):
         db.session.commit()
         
         logger.info(f'Skill {skill_id} ({skill_name}) deleted successfully')
+        
+        # Log skill deletion
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for SKILL DELETE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for SKILL DELETE: {jwt_payload}")
+        logger.info(f"Logging skill deletion for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Skill Management",
+                action_performed="DELETE",
+                entity_id=skill_id,
+                entity_name=skill_name,
+                old_values=skill_data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         return jsonify({
             'message': 'Skill deleted successfully',

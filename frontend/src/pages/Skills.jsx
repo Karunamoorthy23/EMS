@@ -733,6 +733,7 @@ const Skills = () => {
       }
       
       const response = await apiClient.put(`/api/skills/${editingSkill.skill_id}`, skillData)
+      console.log('Skill updated successfully:', response.data)
       setSkills(skills.map(skill => 
         skill.skill_id === editingSkill.skill_id ? response.data.skill : skill
       ))

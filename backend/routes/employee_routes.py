@@ -2,7 +2,7 @@
 Employee management routes
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import pandas as pd
 import logging
 import json
@@ -10,6 +10,7 @@ import math
 from database.models import db, Employee
 from utils.excel_utils import process_excel_data
 from middlewares.permission_middleware import require_permission
+from utils.audit_utils import log_employee_action, log_bulk_import_action
 
 logger = logging.getLogger(__name__)
 employee_bp = Blueprint('employees', __name__)
@@ -461,6 +462,28 @@ def bulk_import_employees():
         
         logger.info(f'Bulk import completed: {imported_count} imported, {updated_count} updated, {skipped_count} skipped')
         
+        # Log bulk import action
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for BULK_IMPORT: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for BULK_IMPORT: {jwt_payload}")
+        logger.info(f"Logging bulk import for user: {user_name} ({user_email})")
+        
+        log_bulk_import_action(
+            action_page="Employee",
+            total_count=len(processed_data),
+            imported_count=imported_count,
+            updated_count=updated_count,
+            skipped_count=skipped_count,
+            user_name=user_name,
+            user_email=user_email
+        )
+        
         return jsonify({
             'message': 'Bulk import completed successfully',
             'imported_count': imported_count,
@@ -484,6 +507,7 @@ def bulk_import_employees():
 def create_employee():
     """Create a new employee"""
     try:
+        logger.info("Create employee called")
         data = request.get_json()
         
         if not data:
@@ -658,6 +682,20 @@ def create_employee():
         
         logger.info(f'Employee {employee.employee_id} created successfully')
         
+        # Log employee creation
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for CREATE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for CREATE: {jwt_payload}")
+        logger.info(f"Logging employee creation for user: {user_name} ({user_email})")
+        
+        log_employee_action('CREATE', employee, new_values=employee.to_dict(), user_name=user_name, user_email=user_email)
+        
         return jsonify({
             'message': 'Employee created successfully',
             'employee': employee.to_dict()
@@ -773,6 +811,10 @@ def get_work_locations():
 def update_employee(employee_id):
     """Update an employee"""
     try:
+        # Debug logging
+        logger.info(f"Update employee {employee_id} called")
+        logger.info(f"Request method: {request.method}")
+        logger.info(f"Request URL: {request.url}")
         employee = Employee.query.get_or_404(employee_id)
         data = request.get_json()
         
@@ -781,6 +823,12 @@ def update_employee(employee_id):
                 'error': 'No data provided',
                 'code': 'NO_DATA'
             }), 400
+        
+        # Store old values for audit log
+        old_values = {}
+        for field in data.keys():
+            if hasattr(employee, field) and field != 'id':
+                old_values[field] = getattr(employee, field)
         
         # Update employee fields
         logger.info(f'Updating employee {employee_id} with data: {data}')
@@ -796,6 +844,20 @@ def update_employee(employee_id):
         db.session.commit()
         logger.info(f'Employee {employee_id} updated successfully')
         
+        # Log employee update
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload: {jwt_payload}")
+        logger.info(f"Logging employee edit for user: {user_name} ({user_email})")
+        
+        log_employee_action('EDIT', employee, old_values=old_values, new_values=data, user_name=user_name, user_email=user_email)
+        
         return jsonify({
             'message': 'Employee updated successfully',
             'employee': employee.to_dict()
@@ -804,10 +866,13 @@ def update_employee(employee_id):
     except Exception as e:
         db.session.rollback()
         logger.error(f'Error updating employee {employee_id}: {str(e)}')
+        import traceback
+        logger.error(f'Traceback: {traceback.format_exc()}')
         return jsonify({
             'error': 'Error updating employee',
             'code': 'UPDATE_ERROR',
-            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+            'details': str(e),
+            'traceback': traceback.format_exc() if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500
 
 @employee_bp.route('/<int:employee_id>', methods=['DELETE'])
@@ -820,6 +885,7 @@ def delete_employee(employee_id):
         
         # Store employee info for logging
         employee_name = f"{employee.first_name} {employee.last_name}"
+        employee_data = employee.to_dict()
         
         # Import related models
         from database.models import ProjectAllocation, EmployeeSkill, Project
@@ -842,6 +908,20 @@ def delete_employee(employee_id):
         db.session.commit()
         
         logger.info(f'Employee {employee_id} ({employee_name}) deleted successfully')
+        
+        # Log employee deletion
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for DELETE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for DELETE: {jwt_payload}")
+        logger.info(f"Logging employee deletion for user: {user_name} ({user_email})")
+        
+        log_employee_action('DELETE', None, old_values=employee_data, user_name=user_name, user_email=user_email)
         
         return jsonify({
             'message': 'Employee deleted successfully',

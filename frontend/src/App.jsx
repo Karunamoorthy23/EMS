@@ -16,6 +16,7 @@ import Projects from './pages/Projects.jsx'
 import ProjectDetails from './pages/ProjectDetails.jsx'
 import Skills from './pages/Skills.jsx'
 import KRA from './pages/KRA.jsx'
+import AuditLog from './pages/AuditLog.jsx'
 import AdminLogin from './pages/AdminLogin.jsx'
 import AdminDashboard from './pages/AdminDashboard.jsx'
 
@@ -95,6 +96,12 @@ function App() {
                 <Route path="/kra" element={
                   <ProtectedRoute>
                     <KRA />
+                  </ProtectedRoute>
+                } />
+                
+                <Route path="/audit-log" element={
+                  <ProtectedRoute>
+                    <AuditLog />
                   </ProtectedRoute>
                 } />
                 

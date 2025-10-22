@@ -2,10 +2,11 @@
 Employee skill management routes
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 from database.models import db, EmployeeSkill, Employee, Skill, User
 from utils.error_utils import create_error_response, log_error_with_context, is_development_mode
+from utils.audit_utils import log_audit_action
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -378,12 +379,6 @@ def create_employee_skill():
         db.session.commit()
         logger.info(f'Employee skill created with ID: {employee_skill.employee_skill_id}')
 
-        # Log audit trail
-        logger.info(f'Employee skill {employee_skill.employee_skill_id} created by user {current_user.name} ({current_user.email}). '
-                   f'Employee: {employee_skill.employee.first_name} {employee_skill.employee.last_name}, '
-                   f'Skill: {employee_skill.skill.skill_name}, '
-                   f'Level: {employee_skill.proficiency_level}')
-        
         # Include related data for the response
         emp_skill_dict = employee_skill.to_dict()
         emp_skill_dict.update({
@@ -392,6 +387,47 @@ def create_employee_skill():
             'skill_name': employee_skill.skill.skill_name if employee_skill.skill else "Unknown",
             'skill_category': employee_skill.skill.skill_category if employee_skill.skill else "Unknown"
         })
+        
+        # Log audit trail
+        logger.info(f'Employee skill {employee_skill.employee_skill_id} created by user {current_user.name} ({current_user.email}). '
+                   f'Employee: {employee_skill.employee.first_name} {employee_skill.employee.last_name}, '
+                   f'Skill: {employee_skill.skill.skill_name}, '
+                   f'Level: {employee_skill.proficiency_level}')
+        
+        # Log audit action
+        try:
+            # Get user info from JWT payload for better accuracy
+            jwt_payload = get_jwt()
+            logger.info(f"JWT payload for audit logging: {jwt_payload}")
+            user_name = jwt_payload.get('name', current_user.name)
+            user_email = jwt_payload.get('email', current_user.email)
+            logger.info(f"Extracted user info: name='{user_name}', email='{user_email}'")
+            
+            # If we still have generic Google user info, try to get real user info from database
+            if user_name.startswith('Google User') or user_email.startswith('google_'):
+                # Try to find a real user with this Google ID
+                real_user = User.query.filter_by(google_id=current_user_email).first()
+                if real_user and real_user.name != f'Google User {current_user_email}':
+                    user_name = real_user.name
+                    user_email = real_user.email
+                    logger.info(f"Found real user info: {user_name} ({user_email})")
+                else:
+                    # If no real user found, use a more descriptive name
+                    user_name = f"Google User ({current_user_email})"
+                    user_email = f"google_{current_user_email}@squareshift.co"
+            
+            log_audit_action(
+                action_page="Skills Matrix",
+                action_performed="CREATE",
+                entity_id=employee_skill.employee_skill_id,
+                entity_name=f"{employee_skill.employee.first_name} {employee_skill.employee.last_name} -> {employee_skill.skill.skill_name}",
+                new_values=emp_skill_dict,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         logger.info(f'Employee skill {employee_skill.employee_skill_id} created successfully')
         
@@ -457,6 +493,9 @@ def update_employee_skill(employee_skill_id):
         employee_skill = EmployeeSkill.query.get_or_404(employee_skill_id)
         data = request.get_json()
         
+        # Store old values for audit logging
+        old_values = employee_skill.to_dict()
+        
         if not data:
             return jsonify({
                 'error': 'No data provided',
@@ -484,12 +523,6 @@ def update_employee_skill(employee_skill_id):
         
         db.session.commit()
         
-        # Log audit trail
-        logger.info(f'Employee skill {employee_skill_id} updated by user {current_user.name} ({current_user.email}). '
-                   f'Employee: {employee_skill.employee.first_name} {employee_skill.employee.last_name}, '
-                   f'Skill: {employee_skill.skill.skill_name}, '
-                   f'Level: {employee_skill.proficiency_level}')
-        
         # Include related data for the response
         emp_skill_dict = employee_skill.to_dict()
         emp_skill_dict.update({
@@ -498,6 +531,33 @@ def update_employee_skill(employee_skill_id):
             'skill_name': employee_skill.skill.skill_name if employee_skill.skill else "Unknown",
             'skill_category': employee_skill.skill.skill_category if employee_skill.skill else "Unknown"
         })
+        
+        # Log audit trail
+        logger.info(f'Employee skill {employee_skill_id} updated by user {current_user.name} ({current_user.email}). '
+                   f'Employee: {employee_skill.employee.first_name} {employee_skill.employee.last_name}, '
+                   f'Skill: {employee_skill.skill.skill_name}, '
+                   f'Level: {employee_skill.proficiency_level}')
+        
+        # Log audit action
+        try:
+            # Get user info from JWT payload for better accuracy
+            jwt_payload = get_jwt()
+            user_name = jwt_payload.get('name', current_user.name)
+            user_email = jwt_payload.get('email', current_user.email)
+            
+            log_audit_action(
+                action_page="Skills Matrix",
+                action_performed="EDIT",
+                entity_id=employee_skill.employee_skill_id,
+                entity_name=f"{employee_skill.employee.first_name} {employee_skill.employee.last_name} -> {employee_skill.skill.skill_name}",
+                old_values=old_values,
+                new_values=data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         logger.info(f'Employee skill {employee_skill_id} updated successfully')
         
@@ -565,11 +625,32 @@ def delete_employee_skill(employee_skill_id):
         # Store employee skill info for logging
         employee_name = f"{employee_skill.employee.first_name} {employee_skill.employee.last_name}" if employee_skill.employee else "Unknown"
         skill_name = employee_skill.skill.skill_name if employee_skill.skill else "Unknown"
+        employee_skill_data = employee_skill.to_dict()  # Capture data before deletion
         
         db.session.delete(employee_skill)
         db.session.commit()
         
         logger.info(f'Employee skill {employee_skill_id} ({employee_name} -> {skill_name}) deleted successfully')
+        
+        # Log audit action
+        try:
+            # Get user info from JWT payload for better accuracy
+            jwt_payload = get_jwt()
+            user_name = jwt_payload.get('name', current_user.name)
+            user_email = jwt_payload.get('email', current_user.email)
+            
+            log_audit_action(
+                action_page="Skills Matrix",
+                action_performed="DELETE",
+                entity_id=employee_skill_id,
+                entity_name=f"{employee_name} -> {skill_name}",
+                old_values=employee_skill_data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         return jsonify({
             'message': 'Employee skill deleted successfully',

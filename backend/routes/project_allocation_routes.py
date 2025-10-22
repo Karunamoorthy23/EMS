@@ -2,11 +2,12 @@
 Project allocation management routes
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 from database.models import db, ProjectAllocation, Employee, Project
 from datetime import datetime, date
 from sqlalchemy.exc import IntegrityError
+from utils.audit_utils import log_audit_action
 from middlewares.permission_middleware import require_permission
 
 logger = logging.getLogger(__name__)
@@ -337,6 +338,32 @@ def create_allocation():
         
         logger.info(f'Allocation {allocation.id} created successfully')
         
+        # Log allocation creation
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for ALLOCATION CREATE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for ALLOCATION CREATE: {jwt_payload}")
+        logger.info(f"Logging allocation creation for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Allocation",
+                action_performed="CREATE",
+                entity_id=allocation.id,
+                entity_name=f"{allocation.employee.first_name} {allocation.employee.last_name} -> {allocation.project.name}" if allocation.employee and allocation.project else "Unknown",
+                new_values=allocation_dict,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
         return jsonify({
             'message': 'Allocation created successfully',
             'allocation': allocation_dict
@@ -444,6 +471,32 @@ def update_allocation(allocation_id):
         
         logger.info(f'Allocation {allocation_id} updated successfully')
         
+        # Log allocation update
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for ALLOCATION EDIT: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for ALLOCATION EDIT: {jwt_payload}")
+        logger.info(f"Logging allocation edit for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Allocation",
+                action_performed="EDIT",
+                entity_id=allocation.id,
+                entity_name=f"{allocation.employee.first_name} {allocation.employee.last_name} -> {allocation.project.name}" if allocation.employee and allocation.project else "Unknown",
+                new_values=allocation_dict,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
         return jsonify({
             'message': 'Allocation updated successfully',
             'allocation': allocation_dict
@@ -469,11 +522,40 @@ def delete_allocation(allocation_id):
         employee_name = f"{allocation.employee.first_name} {allocation.employee.last_name}" if allocation.employee else "Unknown"
         project_name = allocation.project.name if allocation.project else "Unknown"
         
+        # Store allocation data for audit logging
+        allocation_data = allocation.to_dict()
+        
         # Soft delete by setting status = 'Inactive'
         allocation.status = 'Inactive'
         db.session.commit()
         
         logger.info(f'Allocation {allocation_id} ({employee_name} -> {project_name}) soft deleted successfully')
+        
+        # Log allocation deletion
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for ALLOCATION DELETE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for ALLOCATION DELETE: {jwt_payload}")
+        logger.info(f"Logging allocation deletion for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Allocation",
+                action_performed="DELETE",
+                entity_id=allocation_id,
+                entity_name=f"{employee_name} -> {project_name}",
+                old_values=allocation_data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         return jsonify({
             'message': 'Allocation deleted successfully',

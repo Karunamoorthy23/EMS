@@ -44,7 +44,7 @@ const Header = () => {
   ]
 
   return (
-    <header className="bg-white backdrop-blur-sm border-b border-slate-200 sticky top-0 z-40">
+    <header className="bg-white backdrop-blur-sm border-b border-slate-200 sticky top-0 z-50">
       <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
           {/* Logo and Brand */}
@@ -56,6 +56,7 @@ const Header = () => {
           
           {/* Navigation */}
           <nav className="flex gap-8">
+            {hasPermission('view-workforce') && (
             <Link 
               to="/workforce" 
               className={`font-medium transition-colors ${
@@ -65,7 +66,8 @@ const Header = () => {
               }`}
             >
               Workforce
-            </Link>
+            </Link>)}
+            {hasPermission('projects&allocations-view') && (
             <Link 
               to="/projects" 
               className={`font-medium transition-colors ${
@@ -75,7 +77,8 @@ const Header = () => {
               }`}
             >
               Projects & Allocations
-            </Link>
+            </Link>)}
+            {hasPermission('skills-view') && (
             <Link 
               to="/skills" 
               className={`font-medium transition-colors ${
@@ -85,7 +88,7 @@ const Header = () => {
               }`}
             >
               Skills
-            </Link>
+            </Link>)}
             {hasPermission('kra-view') && (
               <Link 
                 to="/kra" 
@@ -98,6 +101,17 @@ const Header = () => {
                 KRA
               </Link>
             )}
+            {hasPermission('audit-log-view') && (
+            <Link 
+              to="/audit-log" 
+              className={`font-medium transition-colors ${
+                isActive('/audit-log') 
+                  ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Audit Log
+            </Link>)}
           </nav>
           
           {/* Right side - Activity Bell and User Menu */}

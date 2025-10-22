@@ -2,7 +2,7 @@
 Certificate management routes
 """
 from flask import Blueprint, request, jsonify, current_app, send_file, abort
-from flask_jwt_extended import jwt_required
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 import os
 import uuid
@@ -10,6 +10,7 @@ from datetime import datetime, date
 from werkzeug.utils import secure_filename
 from database.models import db, Certificate, CertificateManagement, Employee, EmployeeCertificate
 from utils.gcs_utils import gcs_manager
+from utils.audit_utils import log_audit_action
 from middlewares.permission_middleware import require_permission
 
 logger = logging.getLogger(__name__)
@@ -214,6 +215,32 @@ def create_certificate_management():
         
         logger.info(f'Certificate {certificate.certificate_name} created successfully for management')
         
+        # Log certificate creation
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for CERTIFICATE CREATE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for CERTIFICATE CREATE: {jwt_payload}")
+        logger.info(f"Logging certificate creation for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Certificate Management",
+                action_performed="CREATE",
+                entity_id=certificate.certificate_id,
+                entity_name=certificate.certificate_name,
+                new_values=certificate.to_dict(),
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
         return jsonify({
             'message': 'Certificate created successfully',
             'certificate': certificate.to_dict()
@@ -278,6 +305,9 @@ def update_certificate_management(certificate_id):
                 'code': 'NO_DATA'
             }), 400
         
+        # Store old values for audit logging
+        old_values = certificate.to_dict()
+        
         # Update certificate fields
         for field, value in data.items():
             if hasattr(certificate, field) and field not in ['certificate_id', 'created_at', 'updated_at']:
@@ -298,6 +328,33 @@ def update_certificate_management(certificate_id):
         
         db.session.commit()
         logger.info(f'Certificate management {certificate_id} updated successfully')
+        
+        # Log certificate update
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for CERTIFICATE EDIT: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for CERTIFICATE EDIT: {jwt_payload}")
+        logger.info(f"Logging certificate edit for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Certificate Management",
+                action_performed="EDIT",
+                entity_id=certificate.certificate_id,
+                entity_name=certificate.certificate_name,
+                old_values=old_values,
+                new_values=data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         return jsonify({
             'message': 'Certificate updated successfully',
@@ -325,6 +382,7 @@ def delete_certificate_management(certificate_id):
         
         # Store certificate info for logging
         certificate_name = certificate.certificate_name
+        certificate_data = certificate.to_dict()  # Capture data before deletion
         
         # Check if certificate has any employee assignments
         employee_certificates_count = EmployeeCertificate.query.filter_by(certificate_id=certificate_id).count()
@@ -343,6 +401,32 @@ def delete_certificate_management(certificate_id):
         db.session.commit()
         
         logger.info(f'Certificate management {certificate_id} ({certificate_name}) deleted successfully')
+        
+        # Log certificate deletion
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for CERTIFICATE DELETE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for CERTIFICATE DELETE: {jwt_payload}")
+        logger.info(f"Logging certificate deletion for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Certificate Management",
+                action_performed="DELETE",
+                entity_id=certificate_id,
+                entity_name=certificate_name,
+                old_values=certificate_data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         return jsonify({
             'message': 'Certificate deleted successfully'
@@ -637,6 +721,33 @@ def assign_employee_certificate():
         db.session.commit()
         
         logger.info(f'Certificate {data["certificate_id"]} assigned to employee {data["emp_id"]} with status {employee_certificate.status}')
+        
+        # Log audit action
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for CERTIFICATE MATRIX CREATE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for CERTIFICATE MATRIX CREATE: {jwt_payload}")
+        logger.info(f"Logging certificate matrix creation for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Certificate Matrix",
+                action_performed="CREATE",
+                entity_id=employee_certificate.id,
+                entity_name=f"Employee {data['emp_id']} -> Certificate {data['certificate_id']}",
+                new_values=employee_certificate.to_dict(),
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
         return jsonify({
             'message': 'Certificate assigned successfully',
             'certificate_status': employee_certificate.to_dict()
@@ -665,6 +776,9 @@ def update_employee_certificate_status(assignment_id):
     try:
         employee_certificate = EmployeeCertificate.query.get_or_404(assignment_id)
         data = request.get_json()
+        
+        # Store old values for audit logging
+        old_values = employee_certificate.to_dict()
         
         if not data:
             return jsonify({
@@ -703,6 +817,34 @@ def update_employee_certificate_status(assignment_id):
         db.session.commit()
         
         logger.info(f'Certificate status updated for assignment {assignment_id}')
+        
+        # Log audit action
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for CERTIFICATE MATRIX EDIT: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for CERTIFICATE MATRIX EDIT: {jwt_payload}")
+        logger.info(f"Logging certificate matrix edit for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Certificate Matrix",
+                action_performed="EDIT",
+                entity_id=assignment_id,
+                entity_name=f"Employee {employee_certificate.emp_id} -> Certificate {employee_certificate.certificate_id}",
+                old_values=old_values,
+                new_values=data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
         return jsonify({
             'message': 'Certificate status updated successfully',
             'certificate_status': employee_certificate.to_dict()
@@ -724,10 +866,40 @@ def delete_employee_certificate_status(assignment_id):
     try:
         employee_certificate = EmployeeCertificate.query.get_or_404(assignment_id)
         
+        # Store data before deletion for audit logging
+        employee_certificate_data = employee_certificate.to_dict()
+        
         db.session.delete(employee_certificate)
         db.session.commit()
         
         logger.info(f'Certificate status deleted for assignment {assignment_id}')
+        
+        # Log audit action
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for CERTIFICATE MATRIX DELETE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for CERTIFICATE MATRIX DELETE: {jwt_payload}")
+        logger.info(f"Logging certificate matrix deletion for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="Certificate Matrix",
+                action_performed="DELETE",
+                entity_id=assignment_id,
+                entity_name=f"Employee {employee_certificate.emp_id} -> Certificate {employee_certificate.certificate_id}",
+                old_values=employee_certificate_data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
         return jsonify({
             'message': 'Certificate status deleted successfully'
         }), 200
