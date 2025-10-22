@@ -2,8 +2,6 @@ import { useState, useEffect, useCallback } from 'react'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
-
 export const useKRAAssignments = () => {
   const [assignments, setAssignments] = useState([])
   const [loading, setLoading] = useState(false)
@@ -31,7 +29,7 @@ export const useKRAAssignments = () => {
         if (value) queryParams.append(key, value)
       })
 
-      const response = await fetch(`${API_BASE_URL}/api/kra-assignments?${queryParams}`, {
+      const response = await fetch(`${getApiBaseUrl()}/api/kra-assignments?${queryParams}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
@@ -57,7 +55,7 @@ export const useKRAAssignments = () => {
     if (!token) return { success: false, error: 'No authentication token' }
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/kra-assignments`, {
+      const response = await fetch(`${getApiBaseUrl()}/api/kra-assignments`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -85,7 +83,7 @@ export const useKRAAssignments = () => {
     if (!token) return { success: false, error: 'No authentication token' }
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/kra-assignments/${assignmentId}`, {
+      const response = await fetch(`${getApiBaseUrl()}/api/kra-assignments/${assignmentId}`, {
         method: 'PUT',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -113,7 +111,7 @@ export const useKRAAssignments = () => {
     if (!token) return { success: false, error: 'No authentication token' }
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/kra-assignments/${assignmentId}`, {
+      const response = await fetch(`${getApiBaseUrl()}/api/kra-assignments/${assignmentId}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -140,7 +138,7 @@ export const useKRAAssignments = () => {
     if (!token) return { success: false, error: 'No authentication token' }
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/kra-assignments/bulk`, {
+      const response = await fetch(`${getApiBaseUrl()}/api/kra-assignments/bulk`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -169,7 +167,7 @@ export const useKRAAssignments = () => {
 
     try {
       console.log('Fetching employee assignments for:', employeeId)
-      const response = await fetch(`${API_BASE_URL}/api/kra-assignments/employee/${employeeId}`, {
+      const response = await fetch(`${getApiBaseUrl()}/api/kra-assignments/employee/${employeeId}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
@@ -198,7 +196,7 @@ export const useKRAAssignments = () => {
     if (!token) return { success: false, error: 'No authentication token' }
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/kra-assignments/available/${employeeId}`, {
+      const response = await fetch(`${getApiBaseUrl()}/api/kra-assignments/available/${employeeId}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
