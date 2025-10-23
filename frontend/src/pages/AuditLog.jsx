@@ -19,7 +19,7 @@ const AuditLog = () => {
   })
   const [pagination, setPagination] = useState({
     current_page: 1,
-    per_page: 20,
+    per_page: 40,
     total_count: 0,
     total_pages: 0,
     has_next: false,
@@ -45,7 +45,7 @@ const AuditLog = () => {
       
       // Fetch ALL data without pagination or filters
       const apiBaseUrl = getApiBaseUrl()
-      const apiUrl = `${apiBaseUrl}/api/audit-logs?per_page=10000` // Large number to get all
+      const apiUrl = `${apiBaseUrl}/api/audit-logs?per_page=100` // Max allowed by backend
       console.log('API URL:', apiUrl)
       
       const response = await fetch(apiUrl, {
@@ -82,12 +82,53 @@ const AuditLog = () => {
       const data = await response.json()
       console.log('All audit logs data:', data)
       console.log('All audit logs array:', data.audit_logs)
+      console.log('Total count from API:', data.pagination?.total_count)
+      console.log('Number of records returned:', data.audit_logs?.length)
+      
+      // Check if we need to fetch more pages
+      const totalCount = data.pagination?.total_count || 0
+      const currentRecords = data.audit_logs || []
+      const totalPages = data.pagination?.total_pages || 1
+      
+      console.log(`Total records in DB: ${totalCount}, Current page records: ${currentRecords.length}, Total pages: ${totalPages}`)
+      
+      let allRecords = [...currentRecords]
+      
+      // If there are more pages, fetch them
+      if (totalPages > 1) {
+        console.log(`Fetching additional pages (2 to ${totalPages})...`)
+        for (let page = 2; page <= totalPages; page++) {
+          try {
+            const pageUrl = `${apiBaseUrl}/api/audit-logs?per_page=100&page=${page}`
+            console.log(`Fetching page ${page}:`, pageUrl)
+            
+            const pageResponse = await fetch(pageUrl, {
+              headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+              }
+            })
+            
+            if (pageResponse.ok) {
+              const pageData = await pageResponse.json()
+              console.log(`Page ${page} records:`, pageData.audit_logs?.length)
+              allRecords = [...allRecords, ...(pageData.audit_logs || [])]
+            } else {
+              console.error(`Failed to fetch page ${page}:`, pageResponse.status)
+            }
+          } catch (pageErr) {
+            console.error(`Error fetching page ${page}:`, pageErr)
+          }
+        }
+      }
+      
+      console.log(`Total records fetched: ${allRecords.length}`)
       
       // Store all data
-      setAllAuditLogs(data.audit_logs || [])
+      setAllAuditLogs(allRecords)
       
       // Apply current filters to the new data
-      applyFilters(data.audit_logs || [])
+      applyFilters(allRecords)
       
     } catch (err) {
       setError(err.message)
@@ -249,7 +290,12 @@ const AuditLog = () => {
 
   // Handle pagination (client-side)
   const handlePageChange = (newPage) => {
-    setPagination(prev => ({ ...prev, current_page: newPage }))
+    setPagination(prev => ({ 
+      ...prev, 
+      current_page: newPage,
+      has_prev: newPage > 1,
+      has_next: newPage < prev.total_pages
+    }))
   }
 
   // Get paginated data for display
@@ -581,7 +627,7 @@ const AuditLog = () => {
         </div>
 
         {/* Pagination */}
-        {pagination.total_pages > 1 && (
+        {filteredAuditLogs.length > 0 && (
           <div className="bg-white px-4 py-3 flex items-center justify-between border-t border-gray-200 sm:px-6 mt-6">
             <div className="flex-1 flex justify-between sm:hidden">
               <button
@@ -615,50 +661,119 @@ const AuditLog = () => {
                   results
                 </p>
               </div>
-              <div>
+              <div className="flex items-center space-x-2">
                 <nav className="relative z-0 inline-flex rounded-md shadow-sm -space-x-px">
+                  {/* First page button */}
+                  <button
+                    onClick={() => handlePageChange(1)}
+                    disabled={pagination.current_page === 1}
+                    className="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                    title="First page"
+                  >
+                    <span className="sr-only">First</span>
+                    <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+                      <path fillRule="evenodd" d="M15.707 15.707a1 1 0 01-1.414 0l-5-5a1 1 0 010-1.414l5-5a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 010 1.414zm-6 0a1 1 0 01-1.414 0l-5-5a1 1 0 010-1.414l5-5a1 1 0 011.414 1.414L5.414 10l4.293 4.293a1 1 0 010 1.414z" clipRule="evenodd" />
+                    </svg>
+                  </button>
+                  
+                  {/* Previous page button */}
                   <button
                     onClick={() => handlePageChange(pagination.current_page - 1)}
                     disabled={!pagination.has_prev}
-                    className="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="relative inline-flex items-center px-2 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                    title="Previous page"
                   >
                     <span className="sr-only">Previous</span>
-                    <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
+                    <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
                       <path fillRule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clipRule="evenodd" />
                     </svg>
                   </button>
                   
                   {/* Page numbers */}
-                  {Array.from({ length: Math.min(5, pagination.total_pages) }, (_, i) => {
-                    const pageNum = Math.max(1, pagination.current_page - 2) + i
-                    if (pageNum > pagination.total_pages) return null
+                  {(() => {
+                    const pages = []
+                    const totalPages = pagination.total_pages
+                    const currentPage = pagination.current_page
                     
-                    return (
-                      <button
-                        key={pageNum}
-                        onClick={() => handlePageChange(pageNum)}
-                        className={`relative inline-flex items-center px-4 py-2 border text-sm font-medium ${
-                          pageNum === pagination.current_page
-                            ? 'z-10 bg-blue-50 border-blue-500 text-blue-600'
-                            : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50'
-                        }`}
-                      >
-                        {pageNum}
-                      </button>
-                    )
-                  })}
+                    // Show up to 5 page numbers
+                    let startPage = Math.max(1, currentPage - 2)
+                    let endPage = Math.min(totalPages, currentPage + 2)
+                    
+                    // Adjust if we're near the beginning or end
+                    if (endPage - startPage < 4) {
+                      if (startPage === 1) {
+                        endPage = Math.min(totalPages, startPage + 4)
+                      } else {
+                        startPage = Math.max(1, endPage - 4)
+                      }
+                    }
+                    
+                    for (let i = startPage; i <= endPage; i++) {
+                      pages.push(
+                        <button
+                          key={i}
+                          onClick={() => handlePageChange(i)}
+                          className={`relative inline-flex items-center px-4 py-2 border text-sm font-medium ${
+                            i === currentPage
+                              ? 'z-10 bg-blue-600 border-blue-600 text-white'
+                              : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50'
+                          }`}
+                        >
+                          {i}
+                        </button>
+                      )
+                    }
+                    
+                    return pages
+                  })()}
                   
+                  {/* Next page button */}
                   <button
                     onClick={() => handlePageChange(pagination.current_page + 1)}
                     disabled={!pagination.has_next}
-                    className="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="relative inline-flex items-center px-2 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                    title="Next page"
                   >
                     <span className="sr-only">Next</span>
-                    <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
+                    <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
                       <path fillRule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clipRule="evenodd" />
                     </svg>
                   </button>
+                  
+                  {/* Last page button */}
+                  <button
+                    onClick={() => handlePageChange(pagination.total_pages)}
+                    disabled={pagination.current_page === pagination.total_pages}
+                    className="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                    title="Last page"
+                  >
+                    <span className="sr-only">Last</span>
+                    <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+                      <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0l5 5a1 1 0 010 1.414l-5 5a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414zm6 0a1 1 0 011.414 0l5 5a1 1 0 010 1.414l-5 5a1 1 0 01-1.414-1.414L14.586 10l-4.293-4.293a1 1 0 010-1.414z" clipRule="evenodd" />
+                    </svg>
+                  </button>
                 </nav>
+                
+                {/* Page input and total items */}
+                <div className="flex items-center space-x-2 ml-4">
+                  <input
+                    type="number"
+                    min="1"
+                    max={pagination.total_pages}
+                    value={pagination.current_page}
+                    onChange={(e) => {
+                      const page = parseInt(e.target.value)
+                      if (page >= 1 && page <= pagination.total_pages) {
+                        handlePageChange(page)
+                      }
+                    }}
+                    className="w-16 px-2 py-1 text-sm border border-gray-300 rounded text-center"
+                    placeholder="Page"
+                  />
+                  <span className="text-sm text-gray-500">
+                    of {pagination.total_count} items
+                  </span>
+                </div>
               </div>
             </div>
           </div>
