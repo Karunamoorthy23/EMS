@@ -755,6 +755,114 @@ class RolePermission(db.Model):
         }
 
 
+class Goal(db.Model):
+    __tablename__ = 'goals'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    kra_id = db.Column(db.Integer, db.ForeignKey('kras.id'), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    priority = db.Column(db.String(20), nullable=False, default='medium')
+    weightage = db.Column(db.Integer, nullable=False, default=0)
+    start_date = db.Column(db.Date, nullable=False)
+    target_date = db.Column(db.Date, nullable=False)
+    actual_end_date = db.Column(db.Date, nullable=True)
+    status = db.Column(db.String(20), nullable=False, default='backlog')
+    rating = db.Column(db.Integer, nullable=True)  # 1-5 star rating
+    live_or_archived = db.Column(db.String(20), nullable=False, default='live')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_by = db.Column(db.String(255), nullable=True)
+    updated_by = db.Column(db.String(255), nullable=True)
+    
+    # Relationships
+    employee = db.relationship('Employee', backref='goals')
+    kra = db.relationship('KRA', backref='goals')
+    milestones = db.relationship('Milestone', backref='goal', cascade='all, delete-orphan')
+    comments = db.relationship('GoalComment', backref='goal', cascade='all, delete-orphan')
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'employee_id': self.employee_id,
+            'kra_id': self.kra_id,
+            'description': self.description,
+            'priority': self.priority,
+            'weightage': self.weightage,
+            'start_date': self.start_date.isoformat() if self.start_date else None,
+            'target_date': self.target_date.isoformat() if self.target_date else None,
+            'actual_end_date': self.actual_end_date.isoformat() if self.actual_end_date else None,
+            'status': self.status,
+            'rating': self.rating,
+            'live_or_archived': self.live_or_archived,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'created_by': self.created_by,
+            'updated_by': self.updated_by
+        }
+
+
+class Milestone(db.Model):
+    __tablename__ = 'milestones'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    goal_id = db.Column(db.Integer, db.ForeignKey('goals.id'), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    priority = db.Column(db.String(20), nullable=False, default='medium')
+    start_date = db.Column(db.Date, nullable=False)
+    target_date = db.Column(db.Date, nullable=False)
+    actual_end_date = db.Column(db.Date, nullable=True)
+    status = db.Column(db.String(20), nullable=False, default='this_weeks_plan')
+    live_or_archived = db.Column(db.String(20), nullable=False, default='live')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_by = db.Column(db.String(255), nullable=True)
+    updated_by = db.Column(db.String(255), nullable=True)
+    
+    # Relationships
+    comments = db.relationship('GoalComment', backref='milestone', cascade='all, delete-orphan')
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'goal_id': self.goal_id,
+            'description': self.description,
+            'priority': self.priority,
+            'start_date': self.start_date.isoformat() if self.start_date else None,
+            'target_date': self.target_date.isoformat() if self.target_date else None,
+            'actual_end_date': self.actual_end_date.isoformat() if self.actual_end_date else None,
+            'status': self.status,
+            'live_or_archived': self.live_or_archived,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'created_by': self.created_by,
+            'updated_by': self.updated_by
+        }
+
+
+class GoalComment(db.Model):
+    __tablename__ = 'goal_comments'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    goal_id = db.Column(db.Integer, db.ForeignKey('goals.id'), nullable=True)
+    milestone_id = db.Column(db.Integer, db.ForeignKey('milestones.id'), nullable=True)
+    comment_text = db.Column(db.Text, nullable=False)
+    author = db.Column(db.String(255), nullable=False)
+    comment_type = db.Column(db.String(20), nullable=False, default='user')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'goal_id': self.goal_id,
+            'milestone_id': self.milestone_id,
+            'comment_text': self.comment_text,
+            'author': self.author,
+            'comment_type': self.comment_type,
+            'created_at': self.created_at.isoformat() if self.created_at else None
+        }
+
+
 # =============================================
 # AUDIT LOG MODELS
 # =============================================

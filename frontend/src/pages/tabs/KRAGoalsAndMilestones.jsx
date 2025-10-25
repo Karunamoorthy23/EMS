@@ -3,12 +3,36 @@ import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeeContext.jsx'
 import { useKRAAssignments } from '../../hooks/useKRAAssignments.js'
+import { getApiBaseUrl, TOKEN } from '../../utils/constants.js'
+import { getCookie } from '../../utils/helpers.js'
 
 const KRAGoalsAndMilestones = () => {
-  const { hasPermission } = usePermissions()
+  const { hasPermission, permissions, refreshPermissions } = usePermissions()
   const { user } = useAuth()
   const { getAllEmployees, loading: employeesLoading } = useEmployees()
   const { getEmployeeAssignments } = useKRAAssignments()
+  
+  // Function to get username from user ID
+  const getUsername = (userId) => {
+    if (!userId) return 'Unknown User'
+    
+    // Check if it's a system comment
+    if (userId === 'System') return 'System'
+    
+    // Check if it's the current user (from JWT payload)
+    if (user && (user.sub === userId || user.id === userId || user.email === userId)) {
+      return user.name || user.displayName || user.email?.split('@')[0] || 'Current User'
+    }
+    
+    // Try to find user in employees list
+    const employee = employees.find(emp => emp.id === parseInt(userId) || emp.email === userId)
+    if (employee) {
+      return `${employee.first_name} ${employee.last_name}`
+    }
+    
+    // If not found, return the user ID as fallback
+    return userId
+  }
   
   const employees = getAllEmployees()
 
@@ -23,6 +47,17 @@ const KRAGoalsAndMilestones = () => {
   const [archivedItems, setArchivedItems] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [currentView, setCurrentView] = useState('live') // 'live' or 'archived'
+  
+  // Loading states for individual operations
+  const [savingGoal, setSavingGoal] = useState(false)
+  const [savingMilestone, setSavingMilestone] = useState(false)
+  const [deletingGoal, setDeletingGoal] = useState(null) // goal ID being deleted
+  const [deletingMilestone, setDeletingMilestone] = useState(null) // milestone ID being deleted
+  const [deletingComment, setDeletingComment] = useState(null) // comment ID being deleted
+  const [updatingGoalStatus, setUpdatingGoalStatus] = useState(null) // goal ID being updated
+  const [archivingItem, setArchivingItem] = useState(null) // item ID being archived
+  const [restoringItem, setRestoringItem] = useState(null) // item ID being restored
   
   // Modal states
   const [showGoalModal, setShowGoalModal] = useState(false)
@@ -35,6 +70,7 @@ const KRAGoalsAndMilestones = () => {
     kra_id: '',
     description: '',
     priority: 'medium',
+    weightage: 0,
     start_date: '',
     target_date: ''
   })
@@ -52,6 +88,7 @@ const KRAGoalsAndMilestones = () => {
     start_date: '',
     target_date: '',
     actual_end_date: '',
+    rating: 0,
     comments: []
   })
   const [newComment, setNewComment] = useState('')
@@ -107,6 +144,11 @@ const KRAGoalsAndMilestones = () => {
 
   const loadEmployeeData = async (employeeId) => {
     setLoading(true)
+    
+    // Check permissions first
+    console.log('User permissions:', permissions)
+    console.log('Has kra-goals-view permission:', hasPermission('kra-goals-view'))
+    
     try {
       // Load employee assignments
       const assignmentsResult = await getEmployeeAssignments(employeeId)
@@ -114,115 +156,93 @@ const KRAGoalsAndMilestones = () => {
         setEmployeeAssignments(assignmentsResult.data.data?.assignments || [])
       }
       
-      // TODO: Load goals and milestones for the employee
-      // This would typically be API calls to fetch goals and milestones
-      // For demo purposes, adding some sample data
-      const sampleGoals = [
-        {
-          id: 1,
-          employee_id: employeeId,
-          kra_id: employeeAssignments[0]?.kra_id || 1,
-          description: 'Complete project documentation',
-          priority: 'high',
-          start_date: '2024-01-01',
-          target_date: '2024-01-31',
-          status: 'active',
-          created_at: new Date().toISOString()
-        },
-        {
-          id: 2,
-          employee_id: employeeId,
-          kra_id: employeeAssignments[0]?.kra_id || 1,
-          description: 'Implement new features',
-          priority: 'medium',
-          start_date: '2024-01-15',
-          target_date: '2024-02-15',
-          status: 'active',
-          created_at: new Date().toISOString()
+      // Load goals for the employee
+      const token = getCookie(TOKEN)
+      const goalsUrl = `${getApiBaseUrl()}/api/goals?employee_id=${employeeId}`
+      console.log('Fetching goals from:', goalsUrl)
+      console.log('Token exists:', !!token)
+      
+      // Check if user has permission to view goals
+      if (!hasPermission('kra-goals-view')) {
+        console.warn('User does not have kra-goals-view permission')
+        console.log('Available permissions:', permissions)
+        
+        // Try to refresh permissions in case they weren't loaded properly
+        if (permissions.length === 0) {
+          console.log('No permissions loaded, attempting to refresh...')
+          try {
+            await refreshPermissions()
+            if (hasPermission('kra-goals-view')) {
+              console.log('Permissions refreshed, retrying...')
+              // Continue with the API call
+            } else {
+              setError('You do not have permission to view goals. Please contact your administrator.')
+              setLoading(false)
+              return
+            }
+          } catch (refreshError) {
+            console.error('Failed to refresh permissions:', refreshError)
+            setError('Failed to load permissions. Please refresh the page and try again.')
+            setLoading(false)
+            return
+          }
+        } else {
+          setError('You do not have permission to view goals. Please contact your administrator.')
+          setLoading(false)
+          return
         }
-      ]
+      }
       
-      const sampleMilestones = [
-        {
-          id: 1,
-          goal_id: 1,
-          description: 'Write technical specifications',
-          priority: 'high',
-          start_date: '2024-01-01',
-          target_date: '2024-01-10',
-          status: 'active',
-          created_at: new Date().toISOString(),
-          comments: [{
-            id: 1,
-            text: 'System Milestone created',
-            author: 'System',
-            timestamp: new Date().toISOString(),
-            type: 'system'
-          }]
-        },
-        {
-          id: 2,
-          goal_id: 1,
-          description: 'Create user documentation',
-          priority: 'medium',
-          start_date: '2024-01-11',
-          target_date: '2024-01-20',
-          status: 'active',
-          created_at: new Date().toISOString(),
-          comments: [{
-            id: 2,
-            text: 'System Milestone created',
-            author: 'System',
-            timestamp: new Date().toISOString(),
-            type: 'system'
-          }]
-        },
-        {
-          id: 3,
-          goal_id: 2,
-          description: 'Design new UI components',
-          priority: 'high',
-          start_date: '2024-01-15',
-          target_date: '2024-01-25',
-          status: 'active',
-          created_at: new Date().toISOString(),
-          comments: [{
-            id: 3,
-            text: 'System Milestone created',
-            author: 'System',
-            timestamp: new Date().toISOString(),
-            type: 'system'
-          }]
-        },
-        {
-          id: 4,
-          goal_id: 2,
-          description: 'Implement backend APIs',
-          priority: 'medium',
-          start_date: '2024-01-26',
-          target_date: '2024-02-05',
-          status: 'active',
-          created_at: new Date().toISOString(),
-          comments: [{
-            id: 4,
-            text: 'System Milestone created',
-            author: 'System',
-            timestamp: new Date().toISOString(),
-            type: 'system'
-          }]
+      const goalsResponse = await fetch(goalsUrl, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
         }
-      ]
-      
-      setGoals(sampleGoals)
-      setMilestones(sampleMilestones)
-      setArchivedItems([])
-      
-      // Initialize milestone statuses
-      const initialStatuses = {}
-      sampleMilestones.forEach(milestone => {
-        initialStatuses[milestone.id] = 'milestones'
       })
-      setMilestoneStatuses(initialStatuses)
+      
+      console.log('Goals response status:', goalsResponse.status)
+      
+      if (goalsResponse.ok) {
+        const goalsData = await goalsResponse.json()
+        console.log('Goals loaded successfully:', goalsData)
+        setGoals(goalsData)
+        
+        // Load milestones for each goal
+        const allMilestones = []
+        for (const goal of goalsData) {
+          const milestonesResponse = await fetch(`${getApiBaseUrl()}/api/milestones?goal_id=${goal.id}`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          })
+          
+          if (milestonesResponse.ok) {
+            const milestonesData = await milestonesResponse.json()
+            allMilestones.push(...milestonesData)
+          } else {
+            console.error('Failed to load milestones for goal', goal.id, ':', milestonesResponse.status, milestonesResponse.statusText)
+          }
+        }
+        
+        setMilestones(allMilestones)
+        setArchivedItems([])
+        
+        // Initialize milestone statuses
+        const initialStatuses = {}
+        allMilestones.forEach(milestone => {
+          initialStatuses[milestone.id] = milestone.status || 'milestones'
+        })
+        setMilestoneStatuses(initialStatuses)
+      } else {
+        const errorText = await goalsResponse.text()
+        console.error('Failed to load goals:', {
+          status: goalsResponse.status,
+          statusText: goalsResponse.statusText,
+          response: errorText
+        })
+        setError(`Failed to load goals: ${goalsResponse.status} ${goalsResponse.statusText}`)
+      }
     } catch (err) {
       console.error('Error loading employee data:', err)
       setError('Failed to load employee data')
@@ -282,81 +302,142 @@ const KRAGoalsAndMilestones = () => {
   }
 
   const handleSaveGoal = async () => {
+    if (savingGoal) return // Prevent multiple clicks
+    
+    // Validate required fields
+    if (!goalForm.description.trim()) {
+      setError('Please enter a goal description')
+      return
+    }
+    if (!goalForm.start_date) {
+      setError('Please select a start date')
+      return
+    }
+    if (!goalForm.target_date) {
+      setError('Please select a target date')
+      return
+    }
+    
+    setSavingGoal(true)
     try {
-      // TODO: API call to save goal
-      const newGoal = {
-        id: Date.now(),
-        employee_id: selectedEmployee.id,
-        kra_id: goalForm.kra_id,
-        description: goalForm.description,
-        priority: goalForm.priority,
-        start_date: goalForm.start_date,
-        target_date: goalForm.target_date,
-        status: 'active',
-        created_at: new Date().toISOString()
-      }
-      
-      setGoals(prev => [...prev, newGoal])
-      setShowGoalModal(false)
-      setGoalForm({
-        kra_id: '',
-        description: '',
-        priority: 'medium',
-        start_date: '',
-        target_date: ''
+      const token = getCookie(TOKEN)
+      const response = await fetch(`${getApiBaseUrl()}/api/goals`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          employee_id: selectedEmployee.id,
+          kra_id: goalForm.kra_id,
+          description: goalForm.description,
+          priority: goalForm.priority,
+          weightage: goalForm.weightage,
+          start_date: goalForm.start_date,
+          target_date: goalForm.target_date,
+          status: 'backlog'
+        })
       })
       
-      // Initialize milestone statuses for the new goal
-      setMilestoneStatuses(prev => ({
-        ...prev,
-        [newGoal.id]: 'milestones'
-      }))
+      if (response.ok) {
+        const newGoal = await response.json()
+        setGoals(prev => [...prev, newGoal])
+        setShowGoalModal(false)
+        setError(null)
+        setGoalForm({
+          kra_id: '',
+          description: '',
+          priority: 'medium',
+          weightage: 0,
+          start_date: '',
+          target_date: ''
+        })
+        
+        // Initialize milestone statuses for the new goal
+        setMilestoneStatuses(prev => ({
+          ...prev,
+          [newGoal.id]: 'milestones'
+        }))
+      } else {
+        const errorData = await response.json()
+        setError(errorData.error || 'Failed to save goal')
+      }
     } catch (error) {
       console.error('Error saving goal:', error)
       setError('Failed to save goal')
+    } finally {
+      setSavingGoal(false)
     }
   }
 
   const handleSaveMilestone = async () => {
+    if (savingMilestone) return // Prevent multiple clicks
+    
+    // Validate required fields
+    if (!milestoneForm.goal_id) {
+      setError('Please select a goal')
+      return
+    }
+    if (!milestoneForm.description.trim()) {
+      setError('Please enter a milestone description')
+      return
+    }
+    if (!milestoneForm.start_date) {
+      setError('Please select a start date')
+      return
+    }
+    if (!milestoneForm.target_date) {
+      setError('Please select a target date')
+      return
+    }
+    
+    setSavingMilestone(true)
     try {
-      // TODO: API call to save milestone
-      const newMilestone = {
-        id: Date.now(),
-        goal_id: parseInt(milestoneForm.goal_id), // Convert to number to match goal IDs
-        description: milestoneForm.description,
-        priority: milestoneForm.priority,
-        start_date: milestoneForm.start_date,
-        target_date: milestoneForm.target_date,
-        status: 'active',
-        created_at: new Date().toISOString(),
-        comments: [{
-          id: Date.now() + 1,
-          text: 'System Milestone created',
-          author: 'System',
-          timestamp: new Date().toISOString(),
-          type: 'system'
-        }]
-      }
-      
-      setMilestones(prev => [...prev, newMilestone])
-      
-      setShowMilestoneModal(false)
-      setMilestoneForm({
-        goal_id: '',
-        description: '',
-        priority: 'medium',
-        start_date: '',
-        target_date: ''
+      const token = getCookie(TOKEN)
+      const response = await fetch(`${getApiBaseUrl()}/api/milestones`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          goal_id: parseInt(milestoneForm.goal_id),
+          description: milestoneForm.description,
+          priority: milestoneForm.priority,
+          start_date: milestoneForm.start_date,
+          target_date: milestoneForm.target_date,
+          status: 'this_weeks_plan'
+        })
       })
       
-      // Initialize milestone status
-      setMilestoneStatuses(prev => ({
-        ...prev,
-        [newMilestone.id]: 'milestones'
-      }))
+      if (response.ok) {
+        const newMilestone = await response.json()
+        setMilestones(prev => [...prev, newMilestone])
+        
+        setShowMilestoneModal(false)
+        setError(null)
+        setMilestoneForm({
+          goal_id: '',
+          description: '',
+          priority: 'medium',
+          start_date: '',
+          target_date: ''
+        })
+        
+        // Initialize milestone status
+        setMilestoneStatuses(prev => ({
+          ...prev,
+          [newMilestone.id]: 'milestones'
+        }))
+      } else {
+        const errorData = await response.json()
+        setError(errorData.error || 'Failed to save milestone')
+      }
     } catch (error) {
       console.error('Error saving milestone:', error)
       setError('Failed to save milestone')
+    } finally {
+      setSavingMilestone(false)
     }
   }
 
@@ -370,6 +451,7 @@ const KRAGoalsAndMilestones = () => {
       start_date: card.start_date || '',
       target_date: card.target_date || '',
       actual_end_date: card.actual_end_date || '',
+      rating: card.rating || 0,
       comments: card.comments || [],
       error: null
     })
@@ -383,43 +465,59 @@ const KRAGoalsAndMilestones = () => {
     
     setIsAddingComment(true)
     try {
-      const comment = {
-        id: Date.now(),
-        text: newComment.trim(),
-        author: user?.name || user?.email || 'Unknown User',
-        timestamp: new Date().toISOString(),
-        type: 'user'
+      const token = getCookie(TOKEN)
+      const response = await fetch(`${getApiBaseUrl()}/api/comments`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          goal_id: selectedCard.type === 'goal' ? selectedCard.id : null,
+          milestone_id: selectedCard.type === 'milestone' ? selectedCard.id : null,
+          comment_text: newComment.trim()
+        })
+      })
+      
+      if (response.ok) {
+        const comment = await response.json()
+        
+        // Add comment to the appropriate data structure
+        if (selectedCard.type === 'goal') {
+          setGoals(prev => prev.map(goal => 
+            goal.id === selectedCard.id 
+              ? { ...goal, comments: [...(goal.comments || []), comment] }
+              : goal
+          ))
+        } else if (selectedCard.type === 'milestone') {
+          setMilestones(prev => prev.map(milestone => 
+            milestone.id === selectedCard.id 
+              ? { ...milestone, comments: [...(milestone.comments || []), comment] }
+              : milestone
+          ))
+        }
+        
+        // Update card detail and clear any errors
+        setCardDetail(prev => ({
+          ...prev,
+          comments: [...prev.comments, comment],
+          error: null
+        }))
+        
+        // Update selected card
+        setSelectedCard(prev => ({
+          ...prev,
+          comments: [...(prev.comments || []), comment]
+        }))
+        
+        setNewComment('')
+      } else {
+        const errorData = await response.json()
+        setCardDetail(prev => ({
+          ...prev,
+          error: errorData.error || 'Failed to add comment'
+        }))
       }
-      
-      // Add comment to the appropriate data structure
-      if (selectedCard.type === 'goal') {
-        setGoals(prev => prev.map(goal => 
-          goal.id === selectedCard.id 
-            ? { ...goal, comments: [...(goal.comments || []), comment] }
-            : goal
-        ))
-      } else if (selectedCard.type === 'milestone') {
-        setMilestones(prev => prev.map(milestone => 
-          milestone.id === selectedCard.id 
-            ? { ...milestone, comments: [...(milestone.comments || []), comment] }
-            : milestone
-        ))
-      }
-      
-      // Update card detail and clear any errors
-      setCardDetail(prev => ({
-        ...prev,
-        comments: [...prev.comments, comment],
-        error: null
-      }))
-      
-      // Update selected card
-      setSelectedCard(prev => ({
-        ...prev,
-        comments: [...(prev.comments || []), comment]
-      }))
-      
-      setNewComment('')
     } catch (error) {
       console.error('Error adding comment:', error)
       setCardDetail(prev => ({
@@ -449,16 +547,119 @@ const KRAGoalsAndMilestones = () => {
       return
     }
     
+    if (deletingGoal === goalId) return // Prevent multiple clicks
+    
     if (window.confirm('Are you sure you want to delete this goal? This will also delete all associated milestones.')) {
+      setDeletingGoal(goalId)
       try {
-        // TODO: API call to delete goal
-        setGoals(prev => prev.filter(g => g.id !== goalId))
-        setMilestones(prev => prev.filter(m => m.goal_id !== goalId))
-        console.log('Goal deleted:', goalId)
+        const token = getCookie(TOKEN)
+        const response = await fetch(`${getApiBaseUrl()}/api/goals/${goalId}`, {
+          method: 'DELETE',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+        
+        if (response.ok) {
+          setGoals(prev => prev.filter(g => g.id !== goalId))
+          setMilestones(prev => prev.filter(m => m.goal_id !== goalId))
+          console.log('Goal deleted:', goalId)
+        } else {
+          const errorData = await response.json()
+          setError(errorData.error || 'Failed to delete goal')
+        }
       } catch (error) {
         console.error('Error deleting goal:', error)
         setError('Failed to delete goal')
+      } finally {
+        setDeletingGoal(null)
       }
+    }
+  }
+
+  const handleGoalStatusChange = async (goalId, newStatus) => {
+    if (!hasPermission('kra-goals-edit')) {
+      alert('You do not have permission to edit goals.')
+      return
+    }
+
+    setUpdatingGoalStatus(goalId)
+    try {
+      const token = getCookie(TOKEN)
+      const response = await fetch(`${getApiBaseUrl()}/api/goals/${goalId}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          status: newStatus
+        })
+      })
+      
+      if (response.ok) {
+        setGoals(prev => prev.map(goal => 
+          goal.id === goalId ? { ...goal, status: newStatus } : goal
+        ))
+        console.log('Goal status updated:', goalId, newStatus)
+        
+        // Auto-open the goal popup when status is changed to completed
+        if (newStatus === 'completed') {
+          const updatedGoal = goals.find(g => g.id === goalId)
+          if (updatedGoal) {
+            setSelectedCard({...updatedGoal, type: 'goal', status: newStatus})
+            setCardDetail({
+              ...updatedGoal,
+              status: newStatus,
+              rating: updatedGoal.rating || 0
+            })
+            setShowCardDetailModal(true)
+          }
+        }
+      } else {
+        const errorData = await response.json()
+        setError(errorData.error || 'Failed to update goal status')
+      }
+    } catch (error) {
+      console.error('Error updating goal status:', error)
+      setError('Failed to update goal status')
+    } finally {
+      setUpdatingGoalStatus(null)
+    }
+  }
+
+  const handleGoalRatingChange = async (goalId, rating) => {
+    if (!hasPermission('kra-goals-edit')) {
+      alert('You do not have permission to edit goals.')
+      return
+    }
+
+    try {
+      const token = getCookie(TOKEN)
+      const response = await fetch(`${getApiBaseUrl()}/api/goals/${goalId}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          rating: rating
+        })
+      })
+      
+      if (response.ok) {
+        setGoals(prev => prev.map(goal => 
+          goal.id === goalId ? { ...goal, rating: rating } : goal
+        ))
+        console.log('Goal rating updated:', goalId, rating)
+      } else {
+        const errorData = await response.json()
+        setError(errorData.error || 'Failed to update goal rating')
+      }
+    } catch (error) {
+      console.error('Error updating goal rating:', error)
+      setError('Failed to update goal rating')
     }
   }
 
@@ -468,14 +669,32 @@ const KRAGoalsAndMilestones = () => {
       return
     }
     
+    if (deletingMilestone === milestoneId) return // Prevent multiple clicks
+    
     if (window.confirm('Are you sure you want to delete this milestone?')) {
+      setDeletingMilestone(milestoneId)
       try {
-        // TODO: API call to delete milestone
-        setMilestones(prev => prev.filter(m => m.id !== milestoneId))
-        console.log('Milestone deleted:', milestoneId)
+        const token = getCookie(TOKEN)
+        const response = await fetch(`${getApiBaseUrl()}/api/milestones/${milestoneId}`, {
+          method: 'DELETE',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+        
+        if (response.ok) {
+          setMilestones(prev => prev.filter(m => m.id !== milestoneId))
+          console.log('Milestone deleted:', milestoneId)
+        } else {
+          const errorData = await response.json()
+          setError(errorData.error || 'Failed to delete milestone')
+        }
       } catch (error) {
         console.error('Error deleting milestone:', error)
         setError('Failed to delete milestone')
+      } finally {
+        setDeletingMilestone(null)
       }
     }
   }
@@ -486,63 +705,116 @@ const KRAGoalsAndMilestones = () => {
       return
     }
     
+    if (deletingComment === commentId) return // Prevent multiple clicks
+    
     if (window.confirm('Are you sure you want to delete this comment?')) {
+      setDeletingComment(commentId)
       try {
-        // Update the selected card's comments
-        if (selectedCard) {
-          const currentComments = selectedCard.comments || []
-          const updatedComments = currentComments.filter(c => c.id !== commentId)
-          setSelectedCard(prev => ({ ...prev, comments: updatedComments }))
-          
-          // Update card detail
+        const token = getCookie(TOKEN)
+        const response = await fetch(`${getApiBaseUrl()}/api/comments/${commentId}`, {
+          method: 'DELETE',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+        
+        if (response.ok) {
+          // Update the selected card's comments
+          if (selectedCard) {
+            const currentComments = selectedCard.comments || []
+            const updatedComments = currentComments.filter(c => c.id !== commentId)
+            setSelectedCard(prev => ({ ...prev, comments: updatedComments }))
+            
+            // Update card detail
+            setCardDetail(prev => ({
+              ...prev,
+              comments: updatedComments
+            }))
+            
+            // Update the main data arrays
+            if (selectedCard.type === 'goal') {
+              setGoals(prev => prev.map(goal => 
+                goal.id === selectedCard.id 
+                  ? { ...goal, comments: updatedComments }
+                  : goal
+              ))
+            } else if (selectedCard.type === 'milestone') {
+              setMilestones(prev => prev.map(milestone => 
+                milestone.id === selectedCard.id 
+                  ? { ...milestone, comments: updatedComments }
+                  : milestone
+              ))
+            }
+          }
+          console.log('Comment deleted:', commentId)
+        } else {
+          const errorData = await response.json()
           setCardDetail(prev => ({
             ...prev,
-            comments: updatedComments
+            error: errorData.error || 'Failed to delete comment'
           }))
-          
-          // Update the main data arrays
-          if (selectedCard.type === 'goal') {
-            setGoals(prev => prev.map(goal => 
-              goal.id === selectedCard.id 
-                ? { ...goal, comments: updatedComments }
-                : goal
-            ))
-          } else if (selectedCard.type === 'milestone') {
-            setMilestones(prev => prev.map(milestone => 
-              milestone.id === selectedCard.id 
-                ? { ...milestone, comments: updatedComments }
-                : milestone
-            ))
-          }
         }
-        console.log('Comment deleted:', commentId)
       } catch (error) {
         console.error('Error deleting comment:', error)
-        // Set error in modal state instead of global error
         setCardDetail(prev => ({
           ...prev,
           error: 'Failed to delete comment'
         }))
+      } finally {
+        setDeletingComment(null)
       }
     }
   }
 
   const handleArchiveCard = async (card) => {
+    setArchivingItem(card.id)
     try {
-      // TODO: API call to archive card
-      const archivedCard = { ...card, archived_at: new Date().toISOString() }
-      setArchivedItems(prev => [...prev, archivedCard])
+      const token = getCookie(TOKEN)
+      let response
       
       if (card.type === 'goal') {
-        setGoals(prev => prev.filter(g => g.id !== card.id))
-      } else {
-        setMilestones(prev => prev.filter(m => m.id !== card.id))
+        response = await fetch(`${getApiBaseUrl()}/api/goals/${card.id}`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            live_or_archived: 'archived'
+          })
+        })
+      } else if (card.type === 'milestone') {
+        response = await fetch(`${getApiBaseUrl()}/api/milestones/${card.id}`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            live_or_archived: 'archived'
+          })
+        })
       }
-      
-      setShowCardDetailModal(false)
+
+      if (response && response.ok) {
+        console.log('Item archived successfully:', card.id)
+        
+        // Reload data to ensure consistency
+        if (selectedEmployee) {
+          await loadEmployeeData(selectedEmployee.id)
+        }
+        
+        setShowCardDetailModal(false)
+      } else {
+        const errorData = await response.json()
+        setError(errorData.error || 'Failed to archive item')
+      }
     } catch (error) {
       console.error('Error archiving card:', error)
       setError('Failed to archive item')
+    } finally {
+      setArchivingItem(null)
     }
   }
 
@@ -633,8 +905,46 @@ const KRAGoalsAndMilestones = () => {
       case 'in_progress': return 'bg-blue-100 text-blue-800 border-blue-200'
       case 'pending': return 'bg-yellow-100 text-yellow-800 border-yellow-200'
       case 'cancelled': return 'bg-red-100 text-red-800 border-red-200'
+      case 'backlog': return 'bg-gray-100 text-gray-800 border-gray-200'
+      case 'on_hold': return 'bg-orange-100 text-orange-800 border-orange-200'
       default: return 'bg-gray-100 text-gray-800 border-gray-200'
     }
+  }
+
+  const goalStatusOptions = [
+    { value: 'backlog', label: 'Backlog' },
+    { value: 'in_progress', label: 'In Progress' },
+    { value: 'completed', label: 'Completed' },
+    { value: 'on_hold', label: 'On Hold' },
+    { value: 'cancelled', label: 'Cancelled' }
+  ]
+
+  // Star Rating Component
+  const StarRating = ({ rating, onRatingChange, disabled = false }) => {
+    return (
+      <div className="flex items-center gap-1">
+        {[1, 2, 3, 4, 5].map((star) => (
+          <button
+            key={star}
+            type="button"
+            onClick={() => !disabled && onRatingChange(star)}
+            disabled={disabled}
+            className={`text-3xl transition-colors ${
+              star <= rating
+                ? 'text-yellow-400 hover:text-yellow-500'
+                : 'text-gray-300 hover:text-yellow-400'
+            } ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+          >
+            ★
+          </button>
+        ))}
+        {rating > 0 && (
+          <span className="ml-2 text-sm text-slate-600">
+            {rating} star{rating !== 1 ? 's' : ''}
+          </span>
+        )}
+      </div>
+    )
   }
 
   // Drag and drop functionality
@@ -660,9 +970,10 @@ const KRAGoalsAndMilestones = () => {
     e.dataTransfer.dropEffect = 'move'
   }
 
-  const handleDrop = (e, newStatus) => {
+  const handleDrop = async (e, newStatus) => {
     e.preventDefault()
     if (draggedMilestone) {
+      // Update frontend state immediately for better UX
       setMilestoneStatuses(prev => ({
         ...prev,
         [draggedMilestone.id]: newStatus
@@ -674,12 +985,136 @@ const KRAGoalsAndMilestones = () => {
           ? { ...milestone, status: newStatus }
           : milestone
       ))
+
+      // Save to database
+      try {
+        const token = getCookie(TOKEN)
+        const response = await fetch(`${getApiBaseUrl()}/api/milestones/${draggedMilestone.id}`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            status: newStatus
+          })
+        })
+
+        if (!response.ok) {
+          const errorData = await response.json()
+          console.error('Failed to update milestone status:', errorData.error)
+          setError(`Failed to update milestone status: ${errorData.error}`)
+          
+          // Revert frontend state on error
+          setMilestoneStatuses(prev => ({
+            ...prev,
+            [draggedMilestone.id]: draggedMilestone.status || 'milestones'
+          }))
+          
+          setMilestones(prev => prev.map(milestone => 
+            milestone.id === draggedMilestone.id 
+              ? { ...milestone, status: draggedMilestone.status || 'milestones' }
+              : milestone
+          ))
+        } else {
+          console.log('Milestone status updated successfully:', draggedMilestone.id, newStatus)
+        }
+      } catch (error) {
+        console.error('Error updating milestone status:', error)
+        setError('Failed to update milestone status')
+        
+        // Revert frontend state on error
+        setMilestoneStatuses(prev => ({
+          ...prev,
+          [draggedMilestone.id]: draggedMilestone.status || 'milestones'
+        }))
+        
+        setMilestones(prev => prev.map(milestone => 
+          milestone.id === draggedMilestone.id 
+            ? { ...milestone, status: draggedMilestone.status || 'milestones' }
+            : milestone
+        ))
+      }
     }
     setDraggedMilestone(null)
   }
 
   const getMilestonesForGoal = (goalId) => {
-    return milestones.filter(milestone => milestone.goal_id == goalId) // Use == instead of === to handle type coercion
+    return getFilteredMilestones().filter(milestone => milestone.goal_id == goalId) // Use == instead of === to handle type coercion
+  }
+
+  // Filter goals and milestones based on current view (live/archived)
+  const getFilteredGoals = () => {
+    if (currentView === 'archived') {
+      return goals.filter(goal => goal.live_or_archived === 'archived')
+    }
+    return goals.filter(goal => goal.live_or_archived === 'live')
+  }
+
+  const getFilteredMilestones = () => {
+    if (currentView === 'archived') {
+      return milestones.filter(milestone => milestone.live_or_archived === 'archived')
+    }
+    return milestones.filter(milestone => milestone.live_or_archived === 'live')
+  }
+
+
+  // Restore archived item back to live status
+  const handleRestoreItem = async (item) => {
+    // Prevent multiple clicks
+    if (restoringItem === item.id) {
+      console.log('Already restoring item:', item.id)
+      return
+    }
+    
+    console.log('Starting restore for item:', item.id, item.type)
+    setRestoringItem(item.id)
+    try {
+      const token = getCookie(TOKEN)
+      let response
+      
+      if (item.type === 'goal') {
+        response = await fetch(`${getApiBaseUrl()}/api/goals/${item.id}`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            live_or_archived: 'live' // Restore to live status
+          })
+        })
+      } else if (item.type === 'milestone') {
+        response = await fetch(`${getApiBaseUrl()}/api/milestones/${item.id}`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            live_or_archived: 'live' // Restore to live status
+          })
+        })
+      }
+
+      if (response && response.ok) {
+        console.log('Item restored to live status:', item.id)
+        
+        // Reload data to ensure consistency
+        if (selectedEmployee) {
+          await loadEmployeeData(selectedEmployee.id)
+        }
+      } else {
+        const errorData = await response.json()
+        setError(errorData.error || 'Failed to restore item')
+      }
+    } catch (error) {
+      console.error('Error restoring item:', error)
+      setError('Failed to restore item')
+    } finally {
+      console.log('Restore operation completed for item:', item.id)
+      setRestoringItem(null)
+    }
   }
 
   const getMilestonesByStatus = (goalId, status) => {
@@ -696,7 +1131,7 @@ const KRAGoalsAndMilestones = () => {
 
   const getStatusColumns = () => [
     { key: 'milestones', label: 'MILESTONES', color: 'bg-slate-100' },
-    { key: 'this_week', label: "THIS WEEK'S PLAN", color: 'bg-blue-100' },
+    { key: 'this_weeks_plan', label: "THIS WEEK'S PLAN", color: 'bg-blue-100' },
     { key: 'wip', label: 'WIP', color: 'bg-yellow-100' },
     { key: 'blocked', label: 'BLOCKED', color: 'bg-red-100' },
     { key: 'done', label: 'DONE', color: 'bg-green-100' }
@@ -723,15 +1158,35 @@ const KRAGoalsAndMilestones = () => {
               </svg>
               <p className="text-red-800">Error: {error}</p>
             </div>
-            <button
-              onClick={() => setError(null)}
-              className="text-red-600 hover:text-red-800 transition-colors"
-              title="Dismiss error"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
-              </svg>
-            </button>
+            <div className="flex items-center gap-2">
+              {error.includes('permission') && (
+                <button
+                  onClick={async () => {
+                    try {
+                      await refreshPermissions()
+                      setError(null)
+                      if (selectedEmployee) {
+                        loadEmployeeData(selectedEmployee.id)
+                      }
+                    } catch (err) {
+                      console.error('Failed to refresh permissions:', err)
+                    }
+                  }}
+                  className="px-3 py-1 text-sm bg-blue-500 text-white rounded hover:bg-blue-600"
+                >
+                  Refresh Permissions
+                </button>
+              )}
+              <button
+                onClick={() => setError(null)}
+                className="text-red-600 hover:text-red-800 transition-colors"
+                title="Dismiss error"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -823,6 +1278,30 @@ const KRAGoalsAndMilestones = () => {
               </button>
             )}
             
+            {/* List Toggle Buttons */}
+            <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
+              <button
+                onClick={() => setCurrentView('live')}
+                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200 ${
+                  currentView === 'live'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Live List
+              </button>
+              <button
+                onClick={() => setCurrentView('archived')}
+                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200 ${
+                  currentView === 'archived'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Archived List
+              </button>
+            </div>
+            
             {hasPermission('kra-milestones-add') && (
               <button
                 onClick={handleAddMilestone}
@@ -850,8 +1329,9 @@ const KRAGoalsAndMilestones = () => {
         </div>
       </div>
 
-      {/* KRA Grid */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200">
+      {/* KRA Grid - Only show when Live List is selected */}
+      {currentView === 'live' && (
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200">
         <div className="px-6 py-4 border-b border-slate-200">
           <h3 className="text-base font-semibold text-slate-900">
             Goals & Milestones for {selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '--'}
@@ -870,7 +1350,7 @@ const KRAGoalsAndMilestones = () => {
           ) : (
             <div className="space-y-4">
               {/* Goals with expandable drag-and-drop table */}
-              {goals.map(goal => {
+              {getFilteredGoals().map(goal => {
                 const kra = employeeAssignments.find(a => a.kra_id === goal.kra_id)?.kra
                 const isExpanded = expandedGoals.has(goal.id)
                 const goalMilestones = getMilestonesForGoal(goal.id)
@@ -909,21 +1389,72 @@ const KRAGoalsAndMilestones = () => {
                           <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(goal.priority)}`}>
                             {goal.priority}
                           </span>
-                          <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(goal.status)}`}>
-                            {goal.status}
-                          </span>
-                          {hasPermission('kra-goals-delete') && (
+                          {hasPermission('kra-goals-edit') ? (
+                            <div className="relative">
+                              <select
+                                value={goal.status}
+                                onChange={(e) => handleGoalStatusChange(goal.id, e.target.value)}
+                                onClick={(e) => e.stopPropagation()}
+                                disabled={updatingGoalStatus === goal.id}
+                                className={`px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(goal.status)} focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}
+                              >
+                                {goalStatusOptions.map(option => (
+                                  <option key={option.value} value={option.value}>
+                                    {option.label}
+                                  </option>
+                                ))}
+                              </select>
+                              {updatingGoalStatus === goal.id && (
+                                <div className="absolute inset-0 flex items-center justify-center">
+                                  <svg className="animate-spin h-3 w-3 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                  </svg>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(goal.status)}`}>
+                              {goal.status}
+                            </span>
+                          )}
+                          {currentView === 'archived' ? (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleRestoreItem({...goal, type: 'goal'})
+                              }}
+                              className="p-1 rounded transition-colors flex items-center text-green-500 hover:text-green-700 hover:bg-green-50"
+                              title="Restore to live status"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                              </svg>
+                            </button>
+                          ) : hasPermission('kra-goals-delete') && (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation()
                                 handleDeleteGoal(goal.id)
                               }}
-                              className="text-red-500 hover:text-red-700 hover:bg-red-50 p-1 rounded transition-colors"
-                              title="Delete goal"
+                              disabled={deletingGoal === goal.id}
+                              className={`p-1 rounded transition-colors flex items-center ${
+                                deletingGoal === goal.id
+                                  ? 'text-red-300 cursor-not-allowed'
+                                  : 'text-red-500 hover:text-red-700 hover:bg-red-50'
+                              }`}
+                              title={deletingGoal === goal.id ? 'Deleting...' : 'Delete goal'}
                             >
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                              </svg>
+                              {deletingGoal === goal.id ? (
+                                <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                              ) : (
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                </svg>
+                              )}
                             </button>
                           )}
                         </div>
@@ -931,6 +1462,8 @@ const KRAGoalsAndMilestones = () => {
                       <p className="text-sm text-slate-700 mb-2 ml-6">{goal.description}</p>
                       <div className="flex items-center gap-4 text-xs text-slate-600 ml-6">
                         <span>KRA: {kra?.kra_title || 'N/A'}</span>
+                        <span>•</span>
+                        <span>Weightage: {goal.weightage}%</span>
                         <span>•</span>
                         <span>Start: {goal.start_date}</span>
                         <span>•</span>
@@ -990,18 +1523,43 @@ const KRAGoalsAndMilestones = () => {
                                                 </div>
                                               </div>
                                               <div className="flex items-center gap-1">
-                                                {hasPermission('kra-milestones-delete') && (
+                                                {currentView === 'archived' ? (
+                                                  <button
+                                                    onClick={(e) => {
+                                                      e.stopPropagation()
+                                                      handleRestoreItem({...milestone, type: 'milestone'})
+                                                    }}
+                                                    className="p-1 rounded transition-colors flex items-center text-green-500 hover:text-green-700 hover:bg-green-50"
+                                                    title="Restore to live status"
+                                                  >
+                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                                                    </svg>
+                                                  </button>
+                                                ) : hasPermission('kra-milestones-delete') && (
                                                   <button
                                                     onClick={(e) => {
                                                       e.stopPropagation()
                                                       handleDeleteMilestone(milestone.id)
                                                     }}
-                                                    className="text-red-500 hover:text-red-700 hover:bg-red-50 p-1 rounded transition-colors"
-                                                    title="Delete milestone"
+                                                    disabled={deletingMilestone === milestone.id}
+                                                    className={`p-1 rounded transition-colors flex items-center ${
+                                                      deletingMilestone === milestone.id
+                                                        ? 'text-red-300 cursor-not-allowed'
+                                                        : 'text-red-500 hover:text-red-700 hover:bg-red-50'
+                                                    }`}
+                                                    title={deletingMilestone === milestone.id ? 'Deleting...' : 'Delete milestone'}
                                                   >
-                                                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                                                    </svg>
+                                                    {deletingMilestone === milestone.id ? (
+                                                      <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                      </svg>
+                                                    ) : (
+                                                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                                      </svg>
+                                                    )}
                                                   </button>
                                                 )}
                                                 <div
@@ -1048,9 +1606,10 @@ const KRAGoalsAndMilestones = () => {
           )}
         </div>
       </div>
+      )}
 
-      {/* Archived Items Section */}
-      {archivedItems.length > 0 && (
+      {/* Archived Items Section - Only show when Archived List is selected */}
+      {currentView === 'archived' && (getFilteredGoals().length > 0 || getFilteredMilestones().length > 0) && (
         <div className="bg-white rounded-xl shadow-sm border border-slate-200">
           <div className="px-6 py-4 border-b border-slate-200">
             <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
@@ -1062,20 +1621,81 @@ const KRAGoalsAndMilestones = () => {
           </div>
           <div className="p-6">
             <div className="space-y-3">
-              {archivedItems.map(item => (
-                <div key={item.id} className="border border-slate-200 rounded-lg p-3 bg-slate-50">
+              {/* Archived Goals */}
+              {getFilteredGoals().map(goal => (
+                <div key={goal.id} className="border border-slate-200 rounded-lg p-3 bg-slate-50">
                   <div className="flex items-center justify-between">
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs font-medium text-slate-600 uppercase">{item.type}</span>
+                        <span className="text-xs font-medium text-slate-600 uppercase">GOAL</span>
                         <span className="text-xs text-slate-500">Archived</span>
                       </div>
-                      <p className="text-sm text-slate-700">{item.description}</p>
+                      <p className="text-sm text-slate-700">{goal.description}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(item.priority)}`}>
-                        {item.priority}
+                      <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(goal.priority)}`}>
+                        {goal.priority}
                       </span>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleRestoreItem({...goal, type: 'goal'})
+                        }}
+                        disabled={restoringItem === goal.id}
+                        className="p-1 rounded transition-colors flex items-center text-green-500 hover:text-green-700 hover:bg-green-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                        title={restoringItem === goal.id ? "Restoring..." : "Restore to live status"}
+                      >
+                        {restoringItem === goal.id ? (
+                          <div className="flex items-center gap-1">
+                            <div className="animate-spin rounded-full h-4 w-4 border-2 border-green-500 border-t-transparent"></div>
+                            <span className="text-xs text-green-600">Restoring...</span>
+                          </div>
+                        ) : (
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                          </svg>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              
+              {/* Archived Milestones */}
+              {getFilteredMilestones().map(milestone => (
+                <div key={milestone.id} className="border border-slate-200 rounded-lg p-3 bg-slate-50">
+                  <div className="flex items-center justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="text-xs font-medium text-slate-600 uppercase">MILESTONE</span>
+                        <span className="text-xs text-slate-500">Archived</span>
+                      </div>
+                      <p className="text-sm text-slate-700">{milestone.description}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(milestone.priority)}`}>
+                        {milestone.priority}
+                      </span>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleRestoreItem({...milestone, type: 'milestone'})
+                        }}
+                        disabled={restoringItem === milestone.id}
+                        className="p-1 rounded transition-colors flex items-center text-green-500 hover:text-green-700 hover:bg-green-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                        title={restoringItem === milestone.id ? "Restoring..." : "Restore to live status"}
+                      >
+                        {restoringItem === milestone.id ? (
+                          <div className="flex items-center gap-1">
+                            <div className="animate-spin rounded-full h-4 w-4 border-2 border-green-500 border-t-transparent"></div>
+                            <span className="text-xs text-green-600">Restoring...</span>
+                          </div>
+                        ) : (
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                          </svg>
+                        )}
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -1093,7 +1713,10 @@ const KRAGoalsAndMilestones = () => {
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-slate-900">Add New Goal</h3>
                 <button
-                  onClick={() => setShowGoalModal(false)}
+                  onClick={() => {
+                    setShowGoalModal(false)
+                    setError(null)
+                  }}
                   className="text-slate-400 hover:text-slate-600 transition-colors"
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1102,6 +1725,16 @@ const KRAGoalsAndMilestones = () => {
                 </button>
               </div>
             </div>
+            {error && (
+              <div className="px-6 py-3 bg-red-50 border-l-4 border-red-400">
+                <div className="flex items-center">
+                  <svg className="w-5 h-5 text-red-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                  </svg>
+                  <p className="text-red-800 text-sm">{error}</p>
+                </div>
+              </div>
+            )}
             <div className="px-6 py-4 space-y-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Select KRA</label>
@@ -1121,7 +1754,7 @@ const KRAGoalsAndMilestones = () => {
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Goal Description</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Goal Description <span className="text-red-500">*</span></label>
                 <textarea
                   value={goalForm.description}
                   onChange={(e) => setGoalForm({...goalForm, description: e.target.value})}
@@ -1132,24 +1765,39 @@ const KRAGoalsAndMilestones = () => {
                 />
               </div>
               
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Priority</label>
-                <select
-                  value={goalForm.priority}
-                  onChange={(e) => setGoalForm({...goalForm, priority: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                  required
-                >
-                  <option value="critical">Critical</option>
-                  <option value="high">High</option>
-                  <option value="medium">Medium</option>
-                  <option value="low">Low</option>
-                </select>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Priority</label>
+                  <select
+                    value={goalForm.priority}
+                    onChange={(e) => setGoalForm({...goalForm, priority: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    required
+                  >
+                    <option value="critical">Critical</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Weightage (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={goalForm.weightage}
+                    onChange={(e) => setGoalForm({...goalForm, weightage: parseInt(e.target.value) || 0})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    placeholder="0-100"
+                    required
+                  />
+                </div>
               </div>
               
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Start Date <span className="text-red-500">*</span></label>
                   <input
                     type="date"
                     value={goalForm.start_date}
@@ -1159,7 +1807,7 @@ const KRAGoalsAndMilestones = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Target End Date</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Target End Date <span className="text-red-500">*</span></label>
                   <input
                     type="date"
                     value={goalForm.target_date}
@@ -1172,16 +1820,30 @@ const KRAGoalsAndMilestones = () => {
             </div>
             <div className="px-6 py-4 border-t border-slate-200 flex justify-end gap-2">
               <button
-                onClick={() => setShowGoalModal(false)}
+                onClick={() => {
+                  setShowGoalModal(false)
+                  setError(null)
+                }}
                 className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={handleSaveGoal}
-                className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
+                disabled={savingGoal}
+                className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors flex items-center gap-2 ${
+                  savingGoal 
+                    ? 'bg-blue-400 cursor-not-allowed' 
+                    : 'bg-blue-600 hover:bg-blue-700'
+                }`}
               >
-                Save Goal
+                {savingGoal && (
+                  <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                )}
+                {savingGoal ? 'Saving...' : 'Save Goal'}
               </button>
             </div>
           </div>
@@ -1196,7 +1858,10 @@ const KRAGoalsAndMilestones = () => {
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-slate-900">Add New Milestone/Task</h3>
                 <button
-                  onClick={() => setShowMilestoneModal(false)}
+                  onClick={() => {
+                    setShowMilestoneModal(false)
+                    setError(null)
+                  }}
                   className="text-slate-400 hover:text-slate-600 transition-colors"
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1205,9 +1870,19 @@ const KRAGoalsAndMilestones = () => {
                 </button>
               </div>
             </div>
+            {error && (
+              <div className="px-6 py-3 bg-red-50 border-l-4 border-red-400">
+                <div className="flex items-center">
+                  <svg className="w-5 h-5 text-red-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                  </svg>
+                  <p className="text-red-800 text-sm">{error}</p>
+                </div>
+              </div>
+            )}
             <div className="px-6 py-4 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Select Goal</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Select Goal <span className="text-red-500">*</span></label>
                 <select
                   value={milestoneForm.goal_id}
                   onChange={(e) => setMilestoneForm({...milestoneForm, goal_id: e.target.value})}
@@ -1215,7 +1890,7 @@ const KRAGoalsAndMilestones = () => {
                   required
                 >
                   <option value="">-- Select Goal --</option>
-                  {goals.map(goal => (
+                  {goals.filter(goal => goal.live_or_archived === 'live').map(goal => (
                     <option key={goal.id} value={goal.id}>
                       {goal.description}
                     </option>
@@ -1224,7 +1899,7 @@ const KRAGoalsAndMilestones = () => {
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Milestone Description</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Milestone Description <span className="text-red-500">*</span></label>
                 <textarea
                   value={milestoneForm.description}
                   onChange={(e) => setMilestoneForm({...milestoneForm, description: e.target.value})}
@@ -1236,7 +1911,7 @@ const KRAGoalsAndMilestones = () => {
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Priority</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Priority <span className="text-red-500">*</span></label>
                 <select
                   value={milestoneForm.priority}
                   onChange={(e) => setMilestoneForm({...milestoneForm, priority: e.target.value})}
@@ -1252,7 +1927,7 @@ const KRAGoalsAndMilestones = () => {
               
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Start Date <span className="text-red-500">*</span></label>
                   <input
                     type="date"
                     value={milestoneForm.start_date}
@@ -1262,7 +1937,7 @@ const KRAGoalsAndMilestones = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Target End Date</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Target End Date <span className="text-red-500">*</span></label>
                   <input
                     type="date"
                     value={milestoneForm.target_date}
@@ -1275,16 +1950,30 @@ const KRAGoalsAndMilestones = () => {
             </div>
             <div className="px-6 py-4 border-t border-slate-200 flex justify-end gap-2">
               <button
-                onClick={() => setShowMilestoneModal(false)}
+                onClick={() => {
+                  setShowMilestoneModal(false)
+                  setError(null)
+                }}
                 className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={handleSaveMilestone}
-                className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
+                disabled={savingMilestone}
+                className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors flex items-center gap-2 ${
+                  savingMilestone 
+                    ? 'bg-blue-400 cursor-not-allowed' 
+                    : 'bg-blue-600 hover:bg-blue-700'
+                }`}
               >
-                Save Milestone
+                {savingMilestone && (
+                  <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                )}
+                {savingMilestone ? 'Saving...' : 'Save Milestone'}
               </button>
             </div>
           </div>
@@ -1305,12 +1994,17 @@ const KRAGoalsAndMilestones = () => {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => handleArchiveCard(selectedCard)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-orange-800 bg-yellow-400 border border-yellow-500 rounded-lg hover:bg-yellow-500 transition-colors"
+                    disabled={archivingItem === selectedCard?.id}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-orange-800 bg-yellow-400 border border-yellow-500 rounded-lg hover:bg-yellow-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 8l4 4-4 4m5-4h6"/>
-                    </svg>
-                    ARCHIVE
+                    {archivingItem === selectedCard?.id ? (
+                      <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-orange-800"></div>
+                    ) : (
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 8l4 4-4 4m5-4h6"/>
+                      </svg>
+                    )}
+                    {archivingItem === selectedCard?.id ? 'ARCHIVING...' : 'ARCHIVE'}
                   </button>
                   <button
                     onClick={() => setShowCardDetailModal(false)}
@@ -1351,17 +2045,6 @@ const KRAGoalsAndMilestones = () => {
                 </div>
               )}
 
-              {/* Linked Goal */}
-              <div className="flex items-center gap-4">
-                <label className="text-sm font-medium text-slate-700 w-24">LINKED GOAL:</label>
-                <input
-                  type="text"
-                  value={goals.find(g => g.id === selectedCard.goal_id)?.description || 'N/A'}
-                  readOnly
-                  className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm bg-slate-50"
-                />
-              </div>
-              
               {/* Description */}
               <div className="flex items-start gap-4">
                 <label className="text-sm font-medium text-slate-700 w-24 mt-2">DESCRIPTION:</label>
@@ -1373,70 +2056,106 @@ const KRAGoalsAndMilestones = () => {
                 />
               </div>
               
-              {/* Status & Priority */}
-              <div className="flex items-center gap-8">
-                <div className="flex items-center gap-2">
-                  <label className="text-sm font-medium text-slate-700">STATUS:</label>
-                  <select
-                    value={cardDetail.status}
-                    onChange={(e) => setCardDetail({...cardDetail, status: e.target.value})}
-                    className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                  >
-                    <option value="milestone">MILESTONE</option>
-                    <option value="this_week">THIS WEEK'S PLAN</option>
-                    <option value="wip">WIP</option>
-                    <option value="blocked">BLOCKED</option>
-                    <option value="done">DONE</option>
-                  </select>
+              {/* Status & Priority - Hide when status is completed */}
+              {cardDetail.status !== 'completed' && (
+                <div className="flex items-center gap-8">
+                  <div className="flex items-center gap-2">
+                    <label className="text-sm font-medium text-slate-700">STATUS:</label>
+                    <select
+                      value={cardDetail.status}
+                      onChange={(e) => {
+                        setCardDetail({...cardDetail, status: e.target.value})
+                        // Update the goal status immediately
+                        if (selectedCard?.type === 'goal') {
+                          handleGoalStatusChange(selectedCard.id, e.target.value)
+                        }
+                      }}
+                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    >
+                      {selectedCard?.type === 'goal' ? (
+                        goalStatusOptions.map(option => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))
+                      ) : (
+                        <>
+                          <option value="this_weeks_plan">This Week's Plan</option>
+                          <option value="wip">WIP</option>
+                          <option value="blocked">Blocked</option>
+                          <option value="done">Done</option>
+                        </>
+                      )}
+                    </select>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="text-sm font-medium text-slate-700">PRIORITY:</label>
+                    <select
+                      value={cardDetail.priority}
+                      onChange={(e) => setCardDetail({...cardDetail, priority: e.target.value})}
+                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    >
+                      <option value="critical">Critical</option>
+                      <option value="high">High</option>
+                      <option value="medium">Medium</option>
+                      <option value="low">Low</option>
+                    </select>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <label className="text-sm font-medium text-slate-700">PRIORITY:</label>
-                  <select
-                    value={cardDetail.priority}
-                    onChange={(e) => setCardDetail({...cardDetail, priority: e.target.value})}
-                    className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                  >
-                    <option value="critical">Critical</option>
-                    <option value="high">High</option>
-                    <option value="medium">Medium</option>
-                    <option value="low">Low</option>
-                  </select>
-                </div>
-              </div>
+              )}
               
-              {/* Dates */}
-              <div className="flex items-start gap-4">
-                <label className="text-sm font-medium text-slate-700 w-24 mt-2">DATES:</label>
-                <div className="flex gap-4">
-                  <div>
-                    <label className="block text-xs text-slate-600 mb-1">START</label>
-                    <input
-                      type="date"
-                      value={cardDetail.start_date}
-                      onChange={(e) => setCardDetail({...cardDetail, start_date: e.target.value})}
-                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-600 mb-1">TARGET</label>
-                    <input
-                      type="date"
-                      value={cardDetail.target_date}
-                      onChange={(e) => setCardDetail({...cardDetail, target_date: e.target.value})}
-                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-600 mb-1">ACTUAL</label>
-                    <input
-                      type="date"
-                      value={cardDetail.actual_end_date}
-                      onChange={(e) => setCardDetail({...cardDetail, actual_end_date: e.target.value})}
-                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                    />
+              {/* Dates - Hide when status is completed */}
+              {cardDetail.status !== 'completed' && (
+                <div className="flex items-start gap-4">
+                  <label className="text-sm font-medium text-slate-700 w-24 mt-2">DATES:</label>
+                  <div className="flex gap-4">
+                    <div>
+                      <label className="block text-xs text-slate-600 mb-1">START</label>
+                      <input
+                        type="date"
+                        value={cardDetail.start_date}
+                        onChange={(e) => setCardDetail({...cardDetail, start_date: e.target.value})}
+                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-600 mb-1">TARGET</label>
+                      <input
+                        type="date"
+                        value={cardDetail.target_date}
+                        onChange={(e) => setCardDetail({...cardDetail, target_date: e.target.value})}
+                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-600 mb-1">ACTUAL</label>
+                      <input
+                        type="date"
+                        value={cardDetail.actual_end_date}
+                        onChange={(e) => setCardDetail({...cardDetail, actual_end_date: e.target.value})}
+                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
+              
+              {/* Rating Section - Only show for completed goals */}
+              {selectedCard?.type === 'goal' && cardDetail.status === 'completed' && (
+                <div className="flex items-start gap-4">
+                  <label className="text-sm font-medium text-slate-700 w-24 mt-2">RATING:</label>
+                  <div className="flex-1">
+                    <StarRating 
+                      rating={cardDetail.rating || 0} 
+                      onRatingChange={(rating) => {
+                        setCardDetail({...cardDetail, rating})
+                        handleGoalRatingChange(selectedCard.id, rating)
+                      }}
+                    />
+                    <p className="text-xs text-slate-500 mt-1">Rate the completion quality of this goal (1-5 stars)</p>
+                  </div>
+                </div>
+              )}
               
               {/* Comments Section */}
               <div className="flex items-start gap-4">
@@ -1451,31 +2170,43 @@ const KRAGoalsAndMilestones = () => {
                         {cardDetail.comments.map((comment, index) => (
                           <div key={comment.id || index} className="flex items-start gap-3">
                             <div className={`w-1 h-8 rounded-full ${
-                              comment.type === 'system' ? 'bg-green-500' : 'bg-orange-500'
+                              comment.comment_type === 'system' ? 'bg-green-500' : 'bg-orange-500'
                             }`}></div>
                             <div className="flex-1">
                               <div className="flex items-center justify-between mb-1">
                                 <div className="flex items-center gap-2">
                                   <span className="text-sm font-medium text-slate-900">
-                                    {comment.type === 'system' ? 'System' : comment.author}
+                                    {comment.comment_type === 'system' ? 'System' : getUsername(comment.author)}
                                   </span>
                                   <span className="text-xs text-slate-500">
-                                    {formatTimestamp(comment.timestamp)}
+                                    {formatTimestamp(comment.created_at)}
                                   </span>
                                 </div>
-                                {hasPermission('kra-comments-delete') && comment.type !== 'system' && (
+                                {hasPermission('kra-comments-delete') && comment.comment_type !== 'system' && (
                                   <button
                                     onClick={() => handleDeleteComment(comment.id)}
-                                    className="text-red-500 hover:text-red-700 hover:bg-red-50 p-1 rounded transition-colors"
-                                    title="Delete comment"
+                                    disabled={deletingComment === comment.id}
+                                    className={`p-1 rounded transition-colors flex items-center ${
+                                      deletingComment === comment.id
+                                        ? 'text-red-300 cursor-not-allowed'
+                                        : 'text-red-500 hover:text-red-700 hover:bg-red-50'
+                                    }`}
+                                    title={deletingComment === comment.id ? 'Deleting...' : 'Delete comment'}
                                   >
-                                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                                    </svg>
+                                    {deletingComment === comment.id ? (
+                                      <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                      </svg>
+                                    ) : (
+                                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                      </svg>
+                                    )}
                                   </button>
                                 )}
                               </div>
-                              <p className="text-sm text-slate-700">{comment.text}</p>
+                              <p className="text-sm text-slate-700">{comment.comment_text}</p>
                             </div>
                           </div>
                         ))}
