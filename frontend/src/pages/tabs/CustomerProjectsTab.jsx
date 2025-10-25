@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import { useNavigate } from 'react-router-dom'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getCookie } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
@@ -423,10 +424,12 @@ const CustomerProjectsTab = ({
   fetchProjects,
   filters,
   searchTerm,
-  setSearchTerm
+  setSearchTerm,
+  projectTeamMembers,
+  setProjectTeamMembers
 }) => {
+  const navigate = useNavigate()
   const { hasPermission } = usePermissions()
-  const [allProjects, setAllProjects] = useState([])
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [showEditModal, setShowEditModal] = useState(false)
   const [editingCustomer, setEditingCustomer] = useState(null)
@@ -436,10 +439,115 @@ const CustomerProjectsTab = ({
   const [expandedCustomers, setExpandedCustomers] = useState(new Set())
   
 
-  // Set allProjects from projects prop
-  useEffect(() => {
-    setAllProjects(projects || [])
-  }, [projects])
+  // Note: Using projects prop directly instead of local allProjects state
+
+  // Calculate average utilization for a project (same logic as ProjectsTab)
+  const calculateProjectAvgUtilization = (projectId) => {
+    if (!employees || !Array.isArray(employees)) {
+      return 0
+    }
+
+    // Get current week date range
+    const today = new Date()
+    const currentWeekStart = new Date(today)
+    currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
+    const currentWeekEnd = new Date(currentWeekStart)
+    currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
+
+    // Check if allocation overlaps with current week
+    const isAllocationInCurrentWeek = (allocation) => {
+      if (!allocation.start_date || !allocation.end_date) return false
+      
+      const allocationStart = new Date(allocation.start_date)
+      const allocationEnd = new Date(allocation.end_date)
+      
+      return allocationStart <= currentWeekEnd && allocationEnd >= currentWeekStart
+    }
+
+    // Get all employees allocated to this project in current week
+    const projectAllocations = projectTeamMembers[projectId]?.filter(
+      alloc => alloc.status === 'Active' && isAllocationInCurrentWeek(alloc)
+    ) || []
+
+    if (projectAllocations.length === 0) {
+      return 0
+    }
+
+    // Calculate total allocation percentage for this project
+    const totalAllocation = projectAllocations.reduce((sum, alloc) => {
+      return sum + (alloc.allocation_percentage || 0)
+    }, 0)
+
+    // Get unique employees count for this project
+    const uniqueEmployees = new Set(projectAllocations.map(alloc => alloc.employee_id))
+    
+    // Calculate average utilization
+    return uniqueEmployees.size > 0 ? (totalAllocation / uniqueEmployees.size) : 0
+  }
+
+  // Process team members to show only current week and deduplicate employees (same logic as ProjectsTab)
+  const getCurrentWeekTeamMembers = (projectId) => {
+    if (!projectTeamMembers[projectId] || !Array.isArray(projectTeamMembers[projectId])) {
+      return []
+    }
+
+    // Get current week date range
+    const today = new Date()
+    const currentWeekStart = new Date(today)
+    currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
+    const currentWeekEnd = new Date(currentWeekStart)
+    currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
+
+    // Check if allocation overlaps with current week
+    const isAllocationInCurrentWeek = (allocation) => {
+      if (!allocation.start_date || !allocation.end_date) return false
+      
+      const allocationStart = new Date(allocation.start_date)
+      const allocationEnd = new Date(allocation.end_date)
+      
+      return allocationStart <= currentWeekEnd && allocationEnd >= currentWeekStart
+    }
+
+    // Filter for current week allocations
+    const currentWeekMembers = projectTeamMembers[projectId].filter(member => 
+      isAllocationInCurrentWeek(member)
+    )
+
+    // Deduplicate employees and aggregate their allocation percentages
+    const employeeMap = new Map()
+    
+    currentWeekMembers.forEach(member => {
+      const employeeId = member.employee_id
+      if (employeeMap.has(employeeId)) {
+        // Employee already exists, aggregate allocation percentage
+        const existing = employeeMap.get(employeeId)
+        existing.allocation_percentage += member.allocation_percentage || 0
+        // Keep the most recent role if there are multiple
+        if (member.role) {
+          existing.role = member.role
+        }
+      } else {
+        // New employee, add to map
+        employeeMap.set(employeeId, {
+          ...member,
+          allocation_percentage: member.allocation_percentage || 0
+        })
+      }
+    })
+
+    return Array.from(employeeMap.values())
+  }
+
+  // Note: fetchProjectTeam is handled by the parent component (Projects.jsx)
+
+  // Note: Team data is now managed by the parent component (Projects.jsx)
+  // and passed down through props, so we don't need to fetch it here
+
+  // Handle project name click to navigate to project details
+  const handleProjectNameClick = (project) => {
+    // Navigate to project details page
+    navigate(`/project/${project.id}`)
+  }
 
   // Create customer project
   const handleCreateProject = async (projectData) => {
@@ -600,7 +708,7 @@ const CustomerProjectsTab = ({
 
   // Get projects for a specific customer
   const getCustomerProjects = (customerId) => {
-    return allProjects.filter(project => {
+    return (projects || []).filter(project => {
       // Show both main customer projects and child projects for this customer
       return project.customer_id === customerId
     })
@@ -895,7 +1003,12 @@ const CustomerProjectsTab = ({
                                         <tr key={project.id} className="hover:bg-slate-50">
                                           <td className="px-4 py-3 whitespace-nowrap">
                                             <div>
-                                              <div className="text-sm font-medium text-slate-900">{project.name}</div>
+                                              <div 
+                                                className="text-sm font-medium text-blue-600 hover:text-blue-800 cursor-pointer"
+                                                onClick={() => handleProjectNameClick(project)}
+                                              >
+                                                {project.name}
+                                              </div>
                                               <div className="text-sm text-slate-500">{project.description || 'N/A'}</div>
                                               <div className="flex gap-2 mt-1">
                                                 {project.custom_project_type && (
@@ -945,13 +1058,28 @@ const CustomerProjectsTab = ({
                                             <div className="text-slate-500">Spent: ${(project.spent_budget || 0).toLocaleString()}</div>
                                           </td>
                                           <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-900">
-                                            0 members
+                                            {getCurrentWeekTeamMembers(project.id).length} members
                                           </td>
                                           <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-900">
-                                            <div>Avg: 0.0%</div>
-                                            <div className="w-full bg-gray-200 rounded-full h-1.5 mt-1">
-                                              <div className="bg-gray-400 h-1.5 rounded-full" style={{width: '0%'}}></div>
-                                            </div>
+                                            {(() => {
+                                              const avgUtilization = calculateProjectAvgUtilization(project.id)
+                                              return (
+                                                <>
+                                                  <div>Avg: {avgUtilization.toFixed(1)}%</div>
+                                                  <div className="w-full bg-slate-200 rounded-full h-1.5 mt-1">
+                                                    <div 
+                                                      className={`h-1.5 rounded-full transition-all duration-300 ${
+                                                        avgUtilization >= 80 ? 'bg-green-500' :
+                                                        avgUtilization >= 60 ? 'bg-yellow-500' :
+                                                        avgUtilization >= 40 ? 'bg-orange-500' :
+                                                        'bg-red-500'
+                                                      }`} 
+                                                      style={{ width: `${Math.min(avgUtilization, 100)}%` }}
+                                                    ></div>
+                                                  </div>
+                                                </>
+                                              )
+                                            })()}
                                           </td>
                                         </tr>
                                       )
