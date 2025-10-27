@@ -7,6 +7,7 @@ import pandas as pd
 import logging
 import json
 import math
+
 from database.models import db, Employee
 from utils.excel_utils import process_excel_data
 from middlewares.permission_middleware import require_permission
@@ -997,5 +998,50 @@ def ai_filter_employees():
         logger.error(f'Error in AI filter: {str(e)}')
         return jsonify({
             'error': 'Error processing AI filter request',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@employee_bp.route('/ai-filter-apply', methods=['POST'])
+@jwt_required()
+def ai_filter_apply():
+    """Apply AI filters and return filtered employees - LLM generates SQL directly"""
+    try:
+        from utils.ai_service import GeminiService
+        
+        data = request.get_json()
+        if not data or 'filters' not in data:
+            return jsonify({'error': 'Filters are required'}), 400
+        
+        filters = data['filters']
+        
+        # Ask LLM to generate SQL from the filters
+        ai_service = GeminiService()
+        sql_where_clause = ai_service.generate_sql_from_filters(filters)
+        
+        # Execute the generated SQL
+        from database.models import db
+        query_text = f"SELECT * FROM employees WHERE {sql_where_clause}"
+        result = db.session.execute(db.text(query_text))
+        
+        # Convert to employee objects
+        employees = []
+        for row in result:
+            # Create employee dict from row
+            employee_dict = dict(row._mapping)
+            # Try to load as Employee object
+            employee = Employee.query.get(employee_dict.get('id'))
+            if employee:
+                employees.append(employee)
+        
+        return jsonify({
+            'employees': [employee.to_dict() for employee in employees],
+            'total': len(employees),
+            'message': f'Found {len(employees)} employee(s) matching your criteria'
+        })
+        
+    except Exception as e:
+        logger.error(f'Error applying AI filters: {str(e)}')
+        return jsonify({
+            'error': 'Error applying filters',
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500

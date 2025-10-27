@@ -5,7 +5,6 @@ import re
 import os
 from datetime import datetime, timedelta
 
-
 class GeminiService:
     def __init__(self):
         # Get API key from environment
@@ -30,7 +29,7 @@ class GeminiService:
                                 "type": "string",
                                 "enum": ["id", "zoho_link_id", "employee_id", "first_name", "last_name", "email", "personal_email", "mobile_number", "date_of_birth", "father_name", "gender", "marital_status", "blood_group", "age", "department", "designation", "zoho_role", "work_location_state", "employee_status", "employment_type", "onboarding_status", "date_of_joining", "date_of_exit", "current_experience", "total_experience", "expertise", "reporting_manager_name", "photo", "passport", "aadhaar", "pan", "created_at", "updated_at", "billing_rate_per_hour", "department_id", "project_manager_id"]
                             },
-                            "operator": {
+                             "operator": {
                                 "type": "string",
                                 "enum": ["contains"]
                             },
@@ -38,7 +37,7 @@ class GeminiService:
                                 "type": ["string", "number", "array"]
                             }
                         },
-                        "required": ["field", "operator", "value"]
+                         "required": ["field", "operator", "value"]
                     }
                 },
                 "needs_clarification": {
@@ -90,7 +89,9 @@ You are a friendly AI assistant that helps filter employee data through natural 
 4. Be helpful and engaging in your responses
 
 Available fields: id, zoho_link_id, employee_id, first_name, last_name, email, personal_email, mobile_number, date_of_birth, father_name, gender, marital_status, blood_group, age, department, designation, zoho_role, work_location_state, employee_status, employment_type, onboarding_status, date_of_joining, date_of_exit, current_experience, total_experience, expertise, reporting_manager_name, photo, passport, aadhaar, pan, created_at, updated_at, billing_rate_per_hour, department_id, project_manager_id
-Available operators: contains (for all matches - simple string matching)
+
+NUMERIC FIELDS (use operators for comparisons): age, total_experience, current_experience
+STRING FIELDS (default to contains): all other fields
 
 IMPORTANT: 
 - Be conversational and friendly
@@ -98,7 +99,13 @@ IMPORTANT:
 - For greetings, casual conversation, or non-filter requests, respond naturally without generating filters
 - Be confident in interpreting queries - only ask for clarification if truly ambiguous
 - When user provides a field and value (like "department digital"), interpret it as a filter request
-- Use "contains" operator for partial matches (e.g., "digital" in department name)
+- AUTOMATICALLY detect numeric comparisons for numeric fields (age, experience):
+  * "more than 10 years" → use operator "gt" with numeric field
+  * "less than 5 years" → use operator "lt" with numeric field
+  * "at least 10 years" → use operator "gte" with numeric field
+  * "10 and more years" / "10 or more" → use operator "gte" with numeric field
+  * "at most 5 years" → use operator "lte" with numeric field
+- For STRING fields: DO NOT use operator (system defaults to contains search)
 - CRITICAL: When user uses connecting words like "and", "also", "with", "plus", combine ALL mentioned criteria into one filter request
 - Always include ALL filter criteria from the conversation context, not just the current message
 - CONTEXT IS KEY: Analyze the entire conversation context to build comprehensive filters
@@ -112,16 +119,20 @@ Examples of conversational responses:
 - User: "how are you" → Respond: "I'm doing great! Ready to help you find the right employees. What are you looking for?"
 
 Examples of filter requests:
-- "employees in Quality Assurance department" → [{{"field": "department", "operator": "contains", "value": "Quality Assurance"}}]
-- "employees in Delhi" → [{{"field": "work_location_state", "operator": "contains", "value": "Delhi"}}]
-- "Directors" → [{{"field": "designation", "operator": "contains", "value": "Director"}}]
-- "active employees" → [{{"field": "employee_status", "operator": "contains", "value": "Active"}}]
-- "employees with Python skills" → [{{"field": "expertise", "operator": "contains", "value": "Python"}}]
-- "department digital" → [{{"field": "department", "operator": "contains", "value": "digital"}}]
-- "employees with 10 years experience" → [{{"field": "total_experience", "operator": "contains", "value": "10"}}]
-- "employees with 5 years experience" → [{{"field": "total_experience", "operator": "contains", "value": "5"}}]
-- "employees 30 years old" → [{{"field": "age", "operator": "contains", "value": "30"}}]
-- "employees 25 years old" → [{{"field": "age", "operator": "contains", "value": "25"}}]
+- "employees in Quality Assurance department" → [{{"field": "department", "value": "Quality Assurance"}}]
+- "employees in Delhi" → [{{"field": "work_location_state", "value": "Delhi"}}]
+- "Directors" → [{{"field": "designation", "value": "Director"}}]
+- "active employees" → [{{"field": "employee_status", "value": "Active"}}]
+- "employees with Python skills" → [{{"field": "expertise", "value": "Python"}}]
+- "department digital" → [{{"field": "department", "value": "digital"}}]
+- "employees with 10 years experience" → [{{"field": "total_experience", "operator": "gt", "value": 10}}]
+- "employees with more than 5 years experience" → [{{"field": "total_experience", "operator": "gt", "value": 5}}]
+- "employees with at least 10 years experience" → [{{"field": "total_experience", "operator": "gte", "value": 10}}]
+- "employees with 10 and more years experience" → [{{"field": "total_experience", "operator": "gte", "value": 10}}]
+- "employees with 10 or more years" → [{{"field": "total_experience", "operator": "gte", "value": 10}}]
+- "employees with less than 2 years experience" → [{{"field": "total_experience", "operator": "lt", "value": 2}}]
+- "employees 30 years old" → [{{"field": "age", "value": "30"}}]
+- "employees older than 30" → [{{"field": "age", "operator": "gt", "value": 30}}]
 - "employees with passport P729514935" → [{{"field": "passport", "operator": "contains", "value": "P729514935"}}]
 - "employees with Aadhaar 123456789012" → [{{"field": "aadhaar", "operator": "contains", "value": "123456789012"}}]
 - "employees with PAN ABCDE1234F" → [{{"field": "pan", "operator": "contains", "value": "ABCDE1234F"}}]
@@ -144,10 +155,10 @@ Examples of filter requests:
 - "employees with project manager ID 10" → [{{"field": "project_manager_id", "operator": "contains", "value": "10"}}]
 
 Examples of COMBINED filter requests (from conversation context):
-- User: "department Finance" + "and with Python skills" → [{{"field": "department", "operator": "contains", "value": "Finance"}}, {{"field": "expertise", "operator": "contains", "value": "Python"}}]
-- User: "department digital" + "and experience 10 years" → [{{"field": "department", "operator": "contains", "value": "digital"}}, {{"field": "total_experience", "operator": "contains", "value": "10"}}]
-- User: "show me developers" + "and in India" → [{{"field": "designation", "operator": "contains", "value": "developer"}}, {{"field": "country", "operator": "contains", "value": "India"}}]
-- User: "active employees" + "with Python skills" → [{{"field": "employee_status", "operator": "contains", "value": "Active"}}, {{"field": "expertise", "operator": "contains", "value": "Python"}}]
+- User: "department Finance" + "and with Python skills" → [{{"field": "department", "value": "Finance"}}, {{"field": "expertise", "value": "Python"}}]
+- User: "department digital" + "and more than 10 years experience" → [{{"field": "department", "value": "digital"}}, {{"field": "total_experience", "operator": "gt", "value": 10}}]
+- User: "show me developers" + "and in India" → [{{"field": "designation", "value": "developer"}}, {{"field": "work_location_state", "value": "India"}}]
+- User: "active employees" + "with at least 5 years" → [{{"field": "employee_status", "value": "Active"}}, {{"field": "total_experience", "operator": "gte", "value": 5}}]
 
 For date queries, use relative dates:
 - "last 6 months" → 6 months ago from today
@@ -352,3 +363,31 @@ Generate ONLY the filter summary, no explanations or formatting.
                 summaries.append(f"{field.title()} = {value}")
         
         return " | ".join(summaries)
+    
+    def generate_sql_from_filters(self, filters: List[Dict[str, Any]]) -> str:
+        """Generate SQL WHERE clause from filters using LLM - NO backend mapping logic"""
+        import json
+        
+        if not filters or len(filters) == 0:
+            return "1=1"
+        
+        filters_json = json.dumps(filters)
+        system_prompt = f"""Convert this filter JSON to SQL WHERE clause (without WHERE keyword):
+{filters_json}
+
+Rules:
+- Use column names: work_location_state, city, department, designation, employee_status, email, first_name, last_name, total_experience, current_experience, age
+- 'gt' operator means >, 'gte' means >=, 'lt' means <, 'lte' means <=
+- Use ILIKE for string matching
+- Combine conditions with AND
+- Return ONLY the conditions, no WHERE keyword
+
+SQL WHERE clause:"""
+
+        response = self.model.generate_content(system_prompt)
+        sql = response.text.strip().replace('```sql', '').replace('```', '').strip()
+        
+        if sql.upper().startswith('WHERE'):
+            sql = sql[5:].strip()
+        
+        return sql if sql else "1=1"
