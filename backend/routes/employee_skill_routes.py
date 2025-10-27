@@ -114,7 +114,15 @@ def get_employee_skills():
         )
         
         if employee_id:
-            query = query.filter(EmployeeSkill.emp_id == employee_id)
+            # Convert string to integer for proper comparison
+            try:
+                employee_id_int = int(employee_id)
+                query = query.filter(EmployeeSkill.emp_id == employee_id_int)
+            except (ValueError, TypeError):
+                return jsonify({
+                    'error': 'Invalid employee_id format',
+                    'code': 'INVALID_EMPLOYEE_ID'
+                }), 400
         if skill_id:
             query = query.filter(EmployeeSkill.skill_id == skill_id)
         if proficiency_level:

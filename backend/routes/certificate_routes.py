@@ -662,14 +662,54 @@ def download_certificate(certificate_id):
 @certificate_bp.route('/employee-certificates', methods=['GET'])
 @jwt_required()
 def get_employee_certificate_assignments():
-    """Get all employee certificate assignments"""
+    """Get all employee certificate assignments with certificate details"""
     try:
-        employee_certificates = EmployeeCertificate.query.all()
+        # Get employee certificate assignments with certificate details
+        employee_certificates = db.session.query(EmployeeCertificate, CertificateManagement).join(
+            CertificateManagement, EmployeeCertificate.certificate_id == CertificateManagement.certificate_id
+        ).all()
+        
+        # Format the response
+        assignments = []
+        for ec, cert in employee_certificates:
+            assignment_data = ec.to_dict()
+            assignment_data['certificate'] = cert.to_dict()
+            assignments.append(assignment_data)
+        
         return jsonify({
-            'employee_certificates': [ec.to_dict() for ec in employee_certificates]
+            'employee_certificates': assignments
         }), 200
     except Exception as e:
         logger.error(f'Error fetching employee certificates: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching employee certificates',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/employee-certificates/employee/<int:emp_id>', methods=['GET'])
+@jwt_required()
+def get_employee_certificate_assignments_by_employee(emp_id):
+    """Get certificate assignments for a specific employee with certificate details"""
+    try:
+        # Get employee certificate assignments with certificate details
+        employee_certificates = db.session.query(EmployeeCertificate, CertificateManagement).join(
+            CertificateManagement, EmployeeCertificate.certificate_id == CertificateManagement.certificate_id
+        ).filter(EmployeeCertificate.emp_id == emp_id).all()
+        
+        # Format the response
+        assignments = []
+        for ec, cert in employee_certificates:
+            assignment_data = ec.to_dict()
+            assignment_data['certificate'] = cert.to_dict()
+            assignments.append(assignment_data)
+        
+        return jsonify({
+            'employee_certificates': assignments,
+            'total': len(assignments)
+        }), 200
+    except Exception as e:
+        logger.error(f'Error fetching employee certificates for employee {emp_id}: {str(e)}')
         return jsonify({
             'error': 'Error fetching employee certificates',
             'code': 'FETCH_ERROR',

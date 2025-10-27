@@ -1459,10 +1459,15 @@ const KRAGoalsAndMilestones = () => {
                           )}
                         </div>
                       </div>
-                      <p className="text-sm text-slate-700 mb-2 ml-6">{goal.description}</p>
+                      <div className="ml-6 mb-2">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                            KRA: {kra?.kra_title || 'N/A'}
+                          </span>
+                        </div>
+                        <p className="text-sm text-slate-700">{goal.description}</p>
+                      </div>
                       <div className="flex items-center gap-4 text-xs text-slate-600 ml-6">
-                        <span>KRA: {kra?.kra_title || 'N/A'}</span>
-                        <span>•</span>
                         <span>Weightage: {goal.weightage}%</span>
                         <span>•</span>
                         <span>Start: {goal.start_date}</span>
@@ -1622,16 +1627,21 @@ const KRAGoalsAndMilestones = () => {
           <div className="p-6">
             <div className="space-y-3">
               {/* Archived Goals */}
-              {getFilteredGoals().map(goal => (
-                <div key={goal.id} className="border border-slate-200 rounded-lg p-3 bg-slate-50">
-                  <div className="flex items-center justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs font-medium text-slate-600 uppercase">GOAL</span>
-                        <span className="text-xs text-slate-500">Archived</span>
+              {getFilteredGoals().map(goal => {
+                const kra = employeeAssignments.find(a => a.kra_id === goal.kra_id)?.kra
+                return (
+                  <div key={goal.id} className="border border-slate-200 rounded-lg p-3 bg-slate-50">
+                    <div className="flex items-center justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-xs font-medium text-slate-600 uppercase">GOAL</span>
+                          <span className="text-xs text-slate-500">Archived</span>
+                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                            KRA: {kra?.kra_title || 'N/A'}
+                          </span>
+                        </div>
+                        <p className="text-sm text-slate-700">{goal.description}</p>
                       </div>
-                      <p className="text-sm text-slate-700">{goal.description}</p>
-                    </div>
                     <div className="flex items-center gap-2">
                       <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(goal.priority)}`}>
                         {goal.priority}
@@ -1659,19 +1669,26 @@ const KRAGoalsAndMilestones = () => {
                     </div>
                   </div>
                 </div>
-              ))}
+                )
+              })}
               
               {/* Archived Milestones */}
-              {getFilteredMilestones().map(milestone => (
-                <div key={milestone.id} className="border border-slate-200 rounded-lg p-3 bg-slate-50">
-                  <div className="flex items-center justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs font-medium text-slate-600 uppercase">MILESTONE</span>
-                        <span className="text-xs text-slate-500">Archived</span>
+              {getFilteredMilestones().map(milestone => {
+                const goal = goals.find(g => g.id === milestone.goal_id)
+                const kra = goal ? employeeAssignments.find(a => a.kra_id === goal.kra_id)?.kra : null
+                return (
+                  <div key={milestone.id} className="border border-slate-200 rounded-lg p-3 bg-slate-50">
+                    <div className="flex items-center justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-xs font-medium text-slate-600 uppercase">MILESTONE</span>
+                          <span className="text-xs text-slate-500">Archived</span>
+                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                            KRA: {kra?.kra_title || 'N/A'}
+                          </span>
+                        </div>
+                        <p className="text-sm text-slate-700">{milestone.description}</p>
                       </div>
-                      <p className="text-sm text-slate-700">{milestone.description}</p>
-                    </div>
                     <div className="flex items-center gap-2">
                       <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(milestone.priority)}`}>
                         {milestone.priority}
@@ -1699,7 +1716,8 @@ const KRAGoalsAndMilestones = () => {
                     </div>
                   </div>
                 </div>
-              ))}
+                )
+              })}
             </div>
           </div>
         </div>
@@ -1707,7 +1725,7 @@ const KRAGoalsAndMilestones = () => {
 
       {/* Add Goal Modal */}
       {showGoalModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" style={{marginTop: '0px'}}>
           <div className="bg-white rounded-xl shadow-xl max-w-md w-full mx-4">
             <div className="px-6 py-4 border-b border-slate-200">
               <div className="flex items-center justify-between">
@@ -1852,7 +1870,7 @@ const KRAGoalsAndMilestones = () => {
 
       {/* Add Milestone Modal */}
       {showMilestoneModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" style={{marginTop: '0px'}}>
           <div className="bg-white rounded-xl shadow-xl max-w-md w-full mx-4">
             <div className="px-6 py-4 border-b border-slate-200">
               <div className="flex items-center justify-between">
@@ -1982,7 +2000,7 @@ const KRAGoalsAndMilestones = () => {
 
       {/* Card Detail Modal */}
       {showCardDetailModal && selectedCard && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" style={{marginTop: '0px'}}>
           {console.log('Rendering modal for card:', selectedCard)}
           <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
             {/* Header */}

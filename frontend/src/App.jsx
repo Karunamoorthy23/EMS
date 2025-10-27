@@ -10,6 +10,7 @@ import Login from './pages/Login.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import EmployeeDirectory from './pages/EmployeeDirectory.jsx'
 import EmployeeDetail from './pages/EmployeeDetail.jsx'
+import EmployeeProfile from './pages/EmployeeProfile.jsx'
 import CreateEmployee from './pages/CreateEmployee.jsx'
 import EditEmployee from './pages/EditEmployee.jsx'
 import Projects from './pages/Projects.jsx'
@@ -60,6 +61,12 @@ function App() {
                 <Route path="/employee/:id" element={
                   <ProtectedRoute>
                     <EmployeeDetail />
+                  </ProtectedRoute>
+                } />
+                
+                <Route path="/employee-profile/:id" element={
+                  <ProtectedRoute>
+                    <EmployeeProfile />
                   </ProtectedRoute>
                 } />
                 
