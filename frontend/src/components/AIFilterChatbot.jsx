@@ -15,6 +15,7 @@ const AIFilterChatbot = ({ onClose, onApplyFilters }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [readyToApply, setReadyToApply] = useState(false);
   const [pendingFilters, setPendingFilters] = useState(null);
+  const [isApplying, setIsApplying] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
@@ -58,7 +59,6 @@ const AIFilterChatbot = ({ onClose, onApplyFilters }) => {
         type: msg.type,
         content: msg.content,
       }));
-      console.log('Sending context to AI:', conversationHistory);
       const token = getCookie(TOKEN);
 
       const response = await fetch(
@@ -129,16 +129,38 @@ const AIFilterChatbot = ({ onClose, onApplyFilters }) => {
     }
   };
 
-  const handleApplyFilters = () => {
+  const handleApplyFilters = async () => {
     if (pendingFilters) {
-      onApplyFilters(pendingFilters);
-      // Don't close the chatbot - keep it open for further interactions
-      // Reset the ready state but keep the conversation
+      // Set applying state to disable inputs/buttons
+      setIsApplying(true);
+
+      // Reset the ready state immediately to disable the button
       setReadyToApply(false);
+      const filtersToApply = pendingFilters;
       setPendingFilters(null);
 
-      // Add a confirmation message
-      addMessage("ai", "✅ Filters applied successfully! You can continue asking me to refine the search or apply additional filters.");
+      // Add a loading message and store its ID
+      const loadingMsg = addMessage("ai", "⏳ Applying filters...");
+
+      // Call the async onApplyFilters and wait for it to complete
+      try {
+        await onApplyFilters(filtersToApply);
+
+        // Remove loading message
+        setMessages(prev => prev.filter(msg => msg.id !== loadingMsg.id));
+
+        // Add confirmation message only after data is loaded
+        addMessage("ai", "✅ Filters applied successfully! You can continue asking me to refine the search or apply additional filters.");
+      } catch (error) {
+        console.error('Error applying filters:', error);
+
+        // Remove loading message
+        setMessages(prev => prev.filter(msg => msg.id !== loadingMsg.id));
+
+        addMessage("ai", "❌ Failed to apply filters. Please try again.");
+      } finally {
+        setIsApplying(false);
+      }
     }
   };
 
@@ -329,12 +351,12 @@ const AIFilterChatbot = ({ onClose, onApplyFilters }) => {
                 placeholder="Ask me to filter employees..."
                 className="w-full px-2 py-1 text-xs border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
                 rows="2"
-                disabled={isLoading}
+                disabled={isLoading || isApplying}
               />
             </div>
             <button
               onClick={sendMessage}
-              disabled={!inputValue.trim() || isLoading}
+              disabled={!inputValue.trim() || isLoading || isApplying}
               className="px-3 py-1 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
             >
               {isLoading ? (
@@ -362,7 +384,8 @@ const AIFilterChatbot = ({ onClose, onApplyFilters }) => {
             <div className="flex gap-2">
               <button
                 onClick={clearChat}
-                className="text-xs text-gray-600 hover:text-gray-800 transition-colors flex items-center gap-1"
+                disabled={isApplying}
+                className="text-xs text-gray-600 hover:text-gray-800 transition-colors flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <svg
                   className="w-3 h-3"
@@ -382,7 +405,8 @@ const AIFilterChatbot = ({ onClose, onApplyFilters }) => {
 
               <button
                 onClick={clearAIFilters}
-                className="text-xs text-red-600 hover:text-red-800 transition-colors flex items-center gap-1"
+                disabled={isApplying}
+                className="text-xs text-red-600 hover:text-red-800 transition-colors flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <svg
                   className="w-3 h-3"
@@ -404,7 +428,8 @@ const AIFilterChatbot = ({ onClose, onApplyFilters }) => {
             {readyToApply && (
               <button
                 onClick={handleApplyFilters}
-                className="px-3 py-1 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-1 text-xs font-medium"
+                disabled={isApplying}
+                className="px-3 py-1 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-1 text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <svg
                   className="w-3 h-3"
