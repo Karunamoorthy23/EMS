@@ -10,6 +10,7 @@ import Login from './pages/Login.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import EmployeeDirectory from './pages/EmployeeDirectory.jsx'
 import EmployeeDetail from './pages/EmployeeDetail.jsx'
+import EmployeeProfile from './pages/EmployeeProfile.jsx'
 import CreateEmployee from './pages/CreateEmployee.jsx'
 import EditEmployee from './pages/EditEmployee.jsx'
 import Projects from './pages/Projects.jsx'
@@ -63,6 +64,12 @@ function App() {
                   </ProtectedRoute>
                 } />
                 
+                <Route path="/employee-profile/:id" element={
+                  <ProtectedRoute>
+                    <EmployeeProfile />
+                  </ProtectedRoute>
+                } />
+                
                 <Route path="/employee/create" element={
                   <ProtectedRoute>
                     <CreateEmployee />
@@ -106,6 +113,12 @@ function App() {
                 } />
                 
                 <Route path="/kra/assignment" element={
+                  <ProtectedRoute>
+                    <KRA />
+                  </ProtectedRoute>
+                } />
+                
+                <Route path="/kra/goals" element={
                   <ProtectedRoute>
                     <KRA />
                   </ProtectedRoute>

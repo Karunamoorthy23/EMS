@@ -1554,10 +1554,15 @@ const Projects = () => {
                       selected_weeks: filters.selected_weeks
                     }}
                     onApplyFilter={(savedFilters) => {
-                      setFilters({
-                        ...filters,
-                        ...savedFilters
+                      // Create a new filters object that replaces the saved filter keys
+                      const newFilters = { ...filters }
+                      
+                      // Apply each saved filter key-value pair
+                      Object.keys(savedFilters).forEach(key => {
+                        newFilters[key] = savedFilters[key]
                       })
+                      
+                      setFilters(newFilters)
                     }}
                     pageContext="overall_utilization"
                     mode="apply"
@@ -2230,10 +2235,15 @@ const Projects = () => {
                       selected_weeks: filters.selected_weeks
                     }}
                     onApplyFilter={(savedFilters) => {
-                      setFilters({
-                        ...filters,
-                        ...savedFilters
+                      // Create a new filters object that replaces the saved filter keys
+                      const newFilters = { ...filters }
+                      
+                      // Apply each saved filter key-value pair
+                      Object.keys(savedFilters).forEach(key => {
+                        newFilters[key] = savedFilters[key]
                       })
+                      
+                      setFilters(newFilters)
                     }}
                     pageContext="overall_utilization"
                     mode="create"

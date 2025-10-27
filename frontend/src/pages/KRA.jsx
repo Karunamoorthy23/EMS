@@ -5,6 +5,7 @@ import { usePermissions } from '../context/PermissionContext.jsx'
 import { useKRAs } from '../hooks/useKRAs.js'
 import KRAManagementTab from './tabs/KRAManagementTab.jsx'
 import KRAAssignmentTab from './tabs/KRAAssignmentTab.jsx'
+import KRAGoalsAndMilestones from './tabs/KRAGoalsAndMilestones.jsx'
 
 const KRA = () => {
   const { hasPermission } = usePermissions()
@@ -25,6 +26,7 @@ const KRA = () => {
   // Determine active tab based on current route
   const getActiveTab = () => {
     if (location.pathname === '/kra/assignment') return 'assignment'
+    if (location.pathname === '/kra/goals') return 'goals'
     return 'management'
   }
   
@@ -117,6 +119,21 @@ const KRA = () => {
               KRA Assignment
             </button>
           )}
+          {hasPermission('kra-goals-view') && (
+            <button
+              onClick={() => navigate('/kra/goals')}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
+                activeTab === 'goals' 
+                  ? 'bg-white text-blue-600 shadow-sm' 
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
+              </svg>
+              Goals & Tasks
+            </button>
+          )}
         </div>
 
         {/* Tab Content */}
@@ -133,6 +150,10 @@ const KRA = () => {
         
         {activeTab === 'assignment' && hasPermission('kra-assign-view') && (
           <KRAAssignmentTab />
+        )}
+        
+        {activeTab === 'goals' && hasPermission('kra-goals-view') && (
+          <KRAGoalsAndMilestones />
         )}
       </div>
     </div>

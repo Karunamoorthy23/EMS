@@ -26,7 +26,15 @@ def get_allocations():
         query = ProjectAllocation.query.filter(ProjectAllocation.status == 'Active')
         
         if employee_id:
-            query = query.filter(ProjectAllocation.employee_id == employee_id)
+            # Convert string to integer for proper comparison
+            try:
+                employee_id_int = int(employee_id)
+                query = query.filter(ProjectAllocation.employee_id == employee_id_int)
+            except (ValueError, TypeError):
+                return jsonify({
+                    'error': 'Invalid employee_id format',
+                    'code': 'INVALID_EMPLOYEE_ID'
+                }), 400
         if project_id:
             query = query.filter(ProjectAllocation.project_id == project_id)
         if status:
@@ -846,7 +854,15 @@ def get_utilization_data():
         
         # Apply filters
         if employee_id:
-            query = query.filter(ProjectAllocation.employee_id == employee_id)
+            # Convert string to integer for proper comparison
+            try:
+                employee_id_int = int(employee_id)
+                query = query.filter(ProjectAllocation.employee_id == employee_id_int)
+            except (ValueError, TypeError):
+                return jsonify({
+                    'error': 'Invalid employee_id format',
+                    'code': 'INVALID_EMPLOYEE_ID'
+                }), 400
         if project_id:
             query = query.filter(ProjectAllocation.project_id == project_id)
         if start_date:

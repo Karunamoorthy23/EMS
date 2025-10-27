@@ -263,29 +263,78 @@ const AuditLog = () => {
     }))
   }
 
-  // Handle filter changes
+  // Handle filter changes - apply immediately
   const handleFilterChange = (key, value) => {
-    setFilters(prev => ({
-      ...prev,
+    const newFilters = {
+      ...filters,
       [key]: value
-    }))
+    }
+    setFilters(newFilters)
+    
+    // Apply filters immediately with new filter values
+    applyFiltersWithFilters(newFilters)
   }
 
-  // Apply filters (triggered by Apply button)
-  const handleApplyFilters = () => {
-    applyFilters()
+  // Apply filters with specific filter values
+  const applyFiltersWithFilters = (filterValues = filters) => {
+    console.log('Applying filters immediately to data:', allAuditLogs.length, 'records')
+    console.log('Filter values:', filterValues)
+    
+    let filtered = [...allAuditLogs]
+    
+    // Filter by action type
+    if (filterValues.action_type) {
+      filtered = filtered.filter(log => log.action_performed === filterValues.action_type)
+    }
+    
+    // Filter by page name
+    if (filterValues.page_name) {
+      filtered = filtered.filter(log => log.action_page === filterValues.page_name)
+    }
+    
+    // Filter by start date
+    if (filterValues.start_date) {
+      const startDate = new Date(filterValues.start_date)
+      filtered = filtered.filter(log => new Date(log.timestamp) >= startDate)
+    }
+    
+    // Filter by end date
+    if (filterValues.end_date) {
+      const endDate = new Date(filterValues.end_date)
+      filtered = filtered.filter(log => new Date(log.timestamp) <= endDate)
+    }
+    
+    console.log('Filtered results:', filtered.length, 'records')
+    
+    // Sort by timestamp (newest first)
+    filtered.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
+    
+    // Update filtered data
+    setFilteredAuditLogs(filtered)
+    
+    // Update pagination for display
+    const totalPages = Math.ceil(filtered.length / pagination.per_page)
+    setPagination(prev => ({
+      ...prev,
+      current_page: 1,
+      total_count: filtered.length,
+      total_pages: totalPages,
+      has_next: totalPages > 1,
+      has_prev: false
+    }))
   }
 
   // Clear filters
   const clearFilters = () => {
-    setFilters({
+    const clearedFilters = {
       action_type: '',
       page_name: '',
       start_date: '',
       end_date: ''
-    })
-    // Apply filters with cleared values
-    applyFilters()
+    }
+    setFilters(clearedFilters)
+    // Apply filters with cleared values immediately
+    applyFiltersWithFilters(clearedFilters)
   }
 
   // Handle pagination (client-side)
@@ -529,13 +578,7 @@ const AuditLog = () => {
                     onClick={clearFilters}
                     className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 border border-gray-300 rounded-md hover:bg-gray-200"
                   >
-                    Clear
-                  </button>
-                  <button
-                    onClick={handleApplyFilters}
-                    className="px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-md hover:bg-blue-700"
-                  >
-                    Apply Filters
+                    Clear All Filters
                   </button>
                 </div>
               </div>
