@@ -42,6 +42,11 @@ const EmployeeDirectory = ({
   const [successMessage, setSuccessMessage] = useState('')
   const [expandedRows, setExpandedRows] = useState(new Set())
 
+  // Context menu state
+  const [showContextMenu, setShowContextMenu] = useState(false)
+  const [contextMenuPosition, setContextMenuPosition] = useState({ x: 0, y: 0 })
+  const [contextMenuEmployee, setContextMenuEmployee] = useState(null)
+
   const allEmployees = getAllEmployees()
 
   // Get current week date range
@@ -184,6 +189,14 @@ const EmployeeDirectory = ({
       return () => clearTimeout(timer)
     }
   }, [successMessage])
+
+  // Add click outside listener for context menu
+  useEffect(() => {
+    if (showContextMenu) {
+      document.addEventListener('click', handleClickOutside)
+      return () => document.removeEventListener('click', handleClickOutside)
+    }
+  }, [showContextMenu])
 
   // Get unique values for filter dropdowns
   const uniqueDepartments = [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))]
@@ -624,6 +637,34 @@ const EmployeeDirectory = ({
     setShowEmployeeModal(false)
     setSelectedEmployee(null)
   }
+
+
+  // Context menu handlers
+  const handleRightClick = (e, employee) => {
+    e.preventDefault()
+    e.stopPropagation()
+
+    setContextMenuPosition({ x: e.clientX, y: e.clientY })
+    setContextMenuEmployee(employee)
+    setShowContextMenu(true)
+  }
+
+  const handleViewProfile = () => {
+    if (contextMenuEmployee) {
+      const employeeId = contextMenuEmployee.id || contextMenuEmployee.employee_id || contextMenuEmployee.employeeId
+      navigate(`/employee-profile/${employeeId}`)
+    }
+    setShowContextMenu(false)
+    setContextMenuEmployee(null)
+  }
+
+  const handleClickOutside = (e) => {
+    if (showContextMenu && !e.target.closest('.context-menu')) {
+      setShowContextMenu(false)
+      setContextMenuEmployee(null)
+    }
+  }
+
 
   const SortIcon = ({ column }) => (
     <svg
@@ -1105,6 +1146,7 @@ const EmployeeDirectory = ({
                             <tr
                               className="hover:bg-blue-50 transition-all duration-200 group cursor-pointer"
                               onClick={() => handleRowClick(employee)}
+                              onContextMenu={(e) => handleRightClick(e, employee)}
                             >
                               <td className="py-3 px-4">
                                 <button
@@ -1644,6 +1686,27 @@ const EmployeeDirectory = ({
           onApplyFilters={handleAIFilterApply}
         />
       ) : null}
+
+      {/* Context Menu */}
+      {showContextMenu && contextMenuEmployee && (
+        <div
+          className="context-menu fixed bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-50 min-w-[160px]"
+          style={{
+            left: contextMenuPosition.x,
+            top: contextMenuPosition.y,
+          }}
+        >
+          <button
+            onClick={handleViewProfile}
+            className="w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 flex items-center gap-2"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+            </svg>
+            View Profile
+          </button>
+        </div>
+      )}
 
     </div>
   )
