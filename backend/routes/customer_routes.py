@@ -176,6 +176,25 @@ def update_customer(customer_id):
             if hasattr(customer, field):
                 old_values[field] = getattr(customer, field)
         
+        # Validate account status change to 'Completed'
+        if 'account_status' in data and data['account_status'] == 'Completed':
+            # Check if customer has any child projects that are not completed
+            child_projects = Project.query.filter_by(customer_id=customer_id).all()
+            
+            if child_projects:
+                completed_projects = [p for p in child_projects if p.status == 'Completed']
+                incomplete_projects = [p for p in child_projects if p.status != 'Completed']
+                
+                if incomplete_projects:
+                    return jsonify({
+                        'error': f'Cannot set customer status to Completed. {len(incomplete_projects)} out of {len(child_projects)} child projects are not completed.',
+                        'code': 'INCOMPLETE_CHILD_PROJECTS',
+                        'total_projects': len(child_projects),
+                        'completed_projects': len(completed_projects),
+                        'incomplete_projects': len(incomplete_projects),
+                        'incomplete_project_names': [p.name for p in incomplete_projects]
+                    }), 400
+        
         # Update fields
         if 'name' in data:
             customer.name = data['name']

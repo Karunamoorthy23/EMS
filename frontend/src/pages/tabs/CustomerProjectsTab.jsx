@@ -338,6 +338,103 @@ const SearchableDropdown = ({
 }
 
 
+// Custom Popup Component for Project Completion Status
+const ProjectCompletionPopup = ({ isOpen, onClose, projectData }) => {
+  if (!isOpen || !projectData) return null
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-xl max-w-md w-full mx-4">
+        <div className="p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-bold text-slate-900">
+              Cannot Complete Customer
+            </h2>
+            <button
+              onClick={onClose}
+              className="text-slate-400 hover:text-slate-600 transition-colors"
+            >
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+
+          <div className="space-y-4">
+            <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+              <div className="flex items-center">
+                <svg className="w-5 h-5 text-red-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                <p className="text-sm text-red-800 font-medium">
+                  Cannot set customer status to Completed
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-slate-50 rounded-lg p-4">
+              <h3 className="text-sm font-semibold text-slate-900 mb-3">Project Status Summary</h3>
+              <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-slate-600">Total Projects:</span>
+                  <span className="text-sm font-medium text-slate-900">{projectData.total_projects}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-slate-600">Completed Projects:</span>
+                  <span className="text-sm font-medium text-green-600">{projectData.completed_projects}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-slate-600">Incomplete Projects:</span>
+                  <span className="text-sm font-medium text-red-600">{projectData.incomplete_projects}</span>
+                </div>
+              </div>
+            </div>
+
+            {projectData.incomplete_project_names && projectData.incomplete_project_names.length > 0 && (
+              <div className="bg-slate-50 rounded-lg p-4">
+                <h3 className="text-sm font-semibold text-slate-900 mb-3">Incomplete Projects</h3>
+                <div className="space-y-1">
+                  {projectData.incomplete_project_names.map((projectName, index) => (
+                    <div key={index} className="flex items-center">
+                      <svg className="w-4 h-4 text-red-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                      </svg>
+                      <span className="text-sm text-slate-700">{projectName}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+              <div className="flex items-start">
+                <svg className="w-5 h-5 text-blue-400 mr-2 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                <div>
+                  <p className="text-sm text-blue-800 font-medium">Action Required</p>
+                  <p className="text-sm text-blue-700 mt-1">
+                    Please complete all child projects before setting the customer status to Completed.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-4">
+            <button
+              onClick={onClose}
+              className="px-4 py-2 bg-blue-600 text-white hover:bg-blue-700 rounded-lg transition-colors"
+            >
+              Understood
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // Customer Project Creation/Edit Modal
 const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCustomer, isCreating, isUpdating }) => {
   const [formData, setFormData] = useState({
@@ -703,7 +800,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                   </svg>
                 )}
-                {editingCustomer ? (isUpdating ? 'Updating...' : 'Update Customer') : (isCreating ? 'Creating...' : 'Create Project')}
+                {editingCustomer ? (isUpdating ? 'Updating...' : 'Update Customer') : (isCreating ? 'Creating...' : 'Create Customer')}
               </button>
             </div>
           </form>
@@ -736,6 +833,8 @@ const CustomerProjectsTab = ({
   const [isUpdating, setIsUpdating] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [expandedCustomers, setExpandedCustomers] = useState(new Set())
+  const [showCompletionPopup, setShowCompletionPopup] = useState(false)
+  const [completionPopupData, setCompletionPopupData] = useState(null)
   
 
   // Note: Using projects prop directly instead of local allProjects state
@@ -933,6 +1032,19 @@ const CustomerProjectsTab = ({
 
       if (!response.ok) {
         const errorData = await response.json()
+        
+        // Handle incomplete child projects validation error
+        if (errorData.code === 'INCOMPLETE_CHILD_PROJECTS') {
+          setCompletionPopupData({
+            total_projects: errorData.total_projects,
+            completed_projects: errorData.completed_projects,
+            incomplete_projects: errorData.incomplete_projects,
+            incomplete_project_names: errorData.incomplete_project_names
+          })
+          setShowCompletionPopup(true)
+          return
+        }
+        
         throw new Error(errorData.error || 'Failed to update customer')
       }
 
@@ -1418,6 +1530,16 @@ const CustomerProjectsTab = ({
         editingCustomer={editingCustomer}
         isCreating={isCreating}
         isUpdating={isUpdating}
+      />
+
+      {/* Project Completion Popup */}
+      <ProjectCompletionPopup
+        isOpen={showCompletionPopup}
+        onClose={() => {
+          setShowCompletionPopup(false)
+          setCompletionPopupData(null)
+        }}
+        projectData={completionPopupData}
       />
     </>
   )
