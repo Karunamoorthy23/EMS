@@ -1424,6 +1424,7 @@ const OverallUtilizationTab = memo(({
         setCreatingAllocationFor={setCreatingAllocationFor}
         isCurrentWeek={isCurrentWeek}
         hasPermission={hasPermission}
+        selectedWeeks={filters.selected_weeks || []}
       />
 
        {/* Allocation Editing Modal */}
@@ -1522,7 +1523,8 @@ const TimelineTable = ({
   creatingAllocationFor,
   setCreatingAllocationFor,
   isCurrentWeek,
-  hasPermission
+  hasPermission,
+  selectedWeeks = [] // Add selectedWeeks prop
 }) => {
   const periods = generateTimelinePeriods()
   const employeesByDept = getEmployeesByDepartment()
@@ -1574,6 +1576,22 @@ const TimelineTable = ({
     return 'bg-gray-100 text-gray-800'
   }
 
+  // Helper function to check if a week is selected in the week filter
+  const isWeekSelected = (weekStart, weekEnd) => {
+    if (!selectedWeeks || selectedWeeks.length === 0) return false
+    
+    return selectedWeeks.some(selectedWeek => {
+      if (!selectedWeek.start || !selectedWeek.end) return false
+      
+      const selectedWeekStart = new Date(selectedWeek.start)
+      const selectedWeekEnd = new Date(selectedWeek.end)
+      
+      // Check if the week matches exactly or overlaps
+      return weekStart.getTime() === selectedWeekStart.getTime() && 
+             weekEnd.getTime() === selectedWeekEnd.getTime()
+    })
+  }
+
   return (
     <div className="overflow-x-auto max-w-full">
       <table className="w-full table-fixed">
@@ -1596,14 +1614,30 @@ const TimelineTable = ({
               <React.Fragment key={periodIndex}>
                 {period.weeks.map((week, weekIndex) => {
                   const isCurrent = isCurrentWeek(week.start, week.end)
+                  const isSelected = isWeekSelected(week.start, week.end)
+                  
+                  // Determine styling based on priority: selected > current > default
+                  let headerClass = 'px-2 py-2 text-center text-xs font-medium uppercase tracking-wider border-r border-slate-200 w-24'
+                  let labelClass = ''
+                  let dateClass = 'text-xs mt-1'
+                  
+                  if (isSelected) {
+                    headerClass += ' bg-green-100 text-green-800 border-green-200'
+                    labelClass = 'font-bold'
+                    dateClass += ' text-green-600'
+                  } else if (isCurrent) {
+                    headerClass += ' bg-blue-100 text-blue-800 border-blue-200'
+                    labelClass = 'font-bold'
+                    dateClass += ' text-blue-600'
+                  } else {
+                    headerClass += ' text-slate-500'
+                    dateClass += ' text-slate-400'
+                  }
+                  
                   return (
-                    <th key={weekIndex} className={`px-2 py-2 text-center text-xs font-medium uppercase tracking-wider border-r border-slate-200 w-24 ${
-                      isCurrent 
-                        ? 'bg-blue-100 text-blue-800 border-blue-200' 
-                        : 'text-slate-500'
-                    }`}>
-                      <div className={isCurrent ? 'font-bold' : ''}>{week.label}</div>
-                      <div className={`text-xs mt-1 ${isCurrent ? 'text-blue-600' : 'text-slate-400'}`}>
+                    <th key={weekIndex} className={headerClass}>
+                      <div className={labelClass}>{week.label}</div>
+                      <div className={dateClass}>
                         {week.dateRange}
                       </div>
                     </th>
@@ -1704,14 +1738,23 @@ const TimelineTable = ({
                         {period.weeks.map((week, weekIndex) => {
                           const weekTotal = getEmployeeWeekTotal(employee.id, week.start, week.end)
                           const isCurrent = isCurrentWeek(week.start, week.end)
+                          const isSelected = isWeekSelected(week.start, week.end)
+                          
+                          // Determine cell background based on priority: selected > current > default
+                          let cellClass = 'px-2 py-3 text-center border-r border-slate-200 w-24'
+                          if (isSelected) {
+                            cellClass += ' bg-green-50'
+                          } else if (isCurrent) {
+                            cellClass += ' bg-blue-50'
+                          }
                           
                           return (
-                            <td key={weekIndex} className={`px-2 py-3 text-center border-r border-slate-200 w-24 ${
-                              isCurrent ? 'bg-blue-50' : ''
-                            }`}>
+                            <td key={weekIndex} className={cellClass}>
                               <div 
                                 className={`inline-flex items-center px-3 py-2 rounded-full text-sm font-bold cursor-pointer transition-colors ${
-                                  isCurrent 
+                                  isSelected
+                                    ? 'shadow-md bg-green-100 text-green-800'
+                                    : isCurrent 
                                     ? 'shadow-md' 
                                     : 'hover:bg-blue-50'
                                 } ${getUtilizationColor(weekTotal)}`}
@@ -1757,15 +1800,24 @@ const TimelineTable = ({
                                 const projectAllocation = weekAllocations.find(alloc => alloc.project_id === projectId)
                                 const allocation = projectAllocation?.allocation_percentage || 0
                                 const isCurrent = isCurrentWeek(week.start, week.end)
+                                const isSelected = isWeekSelected(week.start, week.end)
+                                
+                                // Determine cell background based on priority: selected > current > default
+                                let cellClass = 'px-2 py-2 text-center border-r border-slate-200 w-24'
+                                if (isSelected) {
+                                  cellClass += ' bg-green-50'
+                                } else if (isCurrent) {
+                                  cellClass += ' bg-blue-50'
+                                }
                                 
                                 return (
-                                  <td key={weekIndex} className={`px-2 py-2 text-center border-r border-slate-200 w-24 ${
-                                    isCurrent ? 'bg-blue-50' : ''
-                                  }`}>
+                                  <td key={weekIndex} className={cellClass}>
                                     {allocation > 0 ? (
                                       <div 
                                         className={`text-sm px-2 py-1 rounded cursor-pointer transition-colors ${
-                                          isCurrent 
+                                          isSelected
+                                            ? 'bg-green-100 text-green-800 shadow-sm'
+                                            : isCurrent 
                                             ? 'bg-blue-100 shadow-sm' 
                                             : 'bg-blue-50 hover:bg-blue-100'
                                         }`}
@@ -1776,7 +1828,9 @@ const TimelineTable = ({
                                     ) : (
                                       <div 
                                         className={`text-sm text-slate-400 cursor-pointer rounded px-2 py-1 transition-colors ${
-                                          isCurrent 
+                                          isSelected
+                                            ? 'bg-green-50 text-green-600'
+                                            : isCurrent 
                                             ? 'bg-blue-50' 
                                             : 'hover:bg-blue-50'
                                         }`}
