@@ -74,7 +74,7 @@ def create_customer():
             }), 400
         
         # Validate required fields
-        required_fields = ['name', 'email', 'customer_location', 'domain_account', 'account_manager_name', 'expiry_date']
+        required_fields = ['name', 'customer_location', 'domain_account', 'account_manager_name', 'expiry_date']
         for field in required_fields:
             if not data.get(field):
                 return jsonify({
@@ -82,18 +82,22 @@ def create_customer():
                     'code': 'MISSING_REQUIRED_FIELD'
                 }), 400
         
-        # Check if customer with same email already exists
-        existing_customer = Customer.query.filter_by(email=data['email']).first()
+        # Check if customer with same details already exists
+        existing_customer = Customer.query.filter_by(
+            name=data['name'],
+            customer_location=data['customer_location'],
+            domain_account=data['domain_account'],
+            account_manager_name=data['account_manager_name']
+        ).first()
         if existing_customer:
             return jsonify({
-                'error': 'Customer with this email already exists',
+                'error': 'Customer with these details already exists',
                 'code': 'CUSTOMER_EXISTS'
             }), 400
         
         # Create customer
         customer = Customer(
             name=data['name'],
-            email=data['email'],
             customer_location=data['customer_location'],
             domain_account=data['domain_account'],
             account_manager_name=data['account_manager_name'],
@@ -175,15 +179,6 @@ def update_customer(customer_id):
         # Update fields
         if 'name' in data:
             customer.name = data['name']
-        if 'email' in data:
-            # Check if email is already taken by another customer
-            existing_customer = Customer.query.filter_by(email=data['email']).first()
-            if existing_customer and existing_customer.id != customer_id:
-                return jsonify({
-                    'error': 'Email already taken by another customer',
-                    'code': 'EMAIL_EXISTS'
-                }), 400
-            customer.email = data['email']
         if 'customer_location' in data:
             customer.customer_location = data['customer_location']
         if 'domain_account' in data:

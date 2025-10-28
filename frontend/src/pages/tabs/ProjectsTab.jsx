@@ -1233,7 +1233,7 @@ const ProjectsTab = memo(({
   // Helper function to get customer name
   const getCustomerName = (customerId) => {
     const customer = customers.find(customer => customer.id === customerId)
-    return customer ? `${customer.name} - ${customer.email}` : 'Unknown Customer'
+    return customer ? customer.name : 'Unknown Customer'
   }
 
   // Filter employees based on search term
@@ -2370,7 +2370,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
   // Helper function to get customer name
   const getCustomerName = (customerId) => {
     const customer = customers.find(customer => customer.id === customerId)
-    return customer ? `${customer.name} - ${customer.email}` : 'Unknown Customer'
+    return customer ? customer.name : 'Unknown Customer'
   }
 
   // Filter customers based on search term
