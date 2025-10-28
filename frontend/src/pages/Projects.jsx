@@ -88,7 +88,8 @@ const MultiSelect = ({
   onSelectionChange,
   placeholder = "Select options...",
   searchPlaceholder = "Filter options...",
-  getEmployeeCount = null // New prop to get employee count for each option
+  getEmployeeCount = null, // Function to get employee count for each option
+  getUtilizationCount = null // Function to get utilization count for each option
 }) => {
   const [isOpen, setIsOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
@@ -148,8 +149,14 @@ const MultiSelect = ({
       const option = options.find(opt => opt.value === currentValues[0])
       if (!option) return placeholder
       
-      // If we have employee count function, show count
-      if (getEmployeeCount) {
+      // If we have both employee count and utilization count functions, show both
+      if (getEmployeeCount && getUtilizationCount) {
+        const empCount = getEmployeeCount(option.value)
+        const utilCount = getUtilizationCount(option.value)
+        return `${option.label} (emp_count: ${empCount}) (utilization: ${utilCount})`
+      }
+      // If we only have employee count function, show count
+      else if (getEmployeeCount) {
         const count = getEmployeeCount(option.value)
         return `${option.label} (${count})`
       }
@@ -193,9 +200,16 @@ const MultiSelect = ({
             const option = options.find(opt => opt.value === value)
             if (!option) return null
             
-            // Get employee count if function is provided
+            // Get employee count and utilization count if functions are provided
             const employeeCount = getEmployeeCount ? getEmployeeCount(value) : null
-            const displayText = employeeCount !== null ? `${option.label} (${employeeCount})` : option.label
+            const utilizationCount = getUtilizationCount ? getUtilizationCount(value) : null
+            
+            let displayText = option.label
+            if (employeeCount !== null && utilizationCount !== null) {
+              displayText = `${option.label} (emp_count: ${employeeCount}) (utilization: ${utilizationCount})`
+            } else if (employeeCount !== null) {
+              displayText = `${option.label} (${employeeCount})`
+            }
             
             return (
               <span
@@ -289,7 +303,20 @@ const MultiSelect = ({
                     onChange={() => handleOptionToggle(option.value)}
                     className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                   />
-                  <span className="text-sm text-black">{option.label}</span>
+                  <span className="text-sm text-black">
+                    {(() => {
+                      // Get employee count and utilization count if functions are provided
+                      const employeeCount = getEmployeeCount ? getEmployeeCount(option.value) : null
+                      const utilizationCount = getUtilizationCount ? getUtilizationCount(option.value) : null
+                      
+                      if (employeeCount !== null && utilizationCount !== null) {
+                        return `${option.label} (emp_count: ${employeeCount}) (utilization: ${utilizationCount})`
+                      } else if (employeeCount !== null) {
+                        return `${option.label} (${employeeCount})`
+                      }
+                      return option.label
+                    })()}
+                  </span>
                 </label>
               ))
             )}
@@ -869,19 +896,92 @@ const Projects = () => {
   const [customers, setCustomers] = useState([])
   const [weeklyAllocations, setWeeklyAllocations] = useState([])
 
+  // Helper function to check if allocation overlaps with selected weeks
+  const isAllocationInSelectedWeeks = (allocation, selectedWeeks) => {
+    if (!selectedWeeks || selectedWeeks.length === 0) {
+      return true // No weeks selected means "ALL weeks" (fallback case)
+    }
+    
+    if (!allocation.start_date || !allocation.end_date) return false
+    
+    const allocationStart = new Date(allocation.start_date)
+    const allocationEnd = new Date(allocation.end_date)
+    
+    // Check if allocation overlaps with any of the selected weeks
+    return selectedWeeks.some(selectedWeek => {
+      if (!selectedWeek.start || !selectedWeek.end) return false
+      
+      const weekStart = new Date(selectedWeek.start)
+      const weekEnd = new Date(selectedWeek.end)
+      
+      return allocationStart <= weekEnd && allocationEnd >= weekStart
+    })
+  }
+
   // Helper function to calculate employee count for each project
   const getProjectEmployeeCount = (projectId) => {
     if (!employees.length || !weeklyAllocations.length) return 0
     
-    // Get unique employee IDs who have allocations for this project
+    // Get selected weeks from filters
+    const selectedWeeks = filters.selected_weeks || []
+    
+    // Get unique employee IDs who have allocations for this project and selected weeks
     const employeeIds = new Set()
     weeklyAllocations.forEach(allocation => {
       if (allocation && allocation.project_id === projectId && allocation.employee_id) {
-        employeeIds.add(allocation.employee_id)
+        // Only include allocations that overlap with selected weeks
+        if (isAllocationInSelectedWeeks(allocation, selectedWeeks)) {
+          employeeIds.add(allocation.employee_id)
+        }
       }
     })
     
     return employeeIds.size
+  }
+
+  // Helper function to calculate utilization count for each project
+  const getProjectUtilizationCount = (projectId) => {
+    if (!employees.length || !weeklyAllocations.length) return 0
+    
+    // Get selected weeks from filters
+    const selectedWeeks = filters.selected_weeks || []
+    
+    // Filter allocations for this project and selected weeks
+    const projectAllocations = weeklyAllocations.filter(allocation => {
+      if (!allocation || allocation.project_id !== projectId || !allocation.employee_id) {
+        return false
+      }
+      
+      // Only include allocations that overlap with selected weeks
+      return isAllocationInSelectedWeeks(allocation, selectedWeeks)
+    })
+    
+    if (projectAllocations.length === 0) return 0
+    
+    // Group allocations by employee to handle multiple weeks
+    const employeeAllocations = {}
+    projectAllocations.forEach(allocation => {
+      const empId = allocation.employee_id
+      if (!employeeAllocations[empId]) {
+        employeeAllocations[empId] = []
+      }
+      employeeAllocations[empId].push(allocation.allocation_percentage || 0)
+    })
+    
+    // Calculate average allocation percentage for each employee
+    const employeeAvgAllocations = Object.keys(employeeAllocations).map(empId => {
+      const percentages = employeeAllocations[empId]
+      const average = percentages.reduce((sum, pct) => sum + pct, 0) / percentages.length
+      return average
+    })
+    
+    // Sum all average allocations to get total utilization percentage
+    const totalUtilizationPercentage = employeeAvgAllocations.reduce((sum, avg) => sum + avg, 0)
+    
+    // Convert to utilization count (total percentage / 100)
+    const utilizationCount = Math.round((totalUtilizationPercentage / 100) * 100) / 100 // Round to 2 decimal places
+    
+    return utilizationCount
   }
 
   // Helper function to get projects filtered by selected customers
@@ -2095,6 +2195,7 @@ const Projects = () => {
                       placeholder="All Projects"
                       searchPlaceholder="Filter projects..."
                       getEmployeeCount={getProjectEmployeeCount}
+                      getUtilizationCount={getProjectUtilizationCount}
                     />
 
                 {/* Analytics and forecast filters still go here... */}
