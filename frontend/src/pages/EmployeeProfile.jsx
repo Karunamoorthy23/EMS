@@ -1,16 +1,223 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useEmployees } from '../context/EmployeeContext.jsx'
+import { usePermissions } from '../context/PermissionContext.jsx'
 import { getApiBaseUrl, TOKEN } from '../utils/constants.js'
 import { getCookie } from '../utils/helpers.js'
 import Header from '../components/Header.jsx'
+
+// Multi-Select Component
+const MultiSelect = ({
+  label,
+  options,
+  selectedValues,
+  onSelectionChange,
+  placeholder = "Select options...",
+  searchPlaceholder = "Filter options..."
+}) => {
+  const [isOpen, setIsOpen] = useState(false)
+  const [searchTerm, setSearchTerm] = useState('')
+  const dropdownRef = useRef(null)
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsOpen(false)
+        setSearchTerm('')
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  // Filter options based on search term
+  const filteredOptions = options.filter(option =>
+    option.label.toLowerCase().includes(searchTerm.toLowerCase())
+  )
+
+  // Handle option selection
+  const handleOptionToggle = (value) => {
+    const currentValues = selectedValues || []
+    const newSelection = currentValues.includes(value)
+      ? currentValues.filter(v => v !== value)
+      : [...currentValues, value]
+    
+    // Ensure no duplicates
+    const uniqueSelection = [...new Set(newSelection)]
+    onSelectionChange(uniqueSelection)
+  }
+
+  // Handle select all
+  const handleSelectAll = () => {
+    const currentValues = selectedValues || []
+    const filteredValues = filteredOptions.map(opt => opt.value)
+    const allFilteredSelected = filteredValues.every(value => currentValues.includes(value))
+    
+    if (allFilteredSelected) {
+      // Deselect all filtered options
+      onSelectionChange(currentValues.filter(v => !filteredValues.includes(v)))
+    } else {
+      // Select all filtered options
+      const newSelection = [...new Set([...currentValues, ...filteredValues])]
+      onSelectionChange(newSelection)
+    }
+  }
+
+  // Get display text for selected values
+  const getDisplayText = () => {
+    const currentValues = selectedValues || []
+    if (currentValues.length === 0) return placeholder
+    if (currentValues.length === 1) {
+      const option = options.find(opt => opt.value === currentValues[0])
+      if (!option) return placeholder
+      return option.label
+    }
+    return `${currentValues.length} selected`
+  }
+
+  // Check if all filtered options are selected
+  const currentValues = selectedValues || []
+  const allFilteredSelected = filteredOptions.length > 0 && 
+    filteredOptions.every(opt => currentValues.includes(opt.value))
+
+  return (
+    <div className="relative" ref={dropdownRef}>
+      <label className="block text-sm font-medium text-slate-700 mb-2">{label}</label>
+      
+      {/* Trigger Button */}
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white text-left flex items-center justify-between"
+      >
+        <span className="text-black">
+          {getDisplayText()}
+        </span>
+        <svg 
+          className={`w-4 h-4 text-black transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
+          fill="none" 
+          stroke="currentColor" 
+          viewBox="0 0 24 24"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+        </svg>
+      </button>
+
+      {/* Selected Tags */}
+      {currentValues.length > 0 && (
+        <div className="flex flex-wrap gap-1 mt-2">
+          {currentValues.map((value, index) => {
+            const option = options.find(opt => opt.value === value)
+            if (!option) return null
+            
+            return (
+              <span
+                key={value}
+                className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-md"
+              >
+                {option.label}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleOptionToggle(value)
+                  }}
+                  className="text-blue-600 hover:text-blue-800"
+                >
+                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                </button>
+              </span>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Dropdown */}
+      {isOpen && (
+        <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-64 overflow-hidden">
+          {/* Search Input */}
+          <div className="p-3 border-b border-slate-200">
+            <div className="relative">
+              <input
+                type="text"
+                placeholder={searchPlaceholder}
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full px-3 py-2 pl-8 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                onClick={(e) => e.stopPropagation()}
+              />
+              <svg className="absolute left-2 top-2.5 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+              </svg>
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2 top-2.5 w-4 h-4 text-gray-400 hover:text-gray-600"
+                >
+                  <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Select All Option */}
+          {filteredOptions.length > 0 && (
+            <div className="p-2 border-b border-slate-200">
+              <label className="flex items-center gap-2 px-2 py-1 hover:bg-gray-50 rounded cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allFilteredSelected}
+                  onChange={handleSelectAll}
+                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span className="text-sm font-medium text-black">
+                  {allFilteredSelected ? 'Deselect All' : 'Select All'}
+                </span>
+              </label>
+            </div>
+          )}
+
+          {/* Options List */}
+          <div className="max-h-48 overflow-y-auto scrollbar-thin">
+            {filteredOptions.length === 0 ? (
+              <div className="px-3 py-2 text-sm text-gray-500">No options found</div>
+            ) : (
+              filteredOptions.map((option, index) => (
+                <label
+                  key={option.value}
+                  className="flex items-center gap-2 px-3 py-2 hover:bg-gray-50 cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={currentValues.includes(option.value)}
+                    onChange={() => handleOptionToggle(option.value)}
+                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span className="text-sm text-black">{option.label}</span>
+                </label>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 const EmployeeProfile = () => {
   const { id } = useParams()
   const navigate = useNavigate()
   const { user } = useAuth()
   const { getAllEmployees } = useEmployees()
+  const { hasPermission } = usePermissions()
   
   // State management
   const [activeTab, setActiveTab] = useState('employee-info')
@@ -28,11 +235,123 @@ const EmployeeProfile = () => {
   const [expandedKras, setExpandedKras] = useState(new Set())
   const [kraGoals, setKraGoals] = useState({}) // Store goals for each KRA
   const [loadingGoals, setLoadingGoals] = useState({})
+  const [loadingAllKraGoals, setLoadingAllKraGoals] = useState(false) // Loading state for initial load
+  
+  // Goal popup state
+  const [showGoalModal, setShowGoalModal] = useState(false)
+  const [selectedGoal, setSelectedGoal] = useState(null)
+  const [goalComments, setGoalComments] = useState([])
+  const [loadingComments, setLoadingComments] = useState(false)
+  
+  // KRA filter state
+  const [selectedYears, setSelectedYears] = useState([])
+  const [selectedQuarters, setSelectedQuarters] = useState([])
+  const [showFilters, setShowFilters] = useState(false)
+  const [allGoals, setAllGoals] = useState([]) // Store all goals for year/quarter filtering
   
   // Tab switching
   const switchTab = (tabName) => {
     setActiveTab(tabName)
   }
+
+  // Helper to get quarter from date
+  const getQuarterFromDate = (dateString) => {
+    if (!dateString) return null
+    const date = new Date(dateString)
+    const month = date.getMonth() + 1 // 1-12
+    if (month <= 3) return 'Q1'
+    if (month <= 6) return 'Q2'
+    if (month <= 9) return 'Q3'
+    return 'Q4'
+  }
+
+  // Helper to get year from date
+  const getYearFromDate = (dateString) => {
+    if (!dateString) return null
+    const date = new Date(dateString)
+    return date.getFullYear()
+  }
+
+  // Helper to check if goal matches filters
+  const goalMatchesFilters = (goal) => {
+    if (!goal.start_date) return false
+    
+    const goalYear = getYearFromDate(goal.start_date)
+    const goalQuarter = getQuarterFromDate(goal.start_date)
+    
+    // Check year filter
+    if (selectedYears.length > 0 && !selectedYears.includes(goalYear.toString())) {
+      return false
+    }
+    
+    // Check quarter filter
+    if (selectedQuarters.length > 0 && !selectedQuarters.includes(goalQuarter)) {
+      return false
+    }
+    
+    return true
+  }
+
+  // Generate year options from all goals
+  const getYearOptions = () => {
+    const allYears = new Set()
+    allGoals.forEach(goal => {
+      const year = getYearFromDate(goal.start_date)
+      if (year) allYears.add(year)
+    })
+    return Array.from(allYears).sort((a, b) => b - a).map(year => ({
+      value: year.toString(),
+      label: year.toString()
+    }))
+  }
+
+  // Fetch all goals when KRA tab is active
+  const fetchAllGoals = async () => {
+    if (!id) return
+    
+    try {
+      const token = getCookie(TOKEN)
+      const baseUrl = getApiBaseUrl()
+      
+      // Fetch all goals for this employee
+      const goalsResponse = await fetch(`${baseUrl}/api/goals?employee_id=${id}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      if (goalsResponse.ok) {
+        const goalsData = await goalsResponse.json()
+        // The API returns an array directly, not wrapped in an object
+        setAllGoals(Array.isArray(goalsData) ? goalsData : [])
+      }
+    } catch (err) {
+      console.error('Error fetching all goals:', err)
+    }
+  }
+
+  // Fetch all goals when KRA tab becomes active
+  useEffect(() => {
+    if (activeTab === 'kra' && allGoals.length === 0 && id) {
+      fetchAllGoals()
+    }
+  }, [activeTab, id])
+
+  // Fetch all KRA goals when KRA tab becomes active
+  useEffect(() => {
+    if (activeTab === 'kra' && id && kraAssignments.length > 0) {
+      fetchAllKraGoals()
+    }
+  }, [activeTab, id, kraAssignments.length])
+
+  // Quarter options
+  const quarterOptions = [
+    { value: 'Q1', label: 'Q1 (January - March)' },
+    { value: 'Q2', label: 'Q2 (April - June)' },
+    { value: 'Q3', label: 'Q3 (July - September)' },
+    { value: 'Q4', label: 'Q4 (October - December)' }
+  ]
 
   // Fetch employee data
   const fetchEmployeeData = async () => {
@@ -187,26 +506,46 @@ const EmployeeProfile = () => {
     }
   }
 
-  // Toggle KRA expansion
-  const toggleKraExpansion = async (kraId) => {
-    const newExpandedKras = new Set(expandedKras)
-    
-    if (newExpandedKras.has(kraId)) {
-      newExpandedKras.delete(kraId)
-    } else {
-      newExpandedKras.add(kraId)
-      // Fetch goals if not already loaded
-      if (!kraGoals[kraId]) {
-        await fetchKraGoals(kraId)
-      }
+  // Get star count based on proficiency level
+  const getStarCount = (level) => {
+    switch (level?.toLowerCase()) {
+      case 'beginner':
+        return 2
+      case 'intermediate':
+        return 3
+      case 'advanced':
+        return 5
+      case 'expert':
+        return 6
+      default:
+        return 3
     }
-    
-    setExpandedKras(newExpandedKras)
   }
 
-  // Fetch goals for a specific KRA
-  const fetchKraGoals = async (kraId) => {
-    setLoadingGoals(prev => ({ ...prev, [kraId]: true }))
+  // Render skill star rating (6 stars)
+  const renderSkillStarRating = (stars) => {
+    const totalStars = 6
+    return (
+      <div className="flex items-center gap-1">
+        {Array.from({ length: totalStars }, (_, i) => (
+          <svg
+            key={i}
+            className={`w-5 h-5 ${i < stars ? 'text-yellow-400 fill-current' : 'text-gray-300'}`}
+            fill="currentColor"
+            viewBox="0 0 20 20"
+          >
+            <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+          </svg>
+        ))}
+      </div>
+    )
+  }
+
+  // Fetch all goals for all KRAs
+  const fetchAllKraGoals = async () => {
+    if (loadingAllKraGoals || Object.keys(kraGoals).length > 0) return // Already loaded or loading
+    
+    setLoadingAllKraGoals(true)
     
     try {
       const token = getCookie(TOKEN)
@@ -222,15 +561,35 @@ const EmployeeProfile = () => {
       
       if (goalsResponse.ok) {
         const allGoalsData = await goalsResponse.json()
-        // Filter goals by KRA ID
-        const filteredGoals = allGoalsData.filter(goal => goal.kra_id === parseInt(kraId))
-        setKraGoals(prev => ({ ...prev, [kraId]: filteredGoals || [] }))
+        // Group goals by KRA ID
+        const goalsByKra = {}
+        allGoalsData.forEach(goal => {
+          const kraId = goal.kra_id
+          if (!goalsByKra[kraId]) {
+            goalsByKra[kraId] = []
+          }
+          goalsByKra[kraId].push(goal)
+        })
+        setKraGoals(goalsByKra)
       }
     } catch (err) {
-      console.error('Error fetching KRA goals:', err)
+      console.error('Error fetching all KRA goals:', err)
     } finally {
-      setLoadingGoals(prev => ({ ...prev, [kraId]: false }))
+      setLoadingAllKraGoals(false)
     }
+  }
+
+  // Toggle KRA expansion
+  const toggleKraExpansion = (kraId) => {
+    const newExpandedKras = new Set(expandedKras)
+    
+    if (newExpandedKras.has(kraId)) {
+      newExpandedKras.delete(kraId)
+    } else {
+      newExpandedKras.add(kraId)
+    }
+    
+    setExpandedKras(newExpandedKras)
   }
 
   // Helper to render star rating
@@ -244,6 +603,28 @@ const EmployeeProfile = () => {
       )
     }
     return <div className="flex gap-0.5">{stars}</div>
+  }
+
+  // Format timestamp
+  const formatTimestamp = (timestamp) => {
+    const date = new Date(timestamp)
+    return date.toLocaleString('en-US', {
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    })
+  }
+
+  // Handle goal click
+  const handleGoalClick = async (goal) => {
+    setSelectedGoal(goal)
+    setShowGoalModal(true)
+    setLoadingComments(true)
+    setGoalComments(goal.comments || [])
+    setLoadingComments(false)
   }
 
   if (loading) {
@@ -292,6 +673,44 @@ const EmployeeProfile = () => {
 
   return (
     <div className="min-h-screen bg-slate-100">
+      <style>{`
+        @keyframes fade-in {
+          from {
+            opacity: 0;
+            transform: translateY(-10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+        
+        .animate-fade-in {
+          animation: fade-in 0.2s ease-out;
+        }
+        
+        .scrollbar-thin {
+          scrollbar-width: thin;
+        }
+        
+        .scrollbar-thin::-webkit-scrollbar {
+          width: 6px;
+        }
+        
+        .scrollbar-thin::-webkit-scrollbar-track {
+          background: #f1f5f9;
+          border-radius: 3px;
+        }
+        
+        .scrollbar-thin::-webkit-scrollbar-thumb {
+          background: #cbd5e1;
+          border-radius: 3px;
+        }
+        
+        .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+          background: #94a3b8;
+        }
+      `}</style>
       <Header />
 
       {/* Main Content */}
@@ -313,15 +732,17 @@ const EmployeeProfile = () => {
                 </svg>
                 Back to Directory
               </button>
-              <button 
-                onClick={() => navigate(`/employee/${id}/edit`)}
-                className="btn-primary"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
-                </svg>
-                Edit Profile
-              </button>
+              {hasPermission('workforce-employees-edit') && (
+                <button 
+                  onClick={() => navigate(`/employee/${id}/edit`)}
+                  className="btn-primary"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                  </svg>
+                  Edit Profile
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -585,22 +1006,26 @@ const EmployeeProfile = () => {
               <div className="p-6">
                 {skills.length > 0 ? (
                   <div className="space-y-6">
-                    {/* Skills with progress bars */}
+                    {/* Skills with star ratings */}
                     <div className="space-y-4">
-                      {skills.map((skill, index) => (
-                        <div key={skill.id || skill.skill_id || `skill-${index}`}>
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="text-sm font-medium text-slate-700">{skill.skill?.skill_name || skill.skill_name}</span>
-                            <span className="text-sm text-slate-600">{skill.proficiency_level || 'Intermediate'}</span>
+                      {skills.map((skill, index) => {
+                        const proficiencyLevel = skill.proficiency_level || 'Intermediate'
+                        const starCount = getStarCount(proficiencyLevel)
+                        return (
+                          <div key={skill.id || skill.skill_id || `skill-${index}`} className="flex items-center justify-between">
+                            <div className="flex-1">
+                              <div className="flex items-center justify-between p-2 bg-slate-50 rounded-lg hover:bg-slate-100 transition-all duration-200">
+                                <span className="text-sm font-medium text-slate-700">{skill.skill?.skill_name || skill.skill_name}</span>
+                                <div className="flex items-center" style={{ gap: '10px' }}>
+                                <span className="text-sm text-slate-600">- {proficiencyLevel}</span>
+                                {renderSkillStarRating(starCount)}
+                                <span className="text-xs text-slate-500">({starCount}/6)</span>
+                                </div>
+                              </div>
+                            </div>
                           </div>
-                          <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-                            <div 
-                              className={`h-full transition-all duration-300 ${getSkillLevelColor(skill.proficiency_level)}`}
-                              style={{ width: `${skill.proficiency_percentage || 50}%` }}
-                            ></div>
-                          </div>
-                        </div>
-                      ))}
+                        )
+                      })}
                     </div>
 
                     {/* Skill Tags */}
@@ -685,15 +1110,94 @@ const EmployeeProfile = () => {
           {activeTab === 'kra' && (
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 animate-fade-in">
               <div className="p-6 border-b border-slate-200">
-                <h2 className="text-xl font-semibold text-slate-900 flex items-center gap-2">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
-                  </svg>
-                  Key Result Areas (KRA) - Current Quarter
-                </h2>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xl font-semibold text-slate-900 flex items-center gap-2">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                    </svg>
+                    Key Result Areas (KRA)
+                  </h2>
+                  <button
+                    onClick={() => setShowFilters(!showFilters)}
+                    className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
+                      showFilters || selectedYears.length > 0 || selectedQuarters.length > 0
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+                    </svg>
+                    Filters
+                    <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                  </button>
+                </div>
               </div>
+              {/* Expandable Filters Panel */}
+              {showFilters && (
+                <div className="px-6 py-4 border-b border-slate-200 bg-slate-50 animate-fade-in">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-sm font-semibold text-slate-900">Filter Options</h3>
+                    <button
+                      onClick={() => setShowFilters(false)}
+                      className="text-slate-400 hover:text-slate-600 transition-colors"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                      </svg>
+                    </button>
+                  </div>
+                  <div className="p-6">
+                <div className="flex flex-col md:flex-row gap-4">
+                  {/* Year Multi-Select */}
+                  <div className="flex-1">
+                    <MultiSelect
+                      label="Year"
+                      options={getYearOptions()}
+                      selectedValues={selectedYears}
+                      onSelectionChange={setSelectedYears}
+                      placeholder="All Years"
+                      searchPlaceholder="Filter years..."
+                    />
+                  </div>
+                  
+                  {/* Quarter Multi-Select */}
+                  <div className="flex-1">
+                    <MultiSelect
+                      label="Quarter"
+                      options={quarterOptions}
+                      selectedValues={selectedQuarters}
+                      onSelectionChange={setSelectedQuarters}
+                      placeholder="All Quarters"
+                      searchPlaceholder="Filter quarters..."
+                    />
+                  </div>
+                </div>
+                
+                {/* Clear Filters Button */}
+                <div className="mt-4 flex justify-end">
+                  <button
+                    onClick={() => {
+                      setSelectedYears([])
+                      setSelectedQuarters([])
+                    }}
+                    className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
+                  >
+                    Clear all filters
+                  </button>
+                </div>
+                </div>
+              </div>
+              )}
               <div className="p-6">
-                {kraAssignments.length > 0 ? (
+                {loadingAllKraGoals ? (
+                  <div className="flex flex-col items-center justify-center py-12">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mb-4"></div>
+                    <p className="text-slate-600">Loading KRA goals...</p>
+                  </div>
+                ) : kraAssignments.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead className="bg-slate-50">
@@ -705,8 +1209,9 @@ const EmployeeProfile = () => {
                         {kraAssignments.map((assignment) => {
                           const isExpanded = expandedKras.has(assignment.kra_id)
                           const kraId = assignment.kra_id
-                          const goals = kraGoals[kraId] || []
-                          const isLoading = loadingGoals[kraId]
+                          const allGoals = kraGoals[kraId] || []
+                          // Filter goals based on year and quarter
+                          const goals = allGoals.filter(goal => goalMatchesFilters(goal))
                           
                           return (
                             <React.Fragment key={assignment.id}>
@@ -716,24 +1221,26 @@ const EmployeeProfile = () => {
                                     <button
                                       onClick={() => toggleKraExpansion(assignment.kra_id)}
                                       className="text-slate-600 hover:text-slate-900 transition-all duration-200 flex items-center gap-1"
-                                      disabled={isLoading}
                                     >
-                                      {isLoading ? (
-                                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
-                                      ) : (
-                                        <svg 
-                                          className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}`} 
-                                          fill="none" 
-                                          stroke="currentColor" 
-                                          viewBox="0 0 24 24"
-                                        >
-                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
-                                        </svg>
-                                      )}
+                                      <svg 
+                                        className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}`} 
+                                        fill="none" 
+                                        stroke="currentColor" 
+                                        viewBox="0 0 24 24"
+                                      >
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                                      </svg>
                                     </button>
                                     <div>
-                                      <div className="font-semibold text-slate-900">{assignment.kra?.kra_name || assignment.kra_name}</div>
-                                      <div className="text-xs text-slate-500">{assignment.kra?.description || assignment.description}</div>
+                                      
+                                      <div className="text-xs text-slate-500">
+                                        <span>{assignment.kra?.kra_name || assignment.kra_name}</span>
+                                        <span>{assignment.kra?.description || assignment.description}</span>
+                                        <span className="text-xs font-normal text-slate-500 ms-2">
+                                          ({goals.length} {goals.length === 1 ? 'goal' : 'goals'})
+                                        </span>
+                                      
+                                      </div>
                                     </div>
                                   </div>
                                 </td>
@@ -745,53 +1252,67 @@ const EmployeeProfile = () => {
                                   <td colSpan={1} className="px-4 py-4 bg-slate-50">
                                     <div className="mt-2">
                                       <h4 className="text-sm font-semibold text-slate-700 mb-3">Goals</h4>
-                                      {isLoading ? (
-                                        <div className="flex items-center justify-center py-4">
-                                          <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
-                                          <span className="ml-2 text-slate-600">Loading goals...</span>
-                                        </div>
-                                      ) : goals.length > 0 ? (
+                                      {goals.length > 0 ? (
                                         <div className="overflow-x-auto">
                                           <table className="w-full text-xs">
                                             <thead className="bg-slate-100">
                                               <tr>
                                                 <th className="px-3 py-2 text-left font-semibold text-slate-700">Goal Description</th>
+                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Quarter</th>
                                                 <th className="px-3 py-2 text-left font-semibold text-slate-700">Start Date</th>
                                                 <th className="px-3 py-2 text-left font-semibold text-slate-700">End Date</th>
                                                 <th className="px-3 py-2 text-left font-semibold text-slate-700">Status</th>
                                                 <th className="px-3 py-2 text-left font-semibold text-slate-700">Rating</th>
+                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Rated By</th>
                                               </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-200 bg-white">
-                                              {goals.map((goal) => (
-                                                <tr key={goal.id} className="hover:bg-slate-50">
-                                                  <td className="px-3 py-3">
-                                                    <div className="flex items-center gap-2">
-                                                      <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
-                                                      </svg>
-                                                      <span className="text-slate-900">{goal.description}</span>
-                                                    </div>
-                                                  </td>
-                                                  <td className="px-3 py-3 text-slate-600">{goal.start_date ? formatDate(goal.start_date) : 'N/A'}</td>
-                                                  <td className="px-3 py-3 text-slate-600">{goal.target_date ? formatDate(goal.target_date) : 'N/A'}</td>
-                                                  <td className="px-3 py-3">
-                                                    <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${getStatusColor(goal.status)}`}>
-                                                      {goal.status || 'N/A'}
-                                                    </span>
-                                                  </td>
-                                                  <td className="px-3 py-3">
-                                                    {goal.rating ? (
-                                                      <div className="flex items-center gap-1">
-                                                        {renderStarRating(goal.rating)}
-                                                        <span className="text-xs text-slate-600 ml-1">({goal.rating}/5)</span>
+                                              {goals.map((goal) => {
+                                                const quarter = getQuarterFromDate(goal.start_date)
+                                                return (
+                                                  <tr 
+                                                    key={goal.id} 
+                                                    className="hover:bg-slate-50 cursor-pointer"
+                                                    onClick={() => handleGoalClick(goal)}
+                                                  >
+                                                    <td className="px-3 py-3">
+                                                      <div className="flex items-center gap-2">
+                                                        <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
+                                                        </svg>
+                                                        <span className="text-slate-900">{goal.description}</span>
                                                       </div>
-                                                    ) : (
-                                                      <span className="text-slate-400">Not rated</span>
-                                                    )}
-                                                  </td>
-                                                </tr>
-                                              ))}
+                                                    </td>
+                                                    <td className="px-3 py-3">
+                                                      {quarter && (
+                                                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                                                          {quarter}
+                                                        </span>
+                                                      )}
+                                                    </td>
+                                                    <td className="px-3 py-3 text-slate-600">{goal.start_date ? formatDate(goal.start_date) : 'N/A'}</td>
+                                                    <td className="px-3 py-3 text-slate-600">{goal.target_date ? formatDate(goal.target_date) : 'N/A'}</td>
+                                                    <td className="px-3 py-3">
+                                                      <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${getStatusColor(goal.status)}`}>
+                                                        {goal.status || 'N/A'}
+                                                      </span>
+                                                    </td>
+                                                    <td className="px-3 py-3">
+                                                      {goal.rating ? (
+                                                        <div className="flex items-center gap-1">
+                                                          {renderStarRating(goal.rating)}
+                                                          <span className="text-xs text-slate-600 ml-1">({goal.rating}/5)</span>
+                                                        </div>
+                                                      ) : (
+                                                        <span className="text-slate-400">Not rated</span>
+                                                      )}
+                                                    </td>
+                                                    <td className="px-3 py-3 text-slate-600">
+                                                      {goal.rating_given_by ? goal.rating_given_by : '-'}
+                                                    </td>
+                                                  </tr>
+                                                )
+                                              })}
                                             </tbody>
                                           </table>
                                         </div>
@@ -826,6 +1347,109 @@ const EmployeeProfile = () => {
           )}
         </div>
       </main>
+
+      {/* Goal Details Modal */}
+      {showGoalModal && selectedGoal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" style={{marginTop: '0px'}}>
+          <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-slate-200 bg-green-600">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-semibold text-white">GOAL DETAILS</h3>
+                <button
+                  onClick={() => setShowGoalModal(false)}
+                  className="text-white hover:text-gray-200 transition-colors"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+            
+            <div className="px-6 py-4 space-y-6">
+              {/* Description */}
+              <div className="flex items-start gap-4">
+                <label className="text-sm font-medium text-slate-700 w-24 mt-2">DESCRIPTION:</label>
+                <textarea
+                  value={selectedGoal.description || ''}
+                  readOnly
+                  rows="3"
+                  className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm bg-slate-50 resize-none"
+                />
+              </div>
+              
+              {/* Rating Section */}
+              {selectedGoal.rating && (
+                <div className="flex items-start gap-4">
+                  <label className="text-sm font-medium text-slate-700 w-24 mt-2">RATING:</label>
+                  <div className="flex-1">
+                    <div className="flex items-center gap-1 mb-2">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <span 
+                          key={star}
+                          className={`text-2xl ${star <= selectedGoal.rating ? 'text-yellow-400' : 'text-gray-300'}`}
+                        >
+                          ★
+                        </span>
+                      ))}
+                      <span className="ml-2 text-sm text-slate-600">
+                        {selectedGoal.rating} star{selectedGoal.rating !== 1 ? 's' : ''}
+                      </span>
+                    </div>
+                    {selectedGoal.rating_given_by && (
+                      <p className="text-xs text-slate-500 mt-1">
+                        Rated by {selectedGoal.rating_given_by}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+              
+              {/* Comments Section */}
+              <div className="flex items-start gap-4">
+                <label className="text-sm font-medium text-slate-700 w-24 mt-2">COMMENTS:</label>
+                <div className="flex-1">
+                  {/* Comments Display */}
+                  <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-lg p-3 bg-slate-50 mb-3">
+                    {loadingComments ? (
+                      <div className="flex items-center justify-center py-4">
+                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                        <span className="ml-2 text-sm text-slate-600">Loading comments...</span>
+                      </div>
+                    ) : goalComments.length === 0 ? (
+                      <p className="text-sm text-slate-500 text-center py-4">No comments yet</p>
+                    ) : (
+                      <div className="space-y-3">
+                        {goalComments.map((comment, index) => (
+                          <div key={comment.id || index} className="flex items-start gap-3">
+                            <div className={`w-1 h-8 rounded-full ${
+                              comment.comment_type === 'system' ? 'bg-green-500' : 'bg-orange-500'
+                            }`}></div>
+                            <div className="flex-1">
+                              <div className="flex items-center justify-between mb-1">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-sm font-medium text-slate-900">
+                                    {comment.comment_type === 'system' ? 'System' : comment.author}
+                                  </span>
+                                  <span className="text-xs text-slate-500">
+                                    {formatTimestamp(comment.created_at)}
+                                  </span>
+                                </div>
+                              </div>
+                              <p className="text-sm text-slate-700">{comment.comment_text}</p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

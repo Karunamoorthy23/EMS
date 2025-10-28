@@ -649,10 +649,11 @@ const KRAGoalsAndMilestones = () => {
       })
       
       if (response.ok) {
+        const updatedGoal = await response.json()
         setGoals(prev => prev.map(goal => 
-          goal.id === goalId ? { ...goal, rating: rating } : goal
+          goal.id === goalId ? { ...goal, rating: updatedGoal.rating, rating_given_by: updatedGoal.rating_given_by } : goal
         ))
-        console.log('Goal rating updated:', goalId, rating)
+        console.log('Goal rating updated:', goalId, rating, 'by', updatedGoal.rating_given_by)
       } else {
         const errorData = await response.json()
         setError(errorData.error || 'Failed to update goal rating')
@@ -1039,6 +1040,83 @@ const KRAGoalsAndMilestones = () => {
     setDraggedMilestone(null)
   }
 
+  const handleMilestoneStatusChange = async (milestoneId, newStatus) => {
+    if (!hasPermission('kra-milestones-edit')) {
+      alert('You do not have permission to edit milestones.')
+      return
+    }
+
+    const milestone = milestones.find(m => m.id === milestoneId)
+    if (!milestone) return
+
+    // Update frontend state immediately for better UX
+    setMilestoneStatuses(prev => ({
+      ...prev,
+      [milestoneId]: newStatus
+    }))
+    
+    // Update milestone status in the milestones array
+    setMilestones(prev => prev.map(m => 
+      m.id === milestoneId ? { ...m, status: newStatus } : m
+    ))
+
+    // Update selectedCard and cardDetail if they match
+    if (selectedCard && selectedCard.id === milestoneId) {
+      setSelectedCard(prev => ({ ...prev, status: newStatus }))
+      setCardDetail(prev => ({ ...prev, status: newStatus }))
+    }
+
+    // Save to database
+    try {
+      const token = getCookie(TOKEN)
+      const response = await fetch(`${getApiBaseUrl()}/api/milestones/${milestoneId}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          status: newStatus
+        })
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json()
+        console.error('Failed to update milestone status:', errorData.error)
+        setError(`Failed to update milestone status: ${errorData.error}`)
+        
+        // Revert frontend state on error
+        setMilestoneStatuses(prev => ({
+          ...prev,
+          [milestoneId]: milestone.status || 'milestones'
+        }))
+        
+        setMilestones(prev => prev.map(m => 
+          m.id === milestoneId 
+            ? { ...m, status: milestone.status || 'milestones' }
+            : m
+        ))
+      } else {
+        console.log('Milestone status updated successfully:', milestoneId, newStatus)
+      }
+    } catch (error) {
+      console.error('Error updating milestone status:', error)
+      setError('Failed to update milestone status')
+      
+      // Revert frontend state on error
+      setMilestoneStatuses(prev => ({
+        ...prev,
+        [milestoneId]: milestone.status || 'milestones'
+      }))
+      
+      setMilestones(prev => prev.map(m => 
+        m.id === milestoneId 
+          ? { ...m, status: milestone.status || 'milestones' }
+          : m
+      ))
+    }
+  }
+
   const getMilestonesForGoal = (goalId) => {
     return getFilteredMilestones().filter(milestone => milestone.goal_id == goalId) // Use == instead of === to handle type coercion
   }
@@ -1386,6 +1464,26 @@ const KRAGoalsAndMilestones = () => {
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
+                          {/* Display rating if the goal has been rated */}
+                          {goal.rating && (
+                            <div className="flex items-center gap-1">
+                              <div className="flex items-center gap-0.5">
+                                {[1, 2, 3, 4, 5].map((star) => (
+                                  <span 
+                                    key={star}
+                                    className={`text-xs ${star <= goal.rating ? 'text-yellow-400' : 'text-gray-300'}`}
+                                  >
+                                    ★
+                                  </span>
+                                ))}
+                              </div>
+                              {goal.rating_given_by && (
+                                <span className="text-xs text-slate-500 ml-1">
+                                  rated by {goal.rating_given_by}
+                                </span>
+                              )}
+                            </div>
+                          )}
                           <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(goal.priority)}`}>
                             {goal.priority}
                           </span>
@@ -2083,9 +2181,11 @@ const KRAGoalsAndMilestones = () => {
                       value={cardDetail.status}
                       onChange={(e) => {
                         setCardDetail({...cardDetail, status: e.target.value})
-                        // Update the goal status immediately
+                        // Update the status immediately
                         if (selectedCard?.type === 'goal') {
                           handleGoalStatusChange(selectedCard.id, e.target.value)
+                        } else if (selectedCard?.type === 'milestone') {
+                          handleMilestoneStatusChange(selectedCard.id, e.target.value)
                         }
                       }}
                       className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
@@ -2098,6 +2198,7 @@ const KRAGoalsAndMilestones = () => {
                         ))
                       ) : (
                         <>
+                          <option value="milestones">Milestones</option>
                           <option value="this_weeks_plan">This Week's Plan</option>
                           <option value="wip">WIP</option>
                           <option value="blocked">Blocked</option>
