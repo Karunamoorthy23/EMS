@@ -2,7 +2,7 @@
 Goal and Milestone management routes
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from flask_jwt_extended import jwt_required, get_jwt_identity
 import logging
 from datetime import datetime
 from middlewares.permission_middleware import require_permission
@@ -167,14 +167,6 @@ def update_goal(goal_id):
             if rating is not None and (not isinstance(rating, int) or rating < 1 or rating > 5):
                 return jsonify({'error': 'Rating must be between 1 and 5'}), 400
             goal.rating = rating
-            # If rating is set, also set who gave the rating
-            if rating is not None:
-                # Get user name from JWT payload
-                jwt_payload = get_jwt()
-                user_name = jwt_payload.get('name', get_jwt_identity())
-                goal.rating_given_by = user_name
-            elif rating is None:
-                goal.rating_given_by = None
         if 'live_or_archived' in data:
             if data['live_or_archived'] not in ['live', 'archived']:
                 return jsonify({'error': 'live_or_archived must be either "live" or "archived"'}), 400
@@ -422,16 +414,12 @@ def add_comment():
             if not milestone:
                 return jsonify({'error': 'Milestone not found'}), 400
         
-        # Get user name from JWT payload
-        jwt_payload = get_jwt()
-        user_name = jwt_payload.get('name', get_jwt_identity())
-        
         # Create new comment
         new_comment = GoalComment(
             goal_id=goal_id,
             milestone_id=milestone_id,
             comment_text=data['comment_text'],
-            author=user_name,
+            author=get_jwt_identity(),
             comment_type='user'
         )
         
