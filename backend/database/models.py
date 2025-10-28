@@ -769,6 +769,7 @@ class Goal(db.Model):
     actual_end_date = db.Column(db.Date, nullable=True)
     status = db.Column(db.String(20), nullable=False, default='backlog')
     rating = db.Column(db.Integer, nullable=True)  # 1-5 star rating
+    rating_given_by = db.Column(db.String(255), nullable=True)  # Name of the person who gave the rating
     live_or_archived = db.Column(db.String(20), nullable=False, default='live')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -794,6 +795,7 @@ class Goal(db.Model):
             'actual_end_date': self.actual_end_date.isoformat() if self.actual_end_date else None,
             'status': self.status,
             'rating': self.rating,
+            'rating_given_by': self.rating_given_by,
             'live_or_archived': self.live_or_archived,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
