@@ -58,6 +58,120 @@ const animationStyles = `
   }
 `
 
+// Searchable Select Component for single selection
+const SearchableSelect = ({
+  label,
+  options,
+  value,
+  onChange,
+  placeholder = "Select option...",
+  searchPlaceholder = "Search options...",
+  required = false,
+  className = ""
+}) => {
+  const [isOpen, setIsOpen] = useState(false)
+  const [searchTerm, setSearchTerm] = useState('')
+  const dropdownRef = useRef(null)
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsOpen(false)
+        setSearchTerm('')
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  // Filter options based on search term
+  const filteredOptions = options.filter(option =>
+    option.label.toLowerCase().includes(searchTerm.toLowerCase())
+  )
+
+  // Handle option selection
+  const handleOptionSelect = (optionValue) => {
+    onChange(optionValue)
+    setIsOpen(false)
+    setSearchTerm('')
+  }
+
+  // Get display text for selected value
+  const getDisplayText = () => {
+    if (!value) return placeholder
+    const selectedOption = options.find(option => option.value === value)
+    return selectedOption ? selectedOption.label : placeholder
+  }
+
+  return (
+    <div className={`relative ${className}`} ref={dropdownRef}>
+      <label className="block text-sm font-medium text-slate-700 mb-2">
+        {label}{required && <span className="text-red-500"> *</span>}
+      </label>
+      
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className={`w-full px-3 py-2 text-left border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white flex items-center justify-between ${
+          !value ? 'text-slate-500' : 'text-slate-900'
+        }`}
+      >
+        <span className="block truncate">{getDisplayText()}</span>
+        <span className="flex-shrink-0 ml-2 pointer-events-none">
+          <svg 
+            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
+            fill="none" 
+            stroke="currentColor" 
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </span>
+      </button>
+
+      {isOpen && (
+        <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-hidden">
+          {/* Search Input */}
+          <div className="p-2 border-b border-slate-200">
+            <input
+              type="text"
+              placeholder={searchPlaceholder}
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+              autoFocus
+            />
+          </div>
+          
+          {/* Options List */}
+          <div className="max-h-48 overflow-y-auto scrollbar-thin">
+            {filteredOptions.length > 0 ? (
+              filteredOptions.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => handleOptionSelect(option.value)}
+                  className={`w-full px-3 py-2 text-left text-sm hover:bg-blue-50 transition-colors ${
+                    value === option.value ? 'bg-blue-100 text-blue-900' : 'text-slate-900'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))
+            ) : (
+              <div className="px-3 py-2 text-sm text-slate-500">
+                No options found
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 // Multi-Select Component
 const MultiSelect = ({
   label,
@@ -308,11 +422,17 @@ const Skills = () => {
   const [skillSearchTerm, setSkillSearchTerm] = useState('')
   const [parentSkillFilter, setParentSkillFilter] = useState('All Categories')
   const [viewMode, setViewMode] = useState('grid') // 'grid' or 'list'
+  const [showSkillsManagementFilters, setShowSkillsManagementFilters] = useState(false)
+  const [skillsManagementParentCategoryFilter, setSkillsManagementParentCategoryFilter] = useState([])
+  const [skillsManagementSkillCategoryFilter, setSkillsManagementSkillCategoryFilter] = useState([])
   
   const [certificateSearchTerm, setCertificateSearchTerm] = useState('')
   const [certificateCategoryFilter, setCertificateCategoryFilter] = useState('All Categories')
   const [certificateDifficultyFilter, setCertificateDifficultyFilter] = useState('All Difficulties')
   const [certificateViewMode, setCertificateViewMode] = useState('grid') // 'grid' or 'list'
+  const [showCertificateManagementFilters, setShowCertificateManagementFilters] = useState(false)
+  const [certificateManagementParentCategoryFilter, setCertificateManagementParentCategoryFilter] = useState([])
+  const [certificateManagementDifficultyFilter, setCertificateManagementDifficultyFilter] = useState([])
   
   // Accordion states for skill categories
   const [accordionState, setAccordionState] = useState({
@@ -1775,17 +1895,22 @@ const Skills = () => {
       )
     }
     
-    // Filter by parent skill category
-    if (parentSkillFilter !== 'All Categories') {
+    // Filter by parent category (multi-select)
+    if (skillsManagementParentCategoryFilter.length > 0) {
       filtered = filtered.filter(skill => {
-        // Handle "Others" category - skills without parent_skill or with empty parent_skill
-        if (parentSkillFilter === 'Others') {
-          return !skill.parent_skill || skill.parent_skill.trim() === ''
+        if (skillsManagementParentCategoryFilter.includes('Others')) {
+          return !skill.parent_skill || skill.parent_skill.trim() === '' || 
+                 skillsManagementParentCategoryFilter.includes(skill.parent_skill)
         }
-        
-        // Check if the skill has a parent_skill field that matches
-        return skill.parent_skill === parentSkillFilter
+        return skillsManagementParentCategoryFilter.includes(skill.parent_skill)
       })
+    }
+    
+    // Filter by skill category (multi-select)
+    if (skillsManagementSkillCategoryFilter.length > 0) {
+      filtered = filtered.filter(skill => 
+        skillsManagementSkillCategoryFilter.includes(skill.skill_category)
+      )
     }
     
     return filtered
@@ -1806,14 +1931,22 @@ const Skills = () => {
       )
     }
     
-    // Filter by category
-    if (certificateCategoryFilter !== 'All Categories') {
-      filtered = filtered.filter(cert => cert.certificate_category === certificateCategoryFilter)
+    // Filter by parent category (multi-select)
+    if (certificateManagementParentCategoryFilter.length > 0) {
+      filtered = filtered.filter(cert => {
+        if (certificateManagementParentCategoryFilter.includes('Others')) {
+          return !parentCertificateCategories.includes(cert.certificate_category) || 
+                 certificateManagementParentCategoryFilter.includes(cert.certificate_category)
+        }
+        return certificateManagementParentCategoryFilter.includes(cert.certificate_category)
+      })
     }
     
-    // Filter by difficulty
-    if (certificateDifficultyFilter !== 'All Difficulties') {
-      filtered = filtered.filter(cert => cert.difficulty_level === certificateDifficultyFilter)
+    // Filter by difficulty (multi-select)
+    if (certificateManagementDifficultyFilter.length > 0) {
+      filtered = filtered.filter(cert => 
+        certificateManagementDifficultyFilter.includes(cert.difficulty_level)
+      )
     }
     
     return filtered
@@ -2006,54 +2139,124 @@ const Skills = () => {
                     />
                   </div>
                   
-                  {/* Filters and View Toggle */}
-                  <div className="flex flex-col sm:flex-row gap-4 items-stretch sm:items-center">
-                    {/* Parent Skill Filter */}
-                    <div className="flex-1 sm:w-64">
-                      <select
-                        value={parentSkillFilter}
-                        onChange={(e) => setParentSkillFilter(e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
-                      >
-                        <option value="All Categories">All Categories</option>
-                        {parentSkillCategories.map(category => (
-                          <option key={category} value={category}>{category}</option>
-                        ))}
-                        <option value="Others">Others</option>
-                      </select>
-                    </div>
-                    
-                    {/* View Toggle Buttons */}
-                    <div className="flex items-center gap-2 self-center sm:self-auto">
-                      <button
-                        onClick={() => setViewMode('grid')}
-                        className={`p-2 rounded-lg transition-all duration-200 ${
-                          viewMode === 'grid'
-                            ? 'bg-blue-600 text-white shadow-md'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                        title="Grid View"
-                      >
-                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                          <path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
-                        </svg>
-                      </button>
-                      <button
-                        onClick={() => setViewMode('list')}
-                        className={`p-2 rounded-lg transition-all duration-200 ${
-                          viewMode === 'list'
-                            ? 'bg-blue-600 text-white shadow-md'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                        title="List View"
-                      >
-                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z" clipRule="evenodd" />
-                        </svg>
-                      </button>
-                    </div>
+                  {/* Filter Button */}
+                  <button
+                    onClick={() => setShowSkillsManagementFilters(!showSkillsManagementFilters)}
+                    className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
+                      showSkillsManagementFilters || 
+                      skillsManagementParentCategoryFilter.length > 0 || 
+                      skillsManagementSkillCategoryFilter.length > 0 ||
+                      skillSearchTerm.trim()
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.207A1 1 0 013 6.5V4z"/>
+                    </svg>
+                    Filters
+                    <svg 
+                      className={`w-4 h-4 transition-transform duration-200 ${showSkillsManagementFilters ? 'rotate-180' : ''}`} 
+                      fill="none" 
+                      stroke="currentColor" 
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                  </button>
+                  
+                  {/* View Toggle Buttons */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setViewMode('grid')}
+                      className={`p-2 rounded-lg transition-all duration-200 ${
+                        viewMode === 'grid'
+                          ? 'bg-blue-600 text-white shadow-md'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                      title="Grid View"
+                    >
+                      <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                      </svg>
+                    </button>
+                    <button
+                      onClick={() => setViewMode('list')}
+                      className={`p-2 rounded-lg transition-all duration-200 ${
+                        viewMode === 'list'
+                          ? 'bg-blue-600 text-white shadow-md'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                      title="List View"
+                    >
+                      <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z" clipRule="evenodd" />
+                      </svg>
+                    </button>
                   </div>
                 </div>
+                
+                {/* Filter Options Panel - Collapsible */}
+                {showSkillsManagementFilters && (
+                  <div className="px-6 py-4 border border-slate-200 bg-slate-50 animate-fade-in rounded-md">
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-sm font-semibold text-slate-900">Filter Options</h3>
+                      <button
+                        onClick={() => setShowSkillsManagementFilters(false)}
+                        className="text-slate-400 hover:text-slate-600 transition-colors"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                      </button>
+                    </div>
+                    
+                    {/* Filter Controls */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 relative" style={{ zIndex: 40 }}>
+                      <MultiSelect
+                        label="Parent Category"
+                        options={[
+                          ...parentSkillCategories.map(category => ({ value: category, label: category })),
+                          { value: 'Others', label: 'Others' }
+                        ]}
+                        selectedValues={skillsManagementParentCategoryFilter}
+                        onSelectionChange={setSkillsManagementParentCategoryFilter}
+                        placeholder="All Categories"
+                        searchPlaceholder="Filter categories..."
+                      />
+                      
+                      <MultiSelect
+                        label="Skill Category"
+                        options={[
+                          { value: 'Hard Skill', label: 'Hard Skill' },
+                          { value: 'Soft Skill', label: 'Soft Skill' }
+                        ]}
+                        selectedValues={skillsManagementSkillCategoryFilter}
+                        onSelectionChange={setSkillsManagementSkillCategoryFilter}
+                        placeholder="All Skill Types"
+                        searchPlaceholder="Filter skill types..."
+                      />
+                    </div>
+                    
+                    {/* Clear All Filters Button */}
+                    {(skillsManagementParentCategoryFilter.length > 0 || 
+                      skillsManagementSkillCategoryFilter.length > 0 ||
+                      skillSearchTerm.trim()) && (
+                      <div className="flex justify-end mt-4">
+                        <button
+                          onClick={() => {
+                            setSkillsManagementParentCategoryFilter([])
+                            setSkillsManagementSkillCategoryFilter([])
+                            setSkillSearchTerm('')
+                          }}
+                          className="text-sm text-blue-600 hover:text-blue-800 font-medium transition-colors duration-200"
+                        >
+                          Clear all filters
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
               
               {filteredSkillsForManagement.length > 0 ? (
@@ -2179,7 +2382,7 @@ const Skills = () => {
                   </svg>
                   <p className="text-lg font-medium mb-2">No skills found</p>
                   <p className="text-sm">
-                    {skillSearchTerm.trim() || parentSkillFilter !== 'All Categories' 
+                    {skillSearchTerm.trim() || skillsManagementParentCategoryFilter.length > 0 || skillsManagementSkillCategoryFilter.length > 0
                       ? 'Try adjusting your search or filter criteria.' 
                       : 'No skills have been created yet.'}
                   </p>
@@ -2235,68 +2438,125 @@ const Skills = () => {
                     />
                   </div>
                   
-                  {/* Filters and View Toggle */}
-                  <div className="flex flex-col sm:flex-row gap-4 items-stretch sm:items-center">
-                    {/* Category Filter */}
-                    <div className="flex-1 sm:w-64">
-                      <select
-                        value={certificateCategoryFilter}
-                        onChange={(e) => setCertificateCategoryFilter(e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
-                      >
-                        <option value="All Categories">All Categories</option>
-                        {parentCertificateCategories.map(category => (
-                          <option key={category} value={category}>{category}</option>
-                        ))}
-                        <option value="Others">Others</option>
-                      </select>
-                    </div>
-                    
-                    {/* Difficulty Filter */}
-                    <div className="flex-1 sm:w-48">
-                      <select
-                        value={certificateDifficultyFilter}
-                        onChange={(e) => setCertificateDifficultyFilter(e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
-                      >
-                        <option value="All Difficulties">All Difficulties</option>
-                        <option value="Easy">Easy</option>
-                        <option value="Medium">Medium</option>
-                        <option value="Tough">Tough</option>
-                      </select>
-                    </div>
-                    
-                    {/* View Toggle Buttons */}
-                    <div className="flex items-center gap-2 self-center sm:self-auto">
-                      <button
-                        onClick={() => setCertificateViewMode('grid')}
-                        className={`p-2 rounded-lg transition-all duration-200 ${
-                          certificateViewMode === 'grid'
-                            ? 'bg-blue-600 text-white shadow-md'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                        title="Grid View"
-                      >
-                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                          <path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
-                        </svg>
-                      </button>
-                      <button
-                        onClick={() => setCertificateViewMode('list')}
-                        className={`p-2 rounded-lg transition-all duration-200 ${
-                          certificateViewMode === 'list'
-                            ? 'bg-blue-600 text-white shadow-md'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                        title="List View"
-                      >
-                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z" clipRule="evenodd" />
-                        </svg>
-                      </button>
-                    </div>
+                  {/* Filter Button */}
+                  <button
+                    onClick={() => setShowCertificateManagementFilters(!showCertificateManagementFilters)}
+                    className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
+                      showCertificateManagementFilters || 
+                      certificateManagementParentCategoryFilter.length > 0 || 
+                      certificateManagementDifficultyFilter.length > 0 ||
+                      certificateSearchTerm.trim()
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.207A1 1 0 013 6.5V4z"/>
+                    </svg>
+                    Filters
+                    <svg 
+                      className={`w-4 h-4 transition-transform duration-200 ${showCertificateManagementFilters ? 'rotate-180' : ''}`} 
+                      fill="none" 
+                      stroke="currentColor" 
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                  </button>
+                  
+                  {/* View Toggle Buttons */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setCertificateViewMode('grid')}
+                      className={`p-2 rounded-lg transition-all duration-200 ${
+                        certificateViewMode === 'grid'
+                          ? 'bg-blue-600 text-white shadow-md'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                      title="Grid View"
+                    >
+                      <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                      </svg>
+                    </button>
+                    <button
+                      onClick={() => setCertificateViewMode('list')}
+                      className={`p-2 rounded-lg transition-all duration-200 ${
+                        certificateViewMode === 'list'
+                          ? 'bg-blue-600 text-white shadow-md'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                      title="List View"
+                    >
+                      <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z" clipRule="evenodd" />
+                      </svg>
+                    </button>
                   </div>
                 </div>
+                
+                {/* Filter Options Panel - Collapsible */}
+                {showCertificateManagementFilters && (
+                  <div className="px-6 py-4 border border-slate-200 bg-slate-50 animate-fade-in rounded-md">
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-sm font-semibold text-slate-900">Filter Options</h3>
+                      <button
+                        onClick={() => setShowCertificateManagementFilters(false)}
+                        className="text-slate-400 hover:text-slate-600 transition-colors"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                      </button>
+                    </div>
+                    
+                    {/* Filter Controls */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 relative" style={{ zIndex: 40 }}>
+                      <MultiSelect
+                        label="Certificate Category"
+                        options={[
+                          ...parentCertificateCategories.map(category => ({ value: category, label: category })),
+                          { value: 'Others', label: 'Others' }
+                        ]}
+                        selectedValues={certificateManagementParentCategoryFilter}
+                        onSelectionChange={setCertificateManagementParentCategoryFilter}
+                        placeholder="All Categories"
+                        searchPlaceholder="Filter categories..."
+                      />
+                      
+                      <MultiSelect
+                        label="Difficulty Level"
+                        options={[
+                          { value: 'Easy', label: 'Easy' },
+                          { value: 'Medium', label: 'Medium' },
+                          { value: 'Tough', label: 'Tough' }
+                        ]}
+                        selectedValues={certificateManagementDifficultyFilter}
+                        onSelectionChange={setCertificateManagementDifficultyFilter}
+                        placeholder="All Difficulties"
+                        searchPlaceholder="Filter difficulties..."
+                      />
+                    </div>
+                    
+                    {/* Clear All Filters Button */}
+                    {(certificateManagementParentCategoryFilter.length > 0 || 
+                      certificateManagementDifficultyFilter.length > 0 ||
+                      certificateSearchTerm.trim()) && (
+                      <div className="flex justify-end mt-4">
+                        <button
+                          onClick={() => {
+                            setCertificateManagementParentCategoryFilter([])
+                            setCertificateManagementDifficultyFilter([])
+                            setCertificateSearchTerm('')
+                          }}
+                          className="text-sm text-blue-600 hover:text-blue-800 font-medium transition-colors duration-200"
+                        >
+                          Clear all filters
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
               
               {filteredCertificatesForManagement.length > 0 ? (
@@ -2483,7 +2743,7 @@ const Skills = () => {
                   </svg>
                   <p className="text-lg font-medium mb-2">No certificates found</p>
                   <p className="text-sm">
-                    {certificateSearchTerm.trim() || certificateCategoryFilter !== 'All Categories' 
+                    {certificateSearchTerm.trim() || certificateManagementParentCategoryFilter.length > 0 || certificateManagementDifficultyFilter.length > 0
                       ? 'Try adjusting your search or filter criteria.' 
                       : 'No certificates have been created yet.'}
                   </p>
@@ -3293,25 +3553,24 @@ const Skills = () => {
                   </select>
                 </div>
                 <div className="mb-6">
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Parent Skill Category <span className="text-red-500"> *</span>
-                  </label>
-                  <select
+                  <SearchableSelect
+                    label="Parent Skill Category"
+                    options={[
+                      { value: '', label: 'Select Parent Category' },
+                      ...parentSkillCategories.map(category => ({ value: category, label: category })),
+                      { value: 'Others', label: 'Others' }
+                    ]}
                     value={skillForm.parent_skill}
-                    onChange={(e) => setSkillForm({...skillForm, parent_skill: e.target.value, custom_parent_skill: ''})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">Select Parent Category</option>
-                    {parentSkillCategories.map(category => (
-                      <option key={category} value={category}>{category}</option>
-                    ))}
-                    <option value="Others">Others</option>
-                  </select>
+                    onChange={(value) => setSkillForm({...skillForm, parent_skill: value, custom_parent_skill: ''})}
+                    placeholder="Select Parent Category"
+                    searchPlaceholder="Search categories..."
+                    required={true}
+                  />
                   
                   {skillForm.parent_skill === 'Others' && (
                     <div className="mt-3">
                       <label className="block text-sm font-medium text-slate-700 mb-2">
-                        Custom Parent Category
+                        Custom Parent Category<span className="text-red-500"> *</span>
                       </label>
                       <input
                         type="text"
@@ -3621,20 +3880,18 @@ const Skills = () => {
                   />
                 </div>
                 <div className="mb-4">
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Category<span className="text-red-500"> *</span>
-                  </label>
-                  <select
+                  <SearchableSelect
+                    label="Category"
+                    options={[
+                      ...parentCertificateCategories.map(category => ({ value: category, label: category })),
+                      { value: 'Others', label: 'Others' }
+                    ]}
                     value={certificateManagementForm.certificate_category}
-                    onChange={(e) => setCertificateManagementForm({...certificateManagementForm, certificate_category: e.target.value, custom_parent_category: ''})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  >
-                    {parentCertificateCategories.map(category => (
-                      <option key={category} value={category}>{category}</option>
-                    ))}
-                    <option value="Others">Others</option>
-                  </select>
+                    onChange={(value) => setCertificateManagementForm({...certificateManagementForm, certificate_category: value, custom_parent_category: ''})}
+                    placeholder="Select Category"
+                    searchPlaceholder="Search categories..."
+                    required={true}
+                  />
                   
                   {certificateManagementForm.certificate_category === 'Others' && (
                     <div className="mt-3">

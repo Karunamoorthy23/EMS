@@ -843,6 +843,7 @@ const Projects = () => {
     selected_utilization_ranges: [], // New: array of selected predefined ranges
     custom_utilization_range: null, // New: { min, max } or null
     // Multi-select filters for projects view
+    selected_projects_projects: [],
     selected_project_types_projects: [],
     selected_practices_projects: [],
     // Multi-select filters for matrix view
@@ -1887,6 +1888,16 @@ const Projects = () => {
                       </select>
                     </div>
 
+                    {/* Project Multi-Select Filter */}
+                    <MultiSelect
+                      label="Project"
+                      options={projects.map(project => ({ value: project.id, label: project.name }))}
+                      selectedValues={filters.selected_projects_projects || []}
+                      onSelectionChange={(values) => setFilters({...filters, selected_projects_projects: values})}
+                      placeholder="All Projects"
+                      searchPlaceholder="Filter projects..."
+                    />
+
                     {/* Project Type Multi-Select Filter */}
                     <MultiSelect
                       label="Project Type"
@@ -2183,20 +2194,19 @@ const Projects = () => {
                       placeholder="All Customers"
                       searchPlaceholder="Filter customers..."
                     />
+                    {/* Project Multi-Select Filter */}
+                    <MultiSelect
+                        label="Project"
+                        options={getFilteredProjectsByCustomer().map(project => ({ value: project.id, label: project.name }))}
+                        selectedValues={filters.selected_projects}
+                        onSelectionChange={(values) => setFilters({...filters, selected_projects: values})}
+                        placeholder="All Projects"
+                        searchPlaceholder="Filter projects..."
+                        getEmployeeCount={getProjectEmployeeCount}
+                        getUtilizationCount={getProjectUtilizationCount}
+                      />
                   </>
                 )}
-                
-                  {/* Project Multi-Select Filter */}
-                  <MultiSelect
-                      label="Project"
-                      options={getFilteredProjectsByCustomer().map(project => ({ value: project.id, label: project.name }))}
-                      selectedValues={filters.selected_projects}
-                      onSelectionChange={(values) => setFilters({...filters, selected_projects: values})}
-                      placeholder="All Projects"
-                      searchPlaceholder="Filter projects..."
-                      getEmployeeCount={getProjectEmployeeCount}
-                      getUtilizationCount={getProjectUtilizationCount}
-                    />
 
                 {/* Analytics and forecast filters still go here... */}
 
@@ -2367,6 +2377,7 @@ const Projects = () => {
                     selected_roles: [], selected_project_types: [], selected_locations: [],
                     selected_utilization_ranges: [], custom_utilization_range: null,
                     selected_project_types_projects: [], selected_practices_projects: [],
+                    selected_projects_projects: [],
                     selected_projects_matrix: [], selected_project_types_matrix: [], selected_practices_matrix: [],
                     selected_departments_forecast: [], selected_roles_forecast: [],
                     selected_projects_forecast: [], selected_project_types_forecast: [], selected_practices_forecast: [],

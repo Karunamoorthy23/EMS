@@ -828,6 +828,30 @@ const KRAGoalsAndMilestones = () => {
 
     const exportData = []
     
+    // Helper function to format dates properly for CSV
+    const formatDateForCSV = (dateString) => {
+      if (!dateString) return ''
+      // Convert to MM/DD/YYYY format for better Excel compatibility
+      const date = new Date(dateString)
+      if (isNaN(date.getTime())) return dateString // Return original if invalid date
+      return `${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')}/${date.getFullYear()}`
+    }
+
+    // Helper function to format datetime for CSV
+    const formatDateTimeForCSV = (dateTimeString) => {
+      if (!dateTimeString) return ''
+      const date = new Date(dateTimeString)
+      if (isNaN(date.getTime())) return dateTimeString
+      return date.toLocaleString('en-US', {
+        month: '2-digit',
+        day: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      })
+    }
+    
     // Add goals data
     goals.forEach(goal => {
       const kra = employeeAssignments.find(a => a.kra_id === goal.kra_id)?.kra
@@ -837,10 +861,13 @@ const KRAGoalsAndMilestones = () => {
         'KRA': kra?.kra_title || '',
         'Description': goal.description,
         'Priority': goal.priority,
-        'Start Date': goal.start_date,
-        'Target Date': goal.target_date,
+        'Start Date': formatDateForCSV(goal.start_date),
+        'Target Date': formatDateForCSV(goal.target_date),
+        'Actual End Date': formatDateForCSV(goal.actual_end_date),
         'Status': goal.status,
-        'Created At': goal.created_at
+        'Rating': goal.rating || '',
+        'Rating Given By': goal.rating_given_by || '',
+        'Created At': formatDateTimeForCSV(goal.created_at)
       })
     })
 
@@ -855,10 +882,11 @@ const KRAGoalsAndMilestones = () => {
         'KRA': kra?.kra_title || '',
         'Description': milestone.description,
         'Priority': milestone.priority,
-        'Start Date': milestone.start_date,
-        'Target Date': milestone.target_date,
+        'Start Date': formatDateForCSV(milestone.start_date),
+        'Target Date': formatDateForCSV(milestone.target_date),
+        'Actual End Date': formatDateForCSV(milestone.actual_end_date),
         'Status': milestone.status,
-        'Created At': milestone.created_at
+        'Created At': formatDateTimeForCSV(milestone.created_at)
       })
     })
 

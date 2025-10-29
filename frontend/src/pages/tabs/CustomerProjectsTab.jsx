@@ -465,7 +465,7 @@ const ProjectCompletionPopup = ({ isOpen, onClose, projectData }) => {
 }
 
 // Customer Project Creation/Edit Modal
-const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCustomer, isCreating, isUpdating, apiError, setApiError }) => {
+const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCustomer, isCreating, isUpdating, apiError, setApiError, availableDomains = DOMAIN_OPTIONS }) => {
   const [formData, setFormData] = useState({
     customer_name: '',
     customer_location: '',
@@ -483,7 +483,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
   useEffect(() => {
     if (editingCustomer) {
       const domainAccount = editingCustomer.domain_account || ''
-      const isCustomDomain = !DOMAIN_OPTIONS.some(option => option.value === domainAccount)
+      const isCustomDomain = !availableDomains.some(option => option.value === domainAccount)
       
       setFormData({
         customer_name: editingCustomer.name || '',
@@ -509,7 +509,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
     }
     setErrors({})
     setApiError('')
-  }, [editingCustomer])
+  }, [editingCustomer, availableDomains])
 
   const handleInputChange = (e) => {
     const { name, value } = e.target
@@ -637,7 +637,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
         <div className="p-6">
           <div className="flex items-center justify-between mb-6">
             <h2 className="text-2xl font-bold text-slate-900">
-              {editingCustomer ? 'Edit Customer' : 'Add Customer Project'}
+              {editingCustomer ? 'Edit Customer' : 'Add Customer'}
             </h2>
             <button
               onClick={handleClose}
@@ -695,7 +695,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     Domain *
                   </label>
                   <SearchableDropdown
-                    options={DOMAIN_OPTIONS}
+                    options={availableDomains}
                     value={formData.domain_account}
                     onChange={(value) => setFormData(prev => ({ 
                       ...prev, 
@@ -868,6 +868,40 @@ const CustomerProjectsTab = ({
   const [completionPopupData, setCompletionPopupData] = useState(null)
   const [apiError, setApiError] = useState('')
   
+  // Dynamic domains state - combines static DOMAIN_OPTIONS with custom domains from customers
+  const [availableDomains, setAvailableDomains] = useState([...DOMAIN_OPTIONS])
+
+  // Extract unique domains from customers and merge with static options
+  useEffect(() => {
+    if (!customers || !Array.isArray(customers)) return
+    
+    // Get unique domains from existing customers
+    const customerDomains = new Set()
+    customers.forEach(customer => {
+      if (customer.domain_account && customer.domain_account.trim() !== '') {
+        const domain = customer.domain_account.trim()
+        // Only add if it's not in the static DOMAIN_OPTIONS
+        const isStaticDomain = DOMAIN_OPTIONS.some(opt => 
+          opt.value.toLowerCase() === domain.toLowerCase()
+        )
+        if (!isStaticDomain) {
+          customerDomains.add(domain)
+        }
+      }
+    })
+    
+    // Combine static domains with custom domains (avoid duplicates)
+    const staticDomainValues = new Set(DOMAIN_OPTIONS.map(opt => opt.value.toLowerCase()))
+    const customDomainOptions = Array.from(customerDomains)
+      .filter(domain => !staticDomainValues.has(domain.toLowerCase()))
+      .map(domain => ({ value: domain, label: domain }))
+    
+    // Update available domains
+    setAvailableDomains([
+      ...DOMAIN_OPTIONS,
+      ...customDomainOptions.sort((a, b) => a.label.localeCompare(b.label))
+    ])
+  }, [customers])
 
   // Note: Using projects prop directly instead of local allProjects state
 
@@ -979,6 +1013,41 @@ const CustomerProjectsTab = ({
     navigate(`/project/${project.id}`)
   }
 
+  // Add custom domain to available domains list if it doesn't exist (prevent duplicates)
+  const addCustomDomainIfNotExists = (domain) => {
+    if (!domain || domain.trim() === '') return
+    
+    const trimmedDomain = domain.trim()
+    
+    // Check if domain already exists (case-insensitive check)
+    const domainExists = availableDomains.some(opt => 
+      opt.value.toLowerCase() === trimmedDomain.toLowerCase()
+    )
+    
+    // If domain doesn't exist and it's not "Others", add it
+    if (!domainExists && trimmedDomain !== 'Others') {
+      const newDomainOption = { value: trimmedDomain, label: trimmedDomain }
+      
+      // Insert the new domain in alphabetical order (after static domains, before "Others")
+      const staticDomains = DOMAIN_OPTIONS.filter(opt => opt.value !== 'Others')
+      const othersOption = DOMAIN_OPTIONS.find(opt => opt.value === 'Others')
+      const existingCustomDomains = availableDomains.filter(opt => 
+        opt.value !== 'Others' && !DOMAIN_OPTIONS.some(staticOpt => staticOpt.value === opt.value)
+      )
+      
+      // Add new domain to custom domains and sort
+      const updatedCustomDomains = [...existingCustomDomains, newDomainOption]
+        .sort((a, b) => a.label.localeCompare(b.label))
+      
+      // Combine: static domains + custom domains + "Others"
+      setAvailableDomains([
+        ...staticDomains,
+        ...updatedCustomDomains,
+        ...(othersOption ? [othersOption] : [])
+      ])
+    }
+  }
+
   // Create customer project
   const handleCreateProject = async (projectData) => {
     const token = getCookie(TOKEN)
@@ -987,6 +1056,25 @@ const CustomerProjectsTab = ({
     try {
       setIsCreating(true)
       const baseUrl = getApiBaseUrl()
+      
+      // Determine the actual domain account (use custom domain if "Others" is selected)
+      // Note: handleSubmit in modal already converts this, but we handle both cases
+      const actualDomainAccount = projectData.domain_account === 'Others' 
+        ? projectData.custom_domain 
+        : projectData.domain_account
+      
+      // Add custom domain to available domains if it's a new custom domain
+      // Check if custom_domain was provided (user selected "Others" and entered a new domain)
+      if (projectData.custom_domain && projectData.custom_domain.trim() !== '') {
+        addCustomDomainIfNotExists(projectData.custom_domain)
+      }
+      // Also check if the domain_account itself is a new domain not in static list
+      else if (actualDomainAccount && actualDomainAccount !== 'Others') {
+        const isStaticDomain = DOMAIN_OPTIONS.some(opt => opt.value.toLowerCase() === actualDomainAccount.toLowerCase())
+        if (!isStaticDomain) {
+          addCustomDomainIfNotExists(actualDomainAccount)
+        }
+      }
       
       // First, create the customer
       const customerResponse = await fetch(`${baseUrl}/api/customers`, {
@@ -998,7 +1086,7 @@ const CustomerProjectsTab = ({
         body: JSON.stringify({
           name: projectData.customer_name,
           customer_location: projectData.customer_location,
-          domain_account: projectData.domain_account,
+          domain_account: actualDomainAccount,
           account_manager_name: projectData.account_manager_name,
           account_status: projectData.account_status,
           expiry_date: projectData.expiry_date,
@@ -1046,6 +1134,25 @@ const CustomerProjectsTab = ({
       setIsUpdating(true)
       const baseUrl = getApiBaseUrl()
       
+      // Determine the actual domain account (use custom domain if "Others" is selected)
+      // Note: handleSubmit in modal already converts this, but we handle both cases
+      const actualDomainAccount = customerData.domain_account === 'Others' 
+        ? customerData.custom_domain 
+        : customerData.domain_account
+      
+      // Add custom domain to available domains if it's a new custom domain
+      // Check if custom_domain was provided (user selected "Others" and entered a new domain)
+      if (customerData.custom_domain && customerData.custom_domain.trim() !== '') {
+        addCustomDomainIfNotExists(customerData.custom_domain)
+      }
+      // Also check if the domain_account itself is a new domain not in static list
+      else if (actualDomainAccount && actualDomainAccount !== 'Others') {
+        const isStaticDomain = DOMAIN_OPTIONS.some(opt => opt.value.toLowerCase() === actualDomainAccount.toLowerCase())
+        if (!isStaticDomain) {
+          addCustomDomainIfNotExists(actualDomainAccount)
+        }
+      }
+      
       const response = await fetch(`${baseUrl}/api/customers/${editingCustomer.id}`, {
         method: 'PUT',
         headers: {
@@ -1055,7 +1162,7 @@ const CustomerProjectsTab = ({
         body: JSON.stringify({
           name: customerData.customer_name,
           customer_location: customerData.customer_location,
-          domain_account: customerData.domain_account,
+          domain_account: actualDomainAccount,
           account_manager_name: customerData.account_manager_name,
           account_status: customerData.account_status,
           expiry_date: customerData.expiry_date,
@@ -1218,7 +1325,7 @@ const CustomerProjectsTab = ({
   if (loading) {
     return (
       <div className="flex justify-center items-center h-64">
-        <LoadingSpinner message="Loading customer projects..." size="medium" />
+        <LoadingSpinner message="Loading customer..." size="medium" />
       </div>
     )
   }
@@ -1246,7 +1353,7 @@ const CustomerProjectsTab = ({
         <div className="flex justify-between items-center">
           <div className="flex items-center gap-6">
             <h2 className="text-xl font-semibold text-slate-900">
-              Customer Projects ({filteredCustomers.length} customers)
+              Total Customers ({filteredCustomers.length})
             </h2>
           </div>
           
@@ -1260,7 +1367,7 @@ const CustomerProjectsTab = ({
                 className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2"
               >
                 <span>+</span>
-                Add Customer Project
+                Add Customer
               </button>
             )}
           </div>
@@ -1554,6 +1661,7 @@ const CustomerProjectsTab = ({
         isUpdating={isUpdating}
         apiError={apiError}
         setApiError={setApiError}
+        availableDomains={availableDomains}
       />
 
       {/* Customer Edit Modal */}
@@ -1570,6 +1678,7 @@ const CustomerProjectsTab = ({
         isUpdating={isUpdating}
         apiError={apiError}
         setApiError={setApiError}
+        availableDomains={availableDomains}
       />
 
       {/* Project Completion Popup */}
