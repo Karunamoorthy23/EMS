@@ -4,6 +4,8 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import { useKRAAssignments } from '../../hooks/useKRAAssignments.js'
 import { useKRAs } from '../../hooks/useKRAs.js'
 import { useEmployees } from '../../context/EmployeeContext.jsx'
+import { getCookie } from '../../utils/helpers.js'
+import { TOKEN } from '../../utils/constants.js'
 import MultiSelect from '../../components/MultiSelect.jsx'
 
 const KRAAssignmentTab = () => {
@@ -311,11 +313,95 @@ const KRAAssignmentTab = () => {
       return
     }
 
+    // Helper function to format assigned by field (handles Google user IDs from JWT)
+    const formatAssignedBy = (assignedByValue) => {
+      console.log('formatAssignedBy called with:', assignedByValue, 'Type:', typeof assignedByValue)
+      
+      if (!assignedByValue) return ''
+      
+      // If it's already a readable string (not just numbers), return as is
+      if (typeof assignedByValue === 'string' && !assignedByValue.match(/^\d+$/)) {
+        console.log('Returning readable string:', assignedByValue)
+        return assignedByValue
+      }
+      
+      // Handle Google user IDs (large numbers)
+      const userId = assignedByValue.toString()
+      console.log('Processing userId:', userId)
+      
+      // Check if it's the current user from JWT payload
+      if (user) {
+        console.log('Current user from JWT:', user)
+        
+        // Check various possible ID fields from JWT
+        if (user.sub === userId || user.id === userId || user.google_id === userId) {
+          const result = user.name || user.displayName || user.email?.split('@')[0] || 'Current User'
+          console.log('Returning current user from JWT:', result)
+          return result
+        }
+      }
+      
+      // Try to find in employees list by various ID fields
+      const assignedByEmployee = employees.find(emp => 
+        emp.id?.toString() === userId || 
+        emp.employee_id?.toString() === userId ||
+        emp.google_id?.toString() === userId
+      )
+      
+      if (assignedByEmployee) {
+        const result = `${assignedByEmployee.first_name} ${assignedByEmployee.last_name}`
+        console.log('Returning employee name:', result)
+        return result
+      }
+      
+      // If it's a Google ID format (very large number), try to extract username from JWT
+      if (userId.length > 15) { // Google IDs are typically very long
+        console.log('Detected Google ID format, checking JWT payload')
+        
+        // Try to get username from JWT token payload
+        try {
+          const token = getCookie(TOKEN)
+          if (token) {
+            // Decode JWT payload (basic decode without verification for display purposes)
+            const payload = JSON.parse(atob(token.split('.')[1]))
+            console.log('JWT payload:', payload)
+            
+            // Check if this Google ID matches the JWT user
+            if (payload.sub === userId || payload.google_id === userId) {
+              const result = payload.name || payload.email?.split('@')[0] || 'Google User'
+              console.log('Returning Google user from JWT:', result)
+              return result
+            }
+          }
+        } catch (error) {
+          console.log('Error decoding JWT:', error)
+        }
+      }
+      
+      // Fallback: return a more user-friendly format
+      const result = `Google User (${userId.slice(-4)})` // Show last 4 digits
+      console.log('Returning fallback format:', result)
+      return result
+    }
+
+    // Helper function to format dates properly for CSV
+    const formatDateForCSV = (dateString) => {
+      if (!dateString) return ''
+      const date = new Date(dateString)
+      if (isNaN(date.getTime())) return dateString
+      return `${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')}/${date.getFullYear()}`
+    }
+
     // Prepare export data
     const exportData = []
     
     // Add all employee assignments
     employeeAssignments.forEach(assignment => {
+      // Debug logging to understand the data structure
+      console.log('Assignment data for export:', assignment)
+      console.log('Assigned by value:', assignment.assigned_by, 'Type:', typeof assignment.assigned_by)
+      console.log('Created at value:', assignment.created_at, 'Type:', typeof assignment.created_at)
+      
       exportData.push({
         'Employee Name': `${assignment.employee?.first_name || ''} ${assignment.employee?.last_name || ''}`.trim(),
         'Employee Email': assignment.employee?.email || '',
@@ -324,8 +410,8 @@ const KRAAssignmentTab = () => {
         'KRA Department': assignment.kra?.department || '',
         'KRA Role': assignment.kra?.role || '',
         'Impact': assignment.kra?.impact || '',
-        'Assigned By': assignment.assigned_by || '',
-        // 'Assigned At': assignment.assigned_at ? new Date(assignment.assigned_at).toLocaleDateString() : '',
+        'Assigned By': formatAssignedBy(assignment.assigned_by),
+        'Assigned At': assignment.created_at ? formatDateForCSV(assignment.created_at) : '',
         'Status': 'Assigned'
       })
     })
@@ -341,7 +427,7 @@ const KRAAssignmentTab = () => {
         'KRA Role': assignment.kra?.role || '',
         'Impact': assignment.kra?.impact || '',
         'Assigned By': '',
-        // 'Assigned At': '',
+        'Assigned At': '',
         'Status': 'Pending'
       })
     })

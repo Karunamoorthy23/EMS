@@ -1375,13 +1375,18 @@ const ProjectsTab = memo(({
       filters.selected_practices_projects.length === 0 ||
       (filters.selected_practices_projects && project.practice && filters.selected_practices_projects.includes(project.practice))
     
+    // Project filter - multi-select
+    const matchesProject = !filters.selected_projects_projects || 
+      filters.selected_projects_projects.length === 0 ||
+      (filters.selected_projects_projects && filters.selected_projects_projects.includes(project.id))
+    
     // Priority filter
     const matchesPriority = !filters.priority || project.priority === filters.priority
     
     // Date range filters
     const matchesDateRange = true // Will implement date range filtering if needed
     
-    return matchesSearch && matchesStatus && matchesProjectTab && matchesProjectCategory && matchesDepartment && matchesProjectManager && matchesFilterStatus && matchesProjectType && matchesPractice && matchesPriority && matchesDateRange
+    return matchesSearch && matchesStatus && matchesProjectTab && matchesProjectCategory && matchesDepartment && matchesProjectManager && matchesFilterStatus && matchesProjectType && matchesPractice && matchesProject && matchesPriority && matchesDateRange
   })
 
   // Get project statistics
