@@ -132,6 +132,35 @@ const LOCATION_OPTIONS = [
   { value: 'Others', label: 'Others' }
 ]
 
+// Helper function to get manager options from employees
+const getManagerOptions = (employees) => {
+  if (!employees || !Array.isArray(employees)) {
+    return []
+  }
+
+  // Filter employees who have manager roles
+  const managers = employees.filter(employee => {
+    if (!employee) return false
+    
+    // Check designation field for manager-related roles
+    const designation = employee.designation?.toLowerCase() || ''
+    const roleName = employee.role?.role_name?.toLowerCase() || ''
+    
+    // Check if designation or role contains manager-related keywords
+    const managerKeywords = ['manager', 'lead', 'director', 'head', 'supervisor', 'principal']
+    
+    return managerKeywords.some(keyword => 
+      designation.includes(keyword) || roleName.includes(keyword)
+    )
+  })
+
+  // Convert to options format
+  return managers.map(manager => ({
+    value: `${manager.first_name} ${manager.last_name}`,
+    label: `${manager.first_name} ${manager.last_name}${manager.designation ? ` (${manager.designation})` : ''}`
+  }))
+}
+
 // SearchableDropdown Component
 const SearchableDropdown = ({ 
   options, 
@@ -702,15 +731,12 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                   <label className="block text-sm font-medium text-slate-700 mb-2">
                     Account Manager Name *
                   </label>
-                  <input
-                    type="text"
-                    name="account_manager_name"
+                  <SearchableDropdown
+                    options={getManagerOptions(employees)}
                     value={formData.account_manager_name}
-                    onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
-                      errors.account_manager_name ? 'border-red-300' : 'border-slate-300'
-                    }`}
-                    placeholder="Enter account manager name"
+                    onChange={(value) => setFormData(prev => ({ ...prev, account_manager_name: value }))}
+                    placeholder="Search manager..."
+                    className={`${errors.account_manager_name ? 'border-red-300' : ''}`}
                   />
                   {errors.account_manager_name && (
                     <p className="mt-1 text-sm text-red-600">{errors.account_manager_name}</p>
