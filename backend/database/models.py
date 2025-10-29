@@ -168,7 +168,6 @@ class Customer(db.Model):
     
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
-    email = db.Column(db.String(120), nullable=False)
     customer_location = db.Column(db.String(255), nullable=True)
     domain_account = db.Column(db.String(255), nullable=True)
     account_manager_name = db.Column(db.String(255), nullable=True)
@@ -188,7 +187,6 @@ class Customer(db.Model):
         return {
             'id': self.id,
             'name': self.name,
-            'email': self.email,
             'customer_location': self.customer_location,
             'domain_account': self.domain_account,
             'account_manager_name': self.account_manager_name,

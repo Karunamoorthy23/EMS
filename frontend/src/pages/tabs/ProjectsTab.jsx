@@ -1185,9 +1185,13 @@ const ProjectsTab = memo(({
     }
   }
 
-  const handleProjectNameClick = (project) => {
-    // Navigate to project details page
-    navigate(`/project/${project.id}`)
+  const handleProjectNameClick = () => {
+    if (contextMenuProject) {
+      // Navigate to project details page
+      navigate(`/project/${contextMenuProject.id}`)
+    }
+    setShowContextMenu(false)
+    setContextMenuProject(null)
   }
 
   // Context menu handlers
@@ -1233,7 +1237,7 @@ const ProjectsTab = memo(({
   // Helper function to get customer name
   const getCustomerName = (customerId) => {
     const customer = customers.find(customer => customer.id === customerId)
-    return customer ? `${customer.name} - ${customer.email}` : 'Unknown Customer'
+    return customer ? customer.name : 'Unknown Customer'
   }
 
   // Filter employees based on search term
@@ -1555,8 +1559,7 @@ const ProjectsTab = memo(({
                 <>
                   <tr 
                     key={project.id} 
-                    className="hover:bg-slate-50 cursor-pointer"
-                    onClick={() => handleProjectNameClick(project)}
+                    className="hover:bg-slate-50"
                     onContextMenu={(e) => handleRightClick(e, project)}
                   >
                     <td className="pl-6 pr-1 py-4">
@@ -1578,7 +1581,7 @@ const ProjectsTab = memo(({
                           </svg>
                         </button>
                         <div className="w-[250px] min-w-[250px]">
-                          <div className="text-sm font-medium text-blue-600 hover:text-blue-800 truncate">
+                          <div className="text-sm font-medium text-slate-900 truncate">
                             {project.name}
                           </div>
                           <div className="text-sm text-slate-500 break-words">
@@ -2259,6 +2262,16 @@ const ProjectsTab = memo(({
           }}
         >
           <button
+            onClick={handleProjectNameClick}
+            className="w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 flex items-center gap-2"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+            </svg>
+            View Project Details
+          </button>
+          <button
             onClick={handleOpenInNewTab}
             className="w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 flex items-center gap-2"
           >
@@ -2370,7 +2383,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
   // Helper function to get customer name
   const getCustomerName = (customerId) => {
     const customer = customers.find(customer => customer.id === customerId)
-    return customer ? `${customer.name} - ${customer.email}` : 'Unknown Customer'
+    return customer ? customer.name : 'Unknown Customer'
   }
 
   // Filter customers based on search term

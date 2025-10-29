@@ -1017,7 +1017,7 @@ const EmployeeProfile = () => {
                               <div className="flex items-center justify-between p-2 bg-slate-50 rounded-lg hover:bg-slate-100 transition-all duration-200">
                                 <span className="text-sm font-medium text-slate-700">{skill.skill?.skill_name || skill.skill_name}</span>
                                 <div className="flex items-center" style={{ gap: '10px' }}>
-                                <span className="text-sm text-slate-600">- {proficiencyLevel}</span>
+                                <span className="text-sm text-slate-600"> {proficiencyLevel}</span>
                                 {renderSkillStarRating(starCount)}
                                 <span className="text-xs text-slate-500">({starCount}/6)</span>
                                 </div>

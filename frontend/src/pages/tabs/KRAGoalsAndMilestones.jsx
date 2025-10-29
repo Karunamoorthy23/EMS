@@ -58,6 +58,7 @@ const KRAGoalsAndMilestones = () => {
   const [updatingGoalStatus, setUpdatingGoalStatus] = useState(null) // goal ID being updated
   const [archivingItem, setArchivingItem] = useState(null) // item ID being archived
   const [restoringItem, setRestoringItem] = useState(null) // item ID being restored
+  const [savingCardDetails, setSavingCardDetails] = useState(false) // saving card details modal
   
   // Modal states
   const [showGoalModal, setShowGoalModal] = useState(false)
@@ -1195,6 +1196,92 @@ const KRAGoalsAndMilestones = () => {
     }
   }
 
+  const handleSaveCardDetails = async () => {
+    if (!selectedCard || savingCardDetails) return
+    
+    setSavingCardDetails(true)
+    try {
+      const token = getCookie(TOKEN)
+      let response
+      
+      if (selectedCard.type === 'goal') {
+        response = await fetch(`${getApiBaseUrl()}/api/goals/${selectedCard.id}`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            description: cardDetail.description,
+            priority: cardDetail.priority,
+            start_date: cardDetail.start_date,
+            target_date: cardDetail.target_date,
+            actual_end_date: cardDetail.actual_end_date || null
+          })
+        })
+      } else if (selectedCard.type === 'milestone') {
+        response = await fetch(`${getApiBaseUrl()}/api/milestones/${selectedCard.id}`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            description: cardDetail.description,
+            priority: cardDetail.priority,
+            start_date: cardDetail.start_date,
+            target_date: cardDetail.target_date,
+            actual_end_date: cardDetail.actual_end_date || null
+          })
+        })
+      }
+
+      if (response && response.ok) {
+        const updatedItem = await response.json()
+        
+        // Update the main data arrays
+        if (selectedCard.type === 'goal') {
+          setGoals(prev => prev.map(goal => 
+            goal.id === selectedCard.id 
+              ? { ...goal, ...updatedItem }
+              : goal
+          ))
+        } else if (selectedCard.type === 'milestone') {
+          setMilestones(prev => prev.map(milestone => 
+            milestone.id === selectedCard.id 
+              ? { ...milestone, ...updatedItem }
+              : milestone
+          ))
+        }
+        
+        // Update selected card
+        setSelectedCard(prev => ({ ...prev, ...updatedItem }))
+        
+        // Update card detail
+        setCardDetail(prev => ({ ...prev, ...updatedItem, error: null }))
+        
+        console.log('Card details saved successfully:', selectedCard.id)
+        
+        // Close the modal
+        setShowCardDetailModal(false)
+      } else {
+        const errorData = await response.json()
+        setCardDetail(prev => ({
+          ...prev,
+          error: errorData.error || 'Failed to save changes'
+        }))
+      }
+    } catch (error) {
+      console.error('Error saving card details:', error)
+      setCardDetail(prev => ({
+        ...prev,
+        error: 'Failed to save changes'
+      }))
+    } finally {
+      setSavingCardDetails(false)
+    }
+  }
+
   const getMilestonesByStatus = (goalId, status) => {
     const goalMilestones = getMilestonesForGoal(goalId)
     const filteredMilestones = goalMilestones.filter(milestone => {
@@ -2123,10 +2210,21 @@ const KRAGoalsAndMilestones = () => {
                     {archivingItem === selectedCard?.id ? 'ARCHIVING...' : 'ARCHIVE'}
                   </button>
                   <button
-                    onClick={() => setShowCardDetailModal(false)}
-                    className="px-3 py-1.5 text-xs font-medium text-white bg-green-700 rounded-lg hover:bg-green-800 transition-colors"
+                    onClick={handleSaveCardDetails}
+                    disabled={savingCardDetails}
+                    className={`px-3 py-1.5 text-xs font-medium text-white rounded-lg transition-colors flex items-center gap-2 ${
+                      savingCardDetails 
+                        ? 'bg-green-500 cursor-not-allowed' 
+                        : 'bg-green-700 hover:bg-green-800'
+                    }`}
                   >
-                    SAVE
+                    {savingCardDetails && (
+                      <svg className="animate-spin h-3 w-3 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                    )}
+                    {savingCardDetails ? 'SAVING...' : 'SAVE'}
                   </button>
                   <button
                     onClick={() => setShowCardDetailModal(false)}
@@ -2180,12 +2278,13 @@ const KRAGoalsAndMilestones = () => {
                     <select
                       value={cardDetail.status}
                       onChange={(e) => {
-                        setCardDetail({...cardDetail, status: e.target.value})
+                        const newStatus = e.target.value
+                        setCardDetail({...cardDetail, status: newStatus})
                         // Update the status immediately
                         if (selectedCard?.type === 'goal') {
-                          handleGoalStatusChange(selectedCard.id, e.target.value)
+                          handleGoalStatusChange(selectedCard.id, newStatus)
                         } else if (selectedCard?.type === 'milestone') {
-                          handleMilestoneStatusChange(selectedCard.id, e.target.value)
+                          handleMilestoneStatusChange(selectedCard.id, newStatus)
                         }
                       }}
                       className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"

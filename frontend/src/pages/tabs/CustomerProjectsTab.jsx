@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getCookie } from '../../utils/helpers.js'
@@ -70,14 +70,407 @@ const animationStyles = `
   }
 `
 
+// Domain list
+const DOMAIN_OPTIONS = [
+  { value: 'Advertising & Marketing', label: 'Advertising & Marketing' },
+  { value: 'Agriculture', label: 'Agriculture' },
+  { value: 'Automotive', label: 'Automotive' },
+  { value: 'Business & Professional Services', label: 'Business & Professional Services' },
+  { value: 'Consumer Packaged Goods', label: 'Consumer Packaged Goods' },
+  { value: 'Education', label: 'Education' },
+  { value: 'Electrical & Electronics', label: 'Electrical & Electronics' },
+  { value: 'Energy & Utilities', label: 'Energy & Utilities' },
+  { value: 'Financial Services', label: 'Financial Services' },
+  { value: 'Food, Beverage & Restaurants', label: 'Food, Beverage & Restaurants' },
+  { value: 'Gaming', label: 'Gaming' },
+  { value: 'Healthcare & Life Sciences', label: 'Healthcare & Life Sciences' },
+  { value: 'Industrial Goods & Manufacturing', label: 'Industrial Goods & Manufacturing' },
+  { value: 'Government', label: 'Government' },
+  { value: 'Logistics', label: 'Logistics' },
+  { value: 'Manufacturing & Industrial', label: 'Manufacturing & Industrial' },
+  { value: 'Media & Entertainment', label: 'Media & Entertainment' },
+  { value: 'Non-Profit', label: 'Non-Profit' },
+  { value: 'Retail & Wholesale', label: 'Retail & Wholesale' },
+  { value: 'Software & Internet', label: 'Software & Internet' },
+  { value: 'Telecommunications', label: 'Telecommunications' },
+  { value: 'Tourism & Leisure', label: 'Tourism & Leisure' },
+  { value: 'Others', label: 'Others' }
+]
+
+// Location list
+const LOCATION_OPTIONS = [
+  { value: 'United States', label: 'United States' },
+  { value: 'United Kingdom', label: 'United Kingdom' },
+  { value: 'India', label: 'India' },
+  { value: 'Canada', label: 'Canada' },
+  { value: 'Australia', label: 'Australia' },
+  { value: 'Germany', label: 'Germany' },
+  { value: 'France', label: 'France' },
+  { value: 'Japan', label: 'Japan' },
+  { value: 'China', label: 'China' },
+  { value: 'Singapore', label: 'Singapore' },
+  { value: 'Netherlands', label: 'Netherlands' },
+  { value: 'Sweden', label: 'Sweden' },
+  { value: 'Norway', label: 'Norway' },
+  { value: 'Denmark', label: 'Denmark' },
+  { value: 'Switzerland', label: 'Switzerland' },
+  { value: 'Belgium', label: 'Belgium' },
+  { value: 'Spain', label: 'Spain' },
+  { value: 'Italy', label: 'Italy' },
+  { value: 'Brazil', label: 'Brazil' },
+  { value: 'Mexico', label: 'Mexico' },
+  { value: 'South Korea', label: 'South Korea' },
+  { value: 'UAE', label: 'UAE' },
+  { value: 'Saudi Arabia', label: 'Saudi Arabia' },
+  { value: 'South Africa', label: 'South Africa' },
+  { value: 'Argentina', label: 'Argentina' },
+  { value: 'Chile', label: 'Chile' },
+  { value: 'Poland', label: 'Poland' },
+  { value: 'Ireland', label: 'Ireland' },
+  { value: 'Israel', label: 'Israel' },
+  { value: 'New Zealand', label: 'New Zealand' },
+  { value: 'Others', label: 'Others' }
+]
+
+// Helper function to get manager options from employees
+const getManagerOptions = (employees) => {
+  if (!employees || !Array.isArray(employees)) {
+    return []
+  }
+
+  // Filter employees who have manager roles
+  const managers = employees.filter(employee => {
+    if (!employee) return false
+    
+    // Check designation field for manager-related roles
+    const designation = employee.designation?.toLowerCase() || ''
+    const roleName = employee.role?.role_name?.toLowerCase() || ''
+    
+    // Check if designation or role contains manager-related keywords
+    const managerKeywords = ['manager', 'lead', 'director', 'head', 'supervisor', 'principal']
+    
+    return managerKeywords.some(keyword => 
+      designation.includes(keyword) || roleName.includes(keyword)
+    )
+  })
+
+  // Convert to options format
+  return managers.map(manager => ({
+    value: `${manager.first_name} ${manager.last_name}`,
+    label: `${manager.first_name} ${manager.last_name}${manager.designation ? ` (${manager.designation})` : ''}`
+  }))
+}
+
+// SearchableDropdown Component
+const SearchableDropdown = ({ 
+  options, 
+  value, 
+  onChange, 
+  placeholder = "Search...", 
+  className = "",
+  disabled = false
+}) => {
+  const [isOpen, setIsOpen] = useState(false)
+  const [searchTerm, setSearchTerm] = useState('')
+  const [filteredOptions, setFilteredOptions] = useState(options)
+  const dropdownRef = useRef(null)
+  const inputRef = useRef(null)
+
+  // Filter options based on search term
+  useEffect(() => {
+    if (!Array.isArray(options)) {
+      setFilteredOptions([])
+      return
+    }
+    
+    if (searchTerm.trim() === '') {
+      setFilteredOptions(options)
+    } else {
+      const filtered = options.filter(option => {
+        if (!option || typeof option !== 'object') return false
+        const label = option.label || ''
+        const value = option.value !== undefined ? String(option.value) : ''
+        return label.toLowerCase().includes(searchTerm.toLowerCase()) ||
+               value.toLowerCase().includes(searchTerm.toLowerCase())
+      })
+      setFilteredOptions(filtered)
+    }
+  }, [searchTerm, options])
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsOpen(false)
+        setSearchTerm('')
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  // Handle option selection
+  const handleOptionSelect = (option) => {
+    onChange(option.value)
+    setIsOpen(false)
+    setSearchTerm('')
+  }
+
+  // Handle clear selection
+  const handleClearSelection = () => {
+    onChange('')
+    setSearchTerm('')
+    if (inputRef.current) {
+      inputRef.current.focus()
+    }
+  }
+
+  // Handle input focus
+  const handleInputFocus = () => {
+    setIsOpen(true)
+    if (inputRef.current) {
+      inputRef.current.focus()
+    }
+  }
+
+  // Handle input change
+  const handleInputChange = (e) => {
+    const newSearchTerm = e.target.value
+    setSearchTerm(newSearchTerm)
+    
+    // If user is typing (searching), clear the current selection
+    if (newSearchTerm.trim() !== '') {
+      onChange('') // Clear the current selection when user starts typing
+    }
+    
+    if (!isOpen) {
+      setIsOpen(true)
+    }
+  }
+
+  // Handle key down events for better UX
+  const handleKeyDown = (e) => {
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      // If user presses backspace/delete and there's a selected value, clear it
+      if (value && searchTerm === '') {
+        onChange('')
+        setSearchTerm('')
+      }
+    }
+  }
+
+  // Get display value
+  const getDisplayValue = () => {
+    // If user is actively searching, show the search term
+    if (searchTerm !== '') {
+      return searchTerm
+    }
+    
+    // If there's a selected value and user is not searching, show the selected option
+    if (value && Array.isArray(options)) {
+      const selectedOption = options.find(option => option && option.value === value)
+      return selectedOption ? selectedOption.label || '' : ''
+    }
+    
+    return ''
+  }
+
+  return (
+    <div className={`relative ${className}`} ref={dropdownRef}>
+      <div className="relative">
+        <input
+          ref={inputRef}
+          type="text"
+          value={getDisplayValue()}
+          onChange={handleInputChange}
+          onKeyDown={handleKeyDown}
+          onFocus={handleInputFocus}
+          placeholder={placeholder}
+          disabled={disabled}
+          className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+            disabled ? 'bg-slate-100 cursor-not-allowed' : ''
+          }`}
+        />
+        <div className="absolute inset-y-0 right-0 flex items-center pr-3">
+          {/* Clear button - only show when there's a selected value */}
+          {value && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                handleClearSelection()
+              }}
+              className="mr-2 p-1 text-slate-400 hover:text-slate-600 transition-colors"
+              title="Clear selection"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+          )}
+          
+          {/* Dropdown arrow */}
+          <svg 
+            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''} pointer-events-none`} 
+            fill="none" 
+            stroke="currentColor" 
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </div>
+      </div>
+
+      {/* Dropdown */}
+      {isOpen && (
+        <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-hidden">
+          <div className="max-h-60 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 hover:scrollbar-thumb-gray-400">
+            {/* Clear option - only show when there's a selected value */}
+            {value && (
+              <button
+                onClick={() => handleClearSelection()}
+                className="w-full text-left px-3 py-2 text-sm hover:bg-slate-100 transition-colors text-slate-500 border-b border-slate-200"
+              >
+                <span className="flex items-center gap-2">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                  Clear selection
+                </span>
+              </button>
+            )}
+            
+            {!Array.isArray(filteredOptions) || filteredOptions.length === 0 ? (
+              <div className="px-3 py-2 text-sm text-slate-500">No options found</div>
+            ) : (
+              filteredOptions.map((option, index) => {
+                if (!option || typeof option !== 'object') return null
+                return (
+                  <button
+                    key={option.value || index}
+                    onClick={() => handleOptionSelect(option)}
+                    className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-100 transition-colors ${
+                      value === option.value ? 'bg-blue-50 text-blue-600' : 'text-slate-900'
+                    }`}
+                  >
+                    {option.label || 'Unknown'}
+                  </button>
+                )
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+
+// Custom Popup Component for Project Completion Status
+const ProjectCompletionPopup = ({ isOpen, onClose, projectData }) => {
+  if (!isOpen || !projectData) return null
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-xl max-w-md w-full mx-4">
+        <div className="p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-bold text-slate-900">
+              Cannot Complete Customer
+            </h2>
+            <button
+              onClick={onClose}
+              className="text-slate-400 hover:text-slate-600 transition-colors"
+            >
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+
+          <div className="space-y-4">
+            <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+              <div className="flex items-center">
+                <svg className="w-5 h-5 text-red-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                <p className="text-sm text-red-800 font-medium">
+                  Cannot set customer status to Completed
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-slate-50 rounded-lg p-4">
+              <h3 className="text-sm font-semibold text-slate-900 mb-3">Project Status Summary</h3>
+              <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-slate-600">Total Projects:</span>
+                  <span className="text-sm font-medium text-slate-900">{projectData.total_projects}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-slate-600">Completed Projects:</span>
+                  <span className="text-sm font-medium text-green-600">{projectData.completed_projects}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-slate-600">Incomplete Projects:</span>
+                  <span className="text-sm font-medium text-red-600">{projectData.incomplete_projects}</span>
+                </div>
+              </div>
+            </div>
+
+            {projectData.incomplete_project_names && projectData.incomplete_project_names.length > 0 && (
+              <div className="bg-slate-50 rounded-lg p-4">
+                <h3 className="text-sm font-semibold text-slate-900 mb-3">Incomplete Projects</h3>
+                <div className="space-y-1">
+                  {projectData.incomplete_project_names.map((projectName, index) => (
+                    <div key={index} className="flex items-center">
+                      <svg className="w-4 h-4 text-red-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                      </svg>
+                      <span className="text-sm text-slate-700">{projectName}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+              <div className="flex items-start">
+                <svg className="w-5 h-5 text-blue-400 mr-2 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                <div>
+                  <p className="text-sm text-blue-800 font-medium">Action Required</p>
+                  <p className="text-sm text-blue-700 mt-1">
+                    Please complete all child projects before setting the customer status to Completed.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-4">
+            <button
+              onClick={onClose}
+              className="px-4 py-2 bg-blue-600 text-white hover:bg-blue-700 rounded-lg transition-colors"
+            >
+              Understood
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 // Customer Project Creation/Edit Modal
-const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCustomer, isCreating, isUpdating }) => {
+const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCustomer, isCreating, isUpdating, apiError, setApiError }) => {
   const [formData, setFormData] = useState({
     customer_name: '',
-    customer_email: '',
     customer_location: '',
     domain_account: '',
+    custom_domain: '',
     account_manager_name: '',
     account_status: 'Planning',
     expiry_date: '',
@@ -89,11 +482,14 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
   // Populate form data when editing
   useEffect(() => {
     if (editingCustomer) {
+      const domainAccount = editingCustomer.domain_account || ''
+      const isCustomDomain = !DOMAIN_OPTIONS.some(option => option.value === domainAccount)
+      
       setFormData({
         customer_name: editingCustomer.name || '',
-        customer_email: editingCustomer.email || '',
         customer_location: editingCustomer.customer_location || '',
-        domain_account: editingCustomer.domain_account || '',
+        domain_account: isCustomDomain ? 'Others' : domainAccount,
+        custom_domain: isCustomDomain ? domainAccount : '',
         account_manager_name: editingCustomer.account_manager_name || '',
         account_status: editingCustomer.account_status || 'Planning',
         expiry_date: editingCustomer.expiry_date || '',
@@ -102,9 +498,9 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
     } else {
       setFormData({
         customer_name: '',
-        customer_email: '',
         customer_location: '',
         domain_account: '',
+        custom_domain: '',
         account_manager_name: '',
         account_status: 'Planning',
         expiry_date: '',
@@ -112,6 +508,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
       })
     }
     setErrors({})
+    setApiError('')
   }, [editingCustomer])
 
   const handleInputChange = (e) => {
@@ -130,6 +527,11 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
         [name]: ''
       }))
     }
+    
+    // Clear API error when user starts typing
+    if (apiError && setApiError) {
+      setApiError('')
+    }
   }
 
   const validateForm = () => {
@@ -139,12 +541,6 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
       newErrors.customer_name = 'Customer name is required'
     }
     
-    // Email validation
-    if (!formData.customer_email.trim()) {
-      newErrors.customer_email = 'Customer email is required'
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.customer_email)) {
-      newErrors.customer_email = 'Please enter a valid email address'
-    }
     
     // Customer location validation
     if (!formData.customer_location.trim()) {
@@ -153,7 +549,12 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
     
     // Domain account validation
     if (!formData.domain_account.trim()) {
-      newErrors.domain_account = 'Domain account is required'
+      newErrors.domain_account = 'Domain is required'
+    }
+    
+    // Custom domain validation when "Others" is selected
+    if (formData.domain_account === 'Others' && !formData.custom_domain.trim()) {
+      newErrors.custom_domain = 'Custom domain is required when Others is selected'
     }
     
     // Account manager name validation
@@ -175,6 +576,9 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
     }
     
     setErrors(newErrors)
+    if (setApiError) {
+      setApiError('')
+    }
     return Object.keys(newErrors).length === 0
   }
 
@@ -182,34 +586,46 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
     e.preventDefault()
     
     if (validateForm()) {
-      onSave(formData)
+      // Prepare data for submission
+      const submitData = {
+        ...formData,
+        domain_account: formData.domain_account === 'Others' ? formData.custom_domain : formData.domain_account
+      }
+      
+      onSave(submitData)
       // Reset form
       setFormData({
         customer_name: '',
-        customer_email: '',
         customer_location: '',
         domain_account: '',
+        custom_domain: '',
         account_manager_name: '',
         account_status: 'Planning',
         expiry_date: '',
         description: ''
       })
       setErrors({})
+      if (setApiError) {
+        setApiError('')
+      }
     }
   }
 
   const handleClose = () => {
     setFormData({
       customer_name: '',
-      customer_email: '',
       customer_location: '',
       domain_account: '',
+      custom_domain: '',
       account_manager_name: '',
       account_status: 'Planning',
       expiry_date: '',
       description: ''
     })
     setErrors({})
+    if (setApiError) {
+      setApiError('')
+    }
     onClose()
   }
 
@@ -257,38 +673,17 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                   )}
                 </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Customer Email *
-                  </label>
-                  <input
-                    type="email"
-                    name="customer_email"
-                    value={formData.customer_email}
-                    onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
-                      errors.customer_email ? 'border-red-300' : 'border-slate-300'
-                    }`}
-                    placeholder="Enter customer email"
-                  />
-                  {errors.customer_email && (
-                    <p className="mt-1 text-sm text-red-600">{errors.customer_email}</p>
-                  )}
-                </div>
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">
                     Customer Location *
                   </label>
-                  <input
-                    type="text"
-                    name="customer_location"
+                  <SearchableDropdown
+                    options={LOCATION_OPTIONS}
                     value={formData.customer_location}
-                    onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
-                      errors.customer_location ? 'border-red-300' : 'border-slate-300'
-                    }`}
-                    placeholder="Enter customer location"
+                    onChange={(value) => setFormData(prev => ({ ...prev, customer_location: value }))}
+                    placeholder="Search location..."
+                    className={`${errors.customer_location ? 'border-red-300' : ''}`}
                   />
                   {errors.customer_location && (
                     <p className="mt-1 text-sm text-red-600">{errors.customer_location}</p>
@@ -297,20 +692,43 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Domain Account *
+                    Domain *
                   </label>
-                  <input
-                    type="text"
-                    name="domain_account"
+                  <SearchableDropdown
+                    options={DOMAIN_OPTIONS}
                     value={formData.domain_account}
-                    onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
-                      errors.domain_account ? 'border-red-300' : 'border-slate-300'
-                    }`}
-                    placeholder="Enter domain account"
+                    onChange={(value) => setFormData(prev => ({ 
+                      ...prev, 
+                      domain_account: value,
+                      custom_domain: value === 'Others' ? prev.custom_domain : ''
+                    }))}
+                    placeholder="Search domain..."
+                    className={`${errors.domain_account ? 'border-red-300' : ''}`}
                   />
                   {errors.domain_account && (
                     <p className="mt-1 text-sm text-red-600">{errors.domain_account}</p>
+                  )}
+                  
+                  {/* Custom domain input when "Others" is selected */}
+                  {formData.domain_account === 'Others' && (
+                    <div className="mt-2">
+                      <label className="block text-sm font-medium text-slate-700 mb-2">
+                        Custom Domain *
+                      </label>
+                      <input
+                        type="text"
+                        name="custom_domain"
+                        value={formData.custom_domain}
+                        onChange={handleInputChange}
+                        className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                          errors.custom_domain ? 'border-red-300' : 'border-slate-300'
+                        }`}
+                        placeholder="Enter custom domain"
+                      />
+                      {errors.custom_domain && (
+                        <p className="mt-1 text-sm text-red-600">{errors.custom_domain}</p>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -318,15 +736,12 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                   <label className="block text-sm font-medium text-slate-700 mb-2">
                     Account Manager Name *
                   </label>
-                  <input
-                    type="text"
-                    name="account_manager_name"
+                  <SearchableDropdown
+                    options={getManagerOptions(employees)}
                     value={formData.account_manager_name}
-                    onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
-                      errors.account_manager_name ? 'border-red-300' : 'border-slate-300'
-                    }`}
-                    placeholder="Enter account manager name"
+                    onChange={(value) => setFormData(prev => ({ ...prev, account_manager_name: value }))}
+                    placeholder="Search manager..."
+                    className={`${errors.account_manager_name ? 'border-red-300' : ''}`}
                   />
                   {errors.account_manager_name && (
                     <p className="mt-1 text-sm text-red-600">{errors.account_manager_name}</p>
@@ -384,6 +799,18 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
               </div>
             </div>
 
+            {/* API Error Display */}
+            {apiError && (
+              <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                <div className="flex items-center">
+                  <svg className="w-5 h-5 text-red-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                  </svg>
+                  <p className="text-sm text-red-800">{apiError}</p>
+                </div>
+              </div>
+            )}
+
             {/* Action Buttons */}
             <div className="flex justify-end gap-3 pt-4">
               <button
@@ -404,7 +831,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                   </svg>
                 )}
-                {editingCustomer ? (isUpdating ? 'Updating...' : 'Update Customer') : (isCreating ? 'Creating...' : 'Create Project')}
+                {editingCustomer ? (isUpdating ? 'Updating...' : 'Update Customer') : (isCreating ? 'Creating...' : 'Create Customer')}
               </button>
             </div>
           </form>
@@ -437,6 +864,9 @@ const CustomerProjectsTab = ({
   const [isUpdating, setIsUpdating] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [expandedCustomers, setExpandedCustomers] = useState(new Set())
+  const [showCompletionPopup, setShowCompletionPopup] = useState(false)
+  const [completionPopupData, setCompletionPopupData] = useState(null)
+  const [apiError, setApiError] = useState('')
   
 
   // Note: Using projects prop directly instead of local allProjects state
@@ -567,7 +997,6 @@ const CustomerProjectsTab = ({
         },
         body: JSON.stringify({
           name: projectData.customer_name,
-          email: projectData.customer_email,
           customer_location: projectData.customer_location,
           domain_account: projectData.domain_account,
           account_manager_name: projectData.account_manager_name,
@@ -578,7 +1007,8 @@ const CustomerProjectsTab = ({
       })
 
       if (!customerResponse.ok) {
-        throw new Error('Failed to create customer')
+        const errorData = await customerResponse.json()
+        throw new Error(errorData.error || 'Failed to create customer')
       }
 
       const customerData = await customerResponse.json()
@@ -594,6 +1024,7 @@ const CustomerProjectsTab = ({
       setShowCreateModal(false)
     } catch (err) {
       console.error('Error creating customer project:', err)
+      setApiError(err.message)
     } finally {
       setIsCreating(false)
     }
@@ -602,6 +1033,7 @@ const CustomerProjectsTab = ({
   // Edit customer
   const handleEditCustomer = (customer) => {
     setEditingCustomer(customer)
+    setApiError('') // Clear any previous errors
     setShowEditModal(true)
   }
 
@@ -622,7 +1054,6 @@ const CustomerProjectsTab = ({
         },
         body: JSON.stringify({
           name: customerData.customer_name,
-          email: customerData.customer_email,
           customer_location: customerData.customer_location,
           domain_account: customerData.domain_account,
           account_manager_name: customerData.account_manager_name,
@@ -633,8 +1064,21 @@ const CustomerProjectsTab = ({
       })
 
       if (!response.ok) {
-        const errorText = await response.text()
-        throw new Error('Failed to update customer')
+        const errorData = await response.json()
+        
+        // Handle incomplete child projects validation error
+        if (errorData.code === 'INCOMPLETE_CHILD_PROJECTS') {
+          setCompletionPopupData({
+            total_projects: errorData.total_projects,
+            completed_projects: errorData.completed_projects,
+            incomplete_projects: errorData.incomplete_projects,
+            incomplete_project_names: errorData.incomplete_project_names
+          })
+          setShowCompletionPopup(true)
+          return
+        }
+        
+        throw new Error(errorData.error || 'Failed to update customer')
       }
 
       const responseData = await response.json()
@@ -646,6 +1090,7 @@ const CustomerProjectsTab = ({
       setEditingCustomer(null)
     } catch (err) {
       console.error('Error updating customer:', err)
+      setApiError(err.message)
     } finally {
       setIsUpdating(false)
     }
@@ -724,7 +1169,6 @@ const CustomerProjectsTab = ({
       const searchLower = searchTerm.toLowerCase()
       filtered = filtered.filter(customer => 
         customer.name?.toLowerCase().includes(searchLower) ||
-        customer.email?.toLowerCase().includes(searchLower) ||
         customer.customer_location?.toLowerCase().includes(searchLower) ||
         customer.domain_account?.toLowerCase().includes(searchLower) ||
         customer.account_manager_name?.toLowerCase().includes(searchLower) ||
@@ -809,7 +1253,10 @@ const CustomerProjectsTab = ({
           <div className="flex items-center gap-4">
             {hasPermission('customer-project-add') && (
               <button
-                onClick={() => setShowCreateModal(true)}
+                onClick={() => {
+                  setApiError('') // Clear any previous errors
+                  setShowCreateModal(true)
+                }}
                 className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2"
               >
                 <span>+</span>
@@ -827,9 +1274,6 @@ const CustomerProjectsTab = ({
             <tr>
               <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                 CUSTOMER NAME
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                EMAIL
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                 LOCATION
@@ -857,7 +1301,7 @@ const CustomerProjectsTab = ({
           <tbody className="bg-white divide-y divide-slate-200">
             {filteredCustomers.length === 0 ? (
               <tr>
-                <td colSpan="9" className="px-6 py-12 text-center text-slate-500">
+                <td colSpan="8" className="px-6 py-12 text-center text-slate-500">
                   No customers found
                 </td>
               </tr>
@@ -891,9 +1335,6 @@ const CustomerProjectsTab = ({
                             <div className="text-sm text-slate-500">{customer.description || 'No description'}</div>
                           </div>
                         </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">
-                        {customer.email}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">
                         {customer.customer_location || 'N/A'}
@@ -959,7 +1400,7 @@ const CustomerProjectsTab = ({
                     {/* Expanded Projects Row */}
                     {isExpanded && (
                       <tr className="bg-slate-50">
-                        <td colSpan="9" className="px-6 py-4">
+                        <td colSpan="8" className="px-6 py-4">
                           <div className="ml-6">
                             <h4 className="text-sm font-medium text-slate-700 mb-3">Projects for {customer.name}</h4>
                             {customerProjects.length === 0 ? (
@@ -1001,16 +1442,18 @@ const CustomerProjectsTab = ({
                                       
                                       return (
                                         <tr key={project.id} className="hover:bg-slate-50">
-                                          <td className="px-4 py-3 whitespace-nowrap">
-                                            <div>
+                                          <td className="px-4 py-3">
+                                            <div className="max-w-xs">
                                               <div 
-                                                className="text-sm font-medium text-blue-600 hover:text-blue-800 cursor-pointer"
+                                                className="text-sm font-medium text-blue-600 hover:text-blue-800 cursor-pointer break-words"
                                                 onClick={() => handleProjectNameClick(project)}
                                               >
                                                 {project.name}
                                               </div>
-                                              <div className="text-sm text-slate-500">{project.description || 'N/A'}</div>
-                                              <div className="flex gap-2 mt-1">
+                                              <div className="text-sm text-slate-500 break-words leading-relaxed mt-1">
+                                                {project.description || 'N/A'}
+                                              </div>
+                                              <div className="flex flex-wrap gap-2 mt-2">
                                                 {project.custom_project_type && (
                                                   <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
                                                     {project.custom_project_type}
@@ -1109,6 +1552,8 @@ const CustomerProjectsTab = ({
         editingCustomer={null}
         isCreating={isCreating}
         isUpdating={isUpdating}
+        apiError={apiError}
+        setApiError={setApiError}
       />
 
       {/* Customer Edit Modal */}
@@ -1123,6 +1568,18 @@ const CustomerProjectsTab = ({
         editingCustomer={editingCustomer}
         isCreating={isCreating}
         isUpdating={isUpdating}
+        apiError={apiError}
+        setApiError={setApiError}
+      />
+
+      {/* Project Completion Popup */}
+      <ProjectCompletionPopup
+        isOpen={showCompletionPopup}
+        onClose={() => {
+          setShowCompletionPopup(false)
+          setCompletionPopupData(null)
+        }}
+        projectData={completionPopupData}
       />
     </>
   )
