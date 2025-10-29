@@ -465,7 +465,7 @@ const ProjectCompletionPopup = ({ isOpen, onClose, projectData }) => {
 }
 
 // Customer Project Creation/Edit Modal
-const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCustomer, isCreating, isUpdating }) => {
+const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCustomer, isCreating, isUpdating, apiError, setApiError }) => {
   const [formData, setFormData] = useState({
     customer_name: '',
     customer_location: '',
@@ -478,7 +478,6 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
   })
 
   const [errors, setErrors] = useState({})
-  const [apiError, setApiError] = useState('')
 
   // Populate form data when editing
   useEffect(() => {
@@ -530,7 +529,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
     }
     
     // Clear API error when user starts typing
-    if (apiError) {
+    if (apiError && setApiError) {
       setApiError('')
     }
   }
@@ -577,7 +576,9 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
     }
     
     setErrors(newErrors)
-    setApiError('')
+    if (setApiError) {
+      setApiError('')
+    }
     return Object.keys(newErrors).length === 0
   }
 
@@ -604,7 +605,9 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
         description: ''
       })
       setErrors({})
-      setApiError('')
+      if (setApiError) {
+        setApiError('')
+      }
     }
   }
 
@@ -620,7 +623,9 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
       description: ''
     })
     setErrors({})
-    setApiError('')
+    if (setApiError) {
+      setApiError('')
+    }
     onClose()
   }
 
@@ -861,6 +866,7 @@ const CustomerProjectsTab = ({
   const [expandedCustomers, setExpandedCustomers] = useState(new Set())
   const [showCompletionPopup, setShowCompletionPopup] = useState(false)
   const [completionPopupData, setCompletionPopupData] = useState(null)
+  const [apiError, setApiError] = useState('')
   
 
   // Note: Using projects prop directly instead of local allProjects state
@@ -1027,6 +1033,7 @@ const CustomerProjectsTab = ({
   // Edit customer
   const handleEditCustomer = (customer) => {
     setEditingCustomer(customer)
+    setApiError('') // Clear any previous errors
     setShowEditModal(true)
   }
 
@@ -1246,7 +1253,10 @@ const CustomerProjectsTab = ({
           <div className="flex items-center gap-4">
             {hasPermission('customer-project-add') && (
               <button
-                onClick={() => setShowCreateModal(true)}
+                onClick={() => {
+                  setApiError('') // Clear any previous errors
+                  setShowCreateModal(true)
+                }}
                 className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2"
               >
                 <span>+</span>
@@ -1542,6 +1552,8 @@ const CustomerProjectsTab = ({
         editingCustomer={null}
         isCreating={isCreating}
         isUpdating={isUpdating}
+        apiError={apiError}
+        setApiError={setApiError}
       />
 
       {/* Customer Edit Modal */}
@@ -1556,6 +1568,8 @@ const CustomerProjectsTab = ({
         editingCustomer={editingCustomer}
         isCreating={isCreating}
         isUpdating={isUpdating}
+        apiError={apiError}
+        setApiError={setApiError}
       />
 
       {/* Project Completion Popup */}
