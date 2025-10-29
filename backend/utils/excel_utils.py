@@ -4,6 +4,7 @@ Excel processing utility functions
 import pandas as pd
 import datetime
 import re
+import math
 from decimal import Decimal
 from database.models import Employee
 from database.excel_column_mapping import (
@@ -13,24 +14,59 @@ from database.excel_column_mapping import (
 )
 
 def parse_date(date_value):
-    """Parse date from various formats"""
+    """
+    Parse date from various formats.
+    Supported formats:
+    - DD-MM-YYYY (e.g., 01-08-2025)
+    - DD/MM/YYYY (e.g., 01/08/2025)
+    - YYYY-MM-DD (e.g., 2025-08-01)
+    - MM/DD/YYYY (e.g., 08/01/2025)
+    - And others (via pandas auto-parsing)
+    """
     if pd.isna(date_value) or date_value == '':
         return None
     
     try:
         if isinstance(date_value, str):
-            # Try common date formats
-            for fmt in ['%Y-%m-%d', '%d/%m/%Y', '%m/%d/%Y', '%d-%m-%Y', '%Y/%m/%d']:
+            date_str = date_value.strip()
+            
+            # Try common date formats in order of preference
+            # Prioritize DD-MM-YYYY and DD/MM/YYYY as they're common in many regions
+            formats = [
+                '%d-%m-%Y',   # DD-MM-YYYY (e.g., 01-08-2025)
+                '%d/%m/%Y',   # DD/MM/YYYY (e.g., 01/08/2025)
+                '%Y-%m-%d',   # YYYY-MM-DD (e.g., 2025-08-01) - ISO format
+                '%m/%d/%Y',   # MM/DD/YYYY (e.g., 08/01/2025) - US format
+                '%Y/%m/%d',   # YYYY/MM/DD (e.g., 2025/08/01)
+                '%d.%m.%Y',   # DD.MM.YYYY (e.g., 01.08.2025)
+                '%Y.%m.%d',   # YYYY.MM.DD (e.g., 2025.08.01)
+            ]
+            
+            for fmt in formats:
                 try:
-                    return datetime.datetime.strptime(date_value.strip(), fmt).date()
+                    return datetime.datetime.strptime(date_str, fmt).date()
                 except ValueError:
                     continue
-            # Try pandas date parsing
-            return pd.to_datetime(date_value).date()
+            
+            # If explicit formats fail, try pandas intelligent date parsing
+            # This handles Excel date serial numbers and other formats
+            try:
+                return pd.to_datetime(date_str, dayfirst=True).date()
+            except:
+                try:
+                    return pd.to_datetime(date_str).date()
+                except:
+                    pass
+                    
+            # If all parsing fails, return None
+            return None
         elif hasattr(date_value, 'date'):
+            # Already a date/datetime object
             return date_value.date()
         return None
-    except:
+    except Exception as e:
+        # Log the error for debugging but don't fail
+        print(f"Error parsing date '{date_value}': {str(e)}")
         return None
 
 def parse_numeric(value):
@@ -256,6 +292,43 @@ def resolve_department_name_to_id(department_name):
         print(f"Error resolving department '{department_name}': {str(e)}")
         return None
 
+def normalize_value(value, field_name=None):
+    """Normalize values: convert pandas NaN to None, and None/empty to 'N/A' for string fields"""
+    # First check if it's pandas NaN
+    if pd.isna(value):
+        value = None
+    
+    # Handle string representation of NaN
+    if isinstance(value, str):
+        value_lower = value.lower().strip()
+        if value_lower in ['nan', 'none', 'null', '']:
+            value = None
+    
+    # Handle float NaN
+    if isinstance(value, float):
+        try:
+            if math.isnan(value):
+                value = None
+        except:
+            pass
+    
+    # For string/text fields, convert None/empty to 'N/A'
+    # Define which fields should store 'N/A' vs None
+    string_fields_that_use_n_a = [
+        'city', 'state', 'country', 'department', 'designation',
+        'work_location_state', 'reporting_manager_name', 'personal_email',
+        'mobile_number', 'gender', 'marital_status', 'blood_group',
+        'father_name', 'expertise', 'zoho_role', 'onboarding_status',
+        'passport', 'aadhaar', 'pan', 'photo'
+    ]
+    
+    # If the field is a string field and value is None/empty, convert to 'N/A'
+    if field_name in string_fields_that_use_n_a:
+        if value is None or value == '':
+            return 'N/A'
+    
+    return value
+
 def process_excel_data(df):
     """Process Excel data according to column mapping"""
     processed_data = []
@@ -290,6 +363,9 @@ def process_excel_data(df):
                         value = lookup_employee_by_name_or_id(value)
                     elif handler == 'resolve_manager_name':
                         value = resolve_manager_name(value)
+                
+                # Normalize the value (convert NaN to None, and None to 'N/A' for string fields)
+                value = normalize_value(value, db_field)
                 
                 row_data[db_field] = value
         

@@ -9,7 +9,7 @@ import json
 import math
 
 from database.models import db, Employee
-from utils.excel_utils import process_excel_data
+from utils.excel_utils import process_excel_data, normalize_value
 from middlewares.permission_middleware import require_permission
 from utils.audit_utils import log_employee_action, log_bulk_import_action
 
@@ -140,11 +140,29 @@ def compare_employee_data(existing_employee, import_data):
         import_value = normalize_value_for_comparison(import_value)
         
         if existing_value != import_value:
+            # For display purposes, convert None to 'N/A' for string fields
+            string_fields_for_display = [
+                'city', 'state', 'country', 'department', 'designation',
+                'work_location_state', 'reporting_manager_name', 'personal_email',
+                'mobile_number', 'gender', 'marital_status', 'blood_group',
+                'father_name', 'expertise', 'zoho_role', 'onboarding_status'
+            ]
+            
+            display_existing = existing_value
+            display_import = import_value
+            
+            if field in string_fields_for_display:
+                # Convert None or "nan" string to 'N/A' for display
+                if display_existing is None or (isinstance(display_existing, str) and display_existing.lower().strip() in ['nan', 'none', 'null']):
+                    display_existing = 'N/A'
+                if display_import is None or (isinstance(display_import, str) and display_import.lower().strip() in ['nan', 'none', 'null']):
+                    display_import = 'N/A'
+            
             differences.append({
                 'field': field,
                 'field_display': get_field_display_name(field),
-                'existing_value': existing_value,
-                'import_value': import_value
+                'existing_value': display_existing,
+                'import_value': display_import
             })
     
     return differences
@@ -153,16 +171,39 @@ def normalize_value_for_comparison(value):
     """Normalize values for comparison"""
     if value is None:
         return None
+    
+    # Import pandas for NaN checking
+    import pandas as pd
+    
+    # Check if it's pandas NaN
+    try:
+        if pd.isna(value):
+            return None
+    except:
+        pass
+    
     if isinstance(value, str):
         value = value.strip()
         # Treat empty strings as None
         if value == '':
             return None
+        # Convert string "nan", "none", "null" to None for comparison
+        if value.lower() in ['nan', 'none', 'null']:
+            return None
         # Keep all other string values as-is (including "N/A", "XYZ", etc.)
         return value
+    
     # Handle NaN values from pandas - treat as None (empty)
-    if hasattr(value, '__class__') and value.__class__.__name__ == 'float' and str(value) == 'nan':
-        return None
+    if hasattr(value, '__class__') and value.__class__.__name__ == 'float':
+        try:
+            import math
+            if math.isnan(value):
+                return None
+        except:
+            pass
+        if str(value) == 'nan':
+            return None
+    
     # Handle numeric values (age, experience) - convert to float for consistent comparison
     if isinstance(value, (int, float)) or (hasattr(value, '__class__') and 'Decimal' in str(value.__class__)):
         try:
@@ -387,7 +428,9 @@ def bulk_import_employees():
                         # Update existing employee
                         for field, value in employee_data.items():
                             if hasattr(existing_employee, field) and field != 'id':
-                                setattr(existing_employee, field, value)
+                                # Normalize the value before setting it (convert NaN to None, then to 'N/A' for string fields)
+                                normalized_value = normalize_value(value, field)
+                                setattr(existing_employee, field, normalized_value)
                         employees_to_update.append(existing_employee)
                         updated_count += 1
                     elif decision == 'create_separate':
