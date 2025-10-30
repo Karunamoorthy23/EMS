@@ -31,7 +31,7 @@ class GeminiService:
                             },
                              "operator": {
                                 "type": "string",
-                                "enum": ["contains"]
+                                "enum": ["contains", "equals", "gt", "gte", "lt", "lte"]
                             },
                             "value": {
                                 "type": ["string", "number", "array"]
@@ -100,11 +100,13 @@ IMPORTANT:
 - Be confident in interpreting queries - only ask for clarification if truly ambiguous
 - When user provides a field and value (like "department digital"), interpret it as a filter request
 - AUTOMATICALLY detect numeric comparisons for numeric fields (age, experience):
+  * "exactly 15 years" / "15 years exactly" / "equal to 15 years" → use operator "equals" with numeric field and value 15
   * "more than 10 years" → use operator "gt" with numeric field
   * "less than 5 years" → use operator "lt" with numeric field
   * "at least 10 years" → use operator "gte" with numeric field
   * "10 and more years" / "10 or more" → use operator "gte" with numeric field
   * "at most 5 years" → use operator "lte" with numeric field
+  * CRITICAL: When user says "exactly X" or just provides a number without comparison words (like "15"), interpret as exact match using "equals" operator
 - For STRING fields: DO NOT use operator (system defaults to contains search)
 - CRITICAL: When user uses connecting words like "and", "also", "with", "plus", combine ALL mentioned criteria into one filter request
 - Always include ALL filter criteria from the conversation context, not just the current message
@@ -125,7 +127,9 @@ Examples of filter requests:
 - "active employees" → [{{"field": "employee_status", "value": "Active"}}]
 - "employees with Python skills" → [{{"field": "expertise", "value": "Python"}}]
 - "department digital" → [{{"field": "department", "value": "digital"}}]
-- "employees with 10 years experience" → [{{"field": "total_experience", "operator": "gt", "value": 10}}]
+- "employees with exactly 15 years experience" → [{{"field": "total_experience", "operator": "equals", "value": 15}}]
+- "employees with 15 years experience" (when user says "exactly 15" in conversation) → [{{"field": "total_experience", "operator": "equals", "value": 15}}]
+- "employees with 10 years experience" (ambiguous, default to >= 10) → [{{"field": "total_experience", "operator": "gte", "value": 10}}]
 - "employees with more than 5 years experience" → [{{"field": "total_experience", "operator": "gt", "value": 5}}]
 - "employees with at least 10 years experience" → [{{"field": "total_experience", "operator": "gte", "value": 10}}]
 - "employees with 10 and more years experience" → [{{"field": "total_experience", "operator": "gte", "value": 10}}]
@@ -251,6 +255,10 @@ Examples of good confirmation messages:
 - "I'll help you find employees in the Engineering department who work remotely."
 - "I'll filter for employees aged 30 or older in the USA and Canada."
 - "I'll search for employees whose names contain 'John' and work in Sales."
+- "I'll find employees with exactly 15 years of total experience."
+- CRITICAL: When filter uses "equals" operator, use the word "exactly" in the confirmation message (e.g., "exactly 15 years" not "15 years or less").
+- When filter uses "gte" operator, use "at least" or "X or more" in the confirmation.
+- When filter uses "lte" operator, use "at most" or "X or less" in the confirmation.
 
 Generate ONLY the confirmation message, no explanations or formatting.
 """
@@ -377,7 +385,9 @@ Generate ONLY the filter summary, no explanations or formatting.
 
 Rules:
 - Use column names: work_location_state, city, department, designation, employee_status, email, first_name, last_name, total_experience, current_experience, age
+- 'equals' operator means = (exact match)
 - 'gt' operator means >, 'gte' means >=, 'lt' means <, 'lte' means <=
+- For numeric fields with 'equals', use = (e.g., total_experience = 15)
 - Use ILIKE for string matching
 - Combine conditions with AND
 - Return ONLY the conditions, no WHERE keyword
