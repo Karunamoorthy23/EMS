@@ -408,6 +408,7 @@ const CreateEmployee = () => {
                 <option value="Full-time">Full-time</option>
                 <option value="Part-time">Part-time</option>
                 <option value="Contract">Contract</option>
+                <option value="Permanent">Permanent</option>
                 <option value="Intern">Intern</option>
               </select>
             </div>

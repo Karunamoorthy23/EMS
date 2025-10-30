@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import Header from '../components/Header.jsx'
@@ -27,43 +27,108 @@ const EditEmployee = () => {
 
   const [errors, setErrors] = useState({})
   const [employee, setEmployee] = useState(null)
+  const [initializedEmployeeId, setInitializedEmployeeId] = useState(null)
 
-  // Get unique values for dropdowns from existing employees
+  // Get unique values for dropdowns from existing employees - memoized to prevent infinite loops
   const allEmployees = getAllEmployees()
-  const departments = [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))]
-  const locations = [...new Set(allEmployees.map(emp => emp.location || emp.city).filter(Boolean))]
-  const managers = allEmployees.filter(emp => {
-    const title = emp.title || emp.designation || ''
-    return title.includes('Manager') || title.includes('Director') || title.includes('VP')
-  })
+  const departments = useMemo(() => 
+    [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))],
+    [allEmployees]
+  )
+  const locations = useMemo(() => 
+    [...new Set(allEmployees.map(emp => emp.location || emp.city).filter(Boolean))],
+    [allEmployees]
+  )
+  const managers = useMemo(() => 
+    allEmployees.filter(emp => {
+      const title = emp.title || emp.designation || ''
+      return title.includes('Manager') || title.includes('Director') || title.includes('VP')
+    }),
+    [allEmployees]
+  )
 
   useEffect(() => {
+    // Only initialize form data once per employee ID
+    if (initializedEmployeeId === id) return
+    
     console.log('EditEmployee: Looking for employee with ID:', id)
     const emp = getEmployeeById(id)
     console.log('EditEmployee: Found employee:', emp)
     if (emp) {
       setEmployee(emp)
+      
+      // Helper function to normalize manager name for matching
+      const normalizeManagerName = (name) => {
+        if (!name) return ''
+        return name.trim().replace(/\s+/g, ' ')
+      }
+      
+      // Get manager name from employee
+      const storedManagerName = normalizeManagerName(emp.manager || emp.reporting_manager_name || '')
+      
+      // Try to find matching manager in the managers list
+      let matchedManagerName = storedManagerName
+      if (storedManagerName && managers.length > 0) {
+        const matchedManager = managers.find(mgr => {
+          const mgrFirstName = mgr.firstName || mgr.first_name || ''
+          const mgrLastName = mgr.lastName || mgr.last_name || ''
+          const mgrFullName = normalizeManagerName(`${mgrFirstName} ${mgrLastName}`)
+          return normalizeManagerName(mgrFullName) === storedManagerName || 
+                 mgrFullName.includes(storedManagerName) ||
+                 storedManagerName.includes(mgrFullName)
+        })
+        
+        if (matchedManager) {
+          const mgrFirstName = matchedManager.firstName || matchedManager.first_name || ''
+          const mgrLastName = matchedManager.lastName || matchedManager.last_name || ''
+          matchedManagerName = normalizeManagerName(`${mgrFirstName} ${mgrLastName}`)
+        }
+      }
+      
+      // Format date for date input (YYYY-MM-DD)
+      const formatDateForInput = (dateValue) => {
+        if (!dateValue) return ''
+        if (typeof dateValue === 'string') {
+          // Handle different date string formats
+          if (dateValue.includes('T')) {
+            return dateValue.split('T')[0]
+          }
+          // Try to parse DD-MM-YYYY or DD/MM/YYYY formats
+          const dateMatch = dateValue.match(/(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/)
+          if (dateMatch) {
+            const [, day, month, year] = dateMatch
+            return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+          }
+          // If already in YYYY-MM-DD format
+          if (dateValue.match(/^\d{4}-\d{2}-\d{2}$/)) {
+            return dateValue
+          }
+        }
+        return ''
+      }
+      
       setFormData({
         firstName: emp.firstName || emp.first_name || '',
         lastName: emp.lastName || emp.last_name || '',
         email: emp.email || '',
         phone: emp.phone || emp.mobile_number || '',
         address: emp.address || '',
-        dateOfBirth: emp.dateOfBirth || emp.date_of_birth || '',
+        dateOfBirth: formatDateForInput(emp.dateOfBirth || emp.date_of_birth || ''),
         title: emp.title || emp.designation || '',
         department: emp.department || '',
         location: emp.location || emp.city || '',
-        manager: emp.manager || emp.reporting_manager_name || '',
-        employmentType: emp.employmentType || emp.employment_type || 'Full-time',
-        hireDate: emp.hireDate || emp.date_of_joining || '',
+        manager: matchedManagerName, // Use matched manager name
+        employmentType: emp.employmentType || emp.employment_type || '',
+        hireDate: formatDateForInput(emp.hireDate || emp.date_of_joining || ''),
         salary: emp.salary || '',
         employeeStatus: emp.employee_status || 'Active'
       })
+      setInitializedEmployeeId(id)
     } else {
       console.error('EditEmployee: No employee found with ID:', id)
       console.log('EditEmployee: Available employees:', allEmployees.map(emp => ({ id: emp.id, employee_id: emp.employee_id, employeeId: emp.employeeId, name: `${emp.first_name || emp.firstName} ${emp.last_name || emp.lastName}` })))
     }
-  }, [id, getEmployeeById, allEmployees])
+  }, [id, getEmployeeById, allEmployees, managers, initializedEmployeeId])
 
   // Show loading state while employees are being fetched
   if (loading) {
@@ -323,7 +388,7 @@ const EditEmployee = () => {
                 <h2 className="section-title">Job Information</h2>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>Title
+                <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-2">Employee ID</label>
                   <input 
                     type="text" 
@@ -404,7 +469,7 @@ const EditEmployee = () => {
                   <label className="block text-sm font-semibold text-slate-700 mb-2">Employment Type</label>
                   <select 
                     name="employmentType"
-                    value={formData.employmentType}
+                    value={formData.employmentType || ''}
                     onChange={handleInputChange}
                     className="select-field"
                   >
@@ -412,6 +477,7 @@ const EditEmployee = () => {
                     <option value="Full-time">Full-time</option>
                     <option value="Part-time">Part-time</option>
                     <option value="Contract">Contract</option>
+                    <option value="Permanent">Permanent</option>
                     <option value="Intern">Intern</option>
                   </select>
                 </div>

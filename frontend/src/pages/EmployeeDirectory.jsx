@@ -506,19 +506,49 @@ const EmployeeDirectory = ({
     setSelectedEmployee(employee)
     setShowEmployeeModal(true)
     setIsEditing(false)
+    
+    // Normalize manager name for matching
+    const normalizeManagerName = (name) => {
+      if (!name) return ''
+      return name.trim().replace(/\s+/g, ' ')
+    }
+    
+    // Get stored manager name
+    const storedManagerName = normalizeManagerName(employee.manager || employee.reporting_manager_name || '')
+    
+    // Format date for date input (YYYY-MM-DD)
+    const formatDateForInput = (dateValue) => {
+      if (!dateValue) return ''
+      if (typeof dateValue === 'string') {
+        if (dateValue.includes('T')) {
+          return dateValue.split('T')[0]
+        }
+        // Try to parse DD-MM-YYYY or DD/MM/YYYY formats
+        const dateMatch = dateValue.match(/(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/)
+        if (dateMatch) {
+          const [, day, month, year] = dateMatch
+          return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+        }
+        if (dateValue.match(/^\d{4}-\d{2}-\d{2}$/)) {
+          return dateValue
+        }
+      }
+      return ''
+    }
+    
     // Initialize edit form data
     setEditFormData({
       firstName: employee.firstName || employee.first_name || '',
       lastName: employee.lastName || employee.last_name || '',
       email: employee.email || '',
       phone: employee.phone || employee.mobile_number || '',
-      dateOfBirth: employee.dateOfBirth || employee.date_of_birth || '',
+      dateOfBirth: formatDateForInput(employee.dateOfBirth || employee.date_of_birth || ''),
       title: employee.title || employee.designation || '',
       department: employee.department || '',
       location: employee.location || employee.city || '',
-      manager: employee.manager || '',
-      employmentType: employee.employmentType || employee.employment_type || 'Full-time',
-      hireDate: employee.hireDate || employee.date_of_joining || '',
+      manager: storedManagerName, // Use normalized manager name
+      employmentType: employee.employmentType || employee.employment_type || '',
+      hireDate: formatDateForInput(employee.hireDate || employee.date_of_joining || ''),
       salary: employee.salary || '',
       employeeStatus: employee.employee_status || 'Active'
     })
@@ -1582,13 +1612,15 @@ const EmployeeDirectory = ({
                     <label className="block text-sm font-medium text-slate-600">Employment Type</label>
                     {isEditing ? (
                       <select
-                        value={editFormData.employmentType}
+                        value={editFormData.employmentType || ''}
                         onChange={(e) => handleEditInputChange('employmentType', e.target.value)}
                         className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                       >
+                        <option value="">Select employment type</option>
                         <option value="Full-time">Full-time</option>
                         <option value="Part-time">Part-time</option>
                         <option value="Contract">Contract</option>
+                        <option value="Permanent">Permanent</option>
                         <option value="Intern">Intern</option>
                       </select>
                     ) : (
