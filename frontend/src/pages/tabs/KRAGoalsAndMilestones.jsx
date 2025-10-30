@@ -1674,11 +1674,11 @@ const KRAGoalsAndMilestones = () => {
                       </div>
                       <div className="ml-6 mb-2">
                         <div className="flex items-center gap-2 mb-1">
+                        <p className="text-sm text-slate-700">{goal.description}</p>
                           <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
                             KRA: {kra?.kra_title || 'N/A'}
                           </span>
                         </div>
-                        <p className="text-sm text-slate-700">{goal.description}</p>
                       </div>
                       <div className="flex items-center gap-4 text-xs text-slate-600 ml-6">
                         <span>Weightage: {goal.weightage}%</span>
