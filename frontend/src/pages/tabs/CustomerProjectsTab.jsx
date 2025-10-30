@@ -869,7 +869,13 @@ const CustomerProjectsTab = ({
   const [apiError, setApiError] = useState('')
   
   // Dynamic domains state - combines static DOMAIN_OPTIONS with custom domains from customers
-  const [availableDomains, setAvailableDomains] = useState([...DOMAIN_OPTIONS])
+  // Ensure non-"Others" options are alphabetically sorted and "Others" stays last
+  const initialNonOthers = DOMAIN_OPTIONS.filter(opt => opt.value !== 'Others').sort((a, b) => a.label.localeCompare(b.label))
+  const initialOthers = DOMAIN_OPTIONS.find(opt => opt.value === 'Others')
+  const [availableDomains, setAvailableDomains] = useState([
+    ...initialNonOthers,
+    ...(initialOthers ? [initialOthers] : [])
+  ])
 
   // Extract unique domains from customers and merge with static options
   useEffect(() => {
@@ -890,16 +896,21 @@ const CustomerProjectsTab = ({
       }
     })
     
-    // Combine static domains with custom domains (avoid duplicates)
-    const staticDomainValues = new Set(DOMAIN_OPTIONS.map(opt => opt.value.toLowerCase()))
+    // Build a unified, alphabetically sorted list for all non-"Others" options
+    const staticNonOthers = DOMAIN_OPTIONS.filter(opt => opt.value !== 'Others')
+    const othersOption = DOMAIN_OPTIONS.find(opt => opt.value === 'Others')
+    const staticDomainValues = new Set(staticNonOthers.map(opt => opt.value.toLowerCase()))
     const customDomainOptions = Array.from(customerDomains)
       .filter(domain => !staticDomainValues.has(domain.toLowerCase()))
       .map(domain => ({ value: domain, label: domain }))
-    
-    // Update available domains
+
+    const mergedNonOthers = [...staticNonOthers, ...customDomainOptions]
+      .sort((a, b) => a.label.localeCompare(b.label))
+
+    // Update available domains with Others always last
     setAvailableDomains([
-      ...DOMAIN_OPTIONS,
-      ...customDomainOptions.sort((a, b) => a.label.localeCompare(b.label))
+      ...mergedNonOthers,
+      ...(othersOption ? [othersOption] : [])
     ])
   }, [customers])
 
@@ -1027,22 +1038,24 @@ const CustomerProjectsTab = ({
     // If domain doesn't exist and it's not "Others", add it
     if (!domainExists && trimmedDomain !== 'Others') {
       const newDomainOption = { value: trimmedDomain, label: trimmedDomain }
-      
-      // Insert the new domain in alphabetical order (after static domains, before "Others")
-      const staticDomains = DOMAIN_OPTIONS.filter(opt => opt.value !== 'Others')
+
+      // Build a unified non-"Others" list from static + existing custom + new domain
       const othersOption = DOMAIN_OPTIONS.find(opt => opt.value === 'Others')
-      const existingCustomDomains = availableDomains.filter(opt => 
-        opt.value !== 'Others' && !DOMAIN_OPTIONS.some(staticOpt => staticOpt.value === opt.value)
+      const staticNonOthers = DOMAIN_OPTIONS.filter(opt => opt.value !== 'Others')
+      const existingCustomNonOthers = availableDomains.filter(opt => 
+        opt.value !== 'Others' && !DOMAIN_OPTIONS.some(staticOpt => staticOpt.value.toLowerCase() === opt.value.toLowerCase())
       )
-      
-      // Add new domain to custom domains and sort
-      const updatedCustomDomains = [...existingCustomDomains, newDomainOption]
+
+      const mergedNonOthers = [...staticNonOthers, ...existingCustomNonOthers, newDomainOption]
+        .reduce((acc, opt) => {
+          const exists = acc.some(o => o.value.toLowerCase() === opt.value.toLowerCase())
+          if (!exists) acc.push(opt)
+          return acc
+        }, [])
         .sort((a, b) => a.label.localeCompare(b.label))
-      
-      // Combine: static domains + custom domains + "Others"
+
       setAvailableDomains([
-        ...staticDomains,
-        ...updatedCustomDomains,
+        ...mergedNonOthers,
         ...(othersOption ? [othersOption] : [])
       ])
     }
@@ -1420,11 +1433,17 @@ const CustomerProjectsTab = ({
                 return (
                   <React.Fragment key={customer.id}>
                     {/* Customer Row */}
-                    <tr className="hover:bg-slate-50">
+                    <tr 
+                      className="hover:bg-slate-50 cursor-pointer"
+                      onClick={() => toggleCustomerExpansion(customer.id)}
+                    >
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
                           <button
-                            onClick={() => toggleCustomerExpansion(customer.id)}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              toggleCustomerExpansion(customer.id)
+                            }}
                             className="text-slate-400 hover:text-slate-600 transition-colors"
                             title={isExpanded ? "Collapse" : "Expand"}
                           >
@@ -1474,7 +1493,10 @@ const CustomerProjectsTab = ({
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                         <div className="flex items-center gap-2">
                           <button 
-                            onClick={() => handleEditCustomer(customer)}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleEditCustomer(customer)
+                            }}
                             disabled={!hasPermission('customer-project-edit')}
                             className={`${hasPermission('customer-project-edit') ? 'text-blue-600 hover:text-blue-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
                             title={hasPermission('customer-project-edit') ? "Edit Customer" : "Edit Customer (No Permission)"}
@@ -1484,7 +1506,10 @@ const CustomerProjectsTab = ({
                             </svg>
                           </button>
                           <button 
-                            onClick={() => handleDeleteCustomer(customer.id)}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleDeleteCustomer(customer.id)
+                            }}
                             disabled={isDeleting || !hasPermission('customer-project-delete')}
                             className={`${hasPermission('customer-project-delete') ? 'text-red-600 hover:text-red-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
                             title={hasPermission('customer-project-delete') ? "Delete Customer" : "Delete Customer (No Permission)"}

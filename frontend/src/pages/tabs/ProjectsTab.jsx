@@ -1564,7 +1564,8 @@ const ProjectsTab = memo(({
                 <>
                   <tr 
                     key={project.id} 
-                    className="hover:bg-slate-50"
+                    className="hover:bg-slate-50 cursor-pointer"
+                    onClick={() => toggleProjectAccordion(project.id)}
                     onContextMenu={(e) => handleRightClick(e, project)}
                   >
                     <td className="pl-6 pr-1 py-4">
@@ -1586,7 +1587,13 @@ const ProjectsTab = memo(({
                           </svg>
                         </button>
                         <div className="w-[250px] min-w-[250px]">
-                          <div className="text-sm font-medium text-slate-900 truncate">
+                          <div 
+                            className="text-sm font-medium text-blue-600 hover:text-blue-800 cursor-pointer truncate"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              navigate(`/project/${project.id}`)
+                            }}
+                          >
                             {project.name}
                           </div>
                           <div className="text-sm text-slate-500 break-words">

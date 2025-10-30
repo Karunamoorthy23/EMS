@@ -357,11 +357,17 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
             <tbody className="bg-white divide-y divide-slate-200">
               {filteredKRAs.map((kra) => (
                 <React.Fragment key={kra.id}>
-                  <tr className="hover:bg-slate-50 transition-colors">
+                  <tr 
+                    className="hover:bg-slate-50 transition-colors cursor-pointer"
+                    onClick={() => toggleExpand(kra.id)}
+                  >
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-2">
                         <button
-                          onClick={() => toggleExpand(kra.id)}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            toggleExpand(kra.id)
+                          }}
                           className="text-slate-400 hover:text-slate-600 transition-colors p-1"
                           title={expandedKRA === kra.id ? 'Collapse details' : 'Expand details'}
                         >

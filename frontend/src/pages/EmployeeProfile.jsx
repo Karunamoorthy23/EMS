@@ -605,6 +605,104 @@ const EmployeeProfile = () => {
     return <div className="flex gap-0.5">{stars}</div>
   }
 
+  // Extract numeric weight from a goal, supporting multiple possible field names
+  const getGoalWeight = (goal) => {
+    const possibleKeys = [
+      'weight',
+      'weightage',
+      'weightage_percentage',
+      'weightage_percent',
+      'goal_weight'
+    ]
+    for (const key of possibleKeys) {
+      if (goal && goal[key] !== undefined && goal[key] !== null) {
+        const raw = goal[key]
+        if (typeof raw === 'number') {
+          if (!Number.isNaN(raw)) return raw
+        } else if (typeof raw === 'string') {
+          // Extract first float from strings like "20%", "20.5 percent"
+          const match = raw.match(/\d+(?:\.\d+)?/)
+          if (match) {
+            const num = parseFloat(match[0])
+            if (!Number.isNaN(num)) return num
+          }
+        }
+      }
+    }
+    return null
+  }
+
+  // Get weight text for display, keeping any % if present
+  const getGoalWeightDisplay = (goal) => {
+    const keys = ['weight', 'weightage', 'weightage_percentage', 'weightage_percent', 'goal_weight']
+    for (const key of keys) {
+      const v = goal?.[key]
+      if (v !== undefined && v !== null && String(v).trim() !== '') {
+        const str = String(v).trim()
+        // If already contains % or non-numeric chars, return as is
+        if (/[^0-9.]/.test(str)) return str
+        // Otherwise append % by convention
+        return `${str}%`
+      }
+    }
+    const n = getGoalWeight(goal)
+    return n !== null ? `${n}%` : '-'
+  }
+
+  // Round to nearest 0.5
+  const roundToHalf = (value) => Math.round(value * 2) / 2
+
+  // Calculate weighted average rating for a KRA (completed goals only)
+  const calculateKraWeightedRating = (kraId, candidateGoals = null) => {
+    const base = candidateGoals || kraGoals[kraId] || []
+    const goalsForKra = base.filter(g =>
+      (g?.status || '').toLowerCase() === 'completed' &&
+      g?.rating !== undefined && g?.rating !== null &&
+      !Number.isNaN(Number(g.rating))
+    )
+
+    if (goalsForKra.length === 0) return null
+
+    let weightedSum = 0
+    let weightTotal = 0
+    goalsForKra.forEach(goal => {
+      let weight = getGoalWeight(goal)
+      const rating = Number(goal.rating)
+      // Fallback to equal weights when weight is missing or invalid
+      if (weight === null || Number.isNaN(weight)) weight = 1
+      if (!Number.isNaN(rating)) {
+        weightedSum += weight * rating
+        weightTotal += weight
+      }
+    })
+
+    if (weightTotal <= 0) return null
+    const avg = weightedSum / weightTotal
+    // Ensure within 0-5 and round to nearest 0.5 for display
+    return roundToHalf(Math.max(0, Math.min(5, avg)))
+  }
+
+  // Render fractional star rating (supports halves) e.g., 3.5
+  const renderFractionalStarRating = (rating) => {
+    const stars = []
+    for (let i = 0; i < 5; i++) {
+      const remainder = rating - i
+      const fillPercent = Math.max(0, Math.min(1, remainder)) * 100
+      stars.push(
+        <span key={i} className="relative inline-block w-4 h-4 align-middle">
+          <span className="absolute inset-0 text-gray-300">★</span>
+          <span
+            className="absolute inset-0 overflow-hidden text-yellow-400"
+            style={{ width: `${fillPercent}%` }}
+          >
+            ★
+          </span>
+        </span>
+      )
+    }
+    return <div className="flex items-center gap-1">{stars}</div>
+  }
+
   // Format timestamp
   const formatTimestamp = (timestamp) => {
     const date = new Date(timestamp)
@@ -1215,11 +1313,17 @@ const EmployeeProfile = () => {
                           
                           return (
                             <React.Fragment key={assignment.id}>
-                              <tr className="hover:bg-slate-50">
+                              <tr 
+                                className="hover:bg-slate-50 cursor-pointer"
+                                onClick={() => toggleKraExpansion(assignment.kra_id)}
+                              >
                                 <td className="px-4 py-4">
                                   <div className="flex items-center gap-2">
                                     <button
-                                      onClick={() => toggleKraExpansion(assignment.kra_id)}
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        toggleKraExpansion(assignment.kra_id)
+                                      }}
                                       className="text-slate-600 hover:text-slate-900 transition-all duration-200 flex items-center gap-1"
                                     >
                                       <svg 
@@ -1232,15 +1336,29 @@ const EmployeeProfile = () => {
                                       </svg>
                                     </button>
                                     <div>
-                                      
                                       <div className="text-xs text-slate-500">
                                         <span>{assignment.kra?.kra_name || assignment.kra_name}</span>
                                         <span>{assignment.kra?.description || assignment.description}</span>
                                         <span className="text-xs font-normal text-slate-500 ms-2">
                                           ({goals.length} {goals.length === 1 ? 'goal' : 'goals'})
                                         </span>
-                                      
                                       </div>
+                                      {(() => {
+                                        const kraWeighted = calculateKraWeightedRating(kraId, goals)
+                                        if (kraWeighted === null) {
+                                          return (
+                                            <div className="mt-1 text-[11px] text-slate-400">
+                                              No completed rated goals
+                                            </div>
+                                          )
+                                        }
+                                        return (
+                                          <div className="flex items-center gap-2 mt-1">
+                                            {renderFractionalStarRating(kraWeighted)}
+                                            <span className="text-[11px] text-slate-600">({kraWeighted}/5)</span>
+                                          </div>
+                                        )
+                                      })()}
                                     </div>
                                   </div>
                                 </td>
@@ -1262,6 +1380,7 @@ const EmployeeProfile = () => {
                                                 <th className="px-3 py-2 text-left font-semibold text-slate-700">Start Date</th>
                                                 <th className="px-3 py-2 text-left font-semibold text-slate-700">End Date</th>
                                                 <th className="px-3 py-2 text-left font-semibold text-slate-700">Status</th>
+                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Weightage</th>
                                                 <th className="px-3 py-2 text-left font-semibold text-slate-700">Rating</th>
                                                 <th className="px-3 py-2 text-left font-semibold text-slate-700">Rated By</th>
                                               </tr>
@@ -1297,6 +1416,7 @@ const EmployeeProfile = () => {
                                                         {goal.status || 'N/A'}
                                                       </span>
                                                     </td>
+                                                    <td className="px-3 py-3 text-slate-600">{getGoalWeightDisplay(goal)}</td>
                                                     <td className="px-3 py-3">
                                                       {goal.rating ? (
                                                         <div className="flex items-center gap-1">
