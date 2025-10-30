@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import Header from '../components/Header.jsx'
+import SearchableDropdown from '../components/SearchableDropdown.jsx'
 
 const EditEmployee = () => {
   const { id } = useParams()
@@ -414,55 +415,40 @@ const EditEmployee = () => {
                   <label className="block text-sm font-semibold text-slate-700 mb-2">
                     Department <span className="text-red-500">*</span>
                   </label>
-                  <select 
-                    name="department"
+                  <SearchableDropdown
+                    options={departments.map(dept => ({ value: dept, label: dept }))}
                     value={formData.department}
-                    onChange={handleInputChange}
-                    className={`select-field ${errors.department ? 'border-red-300 focus:ring-red-500' : ''}`}
-                  >
-                    <option value="">Select Department</option>
-                    {departments.map(dept => (
-                      <option key={dept} value={dept}>{dept}</option>
-                    ))}
-                  </select>
+                    onChange={(value) => handleInputChange({ target: { name: 'department', value } })}
+                    placeholder="Search department..."
+                    className={`${errors.department ? 'border-red-300' : ''}`}
+                  />
                   {errors.department && <p className="text-red-500 text-xs mt-1">{errors.department}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-2">Manager</label>
-                  <select 
-                    name="manager"
-                    value={formData.manager}
-                    onChange={handleInputChange}
-                    className="select-field"
-                  >
-                    <option value="">Select Manager</option>
-                    {managers.map(manager => {
+                  <SearchableDropdown
+                    options={managers.map(manager => {
                       const firstName = manager.firstName || manager.first_name || ''
                       const lastName = manager.lastName || manager.last_name || ''
                       const fullName = `${firstName} ${lastName}`.trim()
-                      return (
-                        <option key={manager.id} value={fullName}>
-                          {fullName}
-                        </option>
-                      )
+                      return { value: fullName, label: fullName }
                     })}
-                  </select>
+                    value={formData.manager}
+                    onChange={(value) => handleInputChange({ target: { name: 'manager', value } })}
+                    placeholder="Search manager..."
+                  />
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-2">
                     Location <span className="text-red-500">*</span>
                   </label>
-                  <select 
-                    name="location"
+                  <SearchableDropdown
+                    options={locations.map(location => ({ value: location, label: location }))}
                     value={formData.location}
-                    onChange={handleInputChange}
-                    className={`select-field ${errors.location ? 'border-red-300 focus:ring-red-500' : ''}`}
-                  >
-                    <option value="">Select Location</option>
-                    {locations.map(location => (
-                      <option key={location} value={location}>{location}</option>
-                    ))}
-                  </select>
+                    onChange={(value) => handleInputChange({ target: { name: 'location', value } })}
+                    placeholder="Search location..."
+                    className={`${errors.location ? 'border-red-300' : ''}`}
+                  />
                   {errors.location && <p className="text-red-500 text-xs mt-1">{errors.location}</p>}
                 </div>
                 <div>

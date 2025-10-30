@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import Header from '../components/Header.jsx'
+import SearchableDropdown from '../components/SearchableDropdown.jsx'
 
 const CreateEmployee = () => {
   const navigate = useNavigate()
@@ -342,60 +343,42 @@ const CreateEmployee = () => {
               <label className="block text-sm font-semibold text-slate-700 mb-2">
                 Department <span className="text-red-500">*</span>
               </label>
-              <select 
-                name="department"
+              <SearchableDropdown
+                options={departments.map(dept => ({ value: dept, label: dept }))}
                 value={formData.department}
-                onChange={handleInputChange}
-                className={`select-field ${errors.department ? 'border-red-300 focus:ring-red-500' : ''}`}
-              >
-                <option value="">Select Department</option>
-                {departments.map(dept => (
-                  <option key={dept} value={dept}>{dept}</option>
-                ))}
-                <option value="other">Other</option>
-              </select>
+                onChange={(value) => handleInputChange({ target: { name: 'department', value } })}
+                placeholder="Search department..."
+                className={`${errors.department ? 'border-red-300' : ''}`}
+              />
               {errors.department && <p className="text-red-500 text-xs mt-1">{errors.department}</p>}
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">
                 Location <span className="text-red-500">*</span>
               </label>
-              <select 
-                name="location"
+              <SearchableDropdown
+                options={[...locations, 'Remote'].map(location => ({ value: location, label: location }))}
                 value={formData.location}
-                onChange={handleInputChange}
-                className={`select-field ${errors.location ? 'border-red-300 focus:ring-red-500' : ''}`}
-              >
-                <option value="">Select Location</option>
-                {locations.map(location => (
-                  <option key={location} value={location}>{location}</option>
-                ))}
-                <option value="Remote">Remote</option>
-              </select>
+                onChange={(value) => handleInputChange({ target: { name: 'location', value } })}
+                placeholder="Search location..."
+                className={`${errors.location ? 'border-red-300' : ''}`}
+              />
               {errors.location && <p className="text-red-500 text-xs mt-1">{errors.location}</p>}
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">Manager</label>
-              <select 
-                name="manager"
+              <SearchableDropdown
+                options={managers.map(manager => ({ value: manager.name, label: `${manager.name} - ${manager.title}` }))}
                 value={formData.managerName}
-                onChange={(e) => {
-                  const selectedManager = managers.find(m => m.name === e.target.value)
+                onChange={(value) => {
                   setFormData(prev => ({
                     ...prev,
-                    manager: e.target.value,
-                    managerName: e.target.value
+                    manager: value,
+                    managerName: value
                   }))
                 }}
-                className="select-field"
-              >
-                <option value="">Select Manager</option>
-                {managers.map(manager => (
-                  <option key={manager.id} value={manager.name}>
-                    {manager.name} - {manager.title}
-                  </option>
-                ))}
-              </select>
+                placeholder="Search manager..."
+              />
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">Employment Type</label>
