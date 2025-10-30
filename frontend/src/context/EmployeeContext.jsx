@@ -351,91 +351,79 @@ export const EmployeeProvider = ({ children }) => {
       }
 
       // Apply filters
-      if (filters.department) {
+      if (filters.department && filters.department.length > 0) {
         filtered = filtered.filter(emp => {
           try {
-            return emp.department && emp.department === filters.department
+            return emp.department && filters.department.includes(emp.department)
           } catch (error) {
             console.warn('Error filtering by department:', emp, error)
             return false
           }
         })
       }
-      if (filters.location) {
+      if (filters.location && filters.location.length > 0) {
         filtered = filtered.filter(emp => {
           try {
             const location = emp.city || emp.location
-            return location && location === filters.location
+            return location && filters.location.includes(location)
           } catch (error) {
             console.warn('Error filtering by location:', emp, error)
             return false
           }
         })
       }
-      if (filters.role) {
+      if (filters.role && filters.role.length > 0) {
         filtered = filtered.filter(emp => {
           try {
             const designation = emp.designation || emp.title
-            return designation && designation.includes(filters.role)
+            return designation && filters.role.some(role => designation.includes(role))
           } catch (error) {
             console.warn('Error filtering by role:', emp, error)
             return false
           }
         })
       }
-      if (filters.status) {
+      if (filters.status && filters.status.length > 0) {
         filtered = filtered.filter(emp => {
           try {
             const status = emp.employee_status || emp.status || 'Active'
-            return status === filters.status
+            return filters.status.includes(status)
           } catch (error) {
             console.warn('Error filtering by status:', emp, error)
             return false
           }
         })
       }
-      if (filters.experience) {
+      if (filters.experience && filters.experience.length > 0) {
         filtered = filtered.filter(emp => {
           try {
             const experience = emp.total_experience || emp.experience || 0
             // Convert experience to years if it's a string
             let experienceYears = 0
-            // if (typeof experience === 'string') {
-            //   // Extract number from string like "5 years" or "12 months"
-            //   const match = experience.match(/(\d+(\.\d+)?)\s*(year|month|yr|mo)/i)
-            //   if (match) {
-            //     const value = parseFloat(match[1])
-            //     const unit = match[3].toLowerCase()
-            //     experienceYears = unit.startsWith('month') || unit.startsWith('mo') ? value / 12 : value
-            //   } else {
-            //     // Try to parse as a number
-            //     experienceYears = parseFloat(experience) || 0
-            //   }
-            // } else {
-              // Handle numeric format
-              const value = Number(experience)
-              if (!isNaN(value)) {
-                // If value is less than 1.0, treat as months (multiply by 100)
-                experienceYears = value < 1.0 ? (value * 100) / 12 : value
-              // }
+            // Handle numeric format
+            const value = Number(experience)
+            if (!isNaN(value)) {
+              // If value is less than 1.0, treat as months (multiply by 100)
+              experienceYears = value < 1.0 ? (value * 100) / 12 : value
             }
             
-            // Apply range filter
-            const range = filters.experience
-            if (range === '0-1') {
-              return experienceYears >= 0 && experienceYears < 1
-            } else if (range === '1-3') {
-              return experienceYears >= 1 && experienceYears < 3
-            } else if (range === '3-5') {
-              return experienceYears >= 3 && experienceYears < 5
-            } else if (range === '5-8') {
-              return experienceYears >= 5 && experienceYears < 8
-            } else if (range === '8-10') {
-              return experienceYears >= 8 && experienceYears < 10
-            } else if (range === '10+') {
-              return experienceYears >= 10
-            }
-            return true
+            // Apply range filter - check if any selected range matches
+            return filters.experience.some(range => {
+              if (range === '0-1') {
+                return experienceYears >= 0 && experienceYears < 1
+              } else if (range === '1-3') {
+                return experienceYears >= 1 && experienceYears < 3
+              } else if (range === '3-5') {
+                return experienceYears >= 3 && experienceYears < 5
+              } else if (range === '5-8') {
+                return experienceYears >= 5 && experienceYears < 8
+              } else if (range === '8-10') {
+                return experienceYears >= 8 && experienceYears < 10
+              } else if (range === '10+') {
+                return experienceYears >= 10
+              }
+              return false
+            })
           } catch (error) {
             console.warn('Error filtering by experience:', emp, error)
             return false

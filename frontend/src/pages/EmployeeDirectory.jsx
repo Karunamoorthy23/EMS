@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react'
+import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
@@ -7,6 +7,250 @@ import BulkImport from '../components/BulkImport.jsx'
 import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+
+// Custom scrollbar styles for MultiSelect dropdowns
+const scrollbarStyles = `
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: #f1f5f9;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 3px;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+  }
+`
+
+// Multi-Select Component
+const MultiSelect = ({
+  label,
+  options,
+  selectedValues,
+  onSelectionChange,
+  placeholder = "Select options...",
+  searchPlaceholder = "Filter options...",
+  getEmployeeCount = null
+}) => {
+  const [isOpen, setIsOpen] = useState(false)
+  const [searchTerm, setSearchTerm] = useState('')
+  const dropdownRef = useRef(null)
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsOpen(false)
+        setSearchTerm('')
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  // Filter options based on search term
+  const filteredOptions = options.filter(option =>
+    option.label.toLowerCase().includes(searchTerm.toLowerCase())
+  )
+
+  // Handle option selection
+  const handleOptionToggle = (value) => {
+    const currentValues = selectedValues || []
+    const newSelection = currentValues.includes(value)
+      ? currentValues.filter(v => v !== value)
+      : [...currentValues, value]
+    
+    // Ensure no duplicates
+    const uniqueSelection = [...new Set(newSelection)]
+    onSelectionChange(uniqueSelection)
+  }
+
+  // Handle select all
+  const handleSelectAll = () => {
+    const currentValues = selectedValues || []
+    const filteredValues = filteredOptions.map(opt => opt.value)
+    const allFilteredSelected = filteredValues.every(value => currentValues.includes(value))
+    
+    if (allFilteredSelected) {
+      // Deselect all filtered options
+      onSelectionChange(currentValues.filter(v => !filteredValues.includes(v)))
+    } else {
+      // Select all filtered options
+      const newSelection = [...new Set([...currentValues, ...filteredValues])]
+      onSelectionChange(newSelection)
+    }
+  }
+
+  // Get display text for selected values
+  const getDisplayText = () => {
+    const currentValues = selectedValues || []
+    if (currentValues.length === 0) return placeholder
+    if (currentValues.length === 1) {
+      const option = options.find(opt => opt.value === currentValues[0])
+      if (!option) return placeholder
+      
+      // If we have employee count function, show count
+      if (getEmployeeCount) {
+        const count = getEmployeeCount(option.value)
+        return `${option.label} (${count})`
+      }
+      return option.label
+    }
+    return `${currentValues.length} selected`
+  }
+
+  // Check if all filtered options are selected
+  const currentValues = selectedValues || []
+  const allFilteredSelected = filteredOptions.length > 0 && 
+    filteredOptions.every(opt => currentValues.includes(opt.value))
+
+  return (
+    <div className="relative" ref={dropdownRef}>
+      <label className="block text-sm font-medium text-slate-700 mb-2">{label}</label>
+      
+      {/* Trigger Button */}
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white text-left flex items-center justify-between"
+      >
+        <span className="text-slate-900">
+          {getDisplayText()}
+        </span>
+        <svg 
+          className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
+          fill="none" 
+          stroke="currentColor" 
+          viewBox="0 0 24 24"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+        </svg>
+      </button>
+
+      {/* Selected Tags */}
+      {currentValues.length > 0 && (
+        <div className="flex flex-wrap gap-1 mt-2">
+          {currentValues.map((value, index) => {
+            const option = options.find(opt => opt.value === value)
+            if (!option) return null
+            
+            // Get employee count if function is provided
+            const employeeCount = getEmployeeCount ? getEmployeeCount(value) : null
+            const displayText = employeeCount !== null ? `${option.label} (${employeeCount})` : option.label
+            
+            return (
+              <span
+                key={typeof value === 'object' && value !== null 
+                  ? `${option.label}-${index}` 
+                  : value}
+                className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-md"
+              >
+                {displayText}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleOptionToggle(value)
+                  }}
+                  className="text-blue-600 hover:text-blue-800"
+                >
+                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                </button>
+              </span>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Dropdown */}
+      {isOpen && (
+        <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-66 overflow-hidden">
+          {/* Search Input */}
+          <div className="p-3 border-b border-slate-200">
+            <div className="relative">
+              <input
+                type="text"
+                placeholder={searchPlaceholder}
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full px-3 py-2 pl-8 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                onClick={(e) => e.stopPropagation()}
+              />
+              <svg className="absolute left-2 top-2.5 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+              </svg>
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2 top-2.5 w-4 h-4 text-gray-400 hover:text-gray-600"
+                >
+                  <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Select All Option */}
+          {filteredOptions.length > 0 && (
+            <div className="p-2 border-b border-slate-200">
+              <label className="flex items-center gap-2 px-2 py-1 hover:bg-gray-50 rounded cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allFilteredSelected}
+                  onChange={handleSelectAll}
+                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span className="text-sm font-medium text-slate-900">
+                  {allFilteredSelected ? 'Deselect All' : 'Select All'}
+                </span>
+              </label>
+            </div>
+          )}
+
+          {/* Options List */}
+          <div className="max-h-48 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 hover:scrollbar-thumb-gray-400">
+            {filteredOptions.length === 0 ? (
+              <div className="px-3 py-2 text-sm text-gray-500">No options found</div>
+            ) : (
+              filteredOptions.map((option, index) => (
+                <label
+                  key={typeof option.value === 'object' && option.value !== null 
+                    ? `${option.label}-${index}` 
+                    : option.value}
+                  className="flex items-center gap-2 px-3 py-2 hover:bg-gray-50 cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={currentValues.includes(option.value)}
+                    onChange={() => handleOptionToggle(option.value)}
+                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span className="text-sm text-slate-900">{option.label}</span>
+                </label>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 const EmployeeDirectory = ({
   embedded = false,
@@ -21,12 +265,14 @@ const EmployeeDirectory = ({
   const location = useLocation()
   const [searchTerm, setSearchTerm] = useState('')
   const [filters, setFilters] = useState({
-    department: '',
-    location: '',
-    role: '',
-    project: '',
-    status: 'Active',
-    experience: ''
+    department: [],
+    location: [],
+    role: [],
+    project: [],
+    status: ['Active'],
+    experience: [],
+    skills: [],
+    rates: []
   })
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
   const [showFilters, setShowFilters] = useState(false)
@@ -205,8 +451,8 @@ const EmployeeDirectory = ({
 
   // Count active filters (excluding status when it's set to default 'Active')
   const activeFiltersCount = Object.entries(filters).filter(([key, value]) => {
-    if (key === 'status') return value !== '' && value !== 'Active'
-    return value !== ''
+    if (key === 'status') return Array.isArray(value) && value.length > 0 && !(value.length === 1 && value.includes('Active'))
+    return Array.isArray(value) ? value.length > 0 : value !== ''
   }).length
 
   // Filter and sort employees
@@ -223,10 +469,10 @@ const EmployeeDirectory = ({
       let filtered = aiFilteredEmployees || searchEmployees(searchTerm, filters) || []
 
       // Apply project filter if specified (only if not using AI filters).
-      if (!aiFilteredEmployees && filters.project && projects && weeklyAllocations) {
-        const projectId = parseInt(filters.project)
+      if (!aiFilteredEmployees && filters.project && filters.project.length > 0 && projects && weeklyAllocations) {
+        const projectIds = filters.project.map(id => parseInt(id))
         const projectAllocations = weeklyAllocations.filter(alloc =>
-          alloc.project_id === projectId && alloc.status === 'Active'
+          projectIds.includes(alloc.project_id) && alloc.status === 'Active'
         )
         const employeeIdsInProject = new Set(projectAllocations.map(alloc => alloc.employee_id))
 
@@ -428,12 +674,14 @@ const EmployeeDirectory = ({
   const clearFilters = () => {
     setSearchTerm('')
     setFilters({
-      department: '',
-      location: '',
-      role: '',
-      project: '',
-      status: 'Active',
-      experience: ''
+      department: [],
+      location: [],
+      role: [],
+      project: [],
+      status: ['Active'],
+      experience: [],
+      skills: [],
+      rates: []
     })
     setSortConfig({ key: null, direction: 'asc' })
     setShowAIFilter(false)
@@ -498,7 +746,10 @@ const EmployeeDirectory = ({
   console.log("filteredAndSortedEmployees", filteredAndSortedEmployees)
 
   const removeFilter = (filterKey) => {
-    setFilters(prev => ({ ...prev, [filterKey]: '' }))
+    setFilters(prev => ({ 
+      ...prev, 
+      [filterKey]: filterKey === 'status' ? ['Active'] : [] 
+    }))
   }
 
   // Handle row click to open employee modal
@@ -751,6 +1002,8 @@ const EmployeeDirectory = ({
 
   return (
     <div className={embedded ? "" : "min-h-screen bg-slate-100 font-sans"}>
+      {/* Inject scrollbar styles */}
+      <style>{scrollbarStyles}</style>
       {!embedded && <Header />}
 
       {/* Show loader while permissions are being fetched */}
@@ -984,114 +1237,96 @@ const EmployeeDirectory = ({
 
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                       {/* Department Filter */}
-                      <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-2">Department</label>
-                        <select
-                          value={filters.department}
-                          onChange={(e) => setFilters({ ...filters, department: e.target.value })}
-                          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        >
-                          <option value="">All Departments</option>
-                          {uniqueDepartments.map(dept => (
-                            <option key={dept} value={dept}>{dept}</option>
-                          ))}
-                        </select>
-                      </div>
+                      <MultiSelect
+                        label="Department"
+                        options={uniqueDepartments.map(dept => ({ value: dept, label: dept }))}
+                        selectedValues={filters.department}
+                        onSelectionChange={(values) => setFilters({ ...filters, department: values })}
+                        placeholder="All Departments"
+                        searchPlaceholder="Filter departments..."
+                      />
 
                       {/* Location Filter */}
-                      <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-2">Location</label>
-                        <select
-                          value={filters.location}
-                          onChange={(e) => setFilters({ ...filters, location: e.target.value })}
-                          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        >
-                          <option value="">All Locations</option>
-                          {uniqueLocations.map(location => (
-                            <option key={location} value={location}>{location}</option>
-                          ))}
-                        </select>
-                      </div>
+                      <MultiSelect
+                        label="Location"
+                        options={uniqueLocations.map(location => ({ value: location, label: location }))}
+                        selectedValues={filters.location}
+                        onSelectionChange={(values) => setFilters({ ...filters, location: values })}
+                        placeholder="All Locations"
+                        searchPlaceholder="Filter locations..."
+                      />
 
                       {/* Role Filter */}
-                      <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-2">Role</label>
-                        <select
-                          value={filters.role}
-                          onChange={(e) => setFilters({ ...filters, role: e.target.value })}
-                          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        >
-                          <option value="">All Roles</option>
-                          {uniqueRoles.map(role => (
-                            <option key={role} value={role}>{role}</option>
-                          ))}
-                        </select>
-                      </div>
+                      <MultiSelect
+                        label="Role"
+                        options={uniqueRoles.map(role => ({ value: role, label: role }))}
+                        selectedValues={filters.role}
+                        onSelectionChange={(values) => setFilters({ ...filters, role: values })}
+                        placeholder="All Roles"
+                        searchPlaceholder="Filter roles..."
+                      />
 
                       {/* Status Filter */}
-                      <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-2">Status</label>
-                        <select
-                          value={filters.status}
-                          onChange={(e) => setFilters({ ...filters, status: e.target.value })}
-                          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        >
-                          <option value="">All Status</option>
-                          <option value="Active">Active</option>
-                          <option value="Inactive">Inactive</option>
-                          <option value="Resigned">Resigned</option>
-                          <option value="Terminated">Terminated</option>
-                        </select>
-                      </div>
+                      <MultiSelect
+                        label="Status"
+                        options={[
+                          { value: 'Active', label: 'Active' },
+                          { value: 'Inactive', label: 'Inactive' },
+                          { value: 'Resigned', label: 'Resigned' },
+                          { value: 'Terminated', label: 'Terminated' }
+                        ]}
+                        selectedValues={filters.status}
+                        onSelectionChange={(values) => setFilters({ ...filters, status: values })}
+                        placeholder="All Status"
+                        searchPlaceholder="Filter status..."
+                      />
 
                       {/* Experience Filter */}
-                      <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-2">Experience</label>
-                        <select
-                          value={filters.experience}
-                          onChange={(e) => setFilters({ ...filters, experience: e.target.value })}
-                          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        >
-                          <option value="">All Experience</option>
-                          <option value="0-1">0-1 years</option>
-                          <option value="1-3">1-3 years</option>
-                          <option value="3-5">3-5 years</option>
-                          <option value="5-8">5-8 years</option>
-                          <option value="8-10">8-10 years</option>
-                          <option value="10+">10+ years</option>
-                        </select>
-                      </div>
+                      <MultiSelect
+                        label="Experience"
+                        options={[
+                          { value: '0-1', label: '0-1 years' },
+                          { value: '1-3', label: '1-3 years' },
+                          { value: '3-5', label: '3-5 years' },
+                          { value: '5-8', label: '5-8 years' },
+                          { value: '8-10', label: '8-10 years' },
+                          { value: '10+', label: '10+ years' }
+                        ]}
+                        selectedValues={filters.experience}
+                        onSelectionChange={(values) => setFilters({ ...filters, experience: values })}
+                        placeholder="All Experience"
+                        searchPlaceholder="Filter experience..."
+                      />
 
                       {/* All Skills Filter */}
-                      <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-2">All Skills</label>
-                        <select className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                          <option value="">All Skills</option>
-                        </select>
-                      </div>
+                      <MultiSelect
+                        label="All Skills"
+                        options={[]} // Will be populated when skills data is available
+                        selectedValues={filters.skills}
+                        onSelectionChange={(values) => setFilters({ ...filters, skills: values })}
+                        placeholder="All Skills"
+                        searchPlaceholder="Filter skills..."
+                      />
 
                       {/* All Projects Filter */}
-                      <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-2">All Projects</label>
-                        <select
-                          value={filters.project}
-                          onChange={(e) => setFilters({ ...filters, project: e.target.value })}
-                          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        >
-                          <option value="">All Projects</option>
-                          {projects.map(project => (
-                            <option key={project.id} value={project.id}>{project.name}</option>
-                          ))}
-                        </select>
-                      </div>
+                      <MultiSelect
+                        label="All Projects"
+                        options={projects.map(project => ({ value: project.id.toString(), label: project.name }))}
+                        selectedValues={filters.project}
+                        onSelectionChange={(values) => setFilters({ ...filters, project: values })}
+                        placeholder="All Projects"
+                        searchPlaceholder="Filter projects..."
+                      />
 
                       {/* All Rates Filter */}
-                      <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-2">All Rates</label>
-                        <select className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                          <option value="">All Rates</option>
-                        </select>
-                      </div>
+                      <MultiSelect
+                        label="All Rates"
+                        options={[]} // Will be populated when rates data is available
+                        selectedValues={filters.rates}
+                        onSelectionChange={(values) => setFilters({ ...filters, rates: values })}
+                        placeholder="All Rates"
+                        searchPlaceholder="Filter rates..."
+                      />
                     </div>
 
                     {/* Filter Actions */}
@@ -1100,7 +1335,7 @@ const EmployeeDirectory = ({
                         onClick={clearFilters}
                         className="px-3 py-2 text-sm text-slate-600 hover:text-slate-800 font-medium transition-colors"
                       >
-                        Clear All
+                        Clear all filters
                       </button>
                       <button
                         onClick={() => setShowFilters(false)}

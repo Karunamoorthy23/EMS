@@ -317,7 +317,7 @@ const MultiSelect = ({
 
       {/* Dropdown */}
       {isOpen && (
-        <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-64 overflow-hidden">
+        <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-66 overflow-hidden">
           {/* Search Input */}
           <div className="p-3 border-b border-slate-200">
             <div className="relative">
@@ -4228,7 +4228,7 @@ const Skills = () => {
 
                     {/* Dropdown Panel */}
                     {showEmployeeDropdown && (
-                      <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-64 overflow-hidden">
+                      <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-66 overflow-hidden">
                         {/* Search Bar */}
                         <div className="p-3 border-b border-slate-200">
                           <div className="relative">
@@ -4352,7 +4352,7 @@ const Skills = () => {
 
                     {/* Dropdown Panel */}
                     {showSkillDropdown && (
-                      <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-64 overflow-hidden">
+                      <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-66 overflow-hidden">
                         {/* Search Bar */}
                         <div className="p-3 border-b border-slate-200">
                           <div className="relative">
@@ -4674,7 +4674,7 @@ const Skills = () => {
 
                     {/* Dropdown Panel */}
                     {showMultiAllocEmployeeDropdown && (
-                      <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-64 overflow-hidden">
+                      <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-66 overflow-hidden">
                         {/* Search Bar */}
                         <div className="p-3 border-b border-slate-200">
                           <div className="relative">
@@ -4771,7 +4771,7 @@ const Skills = () => {
 
                     {/* Dropdown Panel */}
                     {showMultiAllocCertificateDropdown && (
-                      <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-64 overflow-hidden">
+                      <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-66 overflow-hidden">
                         {/* Search Bar */}
                         <div className="p-3 border-b border-slate-200">
                           <div className="relative">
