@@ -2,12 +2,12 @@ import React, { useState, useRef, useEffect } from "react";
 import { getApiBaseUrl, TOKEN } from "../utils/constants";
 import { getCookie } from "../utils/helpers";
 
-const AIFilterChatbot = ({ onClose, onApplyFilters }) => {
+const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage }) => {
   const [messages, setMessages] = useState([
     {
       id: 1,
       type: "ai",
-      content: "Hello! How can I help you filter the employee list today?",
+      content: defaultMessage,
       timestamp: new Date(),
     },
   ]);
@@ -62,7 +62,7 @@ const AIFilterChatbot = ({ onClose, onApplyFilters }) => {
       const token = getCookie(TOKEN);
 
       const response = await fetch(
-        `${getApiBaseUrl()}/api/employees/ai-employee-filter`,
+        `${getApiBaseUrl()}/api/ai/filter`,
         {
           // Call AI filter API
           method: "POST",
@@ -73,6 +73,7 @@ const AIFilterChatbot = ({ onClose, onApplyFilters }) => {
           body: JSON.stringify({
             query: userMessage,
             history: conversationHistory,
+            tableName
           }),
         }
       );
@@ -169,7 +170,7 @@ const AIFilterChatbot = ({ onClose, onApplyFilters }) => {
       {
         id: 1,
         type: "ai",
-        content: "Hello! How can I help you filter the employee list today?",
+        content: defaultMessage,
         timestamp: new Date(),
       },
     ]);

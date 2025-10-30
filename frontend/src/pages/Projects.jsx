@@ -14,6 +14,7 @@ import SixWeekForecastTab from './tabs/SixWeekForecastTab.jsx'
 import AllocationAnalysisTab from './tabs/AllocationAnalysisTab.jsx'
 import OverallUtilizationTab from './tabs/OverallUtilizationTab.jsx'
 import CustomerProjectsTab from './tabs/CustomerProjectsTab.jsx'
+import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
 
 // CSS for animations
 const animationStyles = `
@@ -803,6 +804,7 @@ const Projects = () => {
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [showFilters, setShowFilters] = useState(false)
+    const [showAIFilter, setShowAIFilter] = useState(false)
   const [savedFiltersRefreshTrigger, setSavedFiltersRefreshTrigger] = useState(0)
   
   // State for utilization timeline view
@@ -898,6 +900,7 @@ const Projects = () => {
   const [employees, setEmployees] = useState([])
   const [customers, setCustomers] = useState([])
   const [weeklyAllocations, setWeeklyAllocations] = useState([])
+  const [aiData, setAiData] = useState([]);
 
   // Helper function to check if allocation overlaps with selected weeks
   const isAllocationInSelectedWeeks = (allocation, selectedWeeks) => {
@@ -1085,6 +1088,7 @@ const Projects = () => {
       setLoading(true)
       setError(null)
       setForecastError(null)
+      setAiData([]);
       
       const baseUrl = getApiBaseUrl()
       
@@ -1280,10 +1284,51 @@ const Projects = () => {
     }]
   }, [])
 
+    const handleAIFilterApply = async (aiFilters) => {
+      console.log('Applying AI filters:', aiFilters)
+  
+      // If no filters, clear AI filtered results
+      if (!aiFilters || aiFilters.length === 0) {
+        return
+      }
+  
+      try {
+        // Fetch filtered employees from backend
+        const token = getCookie(TOKEN)
+        if (!token) {
+          console.error('No authentication token found')
+          setAiFilterLoading(false)
+          return
+        }
+  
+        const response = await fetch(`${getApiBaseUrl()}/api/ai/filter-apply`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ filters: aiFilters, tableName: "projects" })
+        })
+  
+        if (response.ok) {
+          const data = await response.json()
+          setAiData(data.data)
+          console.log('Filtered data received:', data)
+        } else {
+          console.error('Error applying filters:', response.statusText)
+          throw new Error('Failed to apply filters')
+        }
+      } catch (error) {
+        console.error('Error fetching filtered employees:', error)
+        throw error // Re-throw to let AIFilterChatbot handle the error message
+      } finally {
+      }
+    }
+
   // Memoize common props to prevent unnecessary re-renders
   const commonProps = useMemo(() => ({
     // Data (read-only for child components)
-    projects,
+    projects : (showAIFilter && aiData.length > 0)  ? aiData : projects,
     employees,
     customers,
     weeklyAllocations,
@@ -1324,13 +1369,8 @@ const Projects = () => {
     
     // Functions
     isAuthenticated,
-    fetchProjects: fetchAllData // Use the main data fetcher
-  }), [
-    projects, employees, customers, weeklyAllocations, searchTerm, statusFilter, expandedProjects,
-    showFilters, filters, showCreateModal, editingProject, selectedProject, newProject,
-    projectTeamMembers, loading, error, forecastLoading, forecastError, expandedDepartments,
-    editingAllocation, isAuthenticated, fetchAllData
-  ])
+    fetchProjects: fetchAllData, // Use the main data fetcher
+  }), [projects, employees, customers, weeklyAllocations, searchTerm, statusFilter, expandedProjects, showFilters, filters, showCreateModal, editingProject, selectedProject, newProject, projectTeamMembers, loading, error, forecastLoading, forecastError, expandedDepartments, editingAllocation, isAuthenticated, fetchAllData, aiData, showAIFilter])
 
   // Render all tabs but only show the active one to prevent flickering
   const renderTabContent = () => {
@@ -1610,8 +1650,29 @@ const Projects = () => {
                     className="flex-1 outline-none text-sm"
                   />
                 </div>
+                                  {
+                  (currentView === 'projects' && !showFilters) ? <button
+                      onClick={() => {
+                        setShowAIFilter(!showAIFilter)
+                        if (showAIFilter) {
+                          setShowFilters(false) // Hide regular filters when AI filter is shown
+                        }
+                      }}
+                      className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${showAIFilter
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        }`}
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                      </svg>
+                      AI Filter
+                    </button> : null
+                  }
                 
                 {/* Filter Button */}
+                {
+                  !showAIFilter &&
                   <button
                     onClick={() => setShowFilters(!showFilters)}
                     className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
@@ -1639,6 +1700,7 @@ const Projects = () => {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
                     </svg>
                   </button>
+                }
 
                 {/* Custom Filters Pills - Only show for utilization view */}
                 {currentView === 'utilization' && (
@@ -2576,6 +2638,14 @@ const Projects = () => {
           {/* Tab Content */}
           <div className="tab-content">
             {renderTabContent()}
+            {showAIFilter ? (
+        <AIFilterChatbot
+          onClose={() => setShowAIFilter(false)}
+          onApplyFilters={handleAIFilterApply}
+          tableName="projects"
+          defaultMessage={ "Hello! How can I help you filter the project list today?"}
+        />
+      ) : null}
           </div>
                 </div>
                 )}
