@@ -3,6 +3,9 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import Header from '../components/Header.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
+import ImportSelectionModal from '../components/ImportSelectionModal.jsx'
+import CertificateBulkImport from '../components/CertificateBulkImport.jsx'
+import SkillsBulkImport from '../components/SkillsBulkImport.jsx'
 import apiClient, { uploadFile } from '../utils/auth.js'
 
 // CSS for animations
@@ -615,6 +618,11 @@ const Skills = () => {
     start_date: '',
     expiry_date: ''
   })
+  
+  // Import modal states
+  const [showImportSelectionModal, setShowImportSelectionModal] = useState(false)
+  const [showCertificateBulkImport, setShowCertificateBulkImport] = useState(false)
+  const [showSkillsBulkImport, setShowSkillsBulkImport] = useState(false)
   
 
   // Fetch parent categories dynamically
@@ -2885,7 +2893,10 @@ const Skills = () => {
                 )}
               
                 {hasPermission('matrix-import') && (
-                <button className="px-3 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-all duration-200 flex items-center gap-2">
+                <button 
+                  onClick={() => setShowImportSelectionModal(true)}
+                  className="px-3 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-all duration-200 flex items-center gap-2"
+                >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10"/>
                     </svg>
@@ -4965,6 +4976,55 @@ const Skills = () => {
           </div>
         </div>
       </div>
+    )}
+
+    {/* Import Selection Modal */}
+    {showImportSelectionModal && (
+      <ImportSelectionModal
+        onClose={() => setShowImportSelectionModal(false)}
+        onSelectImportType={(type) => {
+          setShowImportSelectionModal(false)
+          if (type === 'certificates') {
+            setShowCertificateBulkImport(true)
+          } else if (type === 'skills') {
+            setShowSkillsBulkImport(true)
+          }
+        }}
+      />
+    )}
+
+    {/* Certificate Bulk Import Modal */}
+    {showCertificateBulkImport && (
+      <CertificateBulkImport
+        onClose={() => {
+          setShowCertificateBulkImport(false)
+          // Refresh data after import
+          fetchData()
+          fetchParentCategories()
+        }}
+        onImportComplete={(result) => {
+          // Refresh data after successful import
+          fetchData()
+          fetchParentCategories()
+        }}
+      />
+    )}
+
+    {/* Skills Bulk Import Modal */}
+    {showSkillsBulkImport && (
+      <SkillsBulkImport
+        onClose={() => {
+          setShowSkillsBulkImport(false)
+          // Refresh data after import
+          fetchData()
+          fetchParentCategories()
+        }}
+        onImportComplete={(result) => {
+          // Refresh data after successful import
+          fetchData()
+          fetchParentCategories()
+        }}
+      />
     )}
     </>
   )
