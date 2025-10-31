@@ -6,6 +6,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 import os
 import uuid
+import pandas as pd
 from datetime import datetime, date
 from werkzeug.utils import secure_filename
 from database.models import db, Certificate, CertificateManagement, Employee, EmployeeCertificate
@@ -1076,5 +1077,444 @@ def get_parent_certificate_categories():
         return jsonify({
             'error': 'Error fetching parent certificate categories',
             'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/bulk-import', methods=['POST'])
+@jwt_required()
+@require_permission('matrix-import')
+def bulk_import_certificates():
+    """Bulk import employee certificates from Excel file"""
+    try:
+        # Check if this is an analysis request
+        analyze_only = request.args.get('analyze', 'false').lower() == 'true'
+        
+        # Check if file is present
+        if 'file' not in request.files:
+            return jsonify({
+                'error': 'No file provided',
+                'code': 'NO_FILE'
+            }), 400
+        
+        file = request.files['file']
+        if file.filename == '':
+            return jsonify({
+                'error': 'No file selected',
+                'code': 'NO_FILE_SELECTED'
+            }), 400
+        
+        # Check file extension
+        if not file.filename.lower().endswith(('.xlsx', '.xls')):
+            return jsonify({
+                'error': 'Only Excel files (.xlsx, .xls) are supported',
+                'code': 'INVALID_FILE_TYPE'
+            }), 400
+        
+        logger.info(f'Certificate bulk import started for file: {file.filename} (analyze_only: {analyze_only})')
+        
+        # Read Excel file
+        try:
+            if file.filename.lower().endswith('.xls'):
+                df = pd.read_excel(file, engine='xlrd')
+            else:
+                df = pd.read_excel(file, engine='openpyxl')
+        except Exception as e:
+            logger.error(f'Error reading Excel file: {str(e)}')
+            return jsonify({
+                'error': f'Error reading Excel file: {str(e)}',
+                'code': 'FILE_READ_ERROR'
+            }), 400
+        
+        if df.empty:
+            return jsonify({
+                'error': 'Excel file is empty',
+                'code': 'EMPTY_FILE'
+            }), 400
+        
+        # Normalize column names (case-insensitive, remove spaces, handle variations)
+        df.columns = df.columns.str.strip().str.lower().str.replace(' ', '_').str.replace('-', '_')
+        
+        # Map column names to expected keys (handle variations)
+        column_mapping = {
+            'employee_id': ['employee_id', 'emp_id', 'id', 'employeeid', 'empid', 'employee number'],
+            'first_name': ['first_name', 'firstname', 'fname', 'first name', 'firstname'],
+            'last_name': ['last_name', 'lastname', 'lname', 'last name', 'lastname'],
+            'certificate_name': ['certificate_name', 'certificate', 'cert_name', 'certification_name', 'certification', 'cert_name', 'cert'],
+            'category': ['category', 'certificate_category', 'cert_category', 'cert_category'],
+            'difficulty_level': ['difficulty_level', 'difficulty', 'level', 'difficulty_level', 'difficultylevel'],
+            'issued_by': ['issued_by', 'certificate_issued', 'issuer', 'issued_by', 'issuedby', 'certificate issued'],
+            'status': ['status', 'certificate_status', 'cert_status'],
+            'start_date': ['start_date', 'startdate', 'start date', 'start'],
+            'end_date': ['end_date', 'enddate', 'expiry_date', 'expirydate', 'expiry', 'end_date', 'expiry date', 'end date']
+        }
+        
+        # Find actual column names in the dataframe
+        mapped_columns = {}
+        for key, variations in column_mapping.items():
+            for col in df.columns:
+                if col in variations:
+                    mapped_columns[key] = col
+                    break
+        
+        # Check required columns
+        required_columns = ['employee_id', 'first_name', 'last_name', 'certificate_name', 'category', 'status']
+        missing_columns = [col for col in required_columns if col not in mapped_columns]
+        
+        if missing_columns:
+            # Provide helpful mapping information
+            mapped_info = {mapped_columns[k]: k for k in mapped_columns.keys()}
+            return jsonify({
+                'error': f'Missing required columns: {", ".join(missing_columns)}',
+                'code': 'MISSING_COLUMNS',
+                'available_columns': list(df.columns),
+                'mapped_columns': mapped_info,
+                'details': f'Found columns in file: {list(df.columns)}. Successfully mapped: {mapped_info}. Missing mappings: {", ".join(missing_columns)}. Please ensure your file has columns matching: {", ".join(required_columns)}'
+            }), 400
+        
+        # Process and validate data
+        processed_data = []
+        warnings = []
+        validation_errors = []
+        
+        for index, row in df.iterrows():
+            row_num = index + 2  # +2 because index is 0-based and header is row 1
+            
+            try:
+                # Extract data using mapped columns
+                employee_id = str(row[mapped_columns['employee_id']]).strip() if pd.notna(row[mapped_columns['employee_id']]) else None
+                first_name = str(row[mapped_columns['first_name']]).strip() if pd.notna(row[mapped_columns['first_name']]) else None
+                last_name = str(row[mapped_columns['last_name']]).strip() if pd.notna(row[mapped_columns['last_name']]) else None
+                certificate_name = str(row[mapped_columns['certificate_name']]).strip() if pd.notna(row[mapped_columns['certificate_name']]) else None
+                category = str(row[mapped_columns['category']]).strip() if pd.notna(row[mapped_columns['category']]) else None
+                status = str(row[mapped_columns['status']]).strip() if pd.notna(row[mapped_columns['status']]) else None
+                
+                # Optional fields
+                difficulty_level = None
+                if 'difficulty_level' in mapped_columns:
+                    difficulty_val = row[mapped_columns['difficulty_level']]
+                    if pd.notna(difficulty_val):
+                        difficulty_level = str(difficulty_val).strip() or None
+                
+                issued_by = None
+                if 'issued_by' in mapped_columns:
+                    issued_val = row[mapped_columns['issued_by']]
+                    if pd.notna(issued_val):
+                        issued_by = str(issued_val).strip() or None
+                
+                start_date = None
+                if 'start_date' in mapped_columns:
+                    start_val = row[mapped_columns['start_date']]
+                    if pd.notna(start_val):
+                        try:
+                            if isinstance(start_val, str):
+                                # Try different date formats
+                                for fmt in ['%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y', '%m/%d/%Y', '%m-%d-%Y']:
+                                    try:
+                                        start_date = datetime.strptime(start_val.strip(), fmt).date()
+                                        break
+                                    except:
+                                        continue
+                                if not start_date:
+                                    # Try pandas to_datetime for other formats
+                                    start_date = pd.to_datetime(start_val).date()
+                            else:
+                                # Handle pandas Timestamp or datetime objects
+                                if hasattr(start_val, 'date'):
+                                    start_date = start_val.date()
+                                elif hasattr(start_val, 'to_pydatetime'):
+                                    start_date = start_val.to_pydatetime().date()
+                                else:
+                                    start_date = pd.to_datetime(start_val).date()
+                        except Exception as e:
+                            warnings.append(f'Row {row_num}: Invalid start_date format "{start_val}", ignoring')
+                
+                end_date = None
+                if 'end_date' in mapped_columns:
+                    end_val = row[mapped_columns['end_date']]
+                    if pd.notna(end_val):
+                        try:
+                            if isinstance(end_val, str):
+                                # Try different date formats
+                                for fmt in ['%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y', '%m/%d/%Y', '%m-%d-%Y']:
+                                    try:
+                                        end_date = datetime.strptime(end_val.strip(), fmt).date()
+                                        break
+                                    except:
+                                        continue
+                                if not end_date:
+                                    # Try pandas to_datetime for other formats
+                                    end_date = pd.to_datetime(end_val).date()
+                            else:
+                                # Handle pandas Timestamp or datetime objects
+                                if hasattr(end_val, 'date'):
+                                    end_date = end_val.date()
+                                elif hasattr(end_val, 'to_pydatetime'):
+                                    end_date = end_val.to_pydatetime().date()
+                                else:
+                                    end_date = pd.to_datetime(end_val).date()
+                        except Exception as e:
+                            warnings.append(f'Row {row_num}: Invalid end_date format "{end_val}", ignoring')
+                
+                # Validate required fields
+                if not employee_id:
+                    validation_errors.append(f'Row {row_num}: Employee ID is required')
+                    continue
+                if not first_name:
+                    validation_errors.append(f'Row {row_num}: First Name is required')
+                    continue
+                if not last_name:
+                    validation_errors.append(f'Row {row_num}: Last Name is required')
+                    continue
+                if not certificate_name:
+                    validation_errors.append(f'Row {row_num}: Certificate Name is required')
+                    continue
+                if not category:
+                    validation_errors.append(f'Row {row_num}: Category is required')
+                    continue
+                if not status:
+                    validation_errors.append(f'Row {row_num}: Status is required')
+                    continue
+                
+                # Validate status
+                if status.lower() not in ['completed', 'in-progress', 'not started']:
+                    # Normalize status
+                    status_lower = status.lower()
+                    if 'complete' in status_lower:
+                        status = 'Completed'
+                    elif 'progress' in status_lower or 'in progress' in status_lower:
+                        status = 'In-Progress'
+                    elif 'not' in status_lower or 'not started' in status_lower:
+                        status = 'Not Started'
+                    else:
+                        validation_errors.append(f'Row {row_num}: Invalid status "{status}". Must be Completed, In-Progress, or Not Started')
+                        continue
+                
+                processed_data.append({
+                    'employee_id': employee_id,
+                    'first_name': first_name,
+                    'last_name': last_name,
+                    'certificate_name': certificate_name,
+                    'category': category,
+                    'difficulty_level': difficulty_level,
+                    'issued_by': issued_by,
+                    'status': status,
+                    'start_date': start_date,
+                    'end_date': end_date,
+                    'row_num': row_num
+                })
+                
+            except Exception as e:
+                validation_errors.append(f'Row {row_num}: Error processing row - {str(e)}')
+                logger.error(f'Error processing row {row_num}: {str(e)}')
+        
+        if validation_errors:
+            return jsonify({
+                'error': 'Validation errors found in Excel file',
+                'code': 'VALIDATION_ERRORS',
+                'details': validation_errors,
+                'valid_rows': len(processed_data),
+                'total_rows': len(df),
+                'warnings': warnings
+            }), 400
+        
+        if not processed_data:
+            return jsonify({
+                'error': 'No valid data found in Excel file',
+                'code': 'NO_VALID_DATA'
+            }), 400
+        
+        # Analyze data for preview
+        unique_certificates = {}
+        assignments_count = len(processed_data)
+        new_certificates_count = 0
+        
+        for item in processed_data:
+            cert_key = (item['certificate_name'].lower(), item['category'].lower())
+            if cert_key not in unique_certificates:
+                unique_certificates[cert_key] = {
+                    'certificate_name': item['certificate_name'],
+                    'category': item['category'],
+                    'difficulty_level': item['difficulty_level'],
+                    'issued_by': item['issued_by']
+                }
+        
+        # Check which certificates already exist
+        existing_certificates = {}
+        cert_names_lower = [cert['certificate_name'].lower() for cert in unique_certificates.values()]
+        existing_certs = CertificateManagement.query.filter(
+            db.func.lower(CertificateManagement.certificate_name).in_(cert_names_lower)
+        ).all()
+        for cert in existing_certs:
+            existing_certificates[cert.certificate_name.lower()] = cert
+        
+        for cert_data in unique_certificates.values():
+            if cert_data['certificate_name'].lower() not in existing_certificates:
+                new_certificates_count += 1
+        
+        # Prepare analysis result with date strings for preview (all data)
+        preview_data = []
+        for item in processed_data:
+            preview_item = {
+                'employee_id': item['employee_id'],
+                'first_name': item['first_name'],
+                'last_name': item['last_name'],
+                'certificate_name': item['certificate_name'],
+                'category': item['category'],
+                'status': item['status'],
+                'difficulty_level': item['difficulty_level'] or '',
+                'start_date': item['start_date'].isoformat() if item['start_date'] else '',
+                'end_date': item['end_date'].isoformat() if item['end_date'] else ''
+            }
+            preview_data.append(preview_item)
+        
+        # Prepare analysis result
+        analysis_result = {
+            'total_rows': len(df),
+            'valid_rows': len(processed_data),
+            'new_certificates': new_certificates_count,
+            'existing_certificates': len(unique_certificates) - new_certificates_count,
+            'assignments': assignments_count,
+            'warnings': warnings,
+            'preview_data': preview_data
+        }
+        
+        if analyze_only:
+            return jsonify(analysis_result)
+        
+        # Perform actual import
+        certificates_created = 0
+        assignments_created = 0
+        import_errors = []
+        
+        # Create or get certificates in management table
+        certificate_map = {}  # Maps (cert_name_lower, category) to certificate_id
+        for item in processed_data:
+            cert_name = item['certificate_name']
+            category = item['category']
+            cert_key = (cert_name.lower(), category.lower())
+            
+            if cert_key not in certificate_map:
+                # Check if certificate exists
+                existing_cert = CertificateManagement.query.filter(
+                    db.func.lower(CertificateManagement.certificate_name) == cert_name.lower(),
+                    CertificateManagement.certificate_category == category
+                ).first()
+                
+                if existing_cert:
+                    certificate_map[cert_key] = existing_cert.certificate_id
+                else:
+                    # Create new certificate
+                    new_cert = CertificateManagement(
+                        certificate_name=cert_name,
+                        certificate_category=category,
+                        difficulty_level=item['difficulty_level'] or '',
+                        issued_by=item['issued_by']
+                    )
+                    db.session.add(new_cert)
+                    db.session.flush()  # Get the ID
+                    certificate_map[cert_key] = new_cert.certificate_id
+                    certificates_created += 1
+        
+        db.session.commit()
+        
+        # Get employee map by employee_id (employee_id is String field in Employee model)
+        employee_ids = list(set([str(item['employee_id']).strip() for item in processed_data]))
+        employees = Employee.query.filter(Employee.employee_id.in_(employee_ids)).all()
+        employee_map = {emp.employee_id: emp.id for emp in employees}  # employee_id is already string
+        
+        # Create certificate assignments
+        for item in processed_data:
+            try:
+                # Match employee_id as string (strip for matching)
+                employee_id_key = str(item['employee_id']).strip()
+                emp_id = employee_map.get(employee_id_key)
+                if not emp_id:
+                    import_errors.append(f'Row {item["row_num"]}: Employee ID {item["employee_id"]} not found')
+                    continue
+                
+                cert_key = (item['certificate_name'].lower(), item['category'].lower())
+                cert_id = certificate_map.get(cert_key)
+                
+                if not cert_id:
+                    import_errors.append(f'Row {item["row_num"]}: Certificate {item["certificate_name"]} not found')
+                    continue
+                
+                # Check if assignment already exists
+                existing_assignment = EmployeeCertificate.query.filter_by(
+                    emp_id=emp_id,
+                    certificate_id=cert_id
+                ).first()
+                
+                if existing_assignment:
+                    # Update existing assignment
+                    existing_assignment.status = item['status']
+                    if item['start_date']:
+                        existing_assignment.start_date = item['start_date']
+                    if item['end_date']:
+                        existing_assignment.expiry_date = item['end_date']
+                else:
+                    # Create new assignment
+                    new_assignment = EmployeeCertificate(
+                        emp_id=emp_id,
+                        certificate_id=cert_id,
+                        status=item['status'],
+                        start_date=item['start_date'],
+                        expiry_date=item['end_date']
+                    )
+                    db.session.add(new_assignment)
+                    assignments_created += 1
+                    
+            except Exception as e:
+                import_errors.append(f'Row {item["row_num"]}: Error - {str(e)}')
+                logger.error(f'Error creating assignment for row {item["row_num"]}: {str(e)}')
+        
+        try:
+            db.session.commit()
+            
+            # Log audit actions
+            current_user_identity = get_jwt_identity()
+            jwt_payload = get_jwt()
+            user_name = jwt_payload.get('name', current_user_identity)
+            user_email = jwt_payload.get('email', current_user_identity)
+            
+            if certificates_created > 0:
+                try:
+                    log_audit_action(
+                        action_page="Certificate Management",
+                        action_performed="BULK_IMPORT",
+                        entity_id=None,
+                        entity_name=f"{certificates_created} certificates",
+                        new_values={'certificates_created': certificates_created},
+                        user_name=user_name,
+                        user_email=user_email
+                    )
+                except Exception as audit_error:
+                    logger.error(f"Error logging audit action: {str(audit_error)}")
+            
+            logger.info(f'Certificate bulk import completed: {certificates_created} certificates created, {assignments_created} assignments created')
+            
+            return jsonify({
+                'message': 'Bulk import completed successfully',
+                'certificates_created': certificates_created,
+                'assignments_created': assignments_created,
+                'total_processed': len(processed_data),
+                'errors': import_errors if import_errors else None
+            })
+            
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f'Error committing certificate import: {str(e)}')
+            return jsonify({
+                'error': 'Error importing certificates',
+                'code': 'IMPORT_ERROR',
+                'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+            }), 500
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error in bulk certificate import: {str(e)}')
+        return jsonify({
+            'error': 'Error processing certificate import',
+            'code': 'PROCESSING_ERROR',
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500
