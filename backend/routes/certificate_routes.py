@@ -173,7 +173,7 @@ def create_certificate_management():
             }), 400
         
         # Validate required fields
-        required_fields = ['certificate_name', 'certificate_category', 'difficulty_level']
+        required_fields = ['certificate_name', 'certificate_category']
         for field in required_fields:
             if field not in data or not data[field]:
                 logger.error(f'Missing required field: {field}. Available fields: {list(data.keys())}')
@@ -186,7 +186,7 @@ def create_certificate_management():
         certificate = CertificateManagement(
             certificate_name=data['certificate_name'],
             certificate_category=data['certificate_category'],
-            difficulty_level=data['difficulty_level'],
+            difficulty_level=data.get('difficulty_level', ''),
             issued_by=data.get('issued_by'),
             certificate_number=data.get('certificate_number')
         )
