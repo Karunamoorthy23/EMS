@@ -384,7 +384,7 @@ const OverallUtilizationTab = memo(({
             case '76-100':
               return totalUtilization >= 76 && totalUtilization <= 100
             case '100+':
-              return totalUtilization > 100
+              return totalUtilization > 101 || totalUtilization == 101
             default:
               return true
           }
