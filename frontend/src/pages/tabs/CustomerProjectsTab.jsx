@@ -154,10 +154,12 @@ const getManagerOptions = (employees) => {
     )
   })
 
-  // Convert to options format
+  // Convert to options format - use employee ID as value to ensure uniqueness
+  // Store the full name in a separate property for reference
   return managers.map(manager => ({
-    value: `${manager.first_name} ${manager.last_name}`,
-    label: `${manager.first_name} ${manager.last_name}${manager.designation ? ` (${manager.designation})` : ''}`
+    value: manager.id, // Use unique employee ID
+    label: `${manager.first_name} ${manager.last_name}${manager.designation ? ` (${manager.designation})` : ''}`,
+    name: `${manager.first_name} ${manager.last_name}` // Store name separately for submission
   }))
 }
 
@@ -268,8 +270,11 @@ const SearchableDropdown = ({
     }
     
     // If there's a selected value and user is not searching, show the selected option
-    if (value && Array.isArray(options)) {
-      const selectedOption = options.find(option => option && option.value === value)
+    if (value !== undefined && value !== null && value !== '' && Array.isArray(options)) {
+      // Compare values with type coercion to handle both number and string IDs
+      const selectedOption = options.find(option => 
+        option && String(option.value) === String(value)
+      )
       return selectedOption ? selectedOption.label || '' : ''
     }
     
@@ -346,12 +351,17 @@ const SearchableDropdown = ({
             ) : (
               filteredOptions.map((option, index) => {
                 if (!option || typeof option !== 'object') return null
+                // Use employee ID as key (guaranteed unique since IDs are unique)
+                // Fallback to index if value is missing (shouldn't happen)
+                const uniqueKey = option.value !== undefined && option.value !== null 
+                  ? String(option.value) 
+                  : `opt-${index}`
                 return (
                   <button
-                    key={option.value || index}
+                    key={uniqueKey}
                     onClick={() => handleOptionSelect(option)}
                     className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-100 transition-colors ${
-                      value === option.value ? 'bg-blue-50 text-blue-600' : 'text-slate-900'
+                      String(value) === String(option.value) ? 'bg-blue-50 text-blue-600' : 'text-slate-900'
                     }`}
                   >
                     {option.label || 'Unknown'}
@@ -472,6 +482,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
     domain_account: '',
     custom_domain: '',
     account_manager_name: '',
+    account_manager_id: '', // Store manager ID for dropdown
     account_status: 'Planning',
     expiry_date: '',
     description: ''
@@ -479,11 +490,33 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
 
   const [errors, setErrors] = useState({})
 
+  // Helper function to find manager ID by name
+  const findManagerIdByName = (managerName) => {
+    if (!managerName || !employees || !Array.isArray(employees)) return ''
+    
+    const managerOptions = getManagerOptions(employees)
+    // Find first matching manager by name (in case of duplicates)
+    const matchingOption = managerOptions.find(option => option.name === managerName)
+    return matchingOption ? matchingOption.value : ''
+  }
+
+  // Helper function to get manager name by ID
+  const getManagerNameById = (managerId) => {
+    if (!managerId || !employees || !Array.isArray(employees)) return ''
+    
+    const managerOptions = getManagerOptions(employees)
+    const matchingOption = managerOptions.find(option => option.value === managerId)
+    return matchingOption ? matchingOption.name : ''
+  }
+
   // Populate form data when editing
   useEffect(() => {
     if (editingCustomer) {
       const domainAccount = editingCustomer.domain_account || ''
       const isCustomDomain = !availableDomains.some(option => option.value === domainAccount)
+      
+      // Find manager ID from stored name
+      const managerId = findManagerIdByName(editingCustomer.account_manager_name || '')
       
       setFormData({
         customer_name: editingCustomer.name || '',
@@ -491,6 +524,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
         domain_account: isCustomDomain ? 'Others' : domainAccount,
         custom_domain: isCustomDomain ? domainAccount : '',
         account_manager_name: editingCustomer.account_manager_name || '',
+        account_manager_id: managerId, // Set manager ID for dropdown
         account_status: editingCustomer.account_status || 'Planning',
         expiry_date: editingCustomer.expiry_date || '',
         description: editingCustomer.description || ''
@@ -502,6 +536,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
         domain_account: '',
         custom_domain: '',
         account_manager_name: '',
+        account_manager_id: '',
         account_status: 'Planning',
         expiry_date: '',
         description: ''
@@ -509,7 +544,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
     }
     setErrors({})
     setApiError('')
-  }, [editingCustomer, availableDomains])
+  }, [editingCustomer, availableDomains, employees])
 
   const handleInputChange = (e) => {
     const { name, value } = e.target
@@ -600,6 +635,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
         domain_account: '',
         custom_domain: '',
         account_manager_name: '',
+        account_manager_id: '',
         account_status: 'Planning',
         expiry_date: '',
         description: ''
@@ -618,6 +654,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
       domain_account: '',
       custom_domain: '',
       account_manager_name: '',
+      account_manager_id: '',
       account_status: 'Planning',
       expiry_date: '',
       description: ''
@@ -738,8 +775,16 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                   </label>
                   <SearchableDropdown
                     options={getManagerOptions(employees)}
-                    value={formData.account_manager_name}
-                    onChange={(value) => setFormData(prev => ({ ...prev, account_manager_name: value }))}
+                    value={formData.account_manager_id}
+                    onChange={(selectedId) => {
+                      // Convert selected ID to manager name
+                      const managerName = getManagerNameById(selectedId)
+                      setFormData(prev => ({ 
+                        ...prev, 
+                        account_manager_id: selectedId,
+                        account_manager_name: managerName
+                      }))
+                    }}
                     placeholder="Search manager..."
                     className={`${errors.account_manager_name ? 'border-red-300' : ''}`}
                   />
