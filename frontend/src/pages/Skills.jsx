@@ -583,7 +583,7 @@ const Skills = () => {
   const [certificateManagementForm, setCertificateManagementForm] = useState({
     certificate_name: '',
     certificate_category: 'Web Development',
-    difficulty_level: 'Easy',
+    difficulty_level: '',
     issued_by: '',
     custom_parent_category: ''
   })
@@ -945,7 +945,7 @@ const Skills = () => {
       setCertificateManagementForm({
         certificate_name: '',
         certificate_category: 'Web Development',
-        difficulty_level: 'Easy',
+        difficulty_level: '',
         issued_by: '',
         custom_parent_category: ''
       })
@@ -1005,7 +1005,7 @@ const Skills = () => {
       setCertificateManagementForm({
         certificate_name: '',
         certificate_category: 'Web Development',
-        difficulty_level: 'Easy',
+        difficulty_level: '',
         issued_by: '',
         custom_parent_category: ''
       })
@@ -2405,7 +2405,7 @@ const Skills = () => {
                       setCertificateManagementForm({
                         certificate_name: '',
                         certificate_category: 'Web Development',
-                        difficulty_level: 'Easy',
+                        difficulty_level: '',
                         issued_by: '',
                         certificate_number: '',
                         custom_parent_category: ''
@@ -2574,7 +2574,7 @@ const Skills = () => {
                                   setCertificateManagementForm({
                                     certificate_name: certificate.certificate_name,
                                     certificate_category: certificate.certificate_category || 'Web Development',
-                                    difficulty_level: certificate.difficulty_level || 'Easy',
+                                    difficulty_level: certificate.difficulty_level || '',
                                     issued_by: certificate.issued_by || '',
                                     certificate_number: certificate.certificate_number || '',
                                     custom_parent_category: ''
@@ -2618,14 +2618,16 @@ const Skills = () => {
                           }`}>
                             {certificate.certificate_category}
                           </span>
-                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                            certificate.difficulty_level === 'Easy' ? 'bg-green-100 text-green-800' :
-                            certificate.difficulty_level === 'Medium' ? 'bg-yellow-100 text-yellow-800' :
-                            certificate.difficulty_level === 'Tough' ? 'bg-red-100 text-red-800' :
-                            'bg-gray-100 text-gray-800'
-                          }`}>
-                            {certificate.difficulty_level || 'Easy'}
-                          </span>
+                          {certificate.difficulty_level && certificate.difficulty_level.trim() && (
+                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                              certificate.difficulty_level === 'Easy' ? 'bg-green-100 text-green-800' :
+                              certificate.difficulty_level === 'Medium' ? 'bg-yellow-100 text-yellow-800' :
+                              certificate.difficulty_level === 'Tough' ? 'bg-red-100 text-red-800' :
+                              'bg-gray-100 text-gray-800'
+                            }`}>
+                              {certificate.difficulty_level}
+                            </span>
+                          )}
                           <span className="text-sm text-slate-500">
                             {employeeCertificateAssignments.filter(assignment => assignment.certificate_id === certificate.certificate_id).length} employees
                           </span>
@@ -2672,14 +2674,16 @@ const Skills = () => {
                               }`}>
                                 {certificate.certificate_category}
                               </span>
-                              <span className={`px-3 py-1 rounded-full text-sm font-medium ${
-                                certificate.difficulty_level === 'Easy' ? 'bg-green-100 text-green-800' :
-                                certificate.difficulty_level === 'Medium' ? 'bg-yellow-100 text-yellow-800' :
-                                certificate.difficulty_level === 'Tough' ? 'bg-red-100 text-red-800' :
-                                'bg-gray-100 text-gray-800'
-                              }`}>
-                                {certificate.difficulty_level || 'Easy'}
-                              </span>
+                              {certificate.difficulty_level && certificate.difficulty_level.trim() && (
+                                <span className={`px-3 py-1 rounded-full text-sm font-medium ${
+                                  certificate.difficulty_level === 'Easy' ? 'bg-green-100 text-green-800' :
+                                  certificate.difficulty_level === 'Medium' ? 'bg-yellow-100 text-yellow-800' :
+                                  certificate.difficulty_level === 'Tough' ? 'bg-red-100 text-red-800' :
+                                  'bg-gray-100 text-gray-800'
+                                }`}>
+                                  {certificate.difficulty_level}
+                                </span>
+                              )}
                               <span className="text-sm text-slate-500">
                                 {employeeCertificateAssignments.filter(assignment => assignment.certificate_id === certificate.certificate_id).length} employees
                               </span>
@@ -2708,7 +2712,7 @@ const Skills = () => {
                                   setCertificateManagementForm({
                                     certificate_name: certificate.certificate_name,
                                     certificate_category: certificate.certificate_category || 'Web Development',
-                                    difficulty_level: certificate.difficulty_level || 'Easy',
+                                    difficulty_level: certificate.difficulty_level || '',
                                     issued_by: certificate.issued_by || '',
                                     certificate_number: certificate.certificate_number || '',
                                     custom_parent_category: ''
@@ -3911,14 +3915,14 @@ const Skills = () => {
                 </div>
                 <div className="mb-4">
                   <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Difficulty Level<span className="text-red-500"> *</span>
+                    Difficulty Level
                   </label>
                   <select
                     value={certificateManagementForm.difficulty_level}
                     onChange={(e) => setCertificateManagementForm({...certificateManagementForm, difficulty_level: e.target.value})}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
                   >
+                    <option value="">Select Difficulty (Optional)</option>
                     <option value="Easy">Easy</option>
                     <option value="Medium">Medium</option>
                     <option value="Tough">Tough</option>
