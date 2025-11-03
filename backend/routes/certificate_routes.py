@@ -1262,9 +1262,9 @@ def bulk_import_certificates():
                 if not first_name:
                     validation_errors.append(f'Row {row_num}: First Name is required')
                     continue
-                if not last_name:
-                    validation_errors.append(f'Row {row_num}: Last Name is required')
-                    continue
+                # if not last_name:
+                #     validation_errors.append(f'Row {row_num}: Last Name is required')
+                #     continue
                 if not certificate_name:
                     validation_errors.append(f'Row {row_num}: Certificate Name is required')
                     continue

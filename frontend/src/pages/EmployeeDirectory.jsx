@@ -1365,16 +1365,6 @@ const EmployeeDirectory = ({
                         searchPlaceholder="Filter departments..."
                       />
 
-                      {/* Location Filter */}
-                      <MultiSelect
-                        label="Location"
-                        options={uniqueLocations.map(location => ({ value: location, label: location }))}
-                        selectedValues={filters.location}
-                        onSelectionChange={(values) => setFilters({ ...filters, location: values })}
-                        placeholder="All Locations"
-                        searchPlaceholder="Filter locations..."
-                      />
-
                       {/* Role Filter (Designations) */}
                       <MultiSelect
                         label="Role"
@@ -1383,6 +1373,16 @@ const EmployeeDirectory = ({
                         onSelectionChange={(values) => setFilters({ ...filters, role: values })}
                         placeholder={filters.department.length > 0 ? "Filtered by Department" : "All Roles"}
                         searchPlaceholder="Filter roles/designations..."
+                      />
+
+                      {/* Location Filter */}
+                      <MultiSelect
+                        label="Location"
+                        options={uniqueLocations.map(location => ({ value: location, label: location }))}
+                        selectedValues={filters.location}
+                        onSelectionChange={(values) => setFilters({ ...filters, location: values })}
+                        placeholder="All Locations"
+                        searchPlaceholder="Filter locations..."
                       />
 
                       {/* Status Filter */}

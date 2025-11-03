@@ -2113,7 +2113,7 @@ const Skills = () => {
             {/* Skills Management Section */}
             <div className="card p-6 mb-6">
               <div className="flex justify-between items-center mb-4">
-                <h3 className="text-lg font-semibold text-slate-900">Skills Management</h3>
+                <h3 className="text-lg font-semibold text-slate-900">Skills Management ({filteredSkillsForManagement.length})</h3>
                 {hasPermission('skill-add') && (
                   <button
                     onClick={() => {
@@ -2405,7 +2405,7 @@ const Skills = () => {
             {/* Certificate Management Section */}
             <div className="card p-6 mb-6">
               <div className="flex justify-between items-center mb-4">
-                <h3 className="text-lg font-semibold text-slate-900">Certificate Management</h3>
+                <h3 className="text-lg font-semibold text-slate-900">Certificate Management ({filteredCertificatesForManagement.length})</h3>
                 {hasPermission('certificate-add') && (
                   <button 
                     onClick={() => {
