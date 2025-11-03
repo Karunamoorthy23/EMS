@@ -25,6 +25,7 @@ EXCEL_TO_DB_MAPPING = {
     'Age': 'age',
     
     # Work Information (from Excel sheet)
+    'Parent Department': 'parent_department',
     'Department': 'department',
     'Designation': 'designation',
     'Zoho Role': 'zoho_role',
@@ -184,6 +185,7 @@ OPTIONAL_FIELDS = [
     'marital_status',
     'blood_group',
     'age',
+    'parent_department',
     'department',
     'designation',
     'zoho_role',
@@ -229,6 +231,7 @@ FIELD_DESCRIPTIONS = {
     'marital_status': 'Marital status (Single/Married/Divorced/Widowed)',
     'blood_group': 'Blood group',
     'age': 'Age in years (1-150)',
+    'parent_department': 'Parent department name',
     'department': 'Department name',
     'designation': 'Job designation/title',
     'zoho_role': 'Role in Zoho system',

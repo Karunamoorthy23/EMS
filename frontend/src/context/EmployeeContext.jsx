@@ -96,6 +96,7 @@ export const EmployeeProvider = ({ children }) => {
           email: employeeData.email,
           mobile_number: employeeData.phone || null,
           designation: employeeData.title || null,
+          parent_department: employeeData.parentDepartment || null,
           department: employeeData.department || null,
           city: employeeData.location || null,
           employment_type: employeeData.employmentType || null,
@@ -327,6 +328,7 @@ export const EmployeeProvider = ({ children }) => {
             const lastName = (emp.last_name || emp.lastName || '').toString()
             const email = (emp.email || '').toString()
             const employeeId = (emp.employee_id || emp.employeeId || emp.id || '').toString()
+            const parentDepartment = (emp.parent_department || '').toString()
             const department = (emp.department || '').toString()
             const designation = (emp.designation || emp.title || '').toString()
             const location = (emp.city || emp.location || '').toString()
@@ -336,6 +338,7 @@ export const EmployeeProvider = ({ children }) => {
               lastName.toLowerCase().includes(searchLower) ||
               email.toLowerCase().includes(searchLower) ||
               employeeId.toLowerCase().includes(searchLower) ||
+              parentDepartment.toLowerCase().includes(searchLower) ||
               department.toLowerCase().includes(searchLower) ||
               designation.toLowerCase().includes(searchLower) ||
               location.toLowerCase().includes(searchLower) ||
@@ -351,6 +354,16 @@ export const EmployeeProvider = ({ children }) => {
       }
 
       // Apply filters
+      if (filters.parentDepartment && filters.parentDepartment.length > 0) {
+        filtered = filtered.filter(emp => {
+          try {
+            return emp.parent_department && filters.parentDepartment.includes(emp.parent_department)
+          } catch (error) {
+            console.warn('Error filtering by parent department:', emp, error)
+            return false
+          }
+        })
+      }
       if (filters.department && filters.department.length > 0) {
         filtered = filtered.filter(emp => {
           try {
@@ -375,8 +388,9 @@ export const EmployeeProvider = ({ children }) => {
       if (filters.role && filters.role.length > 0) {
         filtered = filtered.filter(emp => {
           try {
-            const designation = emp.designation || emp.title
-            return designation && filters.role.some(role => designation.includes(role))
+            const designation = emp.designation || emp.title || ''
+            // Match exact designation (not partial match like before)
+            return designation && filters.role.includes(designation)
           } catch (error) {
             console.warn('Error filtering by role:', emp, error)
             return false

@@ -125,7 +125,7 @@ def compare_employee_data(existing_employee, import_data):
     # Fields to compare
     fields_to_compare = [
         'first_name', 'last_name', 'email', 'mobile_number', 'designation',
-        'department', 'city', 'employment_type', 'date_of_joining',
+        'parent_department', 'department', 'city', 'employment_type', 'date_of_joining',
         'reporting_manager_name', 'project_manager_id', 'hourly_rate', 'currency',
         'ask_me_about', 'skills', 'date_of_exit', 'state', 'country',
         'age', 'current_experience', 'total_experience'
@@ -142,7 +142,7 @@ def compare_employee_data(existing_employee, import_data):
         if existing_value != import_value:
             # For display purposes, convert None to 'N/A' for string fields
             string_fields_for_display = [
-                'city', 'state', 'country', 'department', 'designation',
+                'city', 'state', 'country', 'parent_department', 'department', 'designation',
                 'work_location_state', 'reporting_manager_name', 'personal_email',
                 'mobile_number', 'gender', 'marital_status', 'blood_group',
                 'father_name', 'expertise', 'zoho_role', 'onboarding_status'
@@ -220,6 +220,7 @@ def get_field_display_name(field):
         'email': 'Email',
         'mobile_number': 'Phone',
         'designation': 'Role',
+        'parent_department': 'Parent Department',
         'department': 'Department',
         'city': 'Location',
         'employment_type': 'Employment Type',
@@ -246,7 +247,7 @@ def calculate_match_percentage(existing_employee, import_data):
     
     fields_to_compare = [
         'first_name', 'last_name', 'email', 'mobile_number', 'designation',
-        'department', 'city', 'employment_type', 'date_of_joining',
+        'parent_department', 'department', 'city', 'employment_type', 'date_of_joining',
         'reporting_manager_name', 'project_manager_id', 'hourly_rate', 'currency',
         'ask_me_about', 'skills', 'date_of_exit', 'state', 'country',
         'age', 'current_experience', 'total_experience'

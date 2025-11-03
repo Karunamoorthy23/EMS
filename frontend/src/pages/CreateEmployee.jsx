@@ -14,6 +14,7 @@ const CreateEmployee = () => {
     email: '',
     phone: '',
     title: '',
+    parentDepartment: '',
     department: '',
     location: '',
     manager: '',
@@ -72,6 +73,7 @@ const CreateEmployee = () => {
 
   // Get unique values for dropdowns from existing employees
   const allEmployees = getAllEmployees()
+  const parentDepartments = [...new Set(allEmployees.map(emp => emp.parent_department).filter(Boolean))].sort((a, b) => a.localeCompare(b))
   const departments = [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort((a, b) => a.localeCompare(b))
 
   const handleInputChange = (e) => {
@@ -151,6 +153,7 @@ const CreateEmployee = () => {
     if (!formData.email.trim()) newErrors.email = 'Email is required'
     if (!formData.phone.trim()) newErrors.phone = 'Phone is required'
     if (!formData.title.trim()) newErrors.title = 'Job title is required'
+    if (!formData.parentDepartment) newErrors.parentDepartment = 'Parent department is required'
     if (!formData.department) newErrors.department = 'Department is required'
     if (!formData.location) newErrors.location = 'Location is required'
     // Hire date is now optional
@@ -338,6 +341,19 @@ const CreateEmployee = () => {
                 placeholder="Enter job title"
               />
               {errors.title && <p className="text-red-500 text-xs mt-1">{errors.title}</p>}
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-2">
+                Parent Department <span className="text-red-500">*</span>
+              </label>
+              <SearchableDropdown
+                options={parentDepartments.map(dept => ({ value: dept, label: dept }))}
+                value={formData.parentDepartment}
+                onChange={(value) => handleInputChange({ target: { name: 'parentDepartment', value } })}
+                placeholder="Search parent department..."
+                className={`${errors.parentDepartment ? 'border-red-300' : ''}`}
+              />
+              {errors.parentDepartment && <p className="text-red-500 text-xs mt-1">{errors.parentDepartment}</p>}
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">

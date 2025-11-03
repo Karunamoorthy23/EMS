@@ -17,6 +17,7 @@ const EditEmployee = () => {
     address: '',
     dateOfBirth: '',
     title: '',
+    parentDepartment: '',
     department: '',
     location: '',
     manager: '',
@@ -32,6 +33,10 @@ const EditEmployee = () => {
 
   // Get unique values for dropdowns from existing employees - memoized to prevent infinite loops
   const allEmployees = getAllEmployees()
+  const parentDepartments = useMemo(() => 
+    [...new Set(allEmployees.map(emp => emp.parent_department).filter(Boolean))],
+    [allEmployees]
+  )
   const departments = useMemo(() => 
     [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))],
     [allEmployees]
@@ -116,6 +121,7 @@ const EditEmployee = () => {
         address: emp.address || '',
         dateOfBirth: formatDateForInput(emp.dateOfBirth || emp.date_of_birth || ''),
         title: emp.title || emp.designation || '',
+        parentDepartment: emp.parent_department || '',
         department: emp.department || '',
         location: emp.location || emp.city || '',
         manager: matchedManagerName, // Use matched manager name
@@ -189,6 +195,7 @@ const EditEmployee = () => {
     if (!formData.email.trim()) newErrors.email = 'Email is required'
     if (!formData.phone.trim()) newErrors.phone = 'Phone is required'
     if (!formData.title.trim()) newErrors.title = 'Job title is required'
+    if (!formData.parentDepartment) newErrors.parentDepartment = 'Parent department is required'
     if (!formData.department) newErrors.department = 'Department is required'
     if (!formData.location) newErrors.location = 'Location is required'
     // Hire date is now optional - removed validation
@@ -227,6 +234,7 @@ const EditEmployee = () => {
       mobile_number: formData.phone,
       date_of_birth: formData.dateOfBirth,
       designation: formData.title,
+      parent_department: formData.parentDepartment,
       department: formData.department,
       city: formData.location,
       employment_type: formData.employmentType,
@@ -410,6 +418,19 @@ const EditEmployee = () => {
                     className={`input-field ${errors.title ? 'border-red-300 focus:ring-red-500' : ''}`}
                   />
                   {errors.title && <p className="text-red-500 text-xs mt-1">{errors.title}</p>}
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 mb-2">
+                    Parent Department <span className="text-red-500">*</span>
+                  </label>
+                  <SearchableDropdown
+                    options={parentDepartments.map(dept => ({ value: dept, label: dept }))}
+                    value={formData.parentDepartment}
+                    onChange={(value) => handleInputChange({ target: { name: 'parentDepartment', value } })}
+                    placeholder="Search parent department..."
+                    className={`${errors.parentDepartment ? 'border-red-300' : ''}`}
+                  />
+                  {errors.parentDepartment && <p className="text-red-500 text-xs mt-1">{errors.parentDepartment}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-2">

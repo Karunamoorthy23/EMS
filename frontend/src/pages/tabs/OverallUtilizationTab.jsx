@@ -168,6 +168,9 @@ const OverallUtilizationTab = memo(({
         (employee.department && employee.department.toLowerCase().includes(searchTerm.toLowerCase()))
       
       // Forecast-specific filters with safety checks
+      // Support parent department filter
+      const matchesParentDepartment = (!filters.selected_parent_departments || filters.selected_parent_departments.length === 0) ||
+        (filters.selected_parent_departments && filters.selected_parent_departments.includes(employee.parent_department))
       // Support both old single-value and new multi-select department filters
       const matchesDepartment = (!filters.selected_departments || filters.selected_departments.length === 0) && 
         (!filters.department || employee.department === filters.department) ||
@@ -398,7 +401,7 @@ const OverallUtilizationTab = memo(({
       const matchesLocation = (!filters.selected_locations || filters.selected_locations.length === 0) || 
         (filters.selected_locations && filters.selected_locations.includes(employeeLocation))
       
-      return isActiveEmployee && matchesCustomSelection && matchesSearch && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesCustomer && matchesProjectType && matchesPractice && matchesUtilizationPercentage && matchesLocation
+      return isActiveEmployee && matchesCustomSelection && matchesSearch && matchesParentDepartment && matchesDepartment && matchesRole && matchesAllocationStatus && matchesProject && matchesCustomer && matchesProjectType && matchesPractice && matchesUtilizationPercentage && matchesLocation
     } catch (error) {
       console.error('Error filtering employee:', employee, error)
       return false

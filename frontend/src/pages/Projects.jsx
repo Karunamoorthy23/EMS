@@ -835,6 +835,7 @@ const Projects = () => {
     utilization_percentage: '', // Keep for backward compatibility
     city: '',
     // Multi-select filters for utilization
+    selected_parent_departments: [],
     selected_departments: [],
     selected_projects: [],
     selected_roles: [],
@@ -851,6 +852,7 @@ const Projects = () => {
     selected_project_types_matrix: [],
     selected_practices_matrix: [],
     // Multi-select filters for forecast view
+    selected_parent_departments_forecast: [],
     selected_departments_forecast: [],
     selected_roles_forecast: [],
     selected_projects_forecast: [],
@@ -1642,6 +1644,7 @@ const Projects = () => {
                 {currentView === 'utilization' && (
                   <SavedFiltersManager
                     currentFilters={{
+                      selected_parent_departments: filters.selected_parent_departments,
                       selected_departments: filters.selected_departments,
                       selected_roles: filters.selected_roles,
                       allocation_status: filters.allocation_status,
@@ -1942,27 +1945,121 @@ const Projects = () => {
 
                 {currentView === 'forecast' && (
                   <>
+                    {/* Parent Department Multi-Select Filter */}
+                    <MultiSelect
+                      label="Parent Department"
+                      options={Array.from(new Set(employees.map(emp => emp.parent_department).filter(Boolean)))
+                        .sort()
+                        .map(dept => ({ value: dept, label: dept }))}
+                      selectedValues={filters.selected_parent_departments_forecast}
+                      onSelectionChange={(values) => {
+                        // When parent department changes, filter departments and clear invalid selections
+                        const newFilters = { ...filters, selected_parent_departments_forecast: values }
+                        
+                        // If parent department is cleared, keep all departments but remove invalid selections
+                        if (values.length === 0) {
+                          // No parent department selected, allow all departments
+                          setFilters(newFilters)
+                        } else {
+                          // Parent department selected, filter departments
+                          // Remove department selections that don't belong to selected parent departments
+                          const validDepartments = filters.selected_departments_forecast.filter(dept => {
+                            return employees.some(emp => 
+                              emp.department === dept &&
+                              emp.parent_department &&
+                              values.includes(emp.parent_department)
+                            )
+                          })
+                          newFilters.selected_departments_forecast = validDepartments
+                          
+                          // Also update role filter based on new department filter
+                          if (validDepartments.length > 0) {
+                            const validRoles = filters.selected_roles_forecast.filter(role => {
+                              return employees.some(emp => 
+                                emp.designation === role &&
+                                validDepartments.includes(emp.department)
+                              )
+                            })
+                            newFilters.selected_roles_forecast = validRoles
+                          } else {
+                            newFilters.selected_roles_forecast = []
+                          }
+                        }
+                        setFilters(newFilters)
+                      }}
+                      placeholder="All Parent Departments"
+                      searchPlaceholder="Filter parent departments..."
+                    />
+
                     {/* Department Multi-Select Filter */}
                     <MultiSelect
                       label="Department"
-                      options={Array.from(new Set(employees.map(emp => emp.department).filter(Boolean)))
+                      options={Array.from(new Set(employees
+                        .filter(emp => {
+                          // If parent departments are selected, only include departments from those parent departments
+                          if (filters.selected_parent_departments_forecast && filters.selected_parent_departments_forecast.length > 0) {
+                            return emp.parent_department && 
+                                   filters.selected_parent_departments_forecast.includes(emp.parent_department)
+                          }
+                          return true
+                        })
+                        .map(emp => emp.department)
+                        .filter(Boolean)))
                         .sort()
                         .map(dept => ({ value: dept, label: dept }))}
                       selectedValues={filters.selected_departments_forecast}
-                      onSelectionChange={(values) => setFilters({...filters, selected_departments_forecast: values})}
-                      placeholder="All Departments"
+                      onSelectionChange={(values) => {
+                        // When department changes, clear role filter if selected roles are no longer valid
+                        const newFilters = { ...filters, selected_departments_forecast: values }
+                        if (values.length === 0 || 
+                            filters.selected_roles_forecast.length === 0 || 
+                            filters.selected_roles_forecast.some(role => {
+                              // Check if this role still exists in the new department filter
+                              const roleExists = employees.some(emp => 
+                                emp.designation === role &&
+                                (values.length === 0 || values.includes(emp.department))
+                              )
+                              return !roleExists
+                            })) {
+                          // Keep valid roles, remove invalid ones
+                          if (values.length > 0) {
+                            const validRoles = filters.selected_roles_forecast.filter(role => {
+                              return employees.some(emp => 
+                                emp.designation === role &&
+                                values.includes(emp.department)
+                              )
+                            })
+                            newFilters.selected_roles_forecast = validRoles
+                          } else {
+                            // If no departments selected, keep all roles
+                          }
+                        }
+                        setFilters(newFilters)
+                      }}
+                      placeholder={filters.selected_parent_departments_forecast.length > 0 ? "Filtered by Parent Department" : "All Departments"}
                       searchPlaceholder="Filter departments..."
                     />
 
                     {/* Role Multi-Select Filter */}
                     <MultiSelect
                       label="Role"
-                      options={Array.from(new Set(employees.map(emp => emp.designation).filter(Boolean)))
+                      options={Array.from(new Set(employees
+                        .filter(emp => {
+                          // Only active employees
+                          const isActive = (emp.employee_status || 'Active') === 'Active'
+                          // If departments are selected, only include employees from those departments
+                          const matchesDepartment = !filters.selected_departments_forecast || 
+                            filters.selected_departments_forecast.length === 0 || 
+                            filters.selected_departments_forecast.includes(emp.department)
+                          return isActive && matchesDepartment
+                        })
+                        .map(emp => emp.designation)
+                        .filter(Boolean)))
                         .sort()
                         .map(role => ({ value: role, label: role }))}
                       selectedValues={filters.selected_roles_forecast}
                       onSelectionChange={(values) => setFilters({...filters, selected_roles_forecast: values})}
-                      placeholder="All Roles"
+                      placeholder={filters.selected_departments_forecast.length > 0 ? "Filtered by Department" : "All Roles"}
                       searchPlaceholder="Filter roles..."
                     />
 
@@ -2084,15 +2181,98 @@ const Projects = () => {
                       viewType={utilizationViewState.viewType}
                     />
 
+                    {/* Parent Department Multi-Select Filter */}
+                    <MultiSelect
+                      label="Parent Department"
+                      options={Array.from(new Set(employees.map(emp => emp.parent_department).filter(Boolean)))
+                        .sort()
+                        .map(dept => ({ value: dept, label: dept }))}
+                      selectedValues={filters.selected_parent_departments}
+                      onSelectionChange={(values) => {
+                        // When parent department changes, filter departments and clear invalid selections
+                        const newFilters = { ...filters, selected_parent_departments: values }
+                        
+                        // If parent department is cleared, keep all departments but remove invalid selections
+                        if (values.length === 0) {
+                          // No parent department selected, allow all departments
+                          setFilters(newFilters)
+                        } else {
+                          // Parent department selected, filter departments
+                          // Remove department selections that don't belong to selected parent departments
+                          const validDepartments = filters.selected_departments.filter(dept => {
+                            return employees.some(emp => 
+                              emp.department === dept &&
+                              emp.parent_department &&
+                              values.includes(emp.parent_department)
+                            )
+                          })
+                          newFilters.selected_departments = validDepartments
+                          
+                          // Also update role filter based on new department filter
+                          if (validDepartments.length > 0) {
+                            const validRoles = filters.selected_roles.filter(role => {
+                              return employees.some(emp => 
+                                emp.designation === role &&
+                                validDepartments.includes(emp.department)
+                              )
+                            })
+                            newFilters.selected_roles = validRoles
+                          } else {
+                            newFilters.selected_roles = []
+                          }
+                        }
+                        setFilters(newFilters)
+                      }}
+                      placeholder="All Parent Departments"
+                      searchPlaceholder="Filter parent departments..."
+                    />
+
                     {/* Department Multi-Select Filter */}
                     <MultiSelect
                       label="Department"
-                      options={Array.from(new Set(employees.map(emp => emp.department).filter(Boolean)))
+                      options={Array.from(new Set(employees
+                        .filter(emp => {
+                          // If parent departments are selected, only include departments from those parent departments
+                          if (filters.selected_parent_departments && filters.selected_parent_departments.length > 0) {
+                            return emp.parent_department && 
+                                   filters.selected_parent_departments.includes(emp.parent_department)
+                          }
+                          return true
+                        })
+                        .map(emp => emp.department)
+                        .filter(Boolean)))
                         .sort()
                         .map(dept => ({ value: dept, label: dept }))}
                       selectedValues={filters.selected_departments}
-                      onSelectionChange={(values) => setFilters({...filters, selected_departments: values})}
-                      placeholder="All Departments"
+                      onSelectionChange={(values) => {
+                        // When department changes, clear role filter if selected roles are no longer valid
+                        const newFilters = { ...filters, selected_departments: values }
+                        if (values.length === 0 || 
+                            filters.selected_roles.length === 0 || 
+                            filters.selected_roles.some(role => {
+                              // Check if this role still exists in the new department filter
+                              const roleExists = employees.some(emp => 
+                                emp.designation === role &&
+                                (values.length === 0 || values.includes(emp.department))
+                              )
+                              return !roleExists
+                            })) {
+                          // Keep valid roles, remove invalid ones
+                          if (values.length > 0) {
+                            const validRoles = filters.selected_roles.filter(role => {
+                              return employees.some(emp => 
+                                emp.designation === role &&
+                                values.includes(emp.department)
+                              )
+                            })
+                            newFilters.selected_roles = validRoles
+                          } else {
+                            // If no departments selected, keep all roles
+                          }
+                        }
+                        setFilters(newFilters)
+                      }}
+                      placeholder={filters.selected_parent_departments.length > 0 ? "Filtered by Parent Department" : "All Departments"}
                       searchPlaceholder="Filter departments..."
                     />
 
@@ -2115,7 +2295,7 @@ const Projects = () => {
                         .map(role => ({ value: role, label: role }))}
                       selectedValues={filters.selected_roles}
                       onSelectionChange={(values) => setFilters({...filters, selected_roles: values})}
-                      placeholder="All Roles"
+                      placeholder={filters.selected_departments.length > 0 ? "Filtered by Department" : "All Roles"}
                       searchPlaceholder="Filter roles..."
                     />
 
@@ -2375,10 +2555,12 @@ const Projects = () => {
                     utilization_percentage: '', city: '',
                     selected_departments: [], selected_projects: [],
                     selected_roles: [], selected_project_types: [], selected_locations: [],
+                    selected_parent_departments: [],
                     selected_utilization_ranges: [], custom_utilization_range: null,
                     selected_project_types_projects: [], selected_practices_projects: [],
                     selected_projects_projects: [],
                     selected_projects_matrix: [], selected_project_types_matrix: [], selected_practices_matrix: [],
+                    selected_parent_departments_forecast: [],
                     selected_departments_forecast: [], selected_roles_forecast: [],
                     selected_projects_forecast: [], selected_project_types_forecast: [], selected_practices_forecast: [],
                     selected_practices_utilization: [], selected_weeks: getDefaultCurrentWeek()

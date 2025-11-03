@@ -65,6 +65,7 @@ class Employee(db.Model):
     age = db.Column(db.Numeric(5, 2), nullable=True)  # Allow 2 decimal places like 1.25, 2.00
     
     # Work Information
+    parent_department = db.Column(db.String(100), nullable=True)
     department = db.Column(db.String(100), nullable=True)
     department_id = db.Column(db.Integer, db.ForeignKey('departments.department_id'), nullable=True)
     designation = db.Column(db.String(100), nullable=True)
@@ -133,6 +134,7 @@ class Employee(db.Model):
             'marital_status': self.marital_status,
             'blood_group': self.blood_group,
             'age': self.age,
+            'parent_department': self.parent_department,
             'department': self.department,
             'department_id': self.department_id,
             'designation': self.designation,

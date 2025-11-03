@@ -954,6 +954,12 @@ const EmployeeProfile = () => {
                           <p className="text-sm font-semibold text-slate-900 mt-1">{employee.designation || 'N/A'}</p>
                         </div>
                         <div>
+                          <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Parent Department</label>
+                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 mt-1">
+                            {employee.parent_department || 'N/A'}
+                          </span>
+                        </div>
+                        <div>
                           <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Department</label>
                           <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 mt-1">
                             {employee.department || 'N/A'}

@@ -265,6 +265,7 @@ const EmployeeDirectory = ({
   const location = useLocation()
   const [searchTerm, setSearchTerm] = useState('')
   const [filters, setFilters] = useState({
+    parentDepartment: [],
     department: [],
     location: [],
     role: [],
@@ -445,9 +446,50 @@ const EmployeeDirectory = ({
   }, [showContextMenu])
 
   // Get unique values for filter dropdowns
-  const uniqueDepartments = [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))]
+  const uniqueParentDepartments = [...new Set(allEmployees.map(emp => emp.parent_department).filter(Boolean))]
+  
+  // Get departments based on selected parent departments (cascading filter)
+  const getFilteredDepartments = useMemo(() => {
+    if (filters.parentDepartment.length === 0) {
+      // If no parent department selected, show all departments
+      return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))]
+    } else {
+      // Only show departments that belong to selected parent departments
+      return [...new Set(allEmployees
+        .filter(emp => 
+          emp.parent_department && 
+          filters.parentDepartment.includes(emp.parent_department) &&
+          emp.department
+        )
+        .map(emp => emp.department)
+        .filter(Boolean)
+      )]
+    }
+  }, [allEmployees, filters.parentDepartment])
+  
+  // Get designations/roles based on selected departments (cascading filter)
+  const getFilteredRoles = useMemo(() => {
+    if (filters.department.length === 0) {
+      // If no department selected, show all designations
+      return [...new Set(allEmployees
+        .map(emp => emp.designation || emp.title)
+        .filter(Boolean)
+      )]
+    } else {
+      // Only show designations that belong to selected departments
+      return [...new Set(allEmployees
+        .filter(emp => 
+          emp.department && 
+          filters.department.includes(emp.department) &&
+          (emp.designation || emp.title)
+        )
+        .map(emp => emp.designation || emp.title)
+        .filter(Boolean)
+      )]
+    }
+  }, [allEmployees, filters.department])
+  
   const uniqueLocations = [...new Set(allEmployees.map(emp => emp.city || emp.location).filter(Boolean))]
-  const uniqueRoles = ['Manager', 'Director', 'Senior', 'Junior']
 
   // Count active filters (excluding status when it's set to default 'Active')
   const activeFiltersCount = Object.entries(filters).filter(([key, value]) => {
@@ -600,6 +642,7 @@ const EmployeeDirectory = ({
         'Employee ID': employee.employee_id || employee.employeeId || employee.id,
         'Name': `${employee.first_name || employee.firstName || ''} ${employee.last_name || employee.lastName || ''}`.trim(),
         'Email': employee.email || 'N/A',
+        'Parent Department': employee.parent_department || 'N/A',
         'Department': employee.department || 'N/A',
         'Role': employee.designation || employee.title || 'N/A',
         'Manager': employee.reporting_manager_name || 'N/A',
@@ -674,6 +717,7 @@ const EmployeeDirectory = ({
   const clearFilters = () => {
     setSearchTerm('')
     setFilters({
+      parentDepartment: [],
       department: [],
       location: [],
       role: [],
@@ -795,6 +839,7 @@ const EmployeeDirectory = ({
       phone: employee.phone || employee.mobile_number || '',
       dateOfBirth: formatDateForInput(employee.dateOfBirth || employee.date_of_birth || ''),
       title: employee.title || employee.designation || '',
+      parentDepartment: employee.parent_department || '',
       department: employee.department || '',
       location: employee.location || employee.city || '',
       manager: storedManagerName, // Use normalized manager name
@@ -842,6 +887,7 @@ const EmployeeDirectory = ({
       mobile_number: editFormData.phone,
       date_of_birth: editFormData.dateOfBirth,
       designation: editFormData.title,
+      parent_department: editFormData.parentDepartment,
       department: editFormData.department,
       city: editFormData.location,
       employment_type: editFormData.employmentType,
@@ -875,6 +921,7 @@ const EmployeeDirectory = ({
         phone: selectedEmployee.phone || selectedEmployee.mobile_number || '',
         dateOfBirth: selectedEmployee.dateOfBirth || selectedEmployee.date_of_birth || '',
         title: selectedEmployee.title || selectedEmployee.designation || '',
+        parentDepartment: selectedEmployee.parent_department || '',
         department: selectedEmployee.department || '',
         location: selectedEmployee.location || selectedEmployee.city || '',
         manager: selectedEmployee.manager || '',
@@ -1236,13 +1283,85 @@ const EmployeeDirectory = ({
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                      {/* Parent Department Filter */}
+                      <MultiSelect
+                        label="Parent Department"
+                        options={uniqueParentDepartments.map(dept => ({ value: dept, label: dept }))}
+                        selectedValues={filters.parentDepartment}
+                        onSelectionChange={(values) => {
+                          // When parent department changes, filter departments and clear invalid selections
+                          const newFilters = { ...filters, parentDepartment: values }
+                          
+                          // If parent department is cleared, keep all departments but remove invalid selections
+                          if (values.length === 0) {
+                            // No parent department selected, allow all departments
+                            // But remove any department selections that don't exist
+                            setFilters(newFilters)
+                          } else {
+                            // Parent department selected, filter departments
+                            // Remove department selections that don't belong to selected parent departments
+                            const validDepartments = filters.department.filter(dept => {
+                              return allEmployees.some(emp => 
+                                emp.department === dept &&
+                                emp.parent_department &&
+                                values.includes(emp.parent_department)
+                              )
+                            })
+                            newFilters.department = validDepartments
+                            
+                            // Also update role filter based on new department filter
+                            if (validDepartments.length > 0) {
+                              const validRoles = filters.role.filter(role => {
+                                return allEmployees.some(emp => 
+                                  (emp.designation === role || emp.title === role) &&
+                                  validDepartments.includes(emp.department)
+                                )
+                              })
+                              newFilters.role = validRoles
+                            } else {
+                              newFilters.role = []
+                            }
+                          }
+                          setFilters(newFilters)
+                        }}
+                        placeholder="All Parent Departments"
+                        searchPlaceholder="Filter parent departments..."
+                      />
+
                       {/* Department Filter */}
                       <MultiSelect
                         label="Department"
-                        options={uniqueDepartments.map(dept => ({ value: dept, label: dept }))}
+                        options={getFilteredDepartments.map(dept => ({ value: dept, label: dept }))}
                         selectedValues={filters.department}
-                        onSelectionChange={(values) => setFilters({ ...filters, department: values })}
-                        placeholder="All Departments"
+                        onSelectionChange={(values) => {
+                          // When department changes, clear role filter if selected roles are no longer valid
+                          const newFilters = { ...filters, department: values }
+                          if (values.length === 0 || 
+                              filters.role.length === 0 || 
+                              filters.role.some(role => {
+                                // Check if this role still exists in the new department filter
+                                const roleExists = allEmployees.some(emp => 
+                                  (emp.designation === role || emp.title === role) &&
+                                  (values.length === 0 || values.includes(emp.department))
+                                )
+                                return !roleExists
+                              })) {
+                            // Keep valid roles, remove invalid ones
+                            if (values.length > 0) {
+                              const validRoles = filters.role.filter(role => {
+                                return allEmployees.some(emp => 
+                                  (emp.designation === role || emp.title === role) &&
+                                  values.includes(emp.department)
+                                )
+                              })
+                              newFilters.role = validRoles
+                            } else {
+                              // If no departments selected, keep all roles
+                            }
+                          }
+                          setFilters(newFilters)
+                        }}
+                        placeholder={filters.parentDepartment.length > 0 ? "Filtered by Parent Department" : "All Departments"}
                         searchPlaceholder="Filter departments..."
                       />
 
@@ -1256,14 +1375,14 @@ const EmployeeDirectory = ({
                         searchPlaceholder="Filter locations..."
                       />
 
-                      {/* Role Filter */}
+                      {/* Role Filter (Designations) */}
                       <MultiSelect
                         label="Role"
-                        options={uniqueRoles.map(role => ({ value: role, label: role }))}
+                        options={getFilteredRoles.map(role => ({ value: role, label: role }))}
                         selectedValues={filters.role}
                         onSelectionChange={(values) => setFilters({ ...filters, role: values })}
-                        placeholder="All Roles"
-                        searchPlaceholder="Filter roles..."
+                        placeholder={filters.department.length > 0 ? "Filtered by Department" : "All Roles"}
+                        searchPlaceholder="Filter roles/designations..."
                       />
 
                       {/* Status Filter */}
@@ -1381,6 +1500,15 @@ const EmployeeDirectory = ({
                         <th className="text-left py-3 px-4 font-semibold text-slate-700">Email</th>
                         <th
                           className="text-left py-3 px-4 font-semibold text-slate-700 cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                          onClick={() => handleSort('parent_department')}
+                        >
+                          <div className="flex items-center gap-2">
+                            Parent Department
+                            <SortIcon column="parent_department" />
+                          </div>
+                        </th>
+                        <th
+                          className="text-left py-3 px-4 font-semibold text-slate-700 cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
                           onClick={() => handleSort('department')}
                         >
                           <div className="flex items-center gap-2">
@@ -1463,6 +1591,11 @@ const EmployeeDirectory = ({
                                 </div>
                               </td>
                               <td className="py-3 px-4">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-medium bg-purple-100 text-purple-800">
+                                  {employee.parent_department || 'N/A'}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4">
                                 <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-medium bg-blue-100 text-blue-800">
                                   {employee.department || 'N/A'}
                                 </span>
@@ -1521,7 +1654,7 @@ const EmployeeDirectory = ({
                             </tr>
                             {isExpanded && (
                               <tr>
-                                <td colSpan="11" className="px-4 py-4 bg-slate-50">
+                                <td colSpan="12" className="px-4 py-4 bg-slate-50">
                                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                                     {/* Skills Summary */}
                                     <div className="card p-4">
