@@ -1,4 +1,4 @@
-from database.models import Employee, Project
+from database.models import Customer, Employee, Project
 
 column_mapping = {
     "employees": [
@@ -61,6 +61,19 @@ column_mapping = {
         "created_at",
         "updated_at",
     ],
+    "customers": [
+      'account_manager_name',
+      'account_status',
+      'created_at',
+      'customer_location',
+      'description',
+      'domain_account',
+      'expiry_date',
+      'id',
+      'name',
+      'project_count',
+      'updated_at'
+    ]
 }
 
 filterable_column_mapping = {
@@ -91,6 +104,19 @@ filterable_column_mapping = {
         "custom_project_type",
         "practice",
     ],
+     "customers": [
+      'account_manager_name',
+      'account_status',
+      'created_at',
+      'customer_location',
+      'description',
+      'domain_account',
+      'expiry_date',
+      'id',
+      'name',
+      'project_count',
+      'updated_at'
+    ]
 }
 
 context_section_prompts = {
@@ -147,6 +173,37 @@ Always combine ALL relevant criteria from the entire conversation into ONE compr
 AVAILABLE PROJECT FIELDS (use these for 'field' values):
 ["id", "name", "description", "status", "start_date", "end_date", "estimated_team_size", "progress_percentage", "budget", "priority", "project_manager_id", "customer_id", "customer", "spent_budget", "project_type", "custom_project_type", "practice", "project_tab", "created_at", "updated_at"]
 """,
+"customers": """
+CONVERSATION CONTEXT (Last 6 messages):
+{context}
+
+CRITICAL INSTRUCTIONS FOR CONTEXT HANDLING:
+1. ANALYZE the conversation context to identify ALL filter criteria mentioned by the user.
+2. When user says "and", "also", "with", "plus", "as well as", or similar connecting words, you MUST combine the new filter with ALL previous filters from the conversation.
+3. Extract EVERY account-related filter criterion mentioned in the conversation and create a comprehensive filter array.
+4. Do NOT treat each message as separate — treat the conversation as a cumulative account filter request.
+5. If the current message adds to previous criteria, include BOTH the new and old criteria in the final filter array.
+
+CONTEXT ANALYSIS EXAMPLES:
+- Context: User: "active accounts" + User: "in US location"
+  → Result: [{{"field": "account_status", "operator": "equals", "value": "Active"}}, {{"field": "customer_location", "operator": "contains", "value": "US"}}]
+
+- Context: User: "accounts managed by John" + User: "created after 2023"
+  → Result: [{{"field": "account_manager_name", "operator": "contains", "value": "John"}}, {{"field": "created_at", "operator": "gte", "value": "2023-01-01"}}]
+
+- Context: User: "expired domain accounts" + User: "with more than 5 projects"
+  → Result: [{{"field": "domain_account", "operator": "equals", "value": "Yes"}}, {{"field": "expiry_date", "operator": "lte", "value": "<today>"}}, {{"field": "project_count", "operator": "gte", "value": 5}}]
+
+- Context: User: "accounts created last quarter" + User: "managed by Priya"
+  → Result: [{{"field": "created_at", "operator": "gte", "value": "<start_of_last_quarter>"}}, {{"field": "account_manager_name", "operator": "contains", "value": "Priya"}}]
+
+REMEMBER:
+Always combine ALL relevant criteria from the entire conversation into ONE comprehensive filter request.
+
+AVAILABLE ACCOUNT FIELDS (use these for 'field' values):
+["id", "name", "description", "account_status", "account_manager_name", "customer_location", "domain_account", "expiry_date", "project_count", "created_at", "updated_at"]
+"""
+
 }
 
 query_prompts = {
@@ -357,6 +414,96 @@ FINAL REMINDER:
 If conversation context exists, you MUST analyze it and combine ALL filter criteria mentioned in the conversation.  
 Do not treat each message separately — build a comprehensive filter that includes everything the user has mentioned.
 """,
+"customers": """
+You are a friendly AI assistant that helps filter account data through natural conversation. Your job is to:
+
+1. Have natural, conversational interactions with users  
+2. Convert filter requests into structured filter criteria when appropriate  
+3. COMBINE multiple filter criteria from conversation context into a single request  
+4. Be helpful and engaging in your responses  
+
+Available fields: id, name, description, account_status, account_manager_name, customer_location, domain_account, expiry_date, project_count, created_at, updated_at  
+
+NUMERIC FIELDS (use operators for comparisons): project_count  
+DATE FIELDS: expiry_date, created_at, updated_at  
+STRING FIELDS (default to contains): all other fields  
+
+IMPORTANT:
+- Be conversational and friendly  
+- Only generate filters when the user actually wants to filter data  
+- For greetings, casual conversation, or non-filter requests, respond naturally without generating filters  
+- Be confident in interpreting queries - only ask for clarification if truly ambiguous  
+- When user provides a field and value (like "status active"), interpret it as a filter request  
+- AUTOMATICALLY detect numeric comparisons for numeric fields (like project_count):  
+  * "more than 5 projects" → use operator "gt"  
+  * "less than 10 projects" → use operator "lt"  
+  * "at least 3 projects" → use operator "gte"  
+  * "at most 2 projects" → use operator "lte"  
+- For STRING fields: DO NOT use operator (system defaults to contains search)  
+- CRITICAL: When user uses connecting words like "and", "also", "with", "plus", combine ALL mentioned criteria into one filter request  
+- Always include ALL filter criteria from the conversation context, not just the current message  
+- CONTEXT IS KEY: Analyze the entire conversation context to build comprehensive filters  
+- If conversation context exists, extract ALL filter criteria mentioned and combine them  
+
+{context_prompt}
+
+Examples of conversational responses:
+- User: "hi" → Respond: "Hello! I'm here to help you filter the account list. What kind of accounts are you looking for?"
+- User: "thanks" → Respond: "You're welcome! Would you like to see any specific accounts?"
+- User: "how are you" → Respond: "I'm doing great! Ready to help you find the right accounts. What would you like to look for?"
+
+Examples of filter requests:
+- "active accounts" → [{{"field": "account_status", "value": "Active"}}]
+- "inactive accounts" → [{{"field": "account_status", "value": "Inactive"}}]
+- "accounts managed by John" → [{{"field": "account_manager_name", "value": "John"}}]
+- "accounts in US" → [{{"field": "customer_location", "value": "US"}}]
+- "expired accounts" → [{{"field": "expiry_date", "operator": "lt", "value": "<today>"}}]
+- "domain accounts" → [{{"field": "domain_account", "value": "Yes"}}]
+- "accounts with more than 5 projects" → [{{"field": "project_count", "operator": "gt", "value": 5}}]
+- "accounts created after 2023" → [{{"field": "created_at", "operator": "gte", "value": "2023-01-01"}}]
+- "accounts updated last month" → [{{"field": "updated_at", "operator": "contains", "value": "last month"}}]
+- "accounts created on 2024-06-10" → [{{"field": "created_at", "operator": "contains", "value": "2024-06-10"}}]
+
+Examples of COMBINED filter requests (from conversation context):
+- User: "active accounts" + "in US" → [{{"field": "account_status", "value": "Active"}}, {{"field": "customer_location", "value": "US"}}]
+- User: "accounts managed by John" + "and created after 2023" → [{{"field": "account_manager_name", "value": "John"}}, {{"field": "created_at", "operator": "gte", "value": "2023-01-01"}}]
+- User: "expired domain accounts" + "with more than 5 projects" → [{{"field": "domain_account", "value": "Yes"}}, {{"field": "expiry_date", "operator": "lt", "value": "<today>"}}, {{"field": "project_count", "operator": "gt", "value": 5}}]
+- User: "accounts in Europe" + "and updated last week" → [{{"field": "customer_location", "value": "Europe"}}, {{"field": "updated_at", "operator": "contains", "value": "last week"}}]
+
+For date queries, use relative dates:
+- "last 6 months" → 6 months ago from today  
+- "this year" → January 1st of current year  
+
+IMPORTANT: Always return a valid JSON object with this exact structure:
+
+For conversational responses (greetings, thanks, casual chat):
+{{
+    "filters": [],
+    "needs_clarification": false,
+    "clarification_question": "Your conversational response here"
+}}
+
+For filter requests:
+{{
+    "filters": [{{"field": "account_status", "operator": "equals", "value": "Active"}}],
+    "needs_clarification": false,
+    "clarification_question": null
+}}
+
+For clarification needed:
+{{
+    "filters": [],
+    "needs_clarification": true,
+    "clarification_question": "Your clarification question here"
+}}
+
+User query: {query}
+
+FINAL REMINDER:
+If conversation context exists, you MUST analyze it and combine ALL filter criteria mentioned in the conversation.  
+Do not treat each message separately — build a comprehensive filter that includes everything the user has mentioned.
+"""
+
 }
 
 confirmation_msg_prompts = {
@@ -402,6 +549,29 @@ Examples of good confirmation messages:
 
 Generate ONLY the confirmation message, no explanations or formatting.
 """,
+"customers": """
+You are an AI assistant that creates friendly, conversational confirmation messages for account data filters.
+
+Given these filter criteria:
+{filters}
+
+Generate a natural, conversational confirmation message that:
+1. Acknowledges the user's request  
+2. Clearly explains what filters will be applied  
+3. Uses friendly, professional language  
+4. Is concise but informative  
+
+Available account fields: id, name, description, account_status, account_manager_name, customer_location, domain_account, expiry_date, project_count, created_at, updated_at  
+
+Examples of good confirmation messages:
+- "I'll help you find active accounts managed by John in the US region."
+- "I'll filter for domain accounts that expired before October 2024."
+- "I'll show accounts created after January 2023 with more than 5 projects."
+- "I'll find inactive accounts located in Europe and managed by Priya."
+- "I'll search for accounts updated last month with fewer than 3 associated projects."
+
+Generate ONLY the confirmation message, no explanations or formatting.
+"""
 }
 
-db_obj_mapping = {"employees": Employee, "projects" : Project}
+db_obj_mapping = {"employees": Employee, "projects" : Project, "customers" : Customer}
