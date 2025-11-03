@@ -759,13 +759,13 @@ const EmployeeDirectory = ({
         return
       }
 
-      const response = await fetch(`${getApiBaseUrl()}/api/employees/ai-filter-apply`, {
+      const response = await fetch(`${getApiBaseUrl()}/api/ai/filter-apply`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ filters: aiFilters })
+        body: JSON.stringify({ filters: aiFilters, tableName: "employees" })
       })
 
       if (response.ok) {
@@ -773,7 +773,7 @@ const EmployeeDirectory = ({
         console.log('Filtered employees received:', data)
 
         // Update the filtered employees state with server results
-        setAiFilteredEmployees(data.employees || [])
+        setAiFilteredEmployees(data.data || [])
         setShowFilters(false) // Hide regular filters when AI filter is applied
       } else {
         console.error('Error applying filters:', response.statusText)
@@ -2093,6 +2093,8 @@ const EmployeeDirectory = ({
         <AIFilterChatbot
           onClose={() => setShowAIFilter(false)}
           onApplyFilters={handleAIFilterApply}
+          tableName="employees"
+          defaultMessage={ "Hello! How can I help you filter the employee list today?"}
         />
       ) : null}
 
