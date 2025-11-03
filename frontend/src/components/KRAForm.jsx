@@ -14,6 +14,7 @@ const KRAForm = ({
     department_id: '',
     role: '',
     impact: 'Low',
+    year: '',
     description: '',
     expectations: ['']
   })
@@ -54,6 +55,7 @@ const KRAForm = ({
         department_id: editingKRA.department_id || '',
         role: editingKRA.role || '',
         impact: editingKRA.impact || 'Low',
+        year: editingKRA.year || '',
         description: editingKRA.description || '',
         expectations: editingKRA.expectations && editingKRA.expectations.length > 0 
           ? editingKRA.expectations 
@@ -70,6 +72,7 @@ const KRAForm = ({
         department_id: '',
         role: '',
         impact: 'Low',
+        year: '',
         description: '',
         expectations: ['']
       })
@@ -105,6 +108,13 @@ const KRAForm = ({
   const roles = ['', ...new Set(existingKRAs.map(kra => kra.role).filter(Boolean))].sort()
 
   const impacts = ['Low', 'Medium', 'High']
+
+  // Generate year options (current year and 10 years before/after)
+  const currentYear = new Date().getFullYear()
+  const yearOptions = []
+  for (let i = currentYear - 10; i <= currentYear + 10; i++) {
+    yearOptions.push(i)
+  }
 
   // Filtered options based on search
   const filteredDepartments = departments.filter(dept => 
@@ -542,26 +552,52 @@ const KRAForm = ({
             </div>
           </div>
 
-          {/* Impact */}
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">
-              Impact Level
-            </label>
-            <div className="flex gap-4">
-              {impacts.map(impact => (
-                <label key={impact} className="flex items-center">
-                  <input
-                    type="radio"
-                    name="impact"
-                    value={impact}
-                    checked={formData.impact === impact}
-                    onChange={(e) => handleInputChange('impact', e.target.value)}
-                    className="mr-2"
-                    disabled={loading}
-                  />
-                  <span className="text-sm">{impact}</span>
-                </label>
-              ))}
+          {/* Impact and Year */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">
+                Impact Level
+              </label>
+              <div className="flex gap-4">
+                {impacts.map(impact => (
+                  <label key={impact} className="flex items-center">
+                    <input
+                      type="radio"
+                      name="impact"
+                      value={impact}
+                      checked={formData.impact === impact}
+                      onChange={(e) => handleInputChange('impact', e.target.value)}
+                      className="mr-2"
+                      disabled={loading}
+                    />
+                    <span className="text-sm">{impact}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">
+                Year
+              </label>
+              <select
+                value={formData.year || ''}
+                onChange={(e) => handleInputChange('year', e.target.value ? parseInt(e.target.value) : '')}
+                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                  errors.year ? 'border-red-300' : 'border-slate-300'
+                }`}
+                disabled={loading}
+              >
+                <option value="">Select Year</option>
+                {yearOptions.map(year => (
+                  <option key={year} value={year}>
+                    {year}
+                  </option>
+                ))}
+              </select>
+              {errors.year && (
+                <p className="mt-1 text-sm text-red-600">{errors.year}</p>
+              )}
             </div>
           </div>
 

@@ -124,6 +124,12 @@ function App() {
                   </ProtectedRoute>
                 } />
                 
+                <Route path="/kra/overall" element={
+                  <ProtectedRoute>
+                    <KRA />
+                  </ProtectedRoute>
+                } />
+                
                 {/* Admin Routes */}
                 <Route path="/admin/dashboard" element={<AdminDashboard />} />
                 

@@ -37,6 +37,7 @@ from routes.kra_routes import kra_bp
 from routes.audit_routes import audit_bp
 from routes.kra_assignment_routes import kra_assignment_bp
 from routes.goal_routes import goal_bp
+from routes.overall_kra_allocation_routes import overall_kra_bp
 
 # Import middlewares
 from middlewares.error_handlers import register_error_handlers, register_jwt_error_handlers
@@ -85,6 +86,7 @@ def create_app(config_name=None):
     app.register_blueprint(audit_bp, url_prefix='/api')
     app.register_blueprint(kra_assignment_bp, url_prefix='/api')
     app.register_blueprint(goal_bp, url_prefix='/api')
+    app.register_blueprint(overall_kra_bp, url_prefix='/api')
     app.register_blueprint(admin_bp, url_prefix='/admin')
     
     # Root route - serve frontend or API info

@@ -653,6 +653,8 @@ const EmployeeProfile = () => {
   const roundToHalf = (value) => Math.round(value * 2) / 2
 
   // Calculate weighted average rating for a KRA (completed goals only)
+  // Using Boosted Weighted Rating Formula: Σ(Rᵢ × Wᵢ) / 100
+  // Where Rᵢ = Rating of each goal (out of 5), Wᵢ = Weight of each goal (in %)
   const calculateKraWeightedRating = (kraId, candidateGoals = null) => {
     const base = candidateGoals || kraGoals[kraId] || []
     const goalsForKra = base.filter(g =>
@@ -664,22 +666,25 @@ const EmployeeProfile = () => {
     if (goalsForKra.length === 0) return null
 
     let weightedSum = 0
-    let weightTotal = 0
     goalsForKra.forEach(goal => {
       let weight = getGoalWeight(goal)
       const rating = Number(goal.rating)
-      // Fallback to equal weights when weight is missing or invalid
-      if (weight === null || Number.isNaN(weight)) weight = 1
-      if (!Number.isNaN(rating)) {
-        weightedSum += weight * rating
-        weightTotal += weight
+      
+      // Skip if weight or rating is invalid
+      if (weight === null || Number.isNaN(weight) || Number.isNaN(rating)) {
+        return
       }
+      
+      // Multiply each goal's rating by its weight (weight is already in percentage)
+      weightedSum += weight * rating
     })
 
-    if (weightTotal <= 0) return null
-    const avg = weightedSum / weightTotal
-    // Ensure within 0-5 and round to nearest 0.5 for display
-    return roundToHalf(Math.max(0, Math.min(5, avg)))
+    // Divide by 100 because weights are percentage-based
+    // Formula: Σ(Rᵢ × Wᵢ) / 100
+    const overallRating = weightedSum / 100
+    
+    // Ensure within 0-5 range
+    return Math.max(0, Math.min(5, overallRating))
   }
 
   // Render fractional star rating (supports halves) e.g., 3.5
@@ -1358,10 +1363,12 @@ const EmployeeProfile = () => {
                                             </div>
                                           )
                                         }
+                                        // Format to 2 decimal places for accurate display
+                                        const accurateRating = kraWeighted.toFixed(2)
                                         return (
                                           <div className="flex items-center gap-2 mt-1">
                                             {renderFractionalStarRating(kraWeighted)}
-                                            <span className="text-[11px] text-slate-600">({kraWeighted}/5)</span>
+                                            <span className="text-[11px] text-slate-600">({accurateRating}/5)</span>
                                           </div>
                                         )
                                       })()}
