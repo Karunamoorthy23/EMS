@@ -1307,7 +1307,7 @@ const Projects = () => {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify({ filters: aiFilters, tableName: "projects" })
+          body: JSON.stringify({ filters: aiFilters, tableName: currentView === 'customer-projects' ? 'customers' : currentView })
         })
   
         if (response.ok) {
@@ -1330,7 +1330,7 @@ const Projects = () => {
     // Data (read-only for child components)
     projects : (showAIFilter && aiData.length > 0)  ? aiData : projects,
     employees,
-    customers,
+    customers: (showAIFilter && aiData.length > 0)  ? aiData : customers,
     weeklyAllocations,
     
     // UI State
@@ -1651,7 +1651,7 @@ const Projects = () => {
                   />
                 </div>
                                   {
-                  (currentView === 'projects' && !showFilters) ? <button
+                  ((currentView === 'projects' || currentView === 'customer-projects') && !showFilters) ? <button
                       onClick={() => {
                         setShowAIFilter(!showAIFilter)
                         if (showAIFilter) {
@@ -2642,8 +2642,8 @@ const Projects = () => {
         <AIFilterChatbot
           onClose={() => setShowAIFilter(false)}
           onApplyFilters={handleAIFilterApply}
-          tableName="projects"
-          defaultMessage={ "Hello! How can I help you filter the project list today?"}
+          tableName={currentView === 'customer-projects' ? 'customers' : currentView}
+          defaultMessage={`Hello! How can I help you filter the ${currentView === 'customer-projects' ? 'accounts' : currentView} list today?`}
         />
       ) : null}
           </div>
