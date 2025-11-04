@@ -1289,6 +1289,7 @@ const Projects = () => {
   
       // If no filters, clear AI filtered results
       if (!aiFilters || aiFilters.length === 0) {
+        setAiData([])
         return
       }
   
