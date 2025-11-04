@@ -373,7 +373,8 @@ def create_employee_skill():
             'certification_name': data.get('certification_name'),
             'certification_date': certification_date,
             'expiry_date': expiry_date,
-            'last_assessed': last_assessed
+            'last_assessed': last_assessed,
+            'description_note': data.get('description_note')
         }
         
         # Only add start_date if it's available (after migration)

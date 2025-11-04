@@ -379,6 +379,7 @@ class EmployeeSkill(db.Model):
     start_date = db.Column(db.Date, nullable=True)
     expiry_date = db.Column(db.Date, nullable=True)
     last_assessed = db.Column(db.Date, nullable=True)
+    description_note = db.Column(db.Text, nullable=True)
     
     # Relationships
     employee = db.relationship('Employee', foreign_keys=[emp_id], backref='employee_skills')
@@ -401,7 +402,8 @@ class EmployeeSkill(db.Model):
             'certification_date': self.certification_date.isoformat() if self.certification_date else None,
             'start_date': getattr(self, 'start_date', None).isoformat() if getattr(self, 'start_date', None) else None,
             'expiry_date': self.expiry_date.isoformat() if self.expiry_date else None,
-            'last_assessed': self.last_assessed.isoformat() if self.last_assessed else None
+            'last_assessed': self.last_assessed.isoformat() if self.last_assessed else None,
+            'description_note': self.description_note
         }
 
 
