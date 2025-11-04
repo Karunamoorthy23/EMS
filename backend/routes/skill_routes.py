@@ -66,7 +66,7 @@ def create_skill():
                 }), 400
         
         # Validate skill category
-        valid_categories = ['Hard Skill', 'Soft Skill']
+        valid_categories = ['Technical Skill', 'Non-Technical Skill']
         if data['skill_category'] not in valid_categories:
             return jsonify({
                 'error': f'skill_category must be one of: {", ".join(valid_categories)}',
@@ -156,7 +156,7 @@ def update_skill(skill_id):
         
         # Validate skill category if provided
         if 'skill_category' in data:
-            valid_categories = ['Hard Skill', 'Soft Skill']
+            valid_categories = ['Technical Skill', 'Non-Technical Skill']
             if data['skill_category'] not in valid_categories:
                 return jsonify({
                     'error': f'skill_category must be one of: {", ".join(valid_categories)}',
@@ -337,7 +337,7 @@ def get_parent_skill_categories():
             'Web Development', 'Backend Development', 'Mobile Development', 
             'Database Management', 'Elastic', 'Networking', 'Security', 
             'Cloud Technologies', 'AI/ML', 'Data Engineering', 'Data Visualization', 
-            'Soft Skills', 'Game Development', 'Blockchain', 'Cybersecurity'
+            'Non-Technical Skill', 'Game Development', 'Blockchain', 'Cybersecurity'
         ]
         
         # Combine and deduplicate
@@ -528,14 +528,23 @@ def bulk_import_skills():
                     if pd.notna(assessed_val):
                         try:
                             if isinstance(assessed_val, str):
-                                for fmt in ['%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y', '%m/%d/%Y', '%m-%d-%Y']:
+                                assessed_val_str = assessed_val.strip()
+                                # Check if it's YYYY-MM format first
+                                if len(assessed_val_str) == 7 and assessed_val_str.count('-') == 1:
                                     try:
-                                        last_assessed = datetime.strptime(assessed_val.strip(), fmt).date()
-                                        break
+                                        last_assessed = datetime.strptime(assessed_val_str + '-01', '%Y-%m-%d').date()
                                     except:
-                                        continue
+                                        pass
+                                # If not YYYY-MM format or parsing failed, try other date formats
                                 if not last_assessed:
-                                    last_assessed = pd.to_datetime(assessed_val).date()
+                                    for fmt in ['%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y', '%m/%d/%Y', '%m-%d-%Y']:
+                                        try:
+                                            last_assessed = datetime.strptime(assessed_val_str, fmt).date()
+                                            break
+                                        except:
+                                            continue
+                                if not last_assessed:
+                                    last_assessed = pd.to_datetime(assessed_val_str).date()
                             else:
                                 if hasattr(assessed_val, 'date'):
                                     last_assessed = assessed_val.date()
@@ -571,16 +580,16 @@ def bulk_import_skills():
                 
                 # Normalize category
                 category_lower = category.lower()
-                if 'hard' in category_lower:
-                    category = 'Hard Skills'
-                elif 'soft' in category_lower:
-                    category = 'Soft Skills'
+                if 'hard' in category_lower or 'technical' in category_lower:
+                    category = 'Technical Skill'
+                elif 'soft' in category_lower or 'non-technical' in category_lower:
+                    category = 'Non-Technical Skill'
                 else:
                     # Try to match existing categories
                     existing_categories = db.session.query(Skill.skill_category).distinct().all()
                     existing_cat_list = [cat[0].lower() for cat in existing_categories]
                     if category_lower not in existing_cat_list:
-                        validation_errors.append(f'Row {row_num}: Invalid category "{category}". Must be Hard Skills or Soft Skills')
+                        validation_errors.append(f'Row {row_num}: Invalid category "{category}". Must be Technical Skill or Non-Technical Skill')
                         continue
                 
                 # Validate proficiency level

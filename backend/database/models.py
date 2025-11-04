@@ -402,7 +402,7 @@ class EmployeeSkill(db.Model):
             'certification_date': self.certification_date.isoformat() if self.certification_date else None,
             'start_date': getattr(self, 'start_date', None).isoformat() if getattr(self, 'start_date', None) else None,
             'expiry_date': self.expiry_date.isoformat() if self.expiry_date else None,
-            'last_assessed': self.last_assessed.isoformat() if self.last_assessed else None,
+            'last_assessed': self.last_assessed.strftime('%Y-%m') if self.last_assessed else None,
             'description_note': self.description_note
         }
 
