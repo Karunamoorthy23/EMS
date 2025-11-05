@@ -2139,6 +2139,12 @@ const AllocationEditModal = ({
   // Handle adding allocation for week-specific modal (preview system)
   const handleAddAllocation = () => {
     if (newAllocation.project_id && newAllocation.allocation_percentage && newAllocation.allocation_percentage > 0) {
+      // Validate allocation percentage - cannot exceed 100% for a single project
+      if (newAllocation.allocation_percentage > 100) {
+        setDuplicateError('Allocation cannot exceed 100% for a single project. Please reduce the allocation percentage.')
+        return
+      }
+      
       // Validate date range
       if (newAllocation.start_date && newAllocation.end_date) {
         const startDate = new Date(newAllocation.start_date)
@@ -2792,6 +2798,34 @@ const AllocationEditModal = ({
     return currentTotal + pendingTotal
   }
 
+  // Validation function to check if any allocation exceeds 100% for a single project
+  const hasInvalidAllocation = () => {
+    // Check existing allocations
+    const hasInvalidExisting = allocations.some(alloc => {
+      const percentage = alloc.allocation_percentage || 0
+      return percentage > 100
+    })
+    
+    // Check pending allocations
+    const hasInvalidPending = pendingAllocations.some(alloc => {
+      const percentage = alloc.allocation_percentage || 0
+      return percentage > 100
+    })
+    
+    return hasInvalidExisting || hasInvalidPending
+  }
+
+  // Get validation error message
+  const getAllocationValidationError = () => {
+    if (hasInvalidAllocation()) {
+      return 'One or more allocations exceed 100% for a single project. Please reduce the allocation percentage.'
+    }
+    if (getTotalAllocation() > 100) {
+      return 'Total allocation exceeds 100%. Please adjust allocations.'
+    }
+    return null
+  }
+
   const getProjectName = (projectId) => {
     const project = projects.find(p => p.id === projectId)
     return project ? project.name : 'Unknown Project'
@@ -3086,9 +3120,26 @@ const AllocationEditModal = ({
                   min="1"
                   max="100"
                   value={editForm.allocation_percentage}
-                  onChange={(e) => setEditForm({...editForm, allocation_percentage: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  onChange={(e) => {
+                    const value = parseInt(e.target.value) || 0
+                    // Prevent values greater than 100
+                    const clampedValue = value > 100 ? 100 : value
+                    setEditForm({...editForm, allocation_percentage: clampedValue})
+                  }}
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
+                    editForm.allocation_percentage > 100 
+                      ? 'border-red-300 focus:ring-red-500' 
+                      : 'border-slate-300 focus:ring-blue-500'
+                  }`}
                 />
+                {editForm.allocation_percentage > 100 && (
+                  <p className="text-red-600 text-sm mt-1 flex items-center gap-1">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    Allocation cannot exceed 100% for a single project
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
@@ -3188,9 +3239,26 @@ const AllocationEditModal = ({
                   min="1"
                   max="100"
                   value={editForm.allocation_percentage}
-                  onChange={(e) => setEditForm({...editForm, allocation_percentage: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  onChange={(e) => {
+                    const value = parseInt(e.target.value) || 0
+                    // Prevent values greater than 100
+                    const clampedValue = value > 100 ? 100 : value
+                    setEditForm({...editForm, allocation_percentage: clampedValue})
+                  }}
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
+                    editForm.allocation_percentage > 100 
+                      ? 'border-red-300 focus:ring-red-500' 
+                      : 'border-slate-300 focus:ring-blue-500'
+                  }`}
                 />
+                {editForm.allocation_percentage > 100 && (
+                  <p className="text-red-600 text-sm mt-1 flex items-center gap-1">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    Allocation cannot exceed 100% for a single project
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
@@ -3356,10 +3424,27 @@ const AllocationEditModal = ({
                      min="1"
                      max="100"
                      value={newAllocation.allocation_percentage}
-                     onChange={(e) => setNewAllocation({...newAllocation, allocation_percentage: e.target.value})}
+                     onChange={(e) => {
+                       const value = parseInt(e.target.value) || 0
+                       // Prevent values greater than 100
+                       const clampedValue = value > 100 ? 100 : value
+                       setNewAllocation({...newAllocation, allocation_percentage: clampedValue})
+                     }}
                      placeholder="e.g., 40"
-                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                     className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
+                       newAllocation.allocation_percentage > 100 
+                         ? 'border-red-300 focus:ring-red-500' 
+                         : 'border-slate-300 focus:ring-blue-500'
+                     }`}
                    />
+                   {newAllocation.allocation_percentage > 100 && (
+                     <p className="text-red-600 text-sm mt-1 flex items-center gap-1">
+                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                       </svg>
+                       Allocation cannot exceed 100% for a single project
+                     </p>
+                   )}
                  </div>
                  <div>
                    <label className="block text-sm font-medium text-slate-700 mb-1">Start Week</label>
@@ -3781,6 +3866,17 @@ const AllocationEditModal = ({
             {getTotalAllocation() > 100 && (
               <p className="text-sm text-red-600 mt-2">⚠️ Employee is over-allocated</p>
             )}
+            {/* Validation Error Message */}
+            {getAllocationValidationError() && (
+              <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg">
+                <div className="flex items-start gap-2">
+                  <svg className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                  </svg>
+                  <p className="text-sm text-red-700 font-medium">{getAllocationValidationError()}</p>
+                </div>
+              </div>
+            )}
           </div>
       </div>
 
@@ -3859,9 +3955,26 @@ const AllocationEditModal = ({
                 min="1"
                 max="100"
                 value={newAllocation.allocation_percentage}
-                onChange={(e) => setNewAllocation({...newAllocation, allocation_percentage: parseInt(e.target.value) || 0})}
+                onChange={(e) => {
+                  const value = parseInt(e.target.value) || 0
+                  // Prevent values greater than 100
+                  const clampedValue = value > 100 ? 100 : value
+                  setNewAllocation({...newAllocation, allocation_percentage: clampedValue})
+                  // Clear duplicate error when user changes allocation
+                  if (duplicateError) {
+                    setDuplicateError('')
+                  }
+                }}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
+              {newAllocation.allocation_percentage > 100 && (
+                <p className="text-red-600 text-sm mt-1 flex items-center gap-1">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                  </svg>
+                  Allocation cannot exceed 100% for a single project
+                </p>
+              )}
             </div>
             
             <div>
@@ -3878,7 +3991,7 @@ const AllocationEditModal = ({
             <div className="flex items-end">
               <button
                 onClick={handleAddAllocation}
-                disabled={!newAllocation.project_id || newAllocation.allocation_percentage <= 0 || duplicateError}
+                disabled={!newAllocation.project_id || newAllocation.allocation_percentage <= 0 || newAllocation.allocation_percentage > 100 || duplicateError}
                 className="w-full bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
               >
                 Add to Preview
@@ -3898,9 +4011,21 @@ const AllocationEditModal = ({
           </button>
           <button
             onClick={handleSave}
-            disabled={isSaving || (allocations.length === 0 && pendingAllocations.length === 0) || !hasPermission('utilization-allocations-create')}
-            className={`${hasPermission('utilization-allocations-create') ? 'bg-blue-600 hover:bg-blue-700' : 'bg-gray-400 cursor-not-allowed'} px-4 py-2 text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2`}
-            title={hasPermission('utilization-allocations-create') ? "Save Allocations" : "Save Allocations (No Permission)"}
+            disabled={
+              isSaving || 
+              (allocations.length === 0 && pendingAllocations.length === 0) || 
+              !hasPermission('utilization-allocations-create') ||
+              hasInvalidAllocation() ||
+              getTotalAllocation() > 100
+            }
+            className={`${hasPermission('utilization-allocations-create') && !hasInvalidAllocation() && getTotalAllocation() <= 100 ? 'bg-blue-600 hover:bg-blue-700' : 'bg-gray-400 cursor-not-allowed'} px-4 py-2 text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2`}
+            title={
+              hasInvalidAllocation() || getTotalAllocation() > 100 
+                ? getAllocationValidationError() 
+                : hasPermission('utilization-allocations-create') 
+                  ? "Save Allocations" 
+                  : "Save Allocations (No Permission)"
+            }
           >
             {isSaving && (
               <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
@@ -3969,9 +4094,26 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, s
                 min="1"
                 max="100"
                 value={editData.allocation_percentage}
-                onChange={(e) => setEditData({...editData, allocation_percentage: parseInt(e.target.value) || 0})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                onChange={(e) => {
+                  const value = parseInt(e.target.value) || 0
+                  // Prevent values greater than 100
+                  const clampedValue = value > 100 ? 100 : value
+                  setEditData({...editData, allocation_percentage: clampedValue})
+                }}
+                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
+                  editData.allocation_percentage > 100 
+                    ? 'border-red-300 focus:ring-red-500' 
+                    : 'border-slate-300 focus:ring-blue-500'
+                }`}
               />
+              {editData.allocation_percentage > 100 && (
+                <p className="text-red-600 text-sm mt-1 flex items-center gap-1">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                  </svg>
+                  Allocation cannot exceed 100% for a single project
+                </p>
+              )}
             </div>
             
             <div>
@@ -5020,14 +5162,28 @@ const CurrentAllocationsEditModal = ({
               max="100"
               value={editData.allocation_percentage}
               onChange={(e) => {
-                const newPercentage = parseInt(e.target.value) || 0
+                const value = parseInt(e.target.value) || 0
+                // Prevent values greater than 100
+                const newPercentage = value > 100 ? 100 : value
                 setEditData({...editData, allocation_percentage: newPercentage})
                 if (isPartialPeriodEdit && editData.start_date && editData.end_date) {
                   recalculateSplitSegments(editData.start_date, editData.end_date)
                 }
               }}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
+                editData.allocation_percentage > 100 
+                  ? 'border-red-300 focus:ring-red-500' 
+                  : 'border-slate-300 focus:ring-blue-500'
+              }`}
             />
+            {editData.allocation_percentage > 100 && (
+              <p className="text-red-600 text-sm mt-1 flex items-center gap-1">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                Allocation cannot exceed 100% for a single project
+              </p>
+            )}
           </div>
           
           <div>
@@ -5250,12 +5406,29 @@ const CurrentAllocationsEditModal = ({
                   min="0"
                   max="100"
                   value={partialEditData.allocation_percentage}
-                  onChange={(e) => setPartialEditData(prev => ({
-                    ...prev,
-                    allocation_percentage: parseInt(e.target.value) || 0
-                  }))}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  onChange={(e) => {
+                    const value = parseInt(e.target.value) || 0
+                    // Prevent values greater than 100
+                    const clampedValue = value > 100 ? 100 : value
+                    setPartialEditData(prev => ({
+                      ...prev,
+                      allocation_percentage: clampedValue
+                    }))
+                  }}
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
+                    partialEditData.allocation_percentage > 100 
+                      ? 'border-red-300 focus:ring-red-500' 
+                      : 'border-slate-300 focus:ring-blue-500'
+                  }`}
                 />
+                {partialEditData.allocation_percentage > 100 && (
+                  <p className="text-red-600 text-sm mt-1 flex items-center gap-1">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    Allocation cannot exceed 100% for a single project
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>

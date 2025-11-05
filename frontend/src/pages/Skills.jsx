@@ -1317,10 +1317,12 @@ const Skills = () => {
         return
       }
       
-      // Determine certification name based on selection
-      const certificationName = employeeSkillForm.selected_certification === 'Others' 
-        ? employeeSkillForm.custom_certification_name 
-        : employeeSkillForm.selected_certification
+      // Use certification_name directly from the form (which may have been edited by the user)
+      // This ensures that any manual edits to the certification name field are saved
+      const certificationName = employeeSkillForm.certification_name || 
+        (employeeSkillForm.selected_certification === 'Others' 
+          ? employeeSkillForm.custom_certification_name 
+          : employeeSkillForm.selected_certification)
       
       // Prepare data for API
       const skillData = {
@@ -1391,10 +1393,12 @@ const Skills = () => {
         return
       }
       
-      // Determine certification name based on selection
-      const certificationName = employeeSkillForm.selected_certification === 'Others' 
-        ? employeeSkillForm.custom_certification_name 
-        : employeeSkillForm.selected_certification
+      // Use certification_name directly from the form (which may have been edited by the user)
+      // This ensures that any manual edits to the certification name field are saved
+      const certificationName = employeeSkillForm.certification_name || 
+        (employeeSkillForm.selected_certification === 'Others' 
+          ? employeeSkillForm.custom_certification_name 
+          : employeeSkillForm.selected_certification)
       
       // Prepare data for API
       const skillData = {
@@ -4478,11 +4482,17 @@ const Skills = () => {
                         value={employeeSkillForm.skill_id}
                         onChange={(e) => {
                           const selectedSkill = skills.find(s => s.skill_id === e.target.value)
+                          const oldSkill = skills.find(s => s.skill_id === employeeSkillForm.skill_id)
                           setEmployeeSkillForm(prev => ({
                             ...prev,
                             skill_id: e.target.value,
                             // Auto-populate certification name with selected skill when certified
-                            certification_name: prev.certified && selectedSkill ? selectedSkill.skill_name : prev.certification_name,
+                            // Only auto-fill if empty or if it matches the old skill name (preserve user edits)
+                            certification_name: prev.certified && selectedSkill 
+                              ? (prev.certification_name === '' || (oldSkill && prev.certification_name === oldSkill.skill_name)
+                                  ? selectedSkill.skill_name 
+                                  : prev.certification_name)
+                              : prev.certification_name,
                             selected_certification: prev.certified && selectedSkill ? selectedSkill.skill_name : prev.selected_certification
                           }))
                         }}
@@ -4526,13 +4536,24 @@ const Skills = () => {
                         onChange={(e) => {
                           const isCertified = e.target.checked
                           const selectedSkill = skills.find(s => s.skill_id === employeeSkillForm.skill_id)
-                          setEmployeeSkillForm(prev => ({
-                            ...prev,
-                            certified: isCertified,
-                            // Auto-populate certification name with selected skill when certified
-                            certification_name: isCertified && selectedSkill ? selectedSkill.skill_name : '',
-                            selected_certification: isCertified && selectedSkill ? selectedSkill.skill_name : ''
-                          }))
+                          setEmployeeSkillForm(prev => {
+                            // If checking the checkbox, auto-fill only if certification_name is empty or matches the skill name
+                            // This preserves any manually edited saved values
+                            const shouldAutoFill = isCertified && selectedSkill && 
+                              (prev.certification_name === '' || prev.certification_name === null || 
+                               prev.certification_name === undefined || prev.certification_name === selectedSkill.skill_name)
+                            
+                            return {
+                              ...prev,
+                              certified: isCertified,
+                              // Auto-populate certification name with selected skill when certified (only if empty or matches skill name)
+                              // Preserve user edits when re-checking
+                              certification_name: isCertified && selectedSkill 
+                                ? (shouldAutoFill ? selectedSkill.skill_name : prev.certification_name)
+                                : '',
+                              selected_certification: isCertified && selectedSkill ? selectedSkill.skill_name : prev.selected_certification
+                            }
+                          })
                         }}
                         className="mr-2"
                       />
@@ -4547,15 +4568,34 @@ const Skills = () => {
                       <label className="block text-sm font-medium text-slate-700 mb-2">
                         Certification Name
                       </label>
-                      {employeeSkillForm.skill_id ? (
-                        <div className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-slate-600">
-                          {employeeSkillForm.certification_name || (() => {
-                            const skill = skills.find(s => s.skill_id === employeeSkillForm.skill_id)
-                            return skill ? skill.skill_name : ''
-                          })()}
-                          <span className="text-xs text-slate-500 ml-2">(Auto-filled from selected skill)</span>
-                        </div>
-                      ) : (
+                      {employeeSkillForm.skill_id ? (() => {
+                        const selectedSkill = skills.find(s => s.skill_id === employeeSkillForm.skill_id)
+                        const skillName = selectedSkill ? selectedSkill.skill_name : ''
+                        // Check if the current value matches the auto-filled skill name (only show hint if it matches)
+                        const isAutoFilled = employeeSkillForm.certification_name && employeeSkillForm.certification_name === skillName
+                        // Use certification_name from state - this preserves saved modified values
+                        // Only show skill name if certification_name is truly empty/null and checkbox is checked (auto-fill case)
+                        const displayValue = employeeSkillForm.certification_name !== null && employeeSkillForm.certification_name !== undefined && employeeSkillForm.certification_name !== ''
+                          ? employeeSkillForm.certification_name 
+                          : (employeeSkillForm.certified ? skillName : '')
+                        
+                        return (
+                          <div className="relative">
+                            <input
+                              type="text"
+                              value={displayValue}
+                              onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, certification_name: e.target.value})}
+                              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              placeholder="Enter certification name"
+                            />
+                            {isAutoFilled && (
+                              <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-xs text-slate-500 pointer-events-none">
+                                (Auto-filled from selected skill)
+                              </span>
+                            )}
+                          </div>
+                        )
+                      })() : (
                         <div className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-slate-400">
                           Please select a skill first
                         </div>
