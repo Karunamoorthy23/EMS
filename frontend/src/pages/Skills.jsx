@@ -600,7 +600,7 @@ const Skills = () => {
   const [skillForm, setSkillForm] = useState({
     skill_name: '',
     skill_category: 'Technical Skill',
-    parent_skill: '',
+    parent_skill: 'Web Development',
     custom_parent_skill: ''
   })
   const [employeeSkillForm, setEmployeeSkillForm] = useState({
@@ -945,7 +945,7 @@ const Skills = () => {
       
       const response = await apiClient.post('/api/skills', skillData)
       setSkills([...skills, response.data.skill])
-      setSkillForm({ skill_name: '', skill_category: 'Technical Skill', parent_skill: '', custom_parent_skill: '' })
+      setSkillForm({ skill_name: '', skill_category: 'Technical Skill', parent_skill: 'Web Development', custom_parent_skill: '' })
       setShowSkillModal(false)
       // Refresh parent categories to show new parent category if created
       await refreshParentCategories()
@@ -992,7 +992,7 @@ const Skills = () => {
         skill.skill_id === editingSkill.skill_id ? response.data.skill : skill
       ))
       setEditingSkill(null)
-      setSkillForm({ skill_name: '', skill_category: 'Technical Skill', parent_skill: '', custom_parent_skill: '' })
+      setSkillForm({ skill_name: '', skill_category: 'Technical Skill', parent_skill: 'Web Development', custom_parent_skill: '' })
       setShowSkillModal(false)
       // Refresh parent categories to show new parent category if created
       await refreshParentCategories()
@@ -2630,7 +2630,7 @@ const Skills = () => {
                   <button
                     onClick={() => {
                       setEditingSkill(null)
-                      setSkillForm({ skill_name: '', skill_category: 'Technical Skill', parent_skill: '', custom_parent_skill: '' })
+                      setSkillForm({ skill_name: '', skill_category: 'Technical Skill', parent_skill: 'Web Development', custom_parent_skill: '' })
                       setIsCreatingSkill(false)
                       setIsUpdatingSkill(false)
                       setShowSkillModal(true)
@@ -4342,7 +4342,6 @@ const Skills = () => {
                   <SearchableSelect
                     label="Parent Skill Category"
                     options={[
-                      { value: '', label: 'Select Parent Category' },
                       ...parentSkillCategories.map(category => ({ value: category, label: category })),
                       { value: 'Others', label: 'Others' }
                     ]}
