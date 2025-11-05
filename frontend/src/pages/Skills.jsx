@@ -4176,8 +4176,25 @@ const Skills = () => {
                   
                   {/* Certificates List Category Header */}
                   {certificates.length > 0 && 
-                   // Only show header if there are certificates to display (considering certificate filter)
-                   (certificateMatrixCertificatesFilter.length === 0 || certificates.filter(cert => certificateMatrixCertificatesFilter.includes(cert.certificate_name)).length > 0) && (
+                   // Only show header if there are certificates to display (considering certificate filter and parent category filter)
+                   (() => {
+                     let certificatesToShow = certificates
+                     // Apply parent category filter
+                     if (certificateMatrixCertificateParentCategoryFilter.length > 0) {
+                       certificatesToShow = certificatesToShow.filter(cert => {
+                         if (certificateMatrixCertificateParentCategoryFilter.includes('Others')) {
+                           return !cert.certificate_category || cert.certificate_category.trim() === ''
+                         } else {
+                           return cert.certificate_category && certificateMatrixCertificateParentCategoryFilter.includes(cert.certificate_category)
+                         }
+                       })
+                     }
+                     // Apply certificate name filter
+                     if (certificateMatrixCertificatesFilter.length > 0) {
+                       certificatesToShow = certificatesToShow.filter(cert => certificateMatrixCertificatesFilter.includes(cert.certificate_name))
+                     }
+                     return certificatesToShow.length > 0
+                   })() && (
                     <>
                       <th 
                         className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200"
@@ -4206,6 +4223,21 @@ const Skills = () => {
                         // If a specific certificate is selected, only show that certificate column
                         if (certificateMatrixCertificatesFilter.length > 0 && !certificateMatrixCertificatesFilter.includes(certificate.certificate_name)) {
                           return null
+                        }
+                        // Filter by parent category - only show certificates that belong to selected parent categories
+                        if (certificateMatrixCertificateParentCategoryFilter.length > 0) {
+                          // Handle "Others" category - certificates without certificate_category or with empty certificate_category
+                          if (certificateMatrixCertificateParentCategoryFilter.includes('Others')) {
+                            // Show if certificate has no category or empty category
+                            if (certificate.certificate_category && certificate.certificate_category.trim() !== '') {
+                              return null
+                            }
+                          } else {
+                            // Show only if certificate's category is in the selected parent categories
+                            if (!certificate.certificate_category || !certificateMatrixCertificateParentCategoryFilter.includes(certificate.certificate_category)) {
+                              return null
+                            }
+                          }
                         }
                         return (
                           <th key={certificate.certificate_id} className="bg-slate-50 border border-slate-200 p-2 sm:p-3 text-center font-semibold text-slate-900 min-w-28 sm:min-w-40 max-w-56 sm:max-w-80">
@@ -4244,9 +4276,24 @@ const Skills = () => {
                     </td>
                     
                     {/* Certificates List Category Spacer */}
-                    {certificates.length > 0 && 
-                     // Only show spacer if there are certificates to display (considering certificate filter)
-                     (certificateMatrixCertificatesFilter.length === 0 || certificates.filter(cert => certificateMatrixCertificatesFilter.includes(cert.certificate_name)).length > 0) && (
+                    {(() => {
+                      let certificatesToShow = certificates
+                      // Apply parent category filter
+                      if (certificateMatrixCertificateParentCategoryFilter.length > 0) {
+                        certificatesToShow = certificatesToShow.filter(cert => {
+                          if (certificateMatrixCertificateParentCategoryFilter.includes('Others')) {
+                            return !cert.certificate_category || cert.certificate_category.trim() === ''
+                          } else {
+                            return cert.certificate_category && certificateMatrixCertificateParentCategoryFilter.includes(cert.certificate_category)
+                          }
+                        })
+                      }
+                      // Apply certificate name filter
+                      if (certificateMatrixCertificatesFilter.length > 0) {
+                        certificatesToShow = certificatesToShow.filter(cert => certificateMatrixCertificatesFilter.includes(cert.certificate_name))
+                      }
+                      return certificatesToShow.length > 0
+                    })() && (
                       <td className="bg-slate-200 border border-slate-200"></td>
                     )}
                     
@@ -4256,6 +4303,21 @@ const Skills = () => {
                       // If a specific certificate is selected, only show that certificate column
                       if (certificateMatrixCertificatesFilter.length > 0 && !certificateMatrixCertificatesFilter.includes(certificate.certificate_name)) {
                         return null
+                      }
+                      // Filter by parent category - only show certificates that belong to selected parent categories
+                      if (certificateMatrixCertificateParentCategoryFilter.length > 0) {
+                        // Handle "Others" category - certificates without certificate_category or with empty certificate_category
+                        if (certificateMatrixCertificateParentCategoryFilter.includes('Others')) {
+                          // Show if certificate has no category or empty category
+                          if (certificate.certificate_category && certificate.certificate_category.trim() !== '') {
+                            return null
+                          }
+                        } else {
+                          // Show only if certificate's category is in the selected parent categories
+                          if (!certificate.certificate_category || !certificateMatrixCertificateParentCategoryFilter.includes(certificate.certificate_category)) {
+                            return null
+                          }
+                        }
                       }
                       const certificateStatus = getCertificateStatus(employee.id, certificate.certificate_id)
                       
