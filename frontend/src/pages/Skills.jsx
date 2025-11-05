@@ -643,7 +643,7 @@ const Skills = () => {
   const [multiAllocCertificateForm, setMultiAllocCertificateForm] = useState({
     emp_ids: [],
     certificate_id: '',
-    status: 'Not Started',
+    status: 'In-Progress',
     start_date: '',
     expiry_date: ''
   })
@@ -738,7 +738,7 @@ const Skills = () => {
   const [certificateStatusForm, setCertificateStatusForm] = useState({
     emp_id: '',
     certificate_id: '',
-    status: 'Not Started',
+    status: 'In-Progress',
     start_date: '',
     expiry_date: ''
   })
@@ -1200,7 +1200,7 @@ const Skills = () => {
       setCertificateStatusForm({
         emp_id: existingStatus.emp_id,
         certificate_id: existingStatus.certificate_id,
-        status: existingStatus.status || 'Not Started',
+        status: existingStatus.status || 'In-Progress',
         start_date: existingStatus.start_date || '',
         expiry_date: existingStatus.expiry_date || ''
       })
@@ -1209,7 +1209,7 @@ const Skills = () => {
       setCertificateStatusForm({
         emp_id: employee.id,
         certificate_id: certificate.certificate_id,
-        status: 'Not Started',
+        status: 'In-Progress',
         start_date: '',
         expiry_date: ''
       })
@@ -1253,7 +1253,7 @@ const Skills = () => {
       setCertificateStatusForm({
         emp_id: '',
         certificate_id: '',
-        status: 'Not Started',
+        status: 'In-Progress',
         start_date: '',
         expiry_date: ''
       })
@@ -1811,7 +1811,7 @@ const Skills = () => {
       setMultiAllocCertificateForm({
         emp_ids: [],
         certificate_id: '',
-        status: 'Not Started',
+        status: 'In-Progress',
         start_date: '',
         expiry_date: ''
       })
@@ -3998,7 +3998,7 @@ const Skills = () => {
                     setMultiAllocCertificateForm({
                       emp_ids: [],
                       certificate_id: '',
-                      status: 'Not Started',
+                      status: 'In-Progress',
                       start_date: '',
                       expiry_date: ''
                     })
@@ -4081,7 +4081,6 @@ const Skills = () => {
                   <MultiSelect
                     label="Certificate Status"
                     options={[
-                      { value: 'Not Started', label: 'Not Started' },
                       { value: 'In-Progress', label: 'In-Progress' },
                       { value: 'Completed', label: 'Completed' }
                     ]}
@@ -4856,40 +4855,35 @@ const Skills = () => {
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     required
                   >
-                    <option value="Not Started">Not Started</option>
                     <option value="In-Progress">In-Progress</option>
                     <option value="Completed">Completed</option>
                   </select>
                 </div>
                 
-                {/* Only show Start Date and Expiry Date when status is not "Not Started" */}
-                {certificateStatusForm.status !== 'Not Started' && (
-                  <>
-                    <div className="mb-4">
-                      <label className="block text-sm font-medium text-slate-700 mb-2">
-                        Start Date
-                      </label>
-                      <input
-                        type="date"
-                        value={certificateStatusForm.start_date}
-                        onChange={(e) => setCertificateStatusForm({...certificateStatusForm, start_date: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      />
-                    </div>
-                    
-                    <div className="mb-6">
-                      <label className="block text-sm font-medium text-slate-700 mb-2">
-                        {certificateStatusForm.status === 'In-Progress' ? 'End Date' : 'Expiry Date'}
-                      </label>
-                      <input
-                        type="date"
-                        value={certificateStatusForm.expiry_date}
-                        onChange={(e) => setCertificateStatusForm({...certificateStatusForm, expiry_date: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      />
-                    </div>
-                  </>
-                )}
+                {/* Start Date and Expiry Date fields */}
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Start Date
+                  </label>
+                  <input
+                    type="date"
+                    value={certificateStatusForm.start_date}
+                    onChange={(e) => setCertificateStatusForm({...certificateStatusForm, start_date: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                
+                <div className="mb-6">
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    {certificateStatusForm.status === 'In-Progress' ? 'End Date' : 'Expiry Date'}
+                  </label>
+                  <input
+                    type="date"
+                    value={certificateStatusForm.expiry_date}
+                    onChange={(e) => setCertificateStatusForm({...certificateStatusForm, expiry_date: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
 
                 <div className="flex gap-3 justify-end">
                   <button
@@ -5717,7 +5711,6 @@ const Skills = () => {
                     }`}
                     required
                   >
-                    <option value="Not Started">Not Started</option>
                     <option value="In-Progress">In-Progress</option>
                     <option value="Completed">Completed</option>
                   </select>
@@ -5726,34 +5719,32 @@ const Skills = () => {
                   )}
                 </div>
                 
-                {/* Only show Start Date and Expiry Date when status is not "Not Started" */}
-                {multiAllocCertificateForm.status !== 'Not Started' && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">
-                        Start Date
-                      </label>
-                      <input
-                        type="date"
-                        value={multiAllocCertificateForm.start_date}
-                        onChange={(e) => setMultiAllocCertificateForm({...multiAllocCertificateForm, start_date: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      />
-                    </div>
-                    
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">
-                        {multiAllocCertificateForm.status === 'In-Progress' ? 'End Date' : 'Expiry Date'}
-                      </label>
-                      <input
-                        type="date"
-                        value={multiAllocCertificateForm.expiry_date}
-                        onChange={(e) => setMultiAllocCertificateForm({...multiAllocCertificateForm, expiry_date: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      />
-                    </div>
+                {/* Start Date and Expiry Date fields */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">
+                      Start Date
+                    </label>
+                    <input
+                      type="date"
+                      value={multiAllocCertificateForm.start_date}
+                      onChange={(e) => setMultiAllocCertificateForm({...multiAllocCertificateForm, start_date: e.target.value})}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
                   </div>
-                )}
+                  
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">
+                      {multiAllocCertificateForm.status === 'In-Progress' ? 'End Date' : 'Expiry Date'}
+                    </label>
+                    <input
+                      type="date"
+                      value={multiAllocCertificateForm.expiry_date}
+                      onChange={(e) => setMultiAllocCertificateForm({...multiAllocCertificateForm, expiry_date: e.target.value})}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
 
                 <div className="flex gap-3 justify-end">
                   <button
