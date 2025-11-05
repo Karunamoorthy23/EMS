@@ -79,7 +79,7 @@ def test_employee_skills_no_auth():
                     'certification_date': es.certification_date.isoformat() if es.certification_date else None,
                     'start_date': None,  # Set to None if field doesn't exist
                     'expiry_date': es.expiry_date.isoformat() if es.expiry_date else None,
-                    'last_assessed': es.last_assessed.isoformat() if es.last_assessed else None
+                    'last_assessed': es.last_assessed.strftime('%Y-%m') if es.last_assessed else None
                 }
                 skills_data.append(skill_data)
         
@@ -362,7 +362,14 @@ def create_employee_skill():
         if data.get('expiry_date'):
             expiry_date = datetime.strptime(data['expiry_date'], '%Y-%m-%d').date()
         if data.get('last_assessed'):
-            last_assessed = datetime.strptime(data['last_assessed'], '%Y-%m-%d').date()
+            # Handle both YYYY-MM-DD and YYYY-MM formats
+            last_assessed_str = data['last_assessed'].strip()
+            if len(last_assessed_str) == 7 and last_assessed_str.count('-') == 1:
+                # YYYY-MM format - convert to YYYY-MM-01 (first day of month)
+                last_assessed = datetime.strptime(last_assessed_str + '-01', '%Y-%m-%d').date()
+            else:
+                # YYYY-MM-DD format
+                last_assessed = datetime.strptime(last_assessed_str, '%Y-%m-%d').date()
         
         # Create employee skill
         employee_skill_data = {
@@ -373,7 +380,8 @@ def create_employee_skill():
             'certification_name': data.get('certification_name'),
             'certification_date': certification_date,
             'expiry_date': expiry_date,
-            'last_assessed': last_assessed
+            'last_assessed': last_assessed,
+            'description_note': data.get('description_note')
         }
         
         # Only add start_date if it's available (after migration)
@@ -522,7 +530,16 @@ def update_employee_skill(employee_skill_id):
         # Update employee skill fields
         for field, value in data.items():
             if hasattr(employee_skill, field) and field != 'employee_skill_id':
-                if field in ['certification_date', 'start_date', 'expiry_date', 'last_assessed'] and value and value.strip():
+                if field == 'last_assessed' and value and value.strip():
+                    # Handle both YYYY-MM-DD and YYYY-MM formats
+                    last_assessed_str = value.strip()
+                    if len(last_assessed_str) == 7 and last_assessed_str.count('-') == 1:
+                        # YYYY-MM format - convert to YYYY-MM-01 (first day of month)
+                        setattr(employee_skill, field, datetime.strptime(last_assessed_str + '-01', '%Y-%m-%d').date())
+                    else:
+                        # YYYY-MM-DD format
+                        setattr(employee_skill, field, datetime.strptime(last_assessed_str, '%Y-%m-%d').date())
+                elif field in ['certification_date', 'start_date', 'expiry_date'] and value and value.strip():
                     setattr(employee_skill, field, datetime.strptime(value, '%Y-%m-%d').date())
                 elif field in ['certification_date', 'start_date', 'expiry_date', 'last_assessed'] and not value:
                     setattr(employee_skill, field, None)
@@ -799,7 +816,14 @@ def bulk_create_employee_skills():
                 if skill_data.get('expiry_date'):
                     expiry_date = datetime.strptime(skill_data['expiry_date'], '%Y-%m-%d').date()
                 if skill_data.get('last_assessed'):
-                    last_assessed = datetime.strptime(skill_data['last_assessed'], '%Y-%m-%d').date()
+                    # Handle both YYYY-MM-DD and YYYY-MM formats
+                    last_assessed_str = skill_data['last_assessed'].strip()
+                    if len(last_assessed_str) == 7 and last_assessed_str.count('-') == 1:
+                        # YYYY-MM format - convert to YYYY-MM-01 (first day of month)
+                        last_assessed = datetime.strptime(last_assessed_str + '-01', '%Y-%m-%d').date()
+                    else:
+                        # YYYY-MM-DD format
+                        last_assessed = datetime.strptime(last_assessed_str, '%Y-%m-%d').date()
                 
                 # Create employee skill
                 employee_skill = EmployeeSkill(

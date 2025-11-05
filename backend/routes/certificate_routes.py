@@ -753,7 +753,7 @@ def assign_employee_certificate():
         employee_certificate = EmployeeCertificate(
             emp_id=data['emp_id'],
             certificate_id=data['certificate_id'],
-            status=data.get('status', 'Not Started'),
+            status=data.get('status', 'In-Progress'),
             start_date=datetime.strptime(data['start_date'], '%Y-%m-%d').date() if data.get('start_date') else None,
             expiry_date=datetime.strptime(data['expiry_date'], '%Y-%m-%d').date() if data.get('expiry_date') else None
         )
@@ -1276,17 +1276,15 @@ def bulk_import_certificates():
                     continue
                 
                 # Validate status
-                if status.lower() not in ['completed', 'in-progress', 'not started']:
+                if status.lower() not in ['completed', 'in-progress']:
                     # Normalize status
                     status_lower = status.lower()
                     if 'complete' in status_lower:
                         status = 'Completed'
                     elif 'progress' in status_lower or 'in progress' in status_lower:
                         status = 'In-Progress'
-                    elif 'not' in status_lower or 'not started' in status_lower:
-                        status = 'Not Started'
                     else:
-                        validation_errors.append(f'Row {row_num}: Invalid status "{status}". Must be Completed, In-Progress, or Not Started')
+                        validation_errors.append(f'Row {row_num}: Invalid status "{status}". Must be Completed or In-Progress')
                         continue
                 
                 processed_data.append({
