@@ -2483,11 +2483,9 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
   }
   
   const handleDeleteExistingFile = () => {
+    // Mark existing file for deletion, but keep any newly selected file intact
+    // Users may want to delete old file and upload a new one in the same action
     setFilesToDelete(true)
-    setSelectedFile(null) // Clear any selected file
-    if (fileInputRef.current) {
-      fileInputRef.current.value = ''
-    }
   }
   
   const handleDeleteSelectedFile = () => {
