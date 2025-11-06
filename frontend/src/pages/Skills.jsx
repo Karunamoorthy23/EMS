@@ -498,7 +498,7 @@ const MultiSelect = ({
 
 const Skills = () => {
   const { user } = useAuth()
-  const { hasPermission } = usePermissions()
+  const { hasPermission, loading: permissionsLoading } = usePermissions()
   const [employees, setEmployees] = useState([])
   const [skills, setSkills] = useState([])
   const [employeeSkills, setEmployeeSkills] = useState([])
@@ -2513,6 +2513,49 @@ const Skills = () => {
   // Count skills gaps (employees with no skills in a category)
   const skillsGaps = 0 // This would need more complex logic to calculate actual gaps
 
+  // Show loader while permissions are being fetched
+  if (permissionsLoading) {
+    return (
+      <div className="min-h-screen bg-slate-100">
+        <Header />
+        <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="flex items-center justify-center py-12">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+              <p className="text-slate-600">Loading Skills...</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Check permissions - only after loading is complete
+  const hasAnyPermission = hasPermission('view-skills-management') || 
+                          hasPermission('view-certificate-management') || 
+                          hasPermission('view-skills-matrix') || 
+                          hasPermission('view-certificate-matrix')
+
+  if (!hasAnyPermission) {
+    return (
+      <div className="min-h-screen bg-slate-100">
+        <Header />
+        <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
+            <div className="mx-auto w-24 h-24 bg-slate-100 rounded-full flex items-center justify-center mb-4">
+              <svg className="w-12 h-12 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+              </svg>
+            </div>
+            <h2 className="text-xl font-bold text-slate-900 mb-2">Access Denied</h2>
+            <p className="text-slate-600">You don't have permission to view Skills & Certifications.</p>
+            <p className="text-sm text-slate-400 mt-2">Please contact your administrator for access.</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-100">
@@ -2626,22 +2669,6 @@ const Skills = () => {
           </div>
         </div>
 
-        {/* No permissions message */}
-        {!hasPermission('view-skills-management') && 
-         !hasPermission('view-certificate-management') && 
-         !hasPermission('view-skills-matrix') && 
-         !hasPermission('view-certificate-matrix') && (
-          <div className="text-center py-12">
-            <div className="mx-auto w-24 h-24 bg-slate-100 rounded-full flex items-center justify-center mb-4">
-              <svg className="w-12 h-12 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
-              </svg>
-            </div>
-            <h3 className="text-lg font-medium text-slate-900 mb-2">Access Restricted</h3>
-            <p className="text-slate-500">You don't have permission to access any of the Skills & Certifications features.</p>
-            <p className="text-sm text-slate-400 mt-2">Please contact your administrator for access.</p>
-          </div>
-        )}
 
         {/* Tab Content */}
         {activeTab === 'skills-management' && hasPermission('view-skills-management') && (
