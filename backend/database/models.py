@@ -224,6 +224,8 @@ class Project(db.Model):
     custom_project_type = db.Column(db.String(50), nullable=True)  # Custom project type for Customer Projects (Staff Augmented or SOW)
     practice = db.Column(db.String(255), nullable=True)  # Practice name
     project_tab = db.Column(db.String(20), nullable=False, default='active')  # active or archive
+    project_files = db.Column(db.String(500), nullable=True)  # File path for uploaded project files
+    project_file_contents = db.Column(db.JSON, nullable=True)  # JSON array of parsed document contents
     
     # System fields
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -253,6 +255,8 @@ class Project(db.Model):
             'custom_project_type': self.custom_project_type,
             'practice': self.practice,
             'project_tab': self.project_tab or 'active',
+            'project_files': self.project_files,
+            'project_file_contents': self.project_file_contents,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }

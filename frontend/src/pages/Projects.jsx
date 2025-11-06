@@ -15,6 +15,7 @@ import AllocationAnalysisTab from './tabs/AllocationAnalysisTab.jsx'
 import OverallUtilizationTab from './tabs/OverallUtilizationTab.jsx'
 import CustomerProjectsTab from './tabs/CustomerProjectsTab.jsx'
 import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
+// import GanttChartTab from './tabs/GanttChartTab.jsx'
 
 // CSS for animations
 const animationStyles = `
@@ -800,7 +801,7 @@ const WeekFilter = ({ selectedWeeks, onWeekChange, currentDate, viewType = 'mont
 const Projects = () => {
   const { isAuthenticated } = useAuth()
   const { hasPermission } = usePermissions()
-  const [currentView, setCurrentView] = useState('projects') // 'projects', 'utilization', 'matrix', 'forecast', 'analytics', 'customer-projects'
+  const [currentView, setCurrentView] = useState('projects') // 'projects', 'utilization', 'matrix', 'forecast', 'analytics', 'customer-projects', 'gantt-chart'
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [showFilters, setShowFilters] = useState(false)
@@ -1416,6 +1417,7 @@ const Projects = () => {
             <CustomerProjectsTab {...commonProps} filters={filters} />
           </div>
         )}
+        {/* Gantt chart moved to Project Details > Timeline */}
       </>
     )
   }
@@ -1603,6 +1605,8 @@ const Projects = () => {
               Allocation Analysis(TBD)
             </button>
           )}
+
+          {/* Gantt Chart Tab (removed; shown inside Project Details > Timeline) */}
         </div>
 
         {/* No permissions message */}
