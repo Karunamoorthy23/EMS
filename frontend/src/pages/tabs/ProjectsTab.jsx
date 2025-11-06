@@ -317,6 +317,10 @@ const ProjectsTab = memo(({
   const [projectManagerSearchTerm, setProjectManagerSearchTerm] = useState('')
   const [showProjectManagerDropdown, setShowProjectManagerDropdown] = useState(false)
   
+  // State for file management in create modal
+  const [createModalSelectedFile, setCreateModalSelectedFile] = useState(null)
+  const createModalFileInputRef = useRef(null)
+  
   // State for available practices
   const [availablePractices, setAvailablePractices] = useState([
     'Digital', 'Elastic', 'Data Engineering', 'ML', 'Agents', 
@@ -936,6 +940,10 @@ const ProjectsTab = memo(({
       setShowProjectManagerDropdown(false)
       setCustomerSearchTerm('')
       setShowCustomerDropdown(false)
+      setCreateModalSelectedFile(null)
+      if (createModalFileInputRef.current) {
+        createModalFileInputRef.current.value = ''
+      }
       setShowCreateModal(false)
 
       // Refresh projects data without page refresh
@@ -1366,6 +1374,24 @@ const ProjectsTab = memo(({
     }
   }
 
+  // Handle file selection in create modal
+  const handleCreateModalFileSelect = (e) => {
+    const file = e.target.files && e.target.files[0]
+    if (file) {
+      setCreateModalSelectedFile(file)
+      setNewProject({...newProject, project_file: file})
+    }
+  }
+
+  // Handle file deletion in create modal
+  const handleCreateModalFileDelete = () => {
+    setCreateModalSelectedFile(null)
+    setNewProject({...newProject, project_file: null})
+    if (createModalFileInputRef.current) {
+      createModalFileInputRef.current.value = ''
+    }
+  }
+
   // Handle click outside for project manager dropdown
   const handleProjectManagerClickOutside = (e) => {
     if (showProjectManagerDropdown && !e.target.closest('.project-manager-dropdown-container')) {
@@ -1559,6 +1585,10 @@ const ProjectsTab = memo(({
                 setShowProjectManagerDropdown(false)
                 setCustomerSearchTerm('')
                 setShowCustomerDropdown(false)
+                setCreateModalSelectedFile(null)
+                if (createModalFileInputRef.current) {
+                  createModalFileInputRef.current.value = ''
+                }
               }}
               disabled={creatingProject || updatingProject || deletingProject || movingProject}
               className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1888,6 +1918,10 @@ const ProjectsTab = memo(({
                   setShowProjectManagerDropdown(false)
                   setCustomerSearchTerm('')
                   setShowCustomerDropdown(false)
+                  setCreateModalSelectedFile(null)
+                  if (createModalFileInputRef.current) {
+                    createModalFileInputRef.current.value = ''
+                  }
                 }}
                 className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
               >
@@ -1933,18 +1967,49 @@ const ProjectsTab = memo(({
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Project File <span className="text-slate-400 text-sm">(Optional)</span>
-                  </label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Project File</label>
                   <input
+                    ref={createModalFileInputRef}
                     type="file"
-                    onChange={(e) => setNewProject({...newProject, project_file: e.target.files[0]})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    accept=".pdf,.doc,.docx,.txt,.xlsx,.xls,.ppt,.pptx"
+                    accept=".zip,.pdf,.doc,.docx,.txt,.md,.json,.yml,.yaml,.csv,.xls,.xlsx,.ppt,.pptx"
+                    onChange={handleCreateModalFileSelect}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-3"
                   />
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="text-xs text-slate-500 mb-3">
                     Supported formats: PDF, DOC, DOCX, TXT, XLSX, XLS, PPT, PPTX
                   </p>
+                  
+                  {/* File List - Shows newly selected file */}
+                  <div className="space-y-2">
+                    {/* Newly selected file */}
+                    {createModalSelectedFile && (
+                      <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2 flex-1 min-w-0">
+                            <svg className="w-5 h-5 text-blue-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                            <span className="text-sm text-blue-700 truncate" title={createModalSelectedFile.name}>
+                              {createModalSelectedFile.name}
+                            </span>
+                            <span className="text-xs text-blue-500">(New)</span>
+                          </div>
+                          <div className="flex items-center gap-2 flex-shrink-0">
+                            <button
+                              type="button"
+                              onClick={handleCreateModalFileDelete}
+                              className="text-red-600 hover:text-red-800 transition-colors"
+                              title="Remove selected file"
+                            >
+                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                              </svg>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
@@ -2208,6 +2273,10 @@ const ProjectsTab = memo(({
                   setShowProjectManagerDropdown(false)
                   setCustomerSearchTerm('')
                   setShowCustomerDropdown(false)
+                  setCreateModalSelectedFile(null)
+                  if (createModalFileInputRef.current) {
+                    createModalFileInputRef.current.value = ''
+                  }
                 }}
                   disabled={creatingProject}
                   className="px-4 py-2 text-slate-600 hover:text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
