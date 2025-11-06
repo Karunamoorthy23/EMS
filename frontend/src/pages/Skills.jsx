@@ -3632,11 +3632,11 @@ const Skills = () => {
           </div>
 
           {/* Skills Matrix Table */}
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto max-h-[calc(100vh-300px)] overflow-y-auto">
             <table className="w-full border-collapse text-sm min-w-[800px]">
-                <thead>
+                <thead className="sticky top-0 z-20">
                   <tr>
-                    <th className="bg-slate-50 border border-slate-200 p-2 sm:p-4 text-left font-semibold text-slate-900 min-w-48 sm:min-w-56 sticky left-0 z-10">
+                    <th className="bg-slate-50 border border-slate-200 p-2 sm:p-4 text-left font-semibold text-slate-900 min-w-48 sm:min-w-56 sticky left-0 z-30">
                       <div className="flex items-center gap-2">
                         <span className="hidden sm:inline">Employee</span>
                         <span className="sm:hidden">Emp</span>
@@ -3666,7 +3666,7 @@ const Skills = () => {
                    })() && (
                     <>
                       <th 
-                        className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200"
+                        className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200 sticky top-0 z-20"
                         onClick={() => toggleAccordion('hardSkills')}
                       >
                         <div className="flex items-center justify-center gap-1">
@@ -3709,7 +3709,7 @@ const Skills = () => {
                           }
                         }
                         return (
-                          <th key={skill.skill_id} className="bg-slate-50 border border-slate-200 p-2 sm:p-3 text-center font-semibold text-slate-900 min-w-28 sm:min-w-40 max-w-56 sm:max-w-80">
+                          <th key={skill.skill_id} className="bg-slate-50 border border-slate-200 p-2 sm:p-3 text-center font-semibold text-slate-900 min-w-28 sm:min-w-40 max-w-56 sm:max-w-80 sticky top-0 z-20">
                             <div className="text-[10px] sm:text-xs break-words line-clamp-4 px-1">
                               {skill.skill_name}
                             </div>
@@ -3742,7 +3742,7 @@ const Skills = () => {
                    })() && (
                     <>
                       <th 
-                        className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200"
+                        className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200 sticky top-0 z-20"
                         onClick={() => toggleAccordion('softSkills')}
                       >
                         <div className="flex items-center justify-center gap-1">
@@ -3785,7 +3785,7 @@ const Skills = () => {
                           }
                         }
                         return (
-                          <th key={skill.skill_id} className="bg-slate-50 border border-slate-200 p-2 sm:p-3 text-center font-semibold text-slate-900 min-w-28 sm:min-w-40 max-w-56 sm:max-w-80">
+                          <th key={skill.skill_id} className="bg-slate-50 border border-slate-200 p-2 sm:p-3 text-center font-semibold text-slate-900 min-w-28 sm:min-w-40 max-w-56 sm:max-w-80 sticky top-0 z-20">
                             <div className="text-[10px] sm:text-xs break-words line-clamp-4 px-1">
                               {skill.skill_name}
                             </div>
@@ -4252,11 +4252,11 @@ const Skills = () => {
           </div>
 
           {/* Certificate Matrix Table */}
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto max-h-[calc(100vh-300px)] overflow-y-auto">
             <table className="w-full border-collapse text-sm min-w-[800px]">
-                <thead>
+                <thead className="sticky top-0 z-20">
                   <tr>
-                    <th className="bg-slate-50 border border-slate-200 p-2 sm:p-4 text-left font-semibold text-slate-900 min-w-48 sm:min-w-56 sticky left-0 z-10">
+                    <th className="bg-slate-50 border border-slate-200 p-2 sm:p-4 text-left font-semibold text-slate-900 min-w-48 sm:min-w-56 sticky left-0 z-30">
                       <div className="flex items-center gap-2">
                         <span className="hidden sm:inline">Employee</span>
                         <span className="sm:hidden">Emp</span>
@@ -4286,7 +4286,7 @@ const Skills = () => {
                    })() && (
                     <>
                       <th 
-                        className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200"
+                        className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200 sticky top-0 z-20"
                         onClick={() => toggleAccordion('certificatesList')}
                       >
                         <div className="flex items-center justify-center gap-1">
@@ -4329,7 +4329,7 @@ const Skills = () => {
                           }
                         }
                         return (
-                          <th key={certificate.certificate_id} className="bg-slate-50 border border-slate-200 p-2 sm:p-3 text-center font-semibold text-slate-900 min-w-28 sm:min-w-40 max-w-56 sm:max-w-80">
+                          <th key={certificate.certificate_id} className="bg-slate-50 border border-slate-200 p-2 sm:p-3 text-center font-semibold text-slate-900 min-w-28 sm:min-w-40 max-w-56 sm:max-w-80 sticky top-0 z-20">
                             <div className="text-[10px] sm:text-xs break-words line-clamp-4 px-1">
                               {certificate.certificate_name}
                             </div>
