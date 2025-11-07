@@ -1571,7 +1571,6 @@ const EmployeeDirectory = ({
                           </div>
                         </th>
                         <th className="text-left py-3 px-4 font-semibold text-slate-700">Billing Rate</th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-700">Skills</th>
                         <th className="text-left py-3 px-4 font-semibold text-slate-700">Projects</th>
                         <th className="text-left py-3 px-4 font-semibold text-slate-700">Status</th>
                       </tr>
@@ -1645,7 +1644,6 @@ const EmployeeDirectory = ({
                                 {formatExperience(employee.total_experience)}
                               </td>
                               <td className="py-3 px-4 text-slate-600">$0/hr</td>
-                              <td className="py-3 px-4 text-slate-600">N/A</td>
                               <td className="py-3 px-4">
                                 {(() => {
                                   const currentProjects = getEmployeeCurrentProjects(employee.id)
@@ -1691,7 +1689,7 @@ const EmployeeDirectory = ({
                             </tr>
                             {isExpanded && (
                               <tr>
-                                <td colSpan="12" className="px-4 py-4 bg-slate-50">
+                                <td colSpan="11" className="px-4 py-4 bg-slate-50">
                                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                                     {/* Skills Summary */}
                                     <div className="card p-4">

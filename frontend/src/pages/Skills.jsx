@@ -7,6 +7,7 @@ import ImportSelectionModal from '../components/ImportSelectionModal.jsx'
 import CertificateBulkImport from '../components/CertificateBulkImport.jsx'
 import SkillsBulkImport from '../components/SkillsBulkImport.jsx'
 import apiClient, { uploadFile } from '../utils/auth.js'
+import * as XLSX from 'xlsx'
 
 // CSS for animations
 const animationStyles = `
@@ -2237,6 +2238,237 @@ const Skills = () => {
     setShowFilters(false)
   }
 
+  // Export filtered employee certificates to Excel
+  const handleExportCertificates = () => {
+    try {
+      // Get filtered employees and certificates based on Certificate Matrix tab filters
+      const filteredEmployeesForExport = filteredEmployeesForCertificateMatrix
+      const filteredCertificatesForExport = filteredCertificatesForMatrix
+
+      // Build export data array
+      const exportData = []
+
+      // Iterate through filtered employees
+      filteredEmployeesForExport.forEach(employee => {
+        // Get all certificate assignments for this employee
+        const employeeCertificatesForEmployee = employeeCertificateAssignments.filter(
+          assignment => assignment.emp_id === employee.id
+        )
+
+        // Filter certificate assignments by filtered certificates
+        const relevantCertificateAssignments = employeeCertificatesForEmployee.filter(assignment => {
+          const certificate = certificates.find(c => c.certificate_id === assignment.certificate_id)
+          return certificate && filteredCertificatesForExport.some(fc => fc.certificate_id === certificate.certificate_id)
+        })
+
+        // If employee has no relevant certificates, skip
+        if (relevantCertificateAssignments.length === 0) {
+          return
+        }
+
+        // Create a row for each employee-certificate combination
+        relevantCertificateAssignments.forEach(assignment => {
+          const certificate = certificates.find(c => c.certificate_id === assignment.certificate_id)
+          if (!certificate) return
+
+          // Format dates
+          const formatDate = (dateString) => {
+            if (!dateString) return ''
+            try {
+              const date = new Date(dateString)
+              if (isNaN(date.getTime())) return ''
+              // Format as YYYY-MM-DD
+              return date.toISOString().split('T')[0]
+            } catch (e) {
+              return ''
+            }
+          }
+
+          exportData.push({
+            'Employee ID': employee.employee_id || employee.id || '',
+            'First Name': employee.first_name || '',
+            'Last Name': employee.last_name || '',
+            'Certificate Name': certificate.certificate_name || '',
+            'Category': certificate.certificate_category || '',
+            'Status': assignment.status || '',
+            'Difficulty Level': certificate.difficulty_level || '',
+            'Issued By': certificate.issued_by || '',
+            'Start Date': formatDate(assignment.start_date),
+            'End Date': formatDate(assignment.expiry_date)
+          })
+        })
+      })
+
+      if (exportData.length === 0) {
+        alert('No data to export. Please adjust your filters.')
+        return
+      }
+
+      // Create worksheet
+      const worksheet = XLSX.utils.json_to_sheet(exportData)
+
+      // Set column widths
+      const columnWidths = [
+        { wch: 12 }, // Employee ID
+        { wch: 15 }, // First Name
+        { wch: 15 }, // Last Name
+        { wch: 25 }, // Certificate Name
+        { wch: 20 }, // Category
+        { wch: 15 }, // Status
+        { wch: 18 }, // Difficulty Level
+        { wch: 20 }, // Issued By
+        { wch: 12 }, // Start Date
+        { wch: 12 }  // End Date
+      ]
+      worksheet['!cols'] = columnWidths
+
+      // Create workbook
+      const workbook = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Employee Certificates')
+
+      // Generate filename with current date
+      const dateStr = new Date().toISOString().split('T')[0]
+      const filename = `employee_certificates_export_${dateStr}.xlsx`
+
+      // Write file
+      XLSX.writeFile(workbook, filename)
+
+      console.log(`Exported ${exportData.length} certificate records to ${filename}`)
+    } catch (error) {
+      console.error('Error exporting certificates:', error)
+      alert('Error exporting certificates. Please try again.')
+    }
+  }
+
+  // Export filtered employee skills to Excel
+  const handleExportSkills = () => {
+    try {
+      // Get filtered employees and skills based on Skills Matrix tab filters
+      const filteredEmployeesForExport = filteredEmployeesForSkillsMatrix
+      const filteredSkillsForExport = filteredSkillsForMatrix
+
+      // Build export data array
+      const exportData = []
+
+      // Iterate through filtered employees
+      filteredEmployeesForExport.forEach(employee => {
+        // Get all employee skills for this employee
+        const employeeSkillsForEmployee = employeeSkills.filter(es => es.emp_id === employee.id)
+
+        // Filter employee skills by filtered skills
+        const relevantEmployeeSkills = employeeSkillsForEmployee.filter(es => {
+          const skill = skills.find(s => s.skill_id === es.skill_id)
+          return skill && filteredSkillsForExport.some(fs => fs.skill_id === skill.skill_id)
+        })
+
+        // If employee has no relevant skills, still add a row (optional - you can remove this if you only want employees with skills)
+        if (relevantEmployeeSkills.length === 0) {
+          // Skip employees with no skills in the filtered set
+          return
+        }
+
+        // Create a row for each employee-skill combination
+        relevantEmployeeSkills.forEach(es => {
+          const skill = skills.find(s => s.skill_id === es.skill_id)
+          if (!skill) return
+
+          // Map category: Technical Skill -> HardSkill, Non-Technical Skill -> SoftSkill
+          const categoryMap = {
+            'Technical Skill': 'HardSkill',
+            'Non-Technical Skill': 'SoftSkill'
+          }
+          const mappedCategory = categoryMap[skill.skill_category] || skill.skill_category
+
+          // Format dates
+          const formatDate = (dateString) => {
+            if (!dateString) return ''
+            try {
+              const date = new Date(dateString)
+              if (isNaN(date.getTime())) return ''
+              // Format as YYYY-MM-DD
+              return date.toISOString().split('T')[0]
+            } catch (e) {
+              return ''
+            }
+          }
+
+          // Format last assessed (month-year format)
+          const formatLastAssessed = (dateString) => {
+            if (!dateString) return ''
+            try {
+              const date = new Date(dateString)
+              if (isNaN(date.getTime())) return ''
+              // Format as MM-YYYY
+              const month = String(date.getMonth() + 1).padStart(2, '0')
+              const year = date.getFullYear()
+              return `${month}-${year}`
+            } catch (e) {
+              return dateString // Return as-is if not a valid date
+            }
+          }
+
+          exportData.push({
+            'Employee ID': employee.employee_id || employee.id || '',
+            'First Name': employee.first_name || '',
+            'Last Name': employee.last_name || '',
+            'Skills': skill.skill_name || '',
+            'Skills Name': skill.skill_name || '', // Alternative column name for compatibility
+            'Category': mappedCategory,
+            'Parent Skill': skill.parent_skill || '',
+            'Parent Name': skill.parent_skill || '', // Alternative column name for compatibility
+            'Proficiency Level': es.proficiency_level || '',
+            'Certified': es.certified ? 'Yes' : 'No',
+            'Start Date': formatDate(es.start_date),
+            'Expiry Date': formatDate(es.expiry_date),
+            'Last Assessed': formatLastAssessed(es.last_assessed)
+          })
+        })
+      })
+
+      if (exportData.length === 0) {
+        alert('No data to export. Please adjust your filters.')
+        return
+      }
+
+      // Create worksheet
+      const worksheet = XLSX.utils.json_to_sheet(exportData)
+
+      // Set column widths
+      const columnWidths = [
+        { wch: 12 }, // Employee ID
+        { wch: 15 }, // First Name
+        { wch: 15 }, // Last Name
+        { wch: 20 }, // Skills
+        { wch: 20 }, // Skills Name
+        { wch: 15 }, // Category
+        { wch: 20 }, // Parent Skill
+        { wch: 20 }, // Parent Name
+        { wch: 18 }, // Proficiency Level
+        { wch: 10 }, // Certified
+        { wch: 12 }, // Start Date
+        { wch: 12 }, // Expiry Date
+        { wch: 15 }  // Last Assessed
+      ]
+      worksheet['!cols'] = columnWidths
+
+      // Create workbook
+      const workbook = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Employee Skills')
+
+      // Generate filename with current date
+      const dateStr = new Date().toISOString().split('T')[0]
+      const filename = `employee_skills_export_${dateStr}.xlsx`
+
+      // Write file
+      XLSX.writeFile(workbook, filename)
+
+      console.log(`Exported ${exportData.length} skill records to ${filename}`)
+    } catch (error) {
+      console.error('Error exporting skills:', error)
+      alert('Error exporting skills. Please try again.')
+    }
+  }
+
   // Filter employees based on search, department, certificate, and skill level
   const filteredEmployees = employees.filter(employee => {
     const fullName = `${employee.first_name} ${employee.last_name}`.toLowerCase()
@@ -3531,6 +3763,19 @@ const Skills = () => {
                   Skills Bulk Import
                 </button>
               )}
+              
+              {hasPermission('view-skills-matrix') && (
+                <button 
+                  onClick={handleExportSkills}
+                  className="px-3 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-all duration-200 flex items-center gap-2"
+                  title="Export filtered skills to Excel"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                  </svg>
+                  Export
+                </button>
+              )}
               </div>
             </div>
             
@@ -4223,6 +4468,19 @@ const Skills = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10"/>
                   </svg>
                   Certificate Bulk Import
+                </button>
+              )}
+              
+              {hasPermission('view-certificate-matrix') && (
+                <button 
+                  onClick={handleExportCertificates}
+                  className="px-3 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-all duration-200 flex items-center gap-2"
+                  title="Export filtered certificates to Excel"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                  </svg>
+                  Export
                 </button>
               )}
               </div>
