@@ -1,15 +1,35 @@
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
+import { useEmployees } from '../context/EmployeeContext.jsx'
 import TitleIcon from '../assets/title.png';
 
 
 const Header = () => {
   const { user, logout } = useAuth()
   const { hasPermission } = usePermissions()
+  const { getAllEmployees } = useEmployees()
   const location = useLocation()
+  const navigate = useNavigate()
   const [showActivityDropdown, setShowActivityDropdown] = useState(false)
+  const [showProfileTooltip, setShowProfileTooltip] = useState(false)
+  
+  // Find employee ID from user email
+  const getEmployeeId = () => {
+    if (!user?.email) return null
+    const employees = getAllEmployees()
+    const employee = employees.find(emp => emp.email === user.email)
+    return employee?.id || null
+  }
+  
+  const employeeId = getEmployeeId()
+  
+  const handleProfileClick = () => {
+    if (employeeId) {
+      navigate(`/employee-profile/${employeeId}`)
+    }
+  }
 
   const isActive = (path) => {
     if (path === '/kra') {
@@ -55,9 +75,12 @@ const Header = () => {
         <div className="flex justify-between items-center h-16">
           {/* Logo and Brand */}
           <div className="flex items-center space-x-4">
-            <span className="text-xl font-bold text-slate-800">
+            <Link 
+              to="/workforce" 
+              className="text-xl font-bold text-slate-800 cursor-pointer hover:opacity-80 transition-opacity duration-200"
+            >
               <img src={TitleIcon} alt="SquareShift" className="h-10" />
-            </span>
+            </Link>
           </div>
           
           {/* Navigation */}
@@ -161,13 +184,34 @@ const Header = () => {
             
             {/* User Menu */}
             <div className="flex items-center gap-3">
-              <div className={`avatar avatar-sm bg-blue-600`}>
-                <span>{user?.avatar || (user?.name ? user.name.charAt(0).toUpperCase() : 'A')}</span>
+              {/* Profile Account - Clickable */}
+              <div 
+                className="relative flex items-center gap-3 px-3 py-2 bg-blue-600 rounded-lg cursor-pointer transition-all duration-200 hover:bg-blue-700 hover:shadow-md"
+                onClick={handleProfileClick}
+                onMouseEnter={() => setShowProfileTooltip(true)}
+                onMouseLeave={() => setShowProfileTooltip(false)}
+                style={{ pointerEvents: employeeId ? 'auto' : 'none', opacity: employeeId ? 1 : 0.6 }}
+              >
+                <div className={`avatar avatar-sm bg-white text-blue-600`}>
+                  <span>{user?.avatar || (user?.name ? user.name.charAt(0).toUpperCase() : 'A')}</span>
+                </div>
+                <span className="text-white text-sm font-semibold">{user?.name || 'Admin User'}</span>
+                
+                {/* Tooltip */}
+                {showProfileTooltip && employeeId && (
+                  <div className="absolute top-full left-1/2 transform -translate-x-1/2 mt-2 px-3 py-1.5 bg-slate-900 text-white text-xs font-medium rounded-lg shadow-lg whitespace-nowrap z-50 animate-fade-in">
+                    View Profile
+                    <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 -mb-1">
+                      <div className="w-2 h-2 bg-slate-900 rotate-45"></div>
+                    </div>
+                  </div>
+                )}
               </div>
-              <span className="text-slate-700 text-sm font-semibold">{user?.name || 'Admin User'}</span>
+              
+              {/* Logout Button */}
               <button
                 onClick={logout}
-                className="text-slate-500 hover:text-slate-700 p-1 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="text-slate-500 hover:text-slate-700 p-1 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
                 title="Logout"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

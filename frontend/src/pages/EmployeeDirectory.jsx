@@ -510,6 +510,41 @@ const EmployeeDirectory = ({
       // Use AI filtered employees if available, otherwise use regular filtering.
       let filtered = aiFilteredEmployees || searchEmployees(searchTerm, filters) || []
 
+      // Apply search term to AI filtered employees if search term exists
+      if (aiFilteredEmployees && searchTerm && searchTerm.trim()) {
+        const searchLower = searchTerm.toLowerCase().trim()
+        filtered = filtered.filter(emp => {
+          try {
+            // Handle both mock data field names and backend field names
+            const firstName = (emp.first_name || emp.firstName || '').toString()
+            const lastName = (emp.last_name || emp.lastName || '').toString()
+            const email = (emp.email || '').toString()
+            const employeeId = (emp.employee_id || emp.employeeId || emp.id || '').toString()
+            const parentDepartment = (emp.parent_department || '').toString()
+            const department = (emp.department || '').toString()
+            const designation = (emp.designation || emp.title || '').toString()
+            const location = (emp.city || emp.location || '').toString()
+            
+            const matches = 
+              firstName.toLowerCase().includes(searchLower) ||
+              lastName.toLowerCase().includes(searchLower) ||
+              email.toLowerCase().includes(searchLower) ||
+              employeeId.toLowerCase().includes(searchLower) ||
+              parentDepartment.toLowerCase().includes(searchLower) ||
+              department.toLowerCase().includes(searchLower) ||
+              designation.toLowerCase().includes(searchLower) ||
+              location.toLowerCase().includes(searchLower) ||
+              // Search in full name
+              `${firstName} ${lastName}`.toLowerCase().includes(searchLower)
+            
+            return matches
+          } catch (error) {
+            console.warn('Error filtering employee:', emp, error)
+            return false
+          }
+        })
+      }
+
       // Apply project filter if specified (only if not using AI filters).
       if (!aiFilteredEmployees && filters.project && filters.project.length > 0 && projects && weeklyAllocations) {
         const projectIds = filters.project.map(id => parseInt(id))
@@ -1169,7 +1204,7 @@ const EmployeeDirectory = ({
                       type="text"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      placeholder="Search employees..."
+                      placeholder="Search employees,dept,role,location..."
                       className="input-field pl-10 text-sm py-2 shadow-sm w-96"
                     />
                     {searchTerm && (
@@ -1547,9 +1582,11 @@ const EmployeeDirectory = ({
                         return (
                           <React.Fragment key={employee.id}>
                             <tr
-                              className="hover:bg-blue-50 transition-all duration-200 group cursor-pointer"
-                              onClick={() => handleRowClick(employee)}
-                              onContextMenu={(e) => handleRightClick(e, employee)}
+                              className={`hover:bg-blue-50 transition-all duration-200 group ${
+                                hasPermission('workforce-table-click') ? 'cursor-pointer' : 'cursor-default'
+                              }`}
+                              onClick={hasPermission('workforce-table-click') ? () => handleRowClick(employee) : undefined}
+                              onContextMenu={hasPermission('workforce-table-click') ? (e) => handleRightClick(e, employee) : undefined}
                             >
                               <td className="py-3 px-4">
                                 <button
