@@ -1188,8 +1188,37 @@ const Skills = () => {
     }
   }
 
+  // Get current user's employee ID
+  const getCurrentUserEmployeeId = () => {
+    if (!user?.email) return null
+    const currentUserEmployee = employees.find(emp => emp.email === user.email)
+    return currentUserEmployee?.id || null
+  }
+
+  // Check if user can edit a specific employee's skills/certificates
+  const canEditEmployee = (employeeId) => {
+    // If user has matrix-table-cells permission, they can edit anyone
+    if (hasPermission('matrix-table-cells')) {
+      return true
+    }
+    
+    // If user has myprofile-edit permission, they can only edit their own profile
+    if (hasPermission('myprofile-edit')) {
+      const currentUserEmployeeId = getCurrentUserEmployeeId()
+      return currentUserEmployeeId !== null && currentUserEmployeeId === employeeId
+    }
+    
+    // Otherwise, cannot edit
+    return false
+  }
+
   // Handle certificate cell click in matrix
   const handleCertificateCellClick = (employee, certificate) => {
+    // Check permission before allowing click
+    if (!canEditEmployee(employee.id)) {
+      return
+    }
+    
     setSelectedEmployee(employee)
     setSelectedCertificate(certificate)
     setError(null) // Clear any previous errors
@@ -1232,6 +1261,13 @@ const Skills = () => {
     if (isCreatingCertificateStatus || isUpdatingCertificateStatus) return
     
     try {
+      // Check permission before creating or updating
+      const employeeId = editingCertificateStatus ? editingCertificateStatus.emp_id : certificateStatusForm.emp_id
+      if (!canEditEmployee(parseInt(employeeId))) {
+        setError('You do not have permission to edit this employee\'s certificates')
+        return
+      }
+      
       if (editingCertificateStatus) {
         setIsUpdatingCertificateStatus(true)
         
@@ -1274,6 +1310,14 @@ const Skills = () => {
 
   // Handle certificate status deletion
   const handleDeleteCertificateStatus = async () => {
+    if (!editingCertificateStatus) return
+    
+    // Check permission before deleting
+    if (!canEditEmployee(parseInt(editingCertificateStatus.emp_id))) {
+      setError('You do not have permission to delete this employee\'s certificates')
+      return
+    }
+    
     if (window.confirm('Are you sure you want to delete this certificate status?')) {
       try {
         setIsDeletingCertificateStatus(true)
@@ -1317,6 +1361,13 @@ const Skills = () => {
       // Validate required fields
       if (!employeeSkillForm.emp_id || !employeeSkillForm.skill_id) {
         setError('Please select both employee and skill')
+        setIsCreatingEmployeeSkill(false)
+        return
+      }
+      
+      // Check permission before creating
+      if (!canEditEmployee(parseInt(employeeSkillForm.emp_id))) {
+        setError('You do not have permission to edit this employee\'s skills')
         setIsCreatingEmployeeSkill(false)
         return
       }
@@ -1397,6 +1448,13 @@ const Skills = () => {
         return
       }
       
+      // Check permission before updating
+      if (!canEditEmployee(parseInt(employeeSkillForm.emp_id))) {
+        setError('You do not have permission to edit this employee\'s skills')
+        setIsUpdatingEmployeeSkill(false)
+        return
+      }
+      
       // Use certification_name directly from the form (which may have been edited by the user)
       // This ensures that any manual edits to the certification name field are saved
       const certificationName = employeeSkillForm.certification_name || 
@@ -1447,6 +1505,14 @@ const Skills = () => {
   }
 
   const handleDeleteEmployeeSkill = async (employeeSkillId) => {
+    if (!editingEmployeeSkill) return
+    
+    // Check permission before deleting
+    if (!canEditEmployee(parseInt(editingEmployeeSkill.emp_id))) {
+      setError('You do not have permission to delete this employee\'s skills')
+      return
+    }
+    
     if (window.confirm('Are you sure you want to delete this employee skill?')) {
       try {
         setIsDeletingEmployeeSkill(true)
@@ -2104,6 +2170,11 @@ const Skills = () => {
 
   // Handle cell click in the matrix
   const handleCellClick = (employee, skill) => {
+    // Check permission before allowing click
+    if (!canEditEmployee(employee.id)) {
+      return
+    }
+    
     setSelectedEmployee(employee)
     setSelectedSkill(skill)
     setError(null) // Clear any previous errors
@@ -3893,17 +3964,18 @@ const Skills = () => {
                         }
                       }
                       const employeeSkill = getEmployeeSkill(employee.id, skill.skill_id)
+                      const canEdit = canEditEmployee(employee.id)
                       return (
                         <td 
                           key={skill.skill_id} 
-                          onClick={hasPermission('matrix-table-cells') ? () => handleCellClick(employee, skill) : undefined}
+                          onClick={canEdit ? () => handleCellClick(employee, skill) : undefined}
                           className={`border border-slate-200 p-2 sm:p-3 text-center transition-all duration-200 group min-w-28 sm:min-w-40 max-w-56 sm:max-w-80 ${
                             employeeSkill?.certified 
                               ? 'bg-green-100 hover:bg-green-200 border-green-300' 
-                              : hasPermission('matrix-table-cells') 
+                              : canEdit 
                               ? 'cursor-pointer hover:bg-blue-50 hover:border-blue-300' 
                               : 'cursor-default'
-                          } ${hasPermission('matrix-table-cells') && !employeeSkill?.certified ? 'cursor-pointer' : ''}`}
+                          } ${canEdit && !employeeSkill?.certified ? 'cursor-pointer' : ''}`}
                         >
                           {employeeSkill ? (
                             <div className="flex flex-col items-center gap-1">
@@ -3973,17 +4045,18 @@ const Skills = () => {
                         }
                       }
                       const employeeSkill = getEmployeeSkill(employee.id, skill.skill_id)
+                      const canEdit = canEditEmployee(employee.id)
                       return (
                         <td 
                           key={skill.skill_id} 
-                          onClick={hasPermission('matrix-table-cells') ? () => handleCellClick(employee, skill) : undefined}
+                          onClick={canEdit ? () => handleCellClick(employee, skill) : undefined}
                           className={`border border-slate-200 p-2 sm:p-3 text-center transition-all duration-200 group min-w-28 sm:min-w-40 max-w-56 sm:max-w-80 ${
                             employeeSkill?.certified 
                               ? 'bg-green-100 hover:bg-green-200 border-green-300' 
-                              : hasPermission('matrix-table-cells') 
+                              : canEdit 
                               ? 'cursor-pointer hover:bg-blue-50 hover:border-blue-300' 
                               : 'cursor-default'
-                          } ${hasPermission('matrix-table-cells') && !employeeSkill?.certified ? 'cursor-pointer' : ''}`}
+                          } ${canEdit && !employeeSkill?.certified ? 'cursor-pointer' : ''}`}
                         >
                           {employeeSkill ? (
                             <div className="flex flex-col items-center gap-1">
@@ -4453,12 +4526,17 @@ const Skills = () => {
                         }
                       }
                       const certificateStatus = getCertificateStatus(employee.id, certificate.certificate_id)
+                      const canEdit = canEditEmployee(employee.id)
                       
                       return (
                         <td 
                           key={certificate.certificate_id} 
-                          onClick={() => handleCertificateCellClick(employee, certificate)}
-                          className="border border-slate-200 p-2 sm:p-3 text-center cursor-pointer hover:bg-blue-50 hover:border-blue-300 transition-all duration-200 group min-w-28 sm:min-w-40 max-w-56 sm:max-w-80"
+                          onClick={canEdit ? () => handleCertificateCellClick(employee, certificate) : undefined}
+                          className={`border border-slate-200 p-2 sm:p-3 text-center transition-all duration-200 group min-w-28 sm:min-w-40 max-w-56 sm:max-w-80 ${
+                            canEdit 
+                              ? 'cursor-pointer hover:bg-blue-50 hover:border-blue-300' 
+                              : 'cursor-default'
+                          }`}
                         >
                           {certificateStatus ? (
                             <div className="flex flex-col items-center gap-1">
@@ -4732,20 +4810,23 @@ const Skills = () => {
                           const isCertified = e.target.checked
                           const selectedSkill = skills.find(s => s.skill_id === employeeSkillForm.skill_id)
                           setEmployeeSkillForm(prev => {
-                            // If checking the checkbox, auto-fill only if certification_name is empty or matches the skill name
-                            // This preserves any manually edited saved values
+                            // If checking the checkbox, auto-fill only if certification_name is empty/null/undefined or matches the skill name
+                            // This preserves any manually edited saved values (including empty strings that user intentionally cleared)
+                            // Only auto-fill when first checking the box, not when re-checking after user has cleared it
                             const shouldAutoFill = isCertified && selectedSkill && 
-                              (prev.certification_name === '' || prev.certification_name === null || 
-                               prev.certification_name === undefined || prev.certification_name === selectedSkill.skill_name)
+                              (prev.certification_name === null || 
+                               prev.certification_name === undefined || 
+                               (prev.certification_name === '' && !prev.certified) || // Only auto-fill empty string if checkbox was previously unchecked
+                               prev.certification_name === selectedSkill.skill_name)
                             
                             return {
                               ...prev,
                               certified: isCertified,
-                              // Auto-populate certification name with selected skill when certified (only if empty or matches skill name)
-                              // Preserve user edits when re-checking
+                              // Auto-populate certification name with selected skill when certified (only if should auto-fill)
+                              // Preserve user edits when re-checking (including empty strings)
                               certification_name: isCertified && selectedSkill 
                                 ? (shouldAutoFill ? selectedSkill.skill_name : prev.certification_name)
-                                : '',
+                                : prev.certification_name, // Preserve value when unchecking
                               selected_certification: isCertified && selectedSkill ? selectedSkill.skill_name : prev.selected_certification
                             }
                           })
@@ -4768,11 +4849,9 @@ const Skills = () => {
                         const skillName = selectedSkill ? selectedSkill.skill_name : ''
                         // Check if the current value matches the auto-filled skill name (only show hint if it matches)
                         const isAutoFilled = employeeSkillForm.certification_name && employeeSkillForm.certification_name === skillName
-                        // Use certification_name from state - this preserves saved modified values
-                        // Only show skill name if certification_name is truly empty/null and checkbox is checked (auto-fill case)
-                        const displayValue = employeeSkillForm.certification_name !== null && employeeSkillForm.certification_name !== undefined && employeeSkillForm.certification_name !== ''
-                          ? employeeSkillForm.certification_name 
-                          : (employeeSkillForm.certified ? skillName : '')
+                        // Use certification_name from state directly - don't auto-fill here to prevent loop
+                        // Auto-fill only happens when checkbox is checked or skill is changed
+                        const displayValue = employeeSkillForm.certification_name || ''
                         
                         return (
                           <div className="relative">
