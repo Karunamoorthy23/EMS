@@ -186,16 +186,16 @@ const Header = () => {
             <div className="flex items-center gap-3">
               {/* Profile Account - Clickable */}
               <div 
-                className="relative flex items-center gap-3 px-3 py-2 bg-blue-600 rounded-lg cursor-pointer transition-all duration-200 hover:bg-blue-700 hover:shadow-md"
+                className="relative flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-200 hover:bg-grey-700 hover:shadow-md"
                 onClick={handleProfileClick}
                 onMouseEnter={() => setShowProfileTooltip(true)}
                 onMouseLeave={() => setShowProfileTooltip(false)}
                 style={{ pointerEvents: employeeId ? 'auto' : 'none', opacity: employeeId ? 1 : 0.6 }}
               >
-                <div className={`avatar avatar-sm bg-white text-blue-600`}>
+                <div className={`avatar avatar-sm bg-blue-600 text-white-600`}>
                   <span>{user?.avatar || (user?.name ? user.name.charAt(0).toUpperCase() : 'A')}</span>
                 </div>
-                <span className="text-white text-sm font-semibold">{user?.name || 'Admin User'}</span>
+                <span className="text-sm font-semibold">{user?.name || 'Admin User'}</span>
                 
                 {/* Tooltip */}
                 {showProfileTooltip && employeeId && (

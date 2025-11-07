@@ -528,21 +528,25 @@ const Skills = () => {
   const [skillsMatrixSearchTerm, setSkillsMatrixSearchTerm] = useState('')
   const [skillsMatrixSkillsSearchTerm, setSkillsMatrixSkillsSearchTerm] = useState('')
   const [skillsMatrixDepartmentFilter, setSkillsMatrixDepartmentFilter] = useState([])
+  const [skillsMatrixLocationFilter, setSkillsMatrixLocationFilter] = useState([])
   const [skillsMatrixSkillsParentCategoryFilter, setSkillsMatrixSkillsParentCategoryFilter] = useState([])
   const [skillsMatrixSkillsFilter, setSkillsMatrixSkillsFilter] = useState([])
   const [skillsMatrixSkillLevelFilter, setSkillsMatrixSkillLevelFilter] = useState([])
   const [skillsMatrixCertifiedFilter, setSkillsMatrixCertifiedFilter] = useState('All')
   const [skillsMatrixStatusFilter, setSkillsMatrixStatusFilter] = useState(['Active'])
+  const [skillsMatrixAssignStatusFilter, setSkillsMatrixAssignStatusFilter] = useState('All')
   
   // Certificate Matrix tab filter states
   const [showCertificateMatrixFilters, setShowCertificateMatrixFilters] = useState(false)
   const [certificateMatrixSearchTerm, setCertificateMatrixSearchTerm] = useState('')
   const [certificateMatrixCertificatesSearchTerm, setCertificateMatrixCertificatesSearchTerm] = useState('')
   const [certificateMatrixDepartmentFilter, setCertificateMatrixDepartmentFilter] = useState([])
+  const [certificateMatrixLocationFilter, setCertificateMatrixLocationFilter] = useState([])
   const [certificateMatrixCertificateParentCategoryFilter, setCertificateMatrixCertificateParentCategoryFilter] = useState([])
   const [certificateMatrixCertificatesFilter, setCertificateMatrixCertificatesFilter] = useState([])
   const [certificateMatrixCertificateStatusFilter, setCertificateMatrixCertificateStatusFilter] = useState([])
   const [certificateMatrixStatusFilter, setCertificateMatrixStatusFilter] = useState(['Active'])
+  const [certificateMatrixAssignStatusFilter, setCertificateMatrixAssignStatusFilter] = useState('All')
   
   // Skills Management tab states
   const [skillSearchTerm, setSkillSearchTerm] = useState('')
@@ -2571,6 +2575,10 @@ const Skills = () => {
     const matchesDepartment = skillsMatrixDepartmentFilter.length === 0 || 
                              skillsMatrixDepartmentFilter.includes(employee.department)
     
+    // Filter by location (multi-select)
+    const matchesLocation = skillsMatrixLocationFilter.length === 0 || 
+                           skillsMatrixLocationFilter.includes(employee.city || employee.location)
+    
     // Filter by selected skills (multi-select)
     let matchesSelectedSkill = true
     if (skillsMatrixSkillsFilter.length > 0) {
@@ -2628,7 +2636,18 @@ const Skills = () => {
     const matchesStatus = skillsMatrixStatusFilter.length === 0 || 
                           skillsMatrixStatusFilter.includes(employee.employee_status || 'Active')
     
-    return matchesSearch && matchesDepartment && matchesSkillLevel && matchesSelectedSkill && matchesSkillsParentCategory && matchesCertified && matchesStatus
+    // Filter by assign status (All, Assigned, Not Assigned)
+    let matchesAssignStatus = true
+    if (skillsMatrixAssignStatusFilter !== 'All') {
+      const employeeHasAnySkills = employeeSkills.some(es => es.emp_id === employee.id)
+      if (skillsMatrixAssignStatusFilter === 'Assigned') {
+        matchesAssignStatus = employeeHasAnySkills
+      } else if (skillsMatrixAssignStatusFilter === 'Not Assigned') {
+        matchesAssignStatus = !employeeHasAnySkills
+      }
+    }
+    
+    return matchesSearch && matchesDepartment && matchesLocation && matchesSkillLevel && matchesSelectedSkill && matchesSkillsParentCategory && matchesCertified && matchesStatus && matchesAssignStatus
   })
 
   // Filter employees for Certificate Matrix tab
@@ -2640,6 +2659,10 @@ const Skills = () => {
     // Filter by department (multi-select)
     const matchesDepartment = certificateMatrixDepartmentFilter.length === 0 || 
                              certificateMatrixDepartmentFilter.includes(employee.department)
+    
+    // Filter by location (multi-select)
+    const matchesLocation = certificateMatrixLocationFilter.length === 0 || 
+                           certificateMatrixLocationFilter.includes(employee.city || employee.location)
     
     // Filter by selected certificates (multi-select)
     let matchesSelectedCertificate = true
@@ -2686,7 +2709,18 @@ const Skills = () => {
     const matchesStatus = certificateMatrixStatusFilter.length === 0 || 
                           certificateMatrixStatusFilter.includes(employee.employee_status || 'Active')
     
-    return matchesSearch && matchesDepartment && matchesSelectedCertificate && matchesCertificateStatus && matchesCertificateParentCategory && matchesStatus
+    // Filter by assign status (All, Assigned, Not Assigned)
+    let matchesAssignStatus = true
+    if (certificateMatrixAssignStatusFilter !== 'All') {
+      const employeeHasAnyCertificates = employeeCertificateAssignments.some(assignment => assignment.emp_id === employee.id)
+      if (certificateMatrixAssignStatusFilter === 'Assigned') {
+        matchesAssignStatus = employeeHasAnyCertificates
+      } else if (certificateMatrixAssignStatusFilter === 'Not Assigned') {
+        matchesAssignStatus = !employeeHasAnyCertificates
+      }
+    }
+    
+    return matchesSearch && matchesDepartment && matchesLocation && matchesSelectedCertificate && matchesCertificateStatus && matchesCertificateParentCategory && matchesStatus && matchesAssignStatus
   })
 
   // Filter skills based on category and skill level
@@ -2795,6 +2829,9 @@ const Skills = () => {
 
   // Get unique departments for filter dropdown
   const departments = ['All Departments', ...new Set(employees.map(emp => emp.department))]
+  
+  // Get unique locations for filter dropdown
+  const uniqueLocations = [...new Set(employees.map(emp => emp.city || emp.location).filter(Boolean))]
 
   // Calculate summary statistics
   const totalEmployees = employees.length
@@ -3689,11 +3726,13 @@ const Skills = () => {
               className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
                 showSkillsMatrixFilters || 
                 skillsMatrixDepartmentFilter.length > 0 || 
+                skillsMatrixLocationFilter.length > 0 ||
                 skillsMatrixSkillsParentCategoryFilter.length > 0 || 
                 skillsMatrixSkillsFilter.length > 0 ||
                 skillsMatrixSkillLevelFilter.length > 0 ||
                 skillsMatrixCertifiedFilter !== 'All' ||
                 (skillsMatrixStatusFilter.length > 0 && !(skillsMatrixStatusFilter.length === 1 && skillsMatrixStatusFilter.includes('Active'))) ||
+                skillsMatrixAssignStatusFilter !== 'All' ||
                 skillsMatrixSearchTerm.trim() ||
                 skillsMatrixSkillsSearchTerm.trim()
                   ? 'bg-blue-600 text-white border-blue-600'
@@ -3764,7 +3803,7 @@ const Skills = () => {
                 </button>
               )}
               
-              {hasPermission('view-skills-matrix') && (
+              {hasPermission('matrix-export') && (
                 <button 
                   onClick={handleExportSkills}
                   className="px-3 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-all duration-200 flex items-center gap-2"
@@ -3857,6 +3896,15 @@ const Skills = () => {
                   />
 
                   <MultiSelect
+                    label="Location"
+                    options={uniqueLocations.map(location => ({ value: location, label: location }))}
+                    selectedValues={skillsMatrixLocationFilter}
+                    onSelectionChange={setSkillsMatrixLocationFilter}
+                    placeholder="All Locations"
+                    searchPlaceholder="Filter locations..."
+                  />
+
+                  <MultiSelect
                     label="Status"
                     options={[
                       { value: 'Active', label: 'Active' },
@@ -3870,26 +3918,45 @@ const Skills = () => {
                     searchPlaceholder="Filter status..."
                   />
 
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">
+                      Assign Status
+                    </label>
+                    <select
+                      value={skillsMatrixAssignStatusFilter}
+                      onChange={(e) => setSkillsMatrixAssignStatusFilter(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                    >
+                      <option value="All">All</option>
+                      <option value="Assigned">Assigned</option>
+                      <option value="Not Assigned">Not Assigned</option>
+                    </select>
+                  </div>
+
                 </div>
                 
                 {/* Clear All Filters Button */}
               {(skillsMatrixDepartmentFilter.length > 0 || 
+                skillsMatrixLocationFilter.length > 0 ||
                 skillsMatrixSkillsParentCategoryFilter.length > 0 || 
                 skillsMatrixSkillsFilter.length > 0 ||
                 skillsMatrixSkillLevelFilter.length > 0 ||
                 skillsMatrixCertifiedFilter !== 'All' ||
                 (skillsMatrixStatusFilter.length > 0 && !(skillsMatrixStatusFilter.length === 1 && skillsMatrixStatusFilter.includes('Active'))) ||
+                skillsMatrixAssignStatusFilter !== 'All' ||
                 skillsMatrixSearchTerm.trim() ||
                 skillsMatrixSkillsSearchTerm.trim()) && (
                   <div className="flex justify-end mt-4">
                     <button
                       onClick={() => {
                         setSkillsMatrixDepartmentFilter([])
+                        setSkillsMatrixLocationFilter([])
                         setSkillsMatrixSkillsParentCategoryFilter([])
                         setSkillsMatrixSkillsFilter([])
                         setSkillsMatrixSkillLevelFilter([])
                         setSkillsMatrixCertifiedFilter('All')
                         setSkillsMatrixStatusFilter(['Active'])
+                        setSkillsMatrixAssignStatusFilter('All')
                         setSkillsMatrixSearchTerm('')
                         setSkillsMatrixSkillsSearchTerm('')
                       }}
@@ -4403,10 +4470,12 @@ const Skills = () => {
               className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
                 showCertificateMatrixFilters || 
                 certificateMatrixDepartmentFilter.length > 0 || 
+                certificateMatrixLocationFilter.length > 0 ||
                 certificateMatrixCertificateParentCategoryFilter.length > 0 || 
                 certificateMatrixCertificatesFilter.length > 0 ||
                 certificateMatrixCertificateStatusFilter.length > 0 ||
                 (certificateMatrixStatusFilter.length > 0 && !(certificateMatrixStatusFilter.length === 1 && certificateMatrixStatusFilter.includes('Active'))) ||
+                certificateMatrixAssignStatusFilter !== 'All' ||
                 certificateMatrixSearchTerm.trim() ||
                 certificateMatrixCertificatesSearchTerm.trim()
                   ? 'bg-blue-600 text-white border-blue-600'
@@ -4471,7 +4540,7 @@ const Skills = () => {
                 </button>
               )}
               
-              {hasPermission('view-certificate-matrix') && (
+              {hasPermission('matrix-export') && (
                 <button 
                   onClick={handleExportCertificates}
                   className="px-3 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-all duration-200 flex items-center gap-2"
@@ -4550,6 +4619,15 @@ const Skills = () => {
                   />
 
                   <MultiSelect
+                    label="Location"
+                    options={uniqueLocations.map(location => ({ value: location, label: location }))}
+                    selectedValues={certificateMatrixLocationFilter}
+                    onSelectionChange={setCertificateMatrixLocationFilter}
+                    placeholder="All Locations"
+                    searchPlaceholder="Filter locations..."
+                  />
+
+                  <MultiSelect
                     label="Status"
                     options={[
                       { value: 'Active', label: 'Active' },
@@ -4563,24 +4641,43 @@ const Skills = () => {
                     searchPlaceholder="Filter status..."
                   />
 
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">
+                      Assign Status
+                    </label>
+                    <select
+                      value={certificateMatrixAssignStatusFilter}
+                      onChange={(e) => setCertificateMatrixAssignStatusFilter(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                    >
+                      <option value="All">All</option>
+                      <option value="Assigned">Assigned</option>
+                      <option value="Not Assigned">Not Assigned</option>
+                    </select>
+                  </div>
+
                 </div>
                 
                 {/* Clear All Filters Button */}
               {(certificateMatrixDepartmentFilter.length > 0 || 
+                certificateMatrixLocationFilter.length > 0 ||
                 certificateMatrixCertificateParentCategoryFilter.length > 0 || 
                 certificateMatrixCertificatesFilter.length > 0 ||
                 certificateMatrixCertificateStatusFilter.length > 0 ||
                 (certificateMatrixStatusFilter.length > 0 && !(certificateMatrixStatusFilter.length === 1 && certificateMatrixStatusFilter.includes('Active'))) ||
+                certificateMatrixAssignStatusFilter !== 'All' ||
                 certificateMatrixSearchTerm.trim() ||
                 certificateMatrixCertificatesSearchTerm.trim()) && (
                   <div className="flex justify-end mt-4">
                     <button
                       onClick={() => {
                         setCertificateMatrixDepartmentFilter([])
+                        setCertificateMatrixLocationFilter([])
                         setCertificateMatrixCertificateParentCategoryFilter([])
                         setCertificateMatrixCertificatesFilter([])
                         setCertificateMatrixCertificateStatusFilter([])
                         setCertificateMatrixStatusFilter(['Active'])
+                        setCertificateMatrixAssignStatusFilter('All')
                         setCertificateMatrixSearchTerm('')
                         setCertificateMatrixCertificatesSearchTerm('')
                       }}
