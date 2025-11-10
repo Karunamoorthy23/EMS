@@ -116,7 +116,7 @@ const MultiSelect = ({
             return (
               <span
                 key={value}
-                className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-md"
+                className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-800 text-xs rounded-md"
               >
                 {option.label}
                 <button
@@ -125,7 +125,7 @@ const MultiSelect = ({
                     e.stopPropagation()
                     handleOptionToggle(value)
                   }}
-                  className="text-blue-600 hover:text-blue-800"
+                  className="text-green-700 hover:text-green-800"
                 >
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
@@ -538,7 +538,7 @@ const EmployeeProfile = () => {
       case 'active':
         return 'bg-green-100 text-green-800'
       case 'completed':
-        return 'bg-blue-100 text-blue-800'
+        return 'bg-green-100 text-green-800'
       case 'on-hold':
         return 'bg-yellow-100 text-yellow-800'
       case 'pending':
@@ -554,7 +554,7 @@ const EmployeeProfile = () => {
       case 'expert':
         return 'bg-green-600'
       case 'advanced':
-        return 'bg-blue-600'
+        return 'bg-green-700'
       case 'intermediate':
         return 'bg-yellow-600'
       case 'beginner':
@@ -821,7 +821,7 @@ const EmployeeProfile = () => {
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700 mx-auto mb-4"></div>
           <p className="text-slate-600">Loading employee profile...</p>
         </div>
       </div>
@@ -997,7 +997,7 @@ const EmployeeProfile = () => {
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 animate-fade-in">
               <div className="flex items-start gap-6">
                 {/* Employee Avatar */}
-                <div className="w-20 h-20 bg-blue-600 rounded-2xl flex items-center justify-center text-white text-2xl font-bold">
+                <div className="w-20 h-20 bg-green-700 rounded-2xl flex items-center justify-center text-white text-2xl font-bold">
                   {employee.first_name?.[0]}{employee.last_name?.[0]}
                 </div>
                 
@@ -1053,7 +1053,7 @@ const EmployeeProfile = () => {
                         </div>
                         <div>
                           <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Department</label>
-                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 mt-1">
+                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800 mt-1">
                             {employee.department || 'N/A'}
                           </span>
                         </div>
@@ -1151,7 +1151,7 @@ const EmployeeProfile = () => {
                               <div className="flex items-center gap-2">
                                 <div className="w-16 h-2 bg-slate-200 rounded-full overflow-hidden">
                                   <div 
-                                    className="h-full bg-blue-600 transition-all duration-300" 
+                                    className="h-full bg-green-700 transition-all duration-300" 
                                     style={{ width: `${project.allocation_percentage || 0}%` }}
                                   ></div>
                                 </div>
@@ -1231,7 +1231,7 @@ const EmployeeProfile = () => {
                         {skills.map((skill, index) => (
                           <span 
                             key={skill.id || skill.skill_id || `skill-tag-${index}`}
-                            className="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm font-semibold"
+                            className="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-semibold"
                           >
                             {skill.skill?.skill_name || skill.skill_name}
                           </span>
@@ -1267,8 +1267,8 @@ const EmployeeProfile = () => {
                   <div className="space-y-4">
                     {certificates.map((certificate) => (
                       <div key={certificate.id} className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg">
-                        <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
-                          <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
+                          <svg className="w-5 h-5 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/>
                           </svg>
                         </div>
@@ -1448,7 +1448,7 @@ const EmployeeProfile = () => {
               <div className="p-6">
                 {loadingAllKraGoals ? (
                   <div className="flex flex-col items-center justify-center py-12">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mb-4"></div>
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700 mb-4"></div>
                     <p className="text-slate-600">Loading KRA goals...</p>
                   </div>
                 ) : (() => {
@@ -1574,7 +1574,7 @@ const EmployeeProfile = () => {
                                                   >
                                                     <td className="px-3 py-3">
                                                       <div className="flex items-center gap-2">
-                                                        <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
                                                         </svg>
                                                         <span className="text-slate-900">{goal.description}</span>
@@ -1713,7 +1713,7 @@ const EmployeeProfile = () => {
                   <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-lg p-3 bg-slate-50 mb-3">
                     {loadingComments ? (
                       <div className="flex items-center justify-center py-4">
-                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-green-700"></div>
                         <span className="ml-2 text-sm text-slate-600">Loading comments...</span>
                       </div>
                     ) : goalComments.length === 0 ? (

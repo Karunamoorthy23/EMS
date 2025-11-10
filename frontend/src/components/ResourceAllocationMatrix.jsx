@@ -376,7 +376,7 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
   if (!allocations || !Array.isArray(allocations)) {
     return (
       <div className="flex items-center justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-700"></div>
         <span className="ml-2 text-slate-600">Loading allocation matrix...</span>
       </div>
     )
@@ -566,7 +566,7 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
               <div className="flex items-center gap-2">
                 <button
                   onClick={selectAll}
-                  className="px-3 py-1 text-sm text-blue-600 hover:text-blue-700 font-medium"
+                  className="px-3 py-1 text-sm text-green-700 hover:text-green-800 font-medium"
                 >
                   Select All
                 </button>
@@ -596,13 +596,13 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
                     onClick={() => toggleEmployeeSelection(employee.id)}
                     className={`flex items-center p-3 rounded-lg border cursor-pointer transition-all ${
                       isSelected 
-                        ? 'bg-blue-50 border-blue-200' 
+                        ? 'bg-green-50 border-green-200' 
                         : 'bg-white border-slate-200 hover:bg-slate-50'
                     }`}
                   >
                     <div className={`w-5 h-5 rounded border-2 flex items-center justify-center mr-3 ${
                       isSelected 
-                        ? 'bg-blue-600 border-blue-600' 
+                        ? 'bg-green-700 border-green-700' 
                         : 'border-slate-300'
                     }`}>
                       {isSelected && (
@@ -628,13 +628,13 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
             <div className="flex justify-end space-x-3">
               <button
                 onClick={() => setShowCustomSelection(false)}
-                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
               >
                 Cancel
               </button>
               <button
                 onClick={() => setShowCustomSelection(false)}
-                className="px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+                className="px-4 py-2 text-sm font-medium text-white bg-green-700 border border-transparent rounded-lg hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
               >
                 Apply Selection
               </button>
@@ -675,7 +675,7 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="w-3 h-3 bg-blue-100 rounded-full"></div>
+                  <div className="w-3 h-3 bg-green-100 rounded-full"></div>
                   <span className="text-sm font-medium text-slate-700">
                     Avg Utilization: {summaryStats.averageUtilization}%
                   </span>
@@ -690,7 +690,7 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
                   }}
                   className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
                     selectedEmployeeIds.size > 0
-                      ? 'bg-blue-600 text-white border-blue-600'
+                      ? 'bg-green-700 text-white border-green-700'
                       : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                   }`}
                 >
@@ -699,14 +699,14 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
                   </svg>
                   Select
                   {selectedEmployeeIds.size > 0 && (
-                    <span className="bg-white text-blue-600 px-2 py-0.5 rounded-full text-xs font-bold">
+                    <span className="bg-white text-green-700 px-2 py-0.5 rounded-full text-xs font-bold">
                       {selectedEmployeeIds.size}
                     </span>
                   )}
                 </button>
                 <button 
                   onClick={handleExportMatrix}
-                  className="bg-blue-600 text-white px-4 py-2 text-sm font-medium rounded-lg hover:bg-blue-700"
+                  className="bg-green-700 text-white px-4 py-2 text-sm font-medium rounded-lg hover:bg-green-800"
                 >
                   Export Matrix
                 </button>
@@ -778,7 +778,7 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
                         {/* Employee Info */}
                         <td className="px-4 py-4 border-r border-slate-200">
                           <div className="space-y-1">
-                            <div className="text-sm font-medium text-blue-600">{`${employee.first_name || ''} ${employee.last_name || ''}`.trim()}</div>
+                            <div className="text-sm font-medium text-green-700">{`${employee.first_name || ''} ${employee.last_name || ''}`.trim()}</div>
                             <div className="text-sm text-slate-500">{employee.designation}</div>
                           </div>
                         </td>
@@ -828,7 +828,7 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
                           <div className={`inline-flex items-center space-x-2 px-3 py-2 rounded-lg ${
                             isOverAllocated ? 'bg-red-100 text-red-800' :
                             totalAllocation === 100 ? 'bg-green-100 text-green-800' :
-                            totalAllocation > 0 ? 'bg-blue-100 text-blue-800' :
+                            totalAllocation > 0 ? 'bg-green-100 text-green-800' :
                             'bg-slate-100 text-slate-600'
                           }`}>
                             <div className="text-sm font-semibold">{totalAllocation}%</div>

@@ -1,0 +1,128 @@
+"""
+AI Filter routes
+"""
+from flask import Blueprint, request, jsonify
+from flask_jwt_extended import jwt_required
+import logging
+import json
+
+
+logger = logging.getLogger(__name__)
+ai_bp = Blueprint('ai', __name__)
+
+@ai_bp.route('/filter', methods=['POST'])
+@jwt_required()
+def ai_filter():
+    """AI-powered data filtering using natural language queries"""
+    try:
+        from utils.ai_service import GeminiService
+        from utils.ai_utils import column_mapping, context_section_prompts, query_prompts, confirmation_msg_prompts, filterable_column_mapping
+        
+        data = request.get_json()
+        if not data or 'query' not in data:
+            return jsonify({'error': 'Query is required'}), 400
+        
+        query = data['query']
+        history = data.get('history', [])
+        table_name = data['tableName']
+        
+        # Initialize AI service
+        ai_service = GeminiService(column_mapping.get(table_name), filterable_column_mapping.get(table_name))
+        
+        # Build conversation context from history - focus on last 6 messages for better context
+        context = None
+        if history:
+            # Get last 6 messages for better context management
+            recent_messages = history[-6:] if len(history) > 6 else history
+            context = "\n".join([
+                f"{'User' if msg.get('type') == 'user' else 'Assistant'}: {msg.get('content', '')}"
+                for msg in recent_messages
+            ])
+            logger.info(f'AI Filter Context ({len(recent_messages)} messages): {context}')
+        
+        # Process the query with AI
+        context_prompt = context_section_prompts.get(table_name).format(context=context)
+        query_prompt = query_prompts.get(table_name).format(context_prompt = context_prompt,query = query)
+        result = ai_service.process_query(query_prompt)
+        
+        if result['needs_clarification']:
+            return jsonify({
+                'clarification': result['clarification_question'],
+                'filters': None,
+                'message': None
+            })
+        
+        # Check if this is a conversational response (no filters generated)
+        if not result['filters'] or len(result['filters']) == 0:
+            # This is a conversational response, not a filter request
+            return jsonify({
+                'filters': None,
+                'message': result.get('clarification_question', 'I\'m here to help you filter employees. What would you like to find?'),
+                'clarification': None
+            })
+        
+        filters = json.dumps(result['filters'], indent=2)
+        system_prompt = confirmation_msg_prompts.get(table_name).format(filters = filters)
+        # Generate confirmation message for actual filter requests
+        confirmation_message = ai_service.generate_confirmation_message(system_prompt, result['filters'])
+        
+        return jsonify({
+            'filters': result['filters'],
+            'message': confirmation_message,
+            'clarification': None
+        })
+        
+    except Exception as e:
+        logger.error(f'Error in AI filter: {str(e)}')
+        return jsonify({
+            'error': 'Error processing AI filter request',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@ai_bp.route('/filter-apply', methods=['POST'])
+@jwt_required()
+def ai_filter_apply():
+    """Apply AI filters and return filtered data - LLM generates SQL directly"""
+    try:
+        from utils.ai_service import GeminiService
+        from utils.ai_utils import column_mapping, db_obj_mapping, filterable_column_mapping
+        
+        data = request.get_json()
+        if not data or 'filters' not in data:
+            return jsonify({'error': 'Filters are required'}), 400
+        
+        filters = data['filters']
+        
+        # Ask LLM to generate SQL from the filters
+        table_name = data['tableName']
+        
+        ai_service = GeminiService(column_mapping.get(table_name), filterable_column_mapping.get(table_name))
+        sql_where_clause = ai_service.generate_sql_from_filters(filters)
+        
+        # Execute the generated SQL
+        from database.models import db
+        query_text = f"SELECT * FROM {table_name} WHERE {sql_where_clause}"
+        result = db.session.execute(db.text(query_text))
+        db_obj = db_obj_mapping.get(table_name)
+        # Convert to data objects
+        list = []
+        for row in result:
+            # Create data dict from row
+            employee_dict = dict(row._mapping)
+            # Try to load as Employee object
+            data = db_obj.query.get(employee_dict.get('id'))
+            if data:
+                list.append(data)
+        
+        return jsonify({
+            'data': [data.to_dict() for data in list],
+            'total': len(list),
+            'message': f'Found {len(list)} {table_name} matching your criteria'
+        })
+        
+    except Exception as e:
+        logger.error(f'Error applying AI filters: {str(e)}')
+        return jsonify({
+            'error': 'Error applying filters',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500

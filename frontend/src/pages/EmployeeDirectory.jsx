@@ -154,7 +154,7 @@ const MultiSelect = ({
                 key={typeof value === 'object' && value !== null 
                   ? `${option.label}-${index}` 
                   : value}
-                className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-md"
+                className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-800 text-xs rounded-md"
               >
                 {displayText}
                 <button
@@ -510,6 +510,41 @@ const EmployeeDirectory = ({
       // Use AI filtered employees if available, otherwise use regular filtering.
       let filtered = aiFilteredEmployees || searchEmployees(searchTerm, filters) || []
 
+      // Apply search term to AI filtered employees if search term exists
+      if (aiFilteredEmployees && searchTerm && searchTerm.trim()) {
+        const searchLower = searchTerm.toLowerCase().trim()
+        filtered = filtered.filter(emp => {
+          try {
+            // Handle both mock data field names and backend field names
+            const firstName = (emp.first_name || emp.firstName || '').toString()
+            const lastName = (emp.last_name || emp.lastName || '').toString()
+            const email = (emp.email || '').toString()
+            const employeeId = (emp.employee_id || emp.employeeId || emp.id || '').toString()
+            const parentDepartment = (emp.parent_department || '').toString()
+            const department = (emp.department || '').toString()
+            const designation = (emp.designation || emp.title || '').toString()
+            const location = (emp.city || emp.location || '').toString()
+            
+            const matches = 
+              firstName.toLowerCase().includes(searchLower) ||
+              lastName.toLowerCase().includes(searchLower) ||
+              email.toLowerCase().includes(searchLower) ||
+              employeeId.toLowerCase().includes(searchLower) ||
+              parentDepartment.toLowerCase().includes(searchLower) ||
+              department.toLowerCase().includes(searchLower) ||
+              designation.toLowerCase().includes(searchLower) ||
+              location.toLowerCase().includes(searchLower) ||
+              // Search in full name
+              `${firstName} ${lastName}`.toLowerCase().includes(searchLower)
+            
+            return matches
+          } catch (error) {
+            console.warn('Error filtering employee:', emp, error)
+            return false
+          }
+        })
+      }
+
       // Apply project filter if specified (only if not using AI filters).
       if (!aiFilteredEmployees && filters.project && filters.project.length > 0 && projects && weeklyAllocations) {
         const projectIds = filters.project.map(id => parseInt(id))
@@ -759,13 +794,13 @@ const EmployeeDirectory = ({
         return
       }
 
-      const response = await fetch(`${getApiBaseUrl()}/api/employees/ai-filter-apply`, {
+      const response = await fetch(`${getApiBaseUrl()}/api/ai/filter-apply`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ filters: aiFilters })
+        body: JSON.stringify({ filters: aiFilters, tableName: "employees" })
       })
 
       if (response.ok) {
@@ -773,7 +808,7 @@ const EmployeeDirectory = ({
         console.log('Filtered employees received:', data)
 
         // Update the filtered employees state with server results
-        setAiFilteredEmployees(data.employees || [])
+        setAiFilteredEmployees(data.data || [])
         setShowFilters(false) // Hide regular filters when AI filter is applied
       } else {
         console.error('Error applying filters:', response.statusText)
@@ -1099,16 +1134,16 @@ const EmployeeDirectory = ({
             )}
 
             {/* Summary Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-4">
               {/* Employees Card */}
-              <div className="card p-6">
+              <div className="card p-2">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-slate-600">Employees</p>
-                    <p className="text-2xl font-bold text-slate-900">{allEmployees.length}</p>
+                    <p className="text-medium font-bold text-slate-900">{allEmployees.length}</p>
                   </div>
-                  <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                    <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
+                    <svg className="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                     </svg>
                   </div>
@@ -1116,14 +1151,14 @@ const EmployeeDirectory = ({
               </div>
 
               {/* Avg Bill Rate Card */}
-              <div className="card p-6">
+              <div className="card p-2">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-slate-600">Avg Bill Rate</p>
-                    <p className="text-2xl font-bold text-slate-900">$0/hr</p>
+                    <p className="text-medium font-bold text-slate-900">$0/hr</p>
                   </div>
-                  <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                    <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
+                    <svg className="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
                     </svg>
                   </div>
@@ -1131,11 +1166,11 @@ const EmployeeDirectory = ({
               </div>
 
               {/* Utilization Card */}
-              <div className="card p-6">
+              <div className="card p-2">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-slate-600">Utilization</p>
-                    <p className="text-2xl font-bold text-slate-900">
+                    <p className="text-medium font-bold text-slate-900">
                       {allocationLoading ? (
                         <span className="text-sm text-slate-400">Loading...</span>
                       ) : allocationError ? (
@@ -1145,8 +1180,8 @@ const EmployeeDirectory = ({
                       )}
                     </p>
                   </div>
-                  <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                    <svg className="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
+                    <svg className="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
                     </svg>
                   </div>
@@ -1169,7 +1204,7 @@ const EmployeeDirectory = ({
                       type="text"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      placeholder="Search employees..."
+                      placeholder="Search employees,dept,role,location..."
                       className="input-field pl-10 text-sm py-2 shadow-sm w-96"
                     />
                     {searchTerm && (
@@ -1196,7 +1231,7 @@ const EmployeeDirectory = ({
                           }
                         }}
                         className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${showAIFilter
-                          ? 'bg-blue-600 text-white border-blue-600'
+                          ? 'bg-green-800 text-white border-green-800'
                           : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                           }`}
                       >
@@ -1217,7 +1252,7 @@ const EmployeeDirectory = ({
                           }
                         }}
                         className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${showFilters || activeFiltersCount > 0
-                          ? 'bg-blue-600 text-white border-blue-600'
+                          ? 'bg-green-700 text-white border-green-700'
                           : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                           }`}
                       >
@@ -1234,7 +1269,7 @@ const EmployeeDirectory = ({
                     {hasPermission('workforce-employees-add') && (
                       <Link
                         to="/employee/create"
-                        className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
+                        className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-white bg-green-700 rounded-lg hover:bg-green-800 transition-colors"
                       >
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
@@ -1458,7 +1493,7 @@ const EmployeeDirectory = ({
                       </button>
                       <button
                         onClick={() => setShowFilters(false)}
-                        className="px-3 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
+                        className="px-3 py-2 bg-green-700 text-white text-sm font-medium rounded-lg hover:bg-green-800 transition-colors"
                       >
                         Apply Filters
                       </button>
@@ -1536,7 +1571,6 @@ const EmployeeDirectory = ({
                           </div>
                         </th>
                         <th className="text-left py-3 px-4 font-semibold text-slate-700">Billing Rate</th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-700">Skills</th>
                         <th className="text-left py-3 px-4 font-semibold text-slate-700">Projects</th>
                         <th className="text-left py-3 px-4 font-semibold text-slate-700">Status</th>
                       </tr>
@@ -1547,9 +1581,11 @@ const EmployeeDirectory = ({
                         return (
                           <React.Fragment key={employee.id}>
                             <tr
-                              className="hover:bg-blue-50 transition-all duration-200 group cursor-pointer"
-                              onClick={() => handleRowClick(employee)}
-                              onContextMenu={(e) => handleRightClick(e, employee)}
+                              className={`hover:bg-blue-50 transition-all duration-200 group ${
+                                hasPermission('workforce-table-click') ? 'cursor-pointer' : 'cursor-default'
+                              }`}
+                              onClick={hasPermission('workforce-table-click') ? () => handleRowClick(employee) : undefined}
+                              onContextMenu={hasPermission('workforce-table-click') ? (e) => handleRightClick(e, employee) : undefined}
                             >
                               <td className="py-3 px-4">
                                 <button
@@ -1581,7 +1617,7 @@ const EmployeeDirectory = ({
                                 </span>
                               </td>
                               <td className="py-3 px-4">
-                                <span className="text-blue-600 hover:text-blue-700 font-semibold transition-all duration-200">
+                                <span className="text-green-700 hover:text-green-800 font-semibold transition-all duration-200">
                                   {employee.first_name || employee.firstName} {employee.last_name || employee.lastName}
                                 </span>
                               </td>
@@ -1591,12 +1627,12 @@ const EmployeeDirectory = ({
                                 </div>
                               </td>
                               <td className="py-3 px-4">
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-medium bg-purple-100 text-purple-800">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-medium text-green-800">
                                   {employee.parent_department || 'N/A'}
                                 </span>
                               </td>
                               <td className="py-3 px-4">
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-medium bg-blue-100 text-blue-800">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-medium bg-green-100 text-green-800">
                                   {employee.department || 'N/A'}
                                 </span>
                               </td>
@@ -1608,7 +1644,6 @@ const EmployeeDirectory = ({
                                 {formatExperience(employee.total_experience)}
                               </td>
                               <td className="py-3 px-4 text-slate-600">$0/hr</td>
-                              <td className="py-3 px-4 text-slate-600">N/A</td>
                               <td className="py-3 px-4">
                                 {(() => {
                                   const currentProjects = getEmployeeCurrentProjects(employee.id)
@@ -1654,7 +1689,7 @@ const EmployeeDirectory = ({
                             </tr>
                             {isExpanded && (
                               <tr>
-                                <td colSpan="12" className="px-4 py-4 bg-slate-50">
+                                <td colSpan="11" className="px-4 py-4 bg-slate-50">
                                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                                     {/* Skills Summary */}
                                     <div className="card p-4">
@@ -1750,7 +1785,7 @@ const EmployeeDirectory = ({
                       </div>
                     )}
                     {filteredAndSortedEmployees.length !== allEmployees.length && !searchTerm && !aiFilteredEmployees && (
-                      <div className="text-xs text-amber-600 bg-amber-50 px-2 py-1 rounded-full font-medium">
+                      <div className="text-xs text-green-800 bg-green-50 px-2 py-1 rounded-full font-medium">
                         Filtered results
                       </div>
                     )}
@@ -2093,6 +2128,8 @@ const EmployeeDirectory = ({
         <AIFilterChatbot
           onClose={() => setShowAIFilter(false)}
           onApplyFilters={handleAIFilterApply}
+          tableName="employees"
+          defaultMessage={ "Hello! How can I help you filter the employee list today?"}
         />
       ) : null}
 

@@ -27,7 +27,7 @@ code {
 /* Custom Component Styles */
 @layer components {
   .btn-primary {
-    @apply bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-xl font-semibold transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-[1.02] flex items-center gap-2;
+    @apply bg-green-700 hover:bg-green-800 text-white px-6 py-3 rounded-xl font-semibold transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-[1.02] flex items-center gap-2;
   }
   
   .btn-secondary {
@@ -89,11 +89,11 @@ code {
   }
   
   .tab-button:hover {
-    @apply text-blue-600 bg-slate-50;
+    @apply text-green-700 bg-slate-50;
   }
   
   .tab-button.active {
-    @apply text-blue-600 border-b-blue-600 bg-slate-50;
+    @apply text-green-700 border-b-green-700 bg-slate-50;
   }
   
   .tab-button.active::after {
@@ -103,7 +103,7 @@ code {
     left: 0;
     right: 0;
     height: 2px;
-    background: linear-gradient(135deg, #3b82f6 0%, #1e40af 100%);
+    background: linear-gradient(135deg, #15803d 0%, #166534 100%);
   }
   
   .tab-panel {
@@ -146,7 +146,7 @@ code {
   
   /* Department badge */
   .department-badge {
-    @apply inline-flex items-center px-2 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-semibold;
+    @apply inline-flex items-center px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs font-semibold;
   }
   
   /* Info cards */

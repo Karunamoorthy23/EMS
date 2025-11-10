@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState, useEffect } from 'react'
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 import { decryptPermissions } from '../utils/crypto.js'
+import { useAuth } from './AuthContext.jsx'
 
 const PermissionContext = createContext()
 
@@ -18,6 +19,8 @@ export const PermissionProvider = ({ children }) => {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [hasFetched, setHasFetched] = useState(false) // Flag to prevent multiple fetches
+  const { user } = useAuth() // Watch for user state changes to detect login
+  const previousUserRef = useRef(null) // Track previous user to detect changes
 
   // Fetch user permissions from API (new encrypted method)
   // This function should ONLY be called on page refresh or login
@@ -186,22 +189,47 @@ export const PermissionProvider = ({ children }) => {
     }
   }, [])
 
-  // Initialize permissions ONLY on mount (page refresh or login)
-  // This useEffect runs exactly once when the component mounts
+  // Watch for user state changes to fetch permissions when user logs in
+  // This handles both initial mount and login after logout
   useEffect(() => {
     const token = getCookie(TOKEN)
-    if (token) {
-      console.log('PermissionContext: Initializing permissions on mount (page refresh or login)')
-      fetchUserPermissions() // This will only run once due to hasFetched flag
-    } else {
-      console.log('PermissionContext: No token found, clearing permissions')
+    const previousUser = previousUserRef.current
+    
+    // Detect if user just logged in (was null, now has value)
+    const userJustLoggedIn = previousUser === null && user !== null && previousUser !== user
+    
+    // Detect if user just logged out (had value, now null)
+    const userJustLoggedOut = previousUser !== null && user === null
+    
+    if (userJustLoggedOut) {
+      // User logged out - clear permissions and reset fetch flag
+      console.log('PermissionContext: User logged out, clearing permissions')
       setPermissions([])
+      setHasFetched(false)
+      previousUserRef.current = null
+      return
     }
-  }, []) // Empty dependency array ensures this runs ONLY on mount
-
-  // Only fetch permissions once on mount, not on every interaction
-  // Removed the permissions.length dependency that was causing frequent refetches
-  // Removed window focus listener to prevent unnecessary refetches
+    
+    if (token) {
+      // Token exists - fetch permissions if:
+      // 1. User just logged in (transition from null to user), OR
+      // 2. Permissions haven't been fetched yet (initial mount or after logout)
+      if (userJustLoggedIn || (!hasFetched && user)) {
+        console.log('PermissionContext: User logged in or permissions not fetched, fetching permissions')
+        fetchUserPermissions()
+      }
+    } else {
+      // No token - clear permissions and reset fetch flag
+      if (permissions.length > 0 || hasFetched) {
+        console.log('PermissionContext: No token found, clearing permissions')
+        setPermissions([])
+        setHasFetched(false)
+      }
+    }
+    
+    // Update previous user reference
+    previousUserRef.current = user
+  }, [user, hasFetched]) // Re-run when user or hasFetched changes
 
   const value = {
     permissions,
