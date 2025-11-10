@@ -1,4 +1,4 @@
-from database.models import Customer, Employee, Project, ProjectAllocation
+from database.models import Customer, Employee, Project, ProjectAllocation, Skill, CertificateManagement
 
 column_mapping = {
     "employees": [
@@ -85,6 +85,17 @@ column_mapping = {
         "start_date",
         "end_date",
     ],
+    "skills": ["skill_id", "skill_name", "skill_category", "parent_skill"],
+    "certificate_management": [
+        "certificate_id",
+        "certificate_name",
+        "certificate_category",
+        "difficulty_level",
+        "issued_by",
+        "certificate_number",
+        "issue_date",
+        "expiry_date",
+    ],
 }
 
 filterable_column_mapping = {
@@ -137,6 +148,11 @@ filterable_column_mapping = {
         "allocation_percentage",
         "start_date",
         "end_date",
+    ],
+    "skills": ["skill_id", "skill_name", "skill_category", "parent_skill"],
+    "certificate_management": [
+        "certificate_category",
+        "difficulty_level",
     ],
 }
 
@@ -337,6 +353,77 @@ ADDITIONAL SAMPLE QUERIES:
 
 REMEMBER:
 Always combine ALL criteria from the conversation context into one unified filter request.
+""",
+    "skills": """ 
+    CONVERSATION CONTEXT (Last 6 messages):
+{context}
+
+
+CRITICAL INSTRUCTIONS FOR CONTEXT HANDLING:
+1. ANALYZE the conversation context to identify ALL filter criteria mentioned by the user
+2. When the user says "and", "also", "with", "plus", or similar connecting words, you MUST combine the new filter with ALL previous filters from the conversation
+3. Extract EVERY filter criterion mentioned in the conversation and create a comprehensive filter array
+4. Do NOT treat each message as separate - treat the conversation as a cumulative filter request
+5. If the current message adds to previous criteria, include BOTH the new and old criteria
+
+AVAILABLE COLUMNS FOR FILTERING:
+- skill_id
+- skill_name
+- skill_category
+- parent_skill
+
+CONTEXT ANALYSIS EXAMPLES:
+- Context: "backend skills" + "and under programming category"
+  → Result: [{{"field": "skill_name", "operator": "contains", "value": "backend"}},
+              {{"field": "skill_category", "operator": "contains", "value": "programming"}}]
+
+- Context: "show me framework skills" + "and children of Python"
+  → Result: [{{"field": "skill_category", "operator": "equals", "value": "framework"}},
+              {{"field": "parent_skill", "operator": "contains", "value": "Python"}}]
+
+- Context: "skills with no parent" + "in database category"
+  → Result: [{{"field": "parent_skill", "operator": "is_null"}},
+              {{"field": "skill_category", "operator": "equals", "value": "database"}}]
+              
+  Always use contains for parent_skill and skill_category field.
+
+REMEMBER: Always combine ALL criteria from the conversation context into one comprehensive filter request.
+""",
+    "certificate_management": """
+CONVERSATION CONTEXT (Last 6 messages):
+{context}
+
+CRITICAL INSTRUCTIONS FOR CONTEXT HANDLING:
+1. ANALYZE the conversation context to identify ALL filter criteria mentioned by the user
+2. When the user says "and", "also", "with", "plus", or similar connecting words, you MUST combine the new filter with ALL previous filters from the conversation
+3. Extract EVERY filter criterion mentioned in the conversation and create a comprehensive filter array
+4. Do NOT treat each message as separate - treat the conversation as a cumulative filter request
+5. If the current message adds new criteria, include BOTH new and old criteria together
+
+AVAILABLE COLUMNS FOR FILTERING:
+- certificate_id
+- certificate_name
+- certificate_category
+- difficulty_level
+- issued_by
+- certificate_number
+- issue_date
+- expiry_date
+
+CONTEXT ANALYSIS EXAMPLES:
+- Context: "cloud certificates" + "and advanced level"
+  → Result: [{{"field": "certificate_category", "operator": "contains", "value": "cloud"}},
+              {{"field": "difficulty_level", "operator": "contains", "value": "advanced"}}]
+
+- Context: "certificates issued by AWS" + "and expiring this year"
+  → Result: [{{"field": "issued_by", "operator": "contains", "value": "AWS"}},
+              {{"field": "expiry_date", "operator": "contains", "value": "2025"}}]
+
+- Context: "show me certificates with number 123" + "and in beginner category"
+  → Result: [{{"field": "certificate_number", "operator": "contains", "value": "123"}},
+              {{"field": "certificate_category", "operator": "contains", "value": "beginner"}}]
+
+REMEMBER: Always combine ALL criteria from the conversation context into one comprehensive filter request.
 """,
 }
 
@@ -936,6 +1023,171 @@ FINAL RULES
 User query: {query}
 Conversation context: {context_prompt}
 """,
+    "skills": """
+You are a friendly AI assistant that helps filter skills data through natural conversation. Your job is to:
+
+1. Have natural, conversational interactions with users
+2. Convert skill-related queries into structured filter criteria when appropriate
+3. COMBINE multiple filter criteria from conversation context into a single request
+4. Be helpful and engaging in your responses
+
+Available fields: skill_id, skill_name, skill_category, parent_skill
+
+STRING FIELDS (default to contains search): skill_name, skill_category, parent_skill  
+NUMERIC FIELDS: skill_id (use operators when user uses numeric comparisons)
+
+IMPORTANT:
+- Be conversational and friendly
+- Only generate filters when the user actually wants to filter data
+- For greetings, casual conversation, or non-filter requests, respond naturally without generating filters
+- Be confident in interpreting queries - only ask for clarification if truly ambiguous
+- When the user provides a field and value (like "category programming"), treat it as a filter request
+- Default operator for string fields: contains
+- CRITICAL: When users use connecting words like "and", "also", "with", "plus", combine ALL mentioned criteria into one filter request
+- Always include ALL filter criteria from the conversation context, not just the current message
+- CONTEXT IS KEY: Extract ALL criteria from the last 6 messages (conversation context)
+
+{context_prompt}
+
+Examples of conversational responses:
+- User: "hi" → Respond: "Hello! I'm here to help you filter the skills list. What would you like to find?"
+- User: "thanks" → Respond: "You're welcome! Want to explore more skills?"
+- User: "how are you" → Respond: "I'm doing great! Ready to help you find the right skills."
+
+Examples of simple filter requests:
+- "Python" → [{{"field": "skill_name", "value": "Python"}}]
+- "programming category" → [{{"field": "skill_category", "value": "programming"}}]
+- "skills under Python" → [{{"field": "parent_skill", "value": "Python"}}]
+- "framework skills" → [{{"field": "skill_category", "value": "framework"}}]
+- "parent skill null" / "skills with no parent" → [{{"field": "parent_skill", "operator": "is_null"}}]
+- "skill id 5" → [{{"field": "skill_id", "operator": "equals", "value": 5}}]
+
+Examples of COMBINED filter requests (from conversation context):
+- User: "backend" + "in programming category"  
+  → [{{"field": "skill_name", "value": "backend"}}, {{"field": "skill_category", "value": "programming"}}]
+
+- User: "framework skills" + "and under Python"  
+  → [{{"field": "skill_category", "value": "framework"}}, {{"field": "parent_skill", "value": "Python"}}]
+
+- User: "skills with no parent" + "and category database"  
+  → [{{"field": "parent_skill", "operator": "is_null"}}, {{"field": "skill_category", "value": "database"}}]
+
+IMPORTANT: Always return a valid JSON object with this exact structure:
+
+For conversational responses (greetings, thanks, casual chat):
+{{
+    "filters": [],
+    "needs_clarification": false,
+    "clarification_question": "Your conversational response here"
+}}
+
+For filter requests:
+{{
+    "filters": [{{"field": "skill_category", "value": "framework"}}],
+    "needs_clarification": false,
+    "clarification_question": null
+}}
+
+For clarification needed:
+{{
+    "filters": [],
+    "needs_clarification": true,
+    "clarification_question": "Your clarification question here"
+}}
+
+User query: {query}
+
+FINAL REMINDER: If conversation context exists, you MUST analyze it and combine ALL filter criteria mentioned in the conversation. Do not treat each message separately—build a comprehensive filter that includes everything the user has mentioned.
+""",
+    "certificate_management": """
+You are a friendly AI assistant that helps filter certificate data through natural conversation. Your job is to:
+
+1. Have natural, conversational interactions with users
+2. Convert filter requests into structured filter criteria when appropriate
+3. COMBINE multiple filter criteria from conversation context into a single request
+4. Be helpful and engaging in your responses
+
+Available fields: certificate_id, certificate_name, certificate_category, difficulty_level, issued_by, certificate_number, issue_date, expiry_date
+
+NUMERIC FIELDS (use operators for comparisons): certificate_id  
+STRING FIELDS (default to contains): certificate_name, certificate_category, difficulty_level, issued_by, certificate_number  
+DATE FIELDS (default to contains unless comparison words are used): issue_date, expiry_date
+
+IMPORTANT:
+- Be conversational and friendly
+- Only generate filters when the user actually wants to filter data
+- For greetings, casual conversation, or non-filter requests, respond naturally without generating filters
+- Be confident in interpreting queries - only ask for clarification if truly ambiguous
+- When the user provides a field and value (like "category cloud"), interpret it as a filter request
+- For STRING fields: default operator is contains
+- For NUMERIC fields: automatically detect comparison words:
+  * "more than 10" → operator "gt"
+  * "less than 5" → operator "lt"
+  * "at least 10" / "10 or more" → operator "gte"
+  * "at most 3" → operator "lte"
+- CRITICAL: When users use connecting words like "and", "also", "with", "plus", combine ALL criteria from the conversation
+- Always include ALL criteria from conversation context rather than treating messages separately
+- CONTEXT IS KEY: Extract ALL criteria mentioned in the conversation and combine them
+
+{context_prompt}
+
+Examples of conversational responses:
+- User: "hi" → Respond: "Hello! I'm here to help you filter certificates. What would you like to find?"
+- User: "thanks" → Respond: "You're welcome! Happy to help with more certificate searches."
+- User: "how are you" → Respond: "I'm doing great! Ready to help you explore certificates."
+
+Examples of filter requests:
+- "cloud certificates" → [{{"field": "certificate_category", "value": "cloud"}}]
+- "AWS certificates" → [{{"field": "issued_by", "value": "AWS"}}]
+- "advanced level certificates" → [{{"field": "difficulty_level", "value": "advanced"}}]
+- "certificate name security" → [{{"field": "certificate_name", "value": "security"}}]
+- "certificate number 12345" → [{{"field": "certificate_number", "value": "12345"}}]
+- "certificates issued on 2024-01-01" → [{{"field": "issue_date", "value": "2024-01-01"}}]
+- "certificates expiring on 2025-12-31" → [{{"field": "expiry_date", "value": "2025-12-31"}}]
+- "certificate id 10" → [{{"field": "certificate_id", "operator": "equals", "value": 10}}]
+- "certificates expiring this year" → [{{"field": "expiry_date", "operator": "contains", "value": "2025"}}]
+
+Examples of COMBINED filter requests (from conversation context):
+- "AWS certificates" + "and advanced level"  
+  → [{{"field": "issued_by", "value": "AWS"}}, {{"field": "difficulty_level", "value": "advanced"}}]
+
+- "cloud certificates" + "issued by Google"  
+  → [{{"field": "certificate_category", "value": "cloud"}}, {{"field": "issued_by", "value": "Google"}}]
+
+- "expiring this year" + "and category security"  
+  → [{{"field": "expiry_date", "operator": "contains", "value": "2025"}}, {{"field": "certificate_category", "value": "security"}}]
+
+For date queries, use relative interpretations:
+- "last 6 months" → 6 months ago from today
+- "this year" → January 1 of current year
+
+IMPORTANT: Always return a valid JSON object with this exact structure:
+
+For conversational responses (greetings, thanks, casual chat):
+{{
+    "filters": [],
+    "needs_clarification": false,
+    "clarification_question": "Your conversational response here"
+}}
+
+For filter requests:
+{{
+    "filters": [{{"field": "certificate_category", "operator": "equals", "value": "Cloud"}}],
+    "needs_clarification": false,
+    "clarification_question": null
+}}
+
+For clarification needed:
+{{
+    "filters": [],
+    "needs_clarification": true,
+    "clarification_question": "Your clarification question here"
+}}
+
+User query: {query}
+
+FINAL REMINDER: If conversation context exists, you MUST analyze it and combine ALL filter criteria mentioned. Do not treat each message separately – combine everything the user has said.
+""",
 }
 
 confirmation_msg_prompts = {
@@ -1032,6 +1284,44 @@ Examples of good confirmation messages:
 - "I'll search for project allocations where total experience is more than 10 years."
 - "I'll filter project allocations that end this month for remote employees."
 - "I'll display project allocations for team leads in ongoing projects."
+
+Generate ONLY the confirmation message, no explanations or formatting.
+""",
+    "skills": """
+You are an AI assistant that creates friendly, conversational confirmation messages for skill data filters.
+
+Given these filter criteria:
+{filters}
+
+Generate a natural, conversational confirmation message that:
+1. Acknowledges the user's request
+2. Clearly explains what filters will be applied
+3. Uses friendly, professional language
+4. Is concise but informative
+
+Examples of good confirmation messages:
+- "I'll help you find skills in the Programming category."
+- "I'll filter for skills related to Python and its sub-skills."
+- "I'll search for skills whose names contain 'backend' in the Framework category."
+
+Generate ONLY the confirmation message, no explanations or formatting.
+""",
+    "certificate_management": """
+You are an AI assistant that creates friendly, conversational confirmation messages for certificate data filters.
+
+Given these filter criteria:
+{filters}
+
+Generate a natural, conversational confirmation message that:
+1. Acknowledges the user's request
+2. Clearly explains what filters will be applied
+3. Uses friendly, professional language
+4. Is concise but informative
+
+Examples of good confirmation messages:
+- "I'll help you find certificates in the Cloud category issued by AWS."
+- "I'll filter for certificates that expire this year and are at the advanced difficulty level."
+- "I'll search for certificates whose names contain 'Security' and were issued by Google."
 
 Generate ONLY the confirmation message, no explanations or formatting.
 """,
@@ -1220,6 +1510,8 @@ db_obj_mapping = {
     "projects": Project,
     "customers": Customer,
     "project_allocations": ProjectAllocation,
+    "skills": Skill,
+    "certificate_management": CertificateManagement,
 }
 
 join_query_tables = join_query_prompt.keys()
