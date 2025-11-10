@@ -7,6 +7,7 @@ import ImportSelectionModal from '../components/ImportSelectionModal.jsx'
 import CertificateBulkImport from '../components/CertificateBulkImport.jsx'
 import SkillsBulkImport from '../components/SkillsBulkImport.jsx'
 import apiClient, { uploadFile } from '../utils/auth.js'
+import * as XLSX from 'xlsx'
 
 // CSS for animations
 const animationStyles = `
@@ -498,7 +499,7 @@ const MultiSelect = ({
 
 const Skills = () => {
   const { user } = useAuth()
-  const { hasPermission } = usePermissions()
+  const { hasPermission, loading: permissionsLoading } = usePermissions()
   const [employees, setEmployees] = useState([])
   const [skills, setSkills] = useState([])
   const [employeeSkills, setEmployeeSkills] = useState([])
@@ -525,19 +526,27 @@ const Skills = () => {
   // Skills Matrix tab filter states
   const [showSkillsMatrixFilters, setShowSkillsMatrixFilters] = useState(false)
   const [skillsMatrixSearchTerm, setSkillsMatrixSearchTerm] = useState('')
+  const [skillsMatrixSkillsSearchTerm, setSkillsMatrixSkillsSearchTerm] = useState('')
   const [skillsMatrixDepartmentFilter, setSkillsMatrixDepartmentFilter] = useState([])
+  const [skillsMatrixLocationFilter, setSkillsMatrixLocationFilter] = useState([])
   const [skillsMatrixSkillsParentCategoryFilter, setSkillsMatrixSkillsParentCategoryFilter] = useState([])
   const [skillsMatrixSkillsFilter, setSkillsMatrixSkillsFilter] = useState([])
   const [skillsMatrixSkillLevelFilter, setSkillsMatrixSkillLevelFilter] = useState([])
   const [skillsMatrixCertifiedFilter, setSkillsMatrixCertifiedFilter] = useState('All')
+  const [skillsMatrixStatusFilter, setSkillsMatrixStatusFilter] = useState(['Active'])
+  const [skillsMatrixAssignStatusFilter, setSkillsMatrixAssignStatusFilter] = useState('All')
   
   // Certificate Matrix tab filter states
   const [showCertificateMatrixFilters, setShowCertificateMatrixFilters] = useState(false)
   const [certificateMatrixSearchTerm, setCertificateMatrixSearchTerm] = useState('')
+  const [certificateMatrixCertificatesSearchTerm, setCertificateMatrixCertificatesSearchTerm] = useState('')
   const [certificateMatrixDepartmentFilter, setCertificateMatrixDepartmentFilter] = useState([])
+  const [certificateMatrixLocationFilter, setCertificateMatrixLocationFilter] = useState([])
   const [certificateMatrixCertificateParentCategoryFilter, setCertificateMatrixCertificateParentCategoryFilter] = useState([])
   const [certificateMatrixCertificatesFilter, setCertificateMatrixCertificatesFilter] = useState([])
   const [certificateMatrixCertificateStatusFilter, setCertificateMatrixCertificateStatusFilter] = useState([])
+  const [certificateMatrixStatusFilter, setCertificateMatrixStatusFilter] = useState(['Active'])
+  const [certificateMatrixAssignStatusFilter, setCertificateMatrixAssignStatusFilter] = useState('All')
   
   // Skills Management tab states
   const [skillSearchTerm, setSkillSearchTerm] = useState('')
@@ -1184,8 +1193,37 @@ const Skills = () => {
     }
   }
 
+  // Get current user's employee ID
+  const getCurrentUserEmployeeId = () => {
+    if (!user?.email) return null
+    const currentUserEmployee = employees.find(emp => emp.email === user.email)
+    return currentUserEmployee?.id || null
+  }
+
+  // Check if user can edit a specific employee's skills/certificates
+  const canEditEmployee = (employeeId) => {
+    // If user has matrix-table-cells permission, they can edit anyone
+    if (hasPermission('matrix-table-cells')) {
+      return true
+    }
+    
+    // If user has myprofile-edit permission, they can only edit their own profile
+    if (hasPermission('myprofile-edit')) {
+      const currentUserEmployeeId = getCurrentUserEmployeeId()
+      return currentUserEmployeeId !== null && currentUserEmployeeId === employeeId
+    }
+    
+    // Otherwise, cannot edit
+    return false
+  }
+
   // Handle certificate cell click in matrix
   const handleCertificateCellClick = (employee, certificate) => {
+    // Check permission before allowing click
+    if (!canEditEmployee(employee.id)) {
+      return
+    }
+    
     setSelectedEmployee(employee)
     setSelectedCertificate(certificate)
     setError(null) // Clear any previous errors
@@ -1228,6 +1266,13 @@ const Skills = () => {
     if (isCreatingCertificateStatus || isUpdatingCertificateStatus) return
     
     try {
+      // Check permission before creating or updating
+      const employeeId = editingCertificateStatus ? editingCertificateStatus.emp_id : certificateStatusForm.emp_id
+      if (!canEditEmployee(parseInt(employeeId))) {
+        setError('You do not have permission to edit this employee\'s certificates')
+        return
+      }
+      
       if (editingCertificateStatus) {
         setIsUpdatingCertificateStatus(true)
         
@@ -1270,6 +1315,14 @@ const Skills = () => {
 
   // Handle certificate status deletion
   const handleDeleteCertificateStatus = async () => {
+    if (!editingCertificateStatus) return
+    
+    // Check permission before deleting
+    if (!canEditEmployee(parseInt(editingCertificateStatus.emp_id))) {
+      setError('You do not have permission to delete this employee\'s certificates')
+      return
+    }
+    
     if (window.confirm('Are you sure you want to delete this certificate status?')) {
       try {
         setIsDeletingCertificateStatus(true)
@@ -1313,6 +1366,13 @@ const Skills = () => {
       // Validate required fields
       if (!employeeSkillForm.emp_id || !employeeSkillForm.skill_id) {
         setError('Please select both employee and skill')
+        setIsCreatingEmployeeSkill(false)
+        return
+      }
+      
+      // Check permission before creating
+      if (!canEditEmployee(parseInt(employeeSkillForm.emp_id))) {
+        setError('You do not have permission to edit this employee\'s skills')
         setIsCreatingEmployeeSkill(false)
         return
       }
@@ -1393,6 +1453,13 @@ const Skills = () => {
         return
       }
       
+      // Check permission before updating
+      if (!canEditEmployee(parseInt(employeeSkillForm.emp_id))) {
+        setError('You do not have permission to edit this employee\'s skills')
+        setIsUpdatingEmployeeSkill(false)
+        return
+      }
+      
       // Use certification_name directly from the form (which may have been edited by the user)
       // This ensures that any manual edits to the certification name field are saved
       const certificationName = employeeSkillForm.certification_name || 
@@ -1443,6 +1510,14 @@ const Skills = () => {
   }
 
   const handleDeleteEmployeeSkill = async (employeeSkillId) => {
+    if (!editingEmployeeSkill) return
+    
+    // Check permission before deleting
+    if (!canEditEmployee(parseInt(editingEmployeeSkill.emp_id))) {
+      setError('You do not have permission to delete this employee\'s skills')
+      return
+    }
+    
     if (window.confirm('Are you sure you want to delete this employee skill?')) {
       try {
         setIsDeletingEmployeeSkill(true)
@@ -2100,6 +2175,11 @@ const Skills = () => {
 
   // Handle cell click in the matrix
   const handleCellClick = (employee, skill) => {
+    // Check permission before allowing click
+    if (!canEditEmployee(employee.id)) {
+      return
+    }
+    
     setSelectedEmployee(employee)
     setSelectedSkill(skill)
     setError(null) // Clear any previous errors
@@ -2160,6 +2240,237 @@ const Skills = () => {
     setCertificateParentCategoryFilter([])
     setSearchTerm('')
     setShowFilters(false)
+  }
+
+  // Export filtered employee certificates to Excel
+  const handleExportCertificates = () => {
+    try {
+      // Get filtered employees and certificates based on Certificate Matrix tab filters
+      const filteredEmployeesForExport = filteredEmployeesForCertificateMatrix
+      const filteredCertificatesForExport = filteredCertificatesForMatrix
+
+      // Build export data array
+      const exportData = []
+
+      // Iterate through filtered employees
+      filteredEmployeesForExport.forEach(employee => {
+        // Get all certificate assignments for this employee
+        const employeeCertificatesForEmployee = employeeCertificateAssignments.filter(
+          assignment => assignment.emp_id === employee.id
+        )
+
+        // Filter certificate assignments by filtered certificates
+        const relevantCertificateAssignments = employeeCertificatesForEmployee.filter(assignment => {
+          const certificate = certificates.find(c => c.certificate_id === assignment.certificate_id)
+          return certificate && filteredCertificatesForExport.some(fc => fc.certificate_id === certificate.certificate_id)
+        })
+
+        // If employee has no relevant certificates, skip
+        if (relevantCertificateAssignments.length === 0) {
+          return
+        }
+
+        // Create a row for each employee-certificate combination
+        relevantCertificateAssignments.forEach(assignment => {
+          const certificate = certificates.find(c => c.certificate_id === assignment.certificate_id)
+          if (!certificate) return
+
+          // Format dates
+          const formatDate = (dateString) => {
+            if (!dateString) return ''
+            try {
+              const date = new Date(dateString)
+              if (isNaN(date.getTime())) return ''
+              // Format as YYYY-MM-DD
+              return date.toISOString().split('T')[0]
+            } catch (e) {
+              return ''
+            }
+          }
+
+          exportData.push({
+            'Employee ID': employee.employee_id || employee.id || '',
+            'First Name': employee.first_name || '',
+            'Last Name': employee.last_name || '',
+            'Certificate Name': certificate.certificate_name || '',
+            'Category': certificate.certificate_category || '',
+            'Status': assignment.status || '',
+            'Difficulty Level': certificate.difficulty_level || '',
+            'Issued By': certificate.issued_by || '',
+            'Start Date': formatDate(assignment.start_date),
+            'End Date': formatDate(assignment.expiry_date)
+          })
+        })
+      })
+
+      if (exportData.length === 0) {
+        alert('No data to export. Please adjust your filters.')
+        return
+      }
+
+      // Create worksheet
+      const worksheet = XLSX.utils.json_to_sheet(exportData)
+
+      // Set column widths
+      const columnWidths = [
+        { wch: 12 }, // Employee ID
+        { wch: 15 }, // First Name
+        { wch: 15 }, // Last Name
+        { wch: 25 }, // Certificate Name
+        { wch: 20 }, // Category
+        { wch: 15 }, // Status
+        { wch: 18 }, // Difficulty Level
+        { wch: 20 }, // Issued By
+        { wch: 12 }, // Start Date
+        { wch: 12 }  // End Date
+      ]
+      worksheet['!cols'] = columnWidths
+
+      // Create workbook
+      const workbook = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Employee Certificates')
+
+      // Generate filename with current date
+      const dateStr = new Date().toISOString().split('T')[0]
+      const filename = `employee_certificates_export_${dateStr}.xlsx`
+
+      // Write file
+      XLSX.writeFile(workbook, filename)
+
+      console.log(`Exported ${exportData.length} certificate records to ${filename}`)
+    } catch (error) {
+      console.error('Error exporting certificates:', error)
+      alert('Error exporting certificates. Please try again.')
+    }
+  }
+
+  // Export filtered employee skills to Excel
+  const handleExportSkills = () => {
+    try {
+      // Get filtered employees and skills based on Skills Matrix tab filters
+      const filteredEmployeesForExport = filteredEmployeesForSkillsMatrix
+      const filteredSkillsForExport = filteredSkillsForMatrix
+
+      // Build export data array
+      const exportData = []
+
+      // Iterate through filtered employees
+      filteredEmployeesForExport.forEach(employee => {
+        // Get all employee skills for this employee
+        const employeeSkillsForEmployee = employeeSkills.filter(es => es.emp_id === employee.id)
+
+        // Filter employee skills by filtered skills
+        const relevantEmployeeSkills = employeeSkillsForEmployee.filter(es => {
+          const skill = skills.find(s => s.skill_id === es.skill_id)
+          return skill && filteredSkillsForExport.some(fs => fs.skill_id === skill.skill_id)
+        })
+
+        // If employee has no relevant skills, still add a row (optional - you can remove this if you only want employees with skills)
+        if (relevantEmployeeSkills.length === 0) {
+          // Skip employees with no skills in the filtered set
+          return
+        }
+
+        // Create a row for each employee-skill combination
+        relevantEmployeeSkills.forEach(es => {
+          const skill = skills.find(s => s.skill_id === es.skill_id)
+          if (!skill) return
+
+          // Map category: Technical Skill -> HardSkill, Non-Technical Skill -> SoftSkill
+          const categoryMap = {
+            'Technical Skill': 'HardSkill',
+            'Non-Technical Skill': 'SoftSkill'
+          }
+          const mappedCategory = categoryMap[skill.skill_category] || skill.skill_category
+
+          // Format dates
+          const formatDate = (dateString) => {
+            if (!dateString) return ''
+            try {
+              const date = new Date(dateString)
+              if (isNaN(date.getTime())) return ''
+              // Format as YYYY-MM-DD
+              return date.toISOString().split('T')[0]
+            } catch (e) {
+              return ''
+            }
+          }
+
+          // Format last assessed (month-year format)
+          const formatLastAssessed = (dateString) => {
+            if (!dateString) return ''
+            try {
+              const date = new Date(dateString)
+              if (isNaN(date.getTime())) return ''
+              // Format as MM-YYYY
+              const month = String(date.getMonth() + 1).padStart(2, '0')
+              const year = date.getFullYear()
+              return `${month}-${year}`
+            } catch (e) {
+              return dateString // Return as-is if not a valid date
+            }
+          }
+
+          exportData.push({
+            'Employee ID': employee.employee_id || employee.id || '',
+            'First Name': employee.first_name || '',
+            'Last Name': employee.last_name || '',
+            'Skills': skill.skill_name || '',
+            'Skills Name': skill.skill_name || '', // Alternative column name for compatibility
+            'Category': mappedCategory,
+            'Parent Skill': skill.parent_skill || '',
+            'Parent Name': skill.parent_skill || '', // Alternative column name for compatibility
+            'Proficiency Level': es.proficiency_level || '',
+            'Certified': es.certified ? 'Yes' : 'No',
+            'Start Date': formatDate(es.start_date),
+            'Expiry Date': formatDate(es.expiry_date),
+            'Last Assessed': formatLastAssessed(es.last_assessed)
+          })
+        })
+      })
+
+      if (exportData.length === 0) {
+        alert('No data to export. Please adjust your filters.')
+        return
+      }
+
+      // Create worksheet
+      const worksheet = XLSX.utils.json_to_sheet(exportData)
+
+      // Set column widths
+      const columnWidths = [
+        { wch: 12 }, // Employee ID
+        { wch: 15 }, // First Name
+        { wch: 15 }, // Last Name
+        { wch: 20 }, // Skills
+        { wch: 20 }, // Skills Name
+        { wch: 15 }, // Category
+        { wch: 20 }, // Parent Skill
+        { wch: 20 }, // Parent Name
+        { wch: 18 }, // Proficiency Level
+        { wch: 10 }, // Certified
+        { wch: 12 }, // Start Date
+        { wch: 12 }, // Expiry Date
+        { wch: 15 }  // Last Assessed
+      ]
+      worksheet['!cols'] = columnWidths
+
+      // Create workbook
+      const workbook = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Employee Skills')
+
+      // Generate filename with current date
+      const dateStr = new Date().toISOString().split('T')[0]
+      const filename = `employee_skills_export_${dateStr}.xlsx`
+
+      // Write file
+      XLSX.writeFile(workbook, filename)
+
+      console.log(`Exported ${exportData.length} skill records to ${filename}`)
+    } catch (error) {
+      console.error('Error exporting skills:', error)
+      alert('Error exporting skills. Please try again.')
+    }
   }
 
   // Filter employees based on search, department, certificate, and skill level
@@ -2264,6 +2575,10 @@ const Skills = () => {
     const matchesDepartment = skillsMatrixDepartmentFilter.length === 0 || 
                              skillsMatrixDepartmentFilter.includes(employee.department)
     
+    // Filter by location (multi-select)
+    const matchesLocation = skillsMatrixLocationFilter.length === 0 || 
+                           skillsMatrixLocationFilter.includes(employee.city || employee.location)
+    
     // Filter by selected skills (multi-select)
     let matchesSelectedSkill = true
     if (skillsMatrixSkillsFilter.length > 0) {
@@ -2317,7 +2632,22 @@ const Skills = () => {
       }
     }
     
-    return matchesSearch && matchesDepartment && matchesSkillLevel && matchesSelectedSkill && matchesSkillsParentCategory && matchesCertified
+    // Filter by employee status (multi-select)
+    const matchesStatus = skillsMatrixStatusFilter.length === 0 || 
+                          skillsMatrixStatusFilter.includes(employee.employee_status || 'Active')
+    
+    // Filter by assign status (All, Assigned, Not Assigned)
+    let matchesAssignStatus = true
+    if (skillsMatrixAssignStatusFilter !== 'All') {
+      const employeeHasAnySkills = employeeSkills.some(es => es.emp_id === employee.id)
+      if (skillsMatrixAssignStatusFilter === 'Assigned') {
+        matchesAssignStatus = employeeHasAnySkills
+      } else if (skillsMatrixAssignStatusFilter === 'Not Assigned') {
+        matchesAssignStatus = !employeeHasAnySkills
+      }
+    }
+    
+    return matchesSearch && matchesDepartment && matchesLocation && matchesSkillLevel && matchesSelectedSkill && matchesSkillsParentCategory && matchesCertified && matchesStatus && matchesAssignStatus
   })
 
   // Filter employees for Certificate Matrix tab
@@ -2329,6 +2659,10 @@ const Skills = () => {
     // Filter by department (multi-select)
     const matchesDepartment = certificateMatrixDepartmentFilter.length === 0 || 
                              certificateMatrixDepartmentFilter.includes(employee.department)
+    
+    // Filter by location (multi-select)
+    const matchesLocation = certificateMatrixLocationFilter.length === 0 || 
+                           certificateMatrixLocationFilter.includes(employee.city || employee.location)
     
     // Filter by selected certificates (multi-select)
     let matchesSelectedCertificate = true
@@ -2371,7 +2705,22 @@ const Skills = () => {
       matchesCertificateParentCategory = employeeHasCertificateInAnySelectedParentCategory
     }
     
-    return matchesSearch && matchesDepartment && matchesSelectedCertificate && matchesCertificateStatus && matchesCertificateParentCategory
+    // Filter by employee status (multi-select)
+    const matchesStatus = certificateMatrixStatusFilter.length === 0 || 
+                          certificateMatrixStatusFilter.includes(employee.employee_status || 'Active')
+    
+    // Filter by assign status (All, Assigned, Not Assigned)
+    let matchesAssignStatus = true
+    if (certificateMatrixAssignStatusFilter !== 'All') {
+      const employeeHasAnyCertificates = employeeCertificateAssignments.some(assignment => assignment.emp_id === employee.id)
+      if (certificateMatrixAssignStatusFilter === 'Assigned') {
+        matchesAssignStatus = employeeHasAnyCertificates
+      } else if (certificateMatrixAssignStatusFilter === 'Not Assigned') {
+        matchesAssignStatus = !employeeHasAnyCertificates
+      }
+    }
+    
+    return matchesSearch && matchesDepartment && matchesLocation && matchesSelectedCertificate && matchesCertificateStatus && matchesCertificateParentCategory && matchesStatus && matchesAssignStatus
   })
 
   // Filter skills based on category and skill level
@@ -2388,6 +2737,24 @@ const Skills = () => {
     }
     
     return matchesCategory && matchesSkillLevel
+  })
+
+  // Filter skills for Skills Matrix tab (includes search term filtering)
+  const filteredSkillsForMatrix = filteredSkills.filter(skill => {
+    // Apply skills search term filter
+    if (skillsMatrixSkillsSearchTerm.trim()) {
+      return skill.skill_name.toLowerCase().includes(skillsMatrixSkillsSearchTerm.toLowerCase())
+    }
+    return true
+  })
+
+  // Filter certificates for Certificate Matrix tab (includes search term filtering)
+  const filteredCertificatesForMatrix = certificates.filter(certificate => {
+    // Apply certificates search term filter
+    if (certificateMatrixCertificatesSearchTerm.trim()) {
+      return certificate.certificate_name.toLowerCase().includes(certificateMatrixCertificatesSearchTerm.toLowerCase())
+    }
+    return true
   })
   
   // Filter skills for Skills Management tab
@@ -2462,6 +2829,9 @@ const Skills = () => {
 
   // Get unique departments for filter dropdown
   const departments = ['All Departments', ...new Set(employees.map(emp => emp.department))]
+  
+  // Get unique locations for filter dropdown
+  const uniqueLocations = [...new Set(employees.map(emp => emp.city || emp.location).filter(Boolean))]
 
   // Calculate summary statistics
   const totalEmployees = employees.length
@@ -2492,6 +2862,49 @@ const Skills = () => {
   
   // Count skills gaps (employees with no skills in a category)
   const skillsGaps = 0 // This would need more complex logic to calculate actual gaps
+
+  // Show loader while permissions are being fetched
+  if (permissionsLoading) {
+    return (
+      <div className="min-h-screen bg-slate-100">
+        <Header />
+        <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="flex items-center justify-center py-12">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+              <p className="text-slate-600">Loading Skills...</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Check permissions - only after loading is complete
+  const hasAnyPermission = hasPermission('view-skills-management') || 
+                          hasPermission('view-certificate-management') || 
+                          hasPermission('view-skills-matrix') || 
+                          hasPermission('view-certificate-matrix')
+
+  if (!hasAnyPermission) {
+    return (
+      <div className="min-h-screen bg-slate-100">
+        <Header />
+        <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
+            <div className="mx-auto w-24 h-24 bg-slate-100 rounded-full flex items-center justify-center mb-4">
+              <svg className="w-12 h-12 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+              </svg>
+            </div>
+            <h2 className="text-xl font-bold text-slate-900 mb-2">Access Denied</h2>
+            <p className="text-slate-600">You don't have permission to view Skills & Certifications.</p>
+            <p className="text-sm text-slate-400 mt-2">Please contact your administrator for access.</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   if (loading) {
     return (
@@ -2606,22 +3019,6 @@ const Skills = () => {
           </div>
         </div>
 
-        {/* No permissions message */}
-        {!hasPermission('view-skills-management') && 
-         !hasPermission('view-certificate-management') && 
-         !hasPermission('view-skills-matrix') && 
-         !hasPermission('view-certificate-matrix') && (
-          <div className="text-center py-12">
-            <div className="mx-auto w-24 h-24 bg-slate-100 rounded-full flex items-center justify-center mb-4">
-              <svg className="w-12 h-12 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
-              </svg>
-            </div>
-            <h3 className="text-lg font-medium text-slate-900 mb-2">Access Restricted</h3>
-            <p className="text-slate-500">You don't have permission to access any of the Skills & Certifications features.</p>
-            <p className="text-sm text-slate-400 mt-2">Please contact your administrator for access.</p>
-          </div>
-        )}
 
         {/* Tab Content */}
         {activeTab === 'skills-management' && hasPermission('view-skills-management') && (
@@ -3287,7 +3684,7 @@ const Skills = () => {
         <div className="px-6 py-4 border-b border-slate-200 bg-white rounded-md shadow-md">
           {/* Search Bar and Filter Button */}
           <div className="flex items-center gap-4 mb-4">
-              {/* Search Box */}
+              {/* Employee Search Box */}
               <div className="flex-1">
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -3297,9 +3694,27 @@ const Skills = () => {
                 </div>
                 <input
                   type="text"
-                  placeholder="Search employees, skills..."
+                  placeholder="Search employees..."
                   value={skillsMatrixSearchTerm}
                   onChange={(e) => setSkillsMatrixSearchTerm(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                />
+              </div>
+              </div>
+
+              {/* Skills Search Box */}
+              <div className="flex-1">
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <svg className="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                  </svg>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Search skills..."
+                  value={skillsMatrixSkillsSearchTerm}
+                  onChange={(e) => setSkillsMatrixSkillsSearchTerm(e.target.value)}
                   className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
                 />
               </div>
@@ -3311,11 +3726,15 @@ const Skills = () => {
               className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
                 showSkillsMatrixFilters || 
                 skillsMatrixDepartmentFilter.length > 0 || 
+                skillsMatrixLocationFilter.length > 0 ||
                 skillsMatrixSkillsParentCategoryFilter.length > 0 || 
                 skillsMatrixSkillsFilter.length > 0 ||
                 skillsMatrixSkillLevelFilter.length > 0 ||
                 skillsMatrixCertifiedFilter !== 'All' ||
-                skillsMatrixSearchTerm.trim()
+                (skillsMatrixStatusFilter.length > 0 && !(skillsMatrixStatusFilter.length === 1 && skillsMatrixStatusFilter.includes('Active'))) ||
+                skillsMatrixAssignStatusFilter !== 'All' ||
+                skillsMatrixSearchTerm.trim() ||
+                skillsMatrixSkillsSearchTerm.trim()
                   ? 'bg-blue-600 text-white border-blue-600'
                   : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
               }`}
@@ -3381,6 +3800,19 @@ const Skills = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10"/>
                   </svg>
                   Skills Bulk Import
+                </button>
+              )}
+              
+              {hasPermission('matrix-export') && (
+                <button 
+                  onClick={handleExportSkills}
+                  className="px-3 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-all duration-200 flex items-center gap-2"
+                  title="Export filtered skills to Excel"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                  </svg>
+                  Export
                 </button>
               )}
               </div>
@@ -3454,7 +3886,7 @@ const Skills = () => {
                     </select>
                   </div>
 
-                <MultiSelect
+                  <MultiSelect
                     label="Department"
                     options={departments.map(dept => ({ value: dept, label: dept }))}
                     selectedValues={skillsMatrixDepartmentFilter}
@@ -3463,24 +3895,70 @@ const Skills = () => {
                     searchPlaceholder="Filter departments..."
                   />
 
+                  <MultiSelect
+                    label="Location"
+                    options={uniqueLocations.map(location => ({ value: location, label: location }))}
+                    selectedValues={skillsMatrixLocationFilter}
+                    onSelectionChange={setSkillsMatrixLocationFilter}
+                    placeholder="All Locations"
+                    searchPlaceholder="Filter locations..."
+                  />
+
+                  <MultiSelect
+                    label="Status"
+                    options={[
+                      { value: 'Active', label: 'Active' },
+                      { value: 'Inactive', label: 'Inactive' },
+                      { value: 'Resigned', label: 'Resigned' },
+                      { value: 'Terminated', label: 'Terminated' }
+                    ]}
+                    selectedValues={skillsMatrixStatusFilter}
+                    onSelectionChange={setSkillsMatrixStatusFilter}
+                    placeholder="All Status"
+                    searchPlaceholder="Filter status..."
+                  />
+
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">
+                      Assign Status
+                    </label>
+                    <select
+                      value={skillsMatrixAssignStatusFilter}
+                      onChange={(e) => setSkillsMatrixAssignStatusFilter(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                    >
+                      <option value="All">All</option>
+                      <option value="Assigned">Assigned</option>
+                      <option value="Not Assigned">Not Assigned</option>
+                    </select>
+                  </div>
+
                 </div>
                 
                 {/* Clear All Filters Button */}
               {(skillsMatrixDepartmentFilter.length > 0 || 
+                skillsMatrixLocationFilter.length > 0 ||
                 skillsMatrixSkillsParentCategoryFilter.length > 0 || 
                 skillsMatrixSkillsFilter.length > 0 ||
                 skillsMatrixSkillLevelFilter.length > 0 ||
                 skillsMatrixCertifiedFilter !== 'All' ||
-                skillsMatrixSearchTerm.trim()) && (
+                (skillsMatrixStatusFilter.length > 0 && !(skillsMatrixStatusFilter.length === 1 && skillsMatrixStatusFilter.includes('Active'))) ||
+                skillsMatrixAssignStatusFilter !== 'All' ||
+                skillsMatrixSearchTerm.trim() ||
+                skillsMatrixSkillsSearchTerm.trim()) && (
                   <div className="flex justify-end mt-4">
                     <button
                       onClick={() => {
                         setSkillsMatrixDepartmentFilter([])
+                        setSkillsMatrixLocationFilter([])
                         setSkillsMatrixSkillsParentCategoryFilter([])
                         setSkillsMatrixSkillsFilter([])
                         setSkillsMatrixSkillLevelFilter([])
                         setSkillsMatrixCertifiedFilter('All')
+                        setSkillsMatrixStatusFilter(['Active'])
+                        setSkillsMatrixAssignStatusFilter('All')
                         setSkillsMatrixSearchTerm('')
+                        setSkillsMatrixSkillsSearchTerm('')
                       }}
                       className="text-sm text-blue-600 hover:text-blue-800 font-medium transition-colors duration-200"
                     >
@@ -3564,11 +4042,11 @@ const Skills = () => {
           </div>
 
           {/* Skills Matrix Table */}
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto max-h-[calc(100vh-300px)] overflow-y-auto">
             <table className="w-full border-collapse text-sm min-w-[800px]">
-                <thead>
+                <thead className="sticky top-0 z-20">
                   <tr>
-                    <th className="bg-slate-50 border border-slate-200 p-2 sm:p-4 text-left font-semibold text-slate-900 min-w-48 sm:min-w-56 sticky left-0 z-10">
+                    <th className="bg-slate-50 border border-slate-200 p-2 sm:p-4 text-left font-semibold text-slate-900 min-w-48 sm:min-w-56 sticky left-0 z-30">
                       <div className="flex items-center gap-2">
                         <span className="hidden sm:inline">Employee</span>
                         <span className="sm:hidden">Emp</span>
@@ -3576,10 +4054,10 @@ const Skills = () => {
                     </th>
                   
                   {/* Hard Skills Category Header */}
-                  {filteredSkills.filter(s => s.skill_category === 'Technical Skill').length > 0 && 
+                  {filteredSkillsForMatrix.filter(s => s.skill_category === 'Technical Skill').length > 0 && 
                    // Only show header if there are skills to display (considering skill filter and parent category filter)
                    (() => {
-                     let skillsToShow = filteredSkills.filter(s => s.skill_category === 'Technical Skill')
+                     let skillsToShow = filteredSkillsForMatrix.filter(s => s.skill_category === 'Technical Skill')
                      // Apply parent category filter
                      if (skillsMatrixSkillsParentCategoryFilter.length > 0) {
                        skillsToShow = skillsToShow.filter(skill => {
@@ -3598,7 +4076,7 @@ const Skills = () => {
                    })() && (
                     <>
                       <th 
-                        className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200"
+                        className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200 sticky top-0 z-20"
                         onClick={() => toggleAccordion('hardSkills')}
                       >
                         <div className="flex items-center justify-center gap-1">
@@ -3620,7 +4098,7 @@ const Skills = () => {
                       </th>
                       
                       {/* Hard Skills Headers */}
-                      {accordionState.hardSkills && filteredSkills.filter(s => s.skill_category === 'Technical Skill').map(skill => {
+                      {accordionState.hardSkills && filteredSkillsForMatrix.filter(s => s.skill_category === 'Technical Skill').map(skill => {
                         // If a specific skill is selected, only show that skill column
                         if (skillsMatrixSkillsFilter.length > 0 && !skillsMatrixSkillsFilter.includes(skill.skill_name)) {
                           return null
@@ -3641,7 +4119,7 @@ const Skills = () => {
                           }
                         }
                         return (
-                          <th key={skill.skill_id} className="bg-slate-50 border border-slate-200 p-2 sm:p-3 text-center font-semibold text-slate-900 min-w-28 sm:min-w-40 max-w-56 sm:max-w-80">
+                          <th key={skill.skill_id} className="bg-slate-50 border border-slate-200 p-2 sm:p-3 text-center font-semibold text-slate-900 min-w-28 sm:min-w-40 max-w-56 sm:max-w-80 sticky top-0 z-20">
                             <div className="text-[10px] sm:text-xs break-words line-clamp-4 px-1">
                               {skill.skill_name}
                             </div>
@@ -3652,10 +4130,10 @@ const Skills = () => {
                   )}
                   
                   {/* Soft Skills Category Header */}
-                  {filteredSkills.filter(s => s.skill_category === 'Non-Technical Skill').length > 0 && 
+                  {filteredSkillsForMatrix.filter(s => s.skill_category === 'Non-Technical Skill').length > 0 && 
                    // Only show header if there are skills to display (considering skill filter and parent category filter)
                    (() => {
-                     let skillsToShow = filteredSkills.filter(s => s.skill_category === 'Non-Technical Skill')
+                     let skillsToShow = filteredSkillsForMatrix.filter(s => s.skill_category === 'Non-Technical Skill')
                      // Apply parent category filter
                      if (skillsMatrixSkillsParentCategoryFilter.length > 0) {
                        skillsToShow = skillsToShow.filter(skill => {
@@ -3674,7 +4152,7 @@ const Skills = () => {
                    })() && (
                     <>
                       <th 
-                        className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200"
+                        className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200 sticky top-0 z-20"
                         onClick={() => toggleAccordion('softSkills')}
                       >
                         <div className="flex items-center justify-center gap-1">
@@ -3696,7 +4174,7 @@ const Skills = () => {
                       </th>
                       
                       {/* Soft Skills Headers */}
-                      {accordionState.softSkills && filteredSkills.filter(s => s.skill_category === 'Non-Technical Skill').map(skill => {
+                      {accordionState.softSkills && filteredSkillsForMatrix.filter(s => s.skill_category === 'Non-Technical Skill').map(skill => {
                         // If a specific skill is selected, only show that skill column
                         if (skillsMatrixSkillsFilter.length > 0 && !skillsMatrixSkillsFilter.includes(skill.skill_name)) {
                           return null
@@ -3717,7 +4195,7 @@ const Skills = () => {
                           }
                         }
                         return (
-                          <th key={skill.skill_id} className="bg-slate-50 border border-slate-200 p-2 sm:p-3 text-center font-semibold text-slate-900 min-w-28 sm:min-w-40 max-w-56 sm:max-w-80">
+                          <th key={skill.skill_id} className="bg-slate-50 border border-slate-200 p-2 sm:p-3 text-center font-semibold text-slate-900 min-w-28 sm:min-w-40 max-w-56 sm:max-w-80 sticky top-0 z-20">
                             <div className="text-[10px] sm:text-xs break-words line-clamp-4 px-1">
                               {skill.skill_name}
                             </div>
@@ -3755,7 +4233,7 @@ const Skills = () => {
                     
                     {/* Hard Skills Category Spacer */}
                     {(() => {
-                      let skillsToShow = filteredSkills.filter(s => s.skill_category === 'Technical Skill')
+                      let skillsToShow = filteredSkillsForMatrix.filter(s => s.skill_category === 'Technical Skill')
                       // Apply parent category filter
                       if (skillsMatrixSkillsParentCategoryFilter.length > 0) {
                         skillsToShow = skillsToShow.filter(skill => {
@@ -3777,7 +4255,7 @@ const Skills = () => {
                     
                     {/* Hard Skills Cells */}
                     {accordionState.hardSkills && 
-                     filteredSkills.filter(s => s.skill_category === 'Technical Skill').map(skill => {
+                     filteredSkillsForMatrix.filter(s => s.skill_category === 'Technical Skill').map(skill => {
                       // If a specific skill is selected, only show that skill column
                       if (skillsMatrixSkillsFilter.length > 0 && !skillsMatrixSkillsFilter.includes(skill.skill_name)) {
                         return null
@@ -3798,17 +4276,18 @@ const Skills = () => {
                         }
                       }
                       const employeeSkill = getEmployeeSkill(employee.id, skill.skill_id)
+                      const canEdit = canEditEmployee(employee.id)
                       return (
                         <td 
                           key={skill.skill_id} 
-                          onClick={hasPermission('matrix-table-cells') ? () => handleCellClick(employee, skill) : undefined}
+                          onClick={canEdit ? () => handleCellClick(employee, skill) : undefined}
                           className={`border border-slate-200 p-2 sm:p-3 text-center transition-all duration-200 group min-w-28 sm:min-w-40 max-w-56 sm:max-w-80 ${
                             employeeSkill?.certified 
                               ? 'bg-green-100 hover:bg-green-200 border-green-300' 
-                              : hasPermission('matrix-table-cells') 
+                              : canEdit 
                               ? 'cursor-pointer hover:bg-blue-50 hover:border-blue-300' 
                               : 'cursor-default'
-                          } ${hasPermission('matrix-table-cells') && !employeeSkill?.certified ? 'cursor-pointer' : ''}`}
+                          } ${canEdit && !employeeSkill?.certified ? 'cursor-pointer' : ''}`}
                         >
                           {employeeSkill ? (
                             <div className="flex flex-col items-center gap-1">
@@ -3835,7 +4314,7 @@ const Skills = () => {
                     
                     {/* Soft Skills Category Spacer */}
                     {(() => {
-                      let skillsToShow = filteredSkills.filter(s => s.skill_category === 'Non-Technical Skill')
+                      let skillsToShow = filteredSkillsForMatrix.filter(s => s.skill_category === 'Non-Technical Skill')
                       // Apply parent category filter
                       if (skillsMatrixSkillsParentCategoryFilter.length > 0) {
                         skillsToShow = skillsToShow.filter(skill => {
@@ -3857,7 +4336,7 @@ const Skills = () => {
                     
                     {/* Soft Skills Cells */}
                     {accordionState.softSkills && 
-                     filteredSkills.filter(s => s.skill_category === 'Non-Technical Skill').map(skill => {
+                     filteredSkillsForMatrix.filter(s => s.skill_category === 'Non-Technical Skill').map(skill => {
                       // If a specific skill is selected, only show that skill column
                       if (skillsMatrixSkillsFilter.length > 0 && !skillsMatrixSkillsFilter.includes(skill.skill_name)) {
                         return null
@@ -3878,17 +4357,18 @@ const Skills = () => {
                         }
                       }
                       const employeeSkill = getEmployeeSkill(employee.id, skill.skill_id)
+                      const canEdit = canEditEmployee(employee.id)
                       return (
                         <td 
                           key={skill.skill_id} 
-                          onClick={hasPermission('matrix-table-cells') ? () => handleCellClick(employee, skill) : undefined}
+                          onClick={canEdit ? () => handleCellClick(employee, skill) : undefined}
                           className={`border border-slate-200 p-2 sm:p-3 text-center transition-all duration-200 group min-w-28 sm:min-w-40 max-w-56 sm:max-w-80 ${
                             employeeSkill?.certified 
                               ? 'bg-green-100 hover:bg-green-200 border-green-300' 
-                              : hasPermission('matrix-table-cells') 
+                              : canEdit 
                               ? 'cursor-pointer hover:bg-blue-50 hover:border-blue-300' 
                               : 'cursor-default'
-                          } ${hasPermission('matrix-table-cells') && !employeeSkill?.certified ? 'cursor-pointer' : ''}`}
+                          } ${canEdit && !employeeSkill?.certified ? 'cursor-pointer' : ''}`}
                         >
                           {employeeSkill ? (
                             <div className="flex flex-col items-center gap-1">
@@ -3948,7 +4428,7 @@ const Skills = () => {
         <div className="px-6 py-4 border-b border-slate-200 bg-white rounded-md shadow-md">
           {/* Search Bar and Filter Button */}
           <div className="flex items-center gap-4 mb-4">
-              {/* Search Box */}
+              {/* Employee Search Box */}
               <div className="flex-1">
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -3958,9 +4438,27 @@ const Skills = () => {
                 </div>
                 <input
                   type="text"
-                  placeholder="Search employees, certificates..."
+                  placeholder="Search employees..."
                   value={certificateMatrixSearchTerm}
                   onChange={(e) => setCertificateMatrixSearchTerm(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                />
+              </div>
+              </div>
+
+              {/* Certificates Search Box */}
+              <div className="flex-1">
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <svg className="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                  </svg>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Search certificates..."
+                  value={certificateMatrixCertificatesSearchTerm}
+                  onChange={(e) => setCertificateMatrixCertificatesSearchTerm(e.target.value)}
                   className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
                 />
               </div>
@@ -3972,10 +4470,14 @@ const Skills = () => {
               className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
                 showCertificateMatrixFilters || 
                 certificateMatrixDepartmentFilter.length > 0 || 
+                certificateMatrixLocationFilter.length > 0 ||
                 certificateMatrixCertificateParentCategoryFilter.length > 0 || 
                 certificateMatrixCertificatesFilter.length > 0 ||
                 certificateMatrixCertificateStatusFilter.length > 0 ||
-                certificateMatrixSearchTerm.trim()
+                (certificateMatrixStatusFilter.length > 0 && !(certificateMatrixStatusFilter.length === 1 && certificateMatrixStatusFilter.includes('Active'))) ||
+                certificateMatrixAssignStatusFilter !== 'All' ||
+                certificateMatrixSearchTerm.trim() ||
+                certificateMatrixCertificatesSearchTerm.trim()
                   ? 'bg-blue-600 text-white border-blue-600'
                   : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
               }`}
@@ -4037,6 +4539,19 @@ const Skills = () => {
                   Certificate Bulk Import
                 </button>
               )}
+              
+              {hasPermission('matrix-export') && (
+                <button 
+                  onClick={handleExportCertificates}
+                  className="px-3 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-all duration-200 flex items-center gap-2"
+                  title="Export filtered certificates to Excel"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                  </svg>
+                  Export
+                </button>
+              )}
               </div>
             </div>
             
@@ -4056,7 +4571,7 @@ const Skills = () => {
                 </div>
                 
                 {/* Filter Controls */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 relative" style={{ zIndex: 40 }}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 relative" style={{ zIndex: 40 }}>
                   
                   <MultiSelect
                     label="Certificate Parent"
@@ -4103,22 +4618,68 @@ const Skills = () => {
                     searchPlaceholder="Filter departments..."
                   />
 
+                  <MultiSelect
+                    label="Location"
+                    options={uniqueLocations.map(location => ({ value: location, label: location }))}
+                    selectedValues={certificateMatrixLocationFilter}
+                    onSelectionChange={setCertificateMatrixLocationFilter}
+                    placeholder="All Locations"
+                    searchPlaceholder="Filter locations..."
+                  />
+
+                  <MultiSelect
+                    label="Status"
+                    options={[
+                      { value: 'Active', label: 'Active' },
+                      { value: 'Inactive', label: 'Inactive' },
+                      { value: 'Resigned', label: 'Resigned' },
+                      { value: 'Terminated', label: 'Terminated' }
+                    ]}
+                    selectedValues={certificateMatrixStatusFilter}
+                    onSelectionChange={setCertificateMatrixStatusFilter}
+                    placeholder="All Status"
+                    searchPlaceholder="Filter status..."
+                  />
+
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">
+                      Assign Status
+                    </label>
+                    <select
+                      value={certificateMatrixAssignStatusFilter}
+                      onChange={(e) => setCertificateMatrixAssignStatusFilter(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                    >
+                      <option value="All">All</option>
+                      <option value="Assigned">Assigned</option>
+                      <option value="Not Assigned">Not Assigned</option>
+                    </select>
+                  </div>
+
                 </div>
                 
                 {/* Clear All Filters Button */}
               {(certificateMatrixDepartmentFilter.length > 0 || 
+                certificateMatrixLocationFilter.length > 0 ||
                 certificateMatrixCertificateParentCategoryFilter.length > 0 || 
                 certificateMatrixCertificatesFilter.length > 0 ||
                 certificateMatrixCertificateStatusFilter.length > 0 ||
-                certificateMatrixSearchTerm.trim()) && (
+                (certificateMatrixStatusFilter.length > 0 && !(certificateMatrixStatusFilter.length === 1 && certificateMatrixStatusFilter.includes('Active'))) ||
+                certificateMatrixAssignStatusFilter !== 'All' ||
+                certificateMatrixSearchTerm.trim() ||
+                certificateMatrixCertificatesSearchTerm.trim()) && (
                   <div className="flex justify-end mt-4">
                     <button
                       onClick={() => {
                         setCertificateMatrixDepartmentFilter([])
+                        setCertificateMatrixLocationFilter([])
                         setCertificateMatrixCertificateParentCategoryFilter([])
                         setCertificateMatrixCertificatesFilter([])
                         setCertificateMatrixCertificateStatusFilter([])
+                        setCertificateMatrixStatusFilter(['Active'])
+                        setCertificateMatrixAssignStatusFilter('All')
                         setCertificateMatrixSearchTerm('')
+                        setCertificateMatrixCertificatesSearchTerm('')
                       }}
                       className="text-sm text-blue-600 hover:text-blue-800 font-medium transition-colors duration-200"
                     >
@@ -4163,11 +4724,11 @@ const Skills = () => {
           </div>
 
           {/* Certificate Matrix Table */}
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto max-h-[calc(100vh-300px)] overflow-y-auto">
             <table className="w-full border-collapse text-sm min-w-[800px]">
-                <thead>
+                <thead className="sticky top-0 z-20">
                   <tr>
-                    <th className="bg-slate-50 border border-slate-200 p-2 sm:p-4 text-left font-semibold text-slate-900 min-w-48 sm:min-w-56 sticky left-0 z-10">
+                    <th className="bg-slate-50 border border-slate-200 p-2 sm:p-4 text-left font-semibold text-slate-900 min-w-48 sm:min-w-56 sticky left-0 z-30">
                       <div className="flex items-center gap-2">
                         <span className="hidden sm:inline">Employee</span>
                         <span className="sm:hidden">Emp</span>
@@ -4175,10 +4736,10 @@ const Skills = () => {
                     </th>
                   
                   {/* Certificates List Category Header */}
-                  {certificates.length > 0 && 
+                  {filteredCertificatesForMatrix.length > 0 && 
                    // Only show header if there are certificates to display (considering certificate filter and parent category filter)
                    (() => {
-                     let certificatesToShow = certificates
+                     let certificatesToShow = filteredCertificatesForMatrix
                      // Apply parent category filter
                      if (certificateMatrixCertificateParentCategoryFilter.length > 0) {
                        certificatesToShow = certificatesToShow.filter(cert => {
@@ -4197,7 +4758,7 @@ const Skills = () => {
                    })() && (
                     <>
                       <th 
-                        className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200"
+                        className="bg-slate-200 border border-slate-200 p-1 sm:p-2 text-center font-bold text-slate-700 text-xs uppercase tracking-wider min-w-12 sm:min-w-16 cursor-pointer hover:bg-slate-300 transition-colors duration-200 sticky top-0 z-20"
                         onClick={() => toggleAccordion('certificatesList')}
                       >
                         <div className="flex items-center justify-center gap-1">
@@ -4219,7 +4780,7 @@ const Skills = () => {
                       </th>
                       
                       {/* Certificates List Headers */}
-                      {accordionState.certificatesList && certificates.map(certificate => {
+                      {accordionState.certificatesList && filteredCertificatesForMatrix.map(certificate => {
                         // If a specific certificate is selected, only show that certificate column
                         if (certificateMatrixCertificatesFilter.length > 0 && !certificateMatrixCertificatesFilter.includes(certificate.certificate_name)) {
                           return null
@@ -4240,7 +4801,7 @@ const Skills = () => {
                           }
                         }
                         return (
-                          <th key={certificate.certificate_id} className="bg-slate-50 border border-slate-200 p-2 sm:p-3 text-center font-semibold text-slate-900 min-w-28 sm:min-w-40 max-w-56 sm:max-w-80">
+                          <th key={certificate.certificate_id} className="bg-slate-50 border border-slate-200 p-2 sm:p-3 text-center font-semibold text-slate-900 min-w-28 sm:min-w-40 max-w-56 sm:max-w-80 sticky top-0 z-20">
                             <div className="text-[10px] sm:text-xs break-words line-clamp-4 px-1">
                               {certificate.certificate_name}
                             </div>
@@ -4277,7 +4838,7 @@ const Skills = () => {
                     
                     {/* Certificates List Category Spacer */}
                     {(() => {
-                      let certificatesToShow = certificates
+                      let certificatesToShow = filteredCertificatesForMatrix
                       // Apply parent category filter
                       if (certificateMatrixCertificateParentCategoryFilter.length > 0) {
                         certificatesToShow = certificatesToShow.filter(cert => {
@@ -4299,7 +4860,7 @@ const Skills = () => {
                     
                     {/* Certificates List Cells */}
                     {accordionState.certificatesList && 
-                     certificates.map(certificate => {
+                     filteredCertificatesForMatrix.map(certificate => {
                       // If a specific certificate is selected, only show that certificate column
                       if (certificateMatrixCertificatesFilter.length > 0 && !certificateMatrixCertificatesFilter.includes(certificate.certificate_name)) {
                         return null
@@ -4320,12 +4881,17 @@ const Skills = () => {
                         }
                       }
                       const certificateStatus = getCertificateStatus(employee.id, certificate.certificate_id)
+                      const canEdit = canEditEmployee(employee.id)
                       
                       return (
                         <td 
                           key={certificate.certificate_id} 
-                          onClick={() => handleCertificateCellClick(employee, certificate)}
-                          className="border border-slate-200 p-2 sm:p-3 text-center cursor-pointer hover:bg-blue-50 hover:border-blue-300 transition-all duration-200 group min-w-28 sm:min-w-40 max-w-56 sm:max-w-80"
+                          onClick={canEdit ? () => handleCertificateCellClick(employee, certificate) : undefined}
+                          className={`border border-slate-200 p-2 sm:p-3 text-center transition-all duration-200 group min-w-28 sm:min-w-40 max-w-56 sm:max-w-80 ${
+                            canEdit 
+                              ? 'cursor-pointer hover:bg-blue-50 hover:border-blue-300' 
+                              : 'cursor-default'
+                          }`}
                         >
                           {certificateStatus ? (
                             <div className="flex flex-col items-center gap-1">
@@ -4599,20 +5165,23 @@ const Skills = () => {
                           const isCertified = e.target.checked
                           const selectedSkill = skills.find(s => s.skill_id === employeeSkillForm.skill_id)
                           setEmployeeSkillForm(prev => {
-                            // If checking the checkbox, auto-fill only if certification_name is empty or matches the skill name
-                            // This preserves any manually edited saved values
+                            // If checking the checkbox, auto-fill only if certification_name is empty/null/undefined or matches the skill name
+                            // This preserves any manually edited saved values (including empty strings that user intentionally cleared)
+                            // Only auto-fill when first checking the box, not when re-checking after user has cleared it
                             const shouldAutoFill = isCertified && selectedSkill && 
-                              (prev.certification_name === '' || prev.certification_name === null || 
-                               prev.certification_name === undefined || prev.certification_name === selectedSkill.skill_name)
+                              (prev.certification_name === null || 
+                               prev.certification_name === undefined || 
+                               (prev.certification_name === '' && !prev.certified) || // Only auto-fill empty string if checkbox was previously unchecked
+                               prev.certification_name === selectedSkill.skill_name)
                             
                             return {
                               ...prev,
                               certified: isCertified,
-                              // Auto-populate certification name with selected skill when certified (only if empty or matches skill name)
-                              // Preserve user edits when re-checking
+                              // Auto-populate certification name with selected skill when certified (only if should auto-fill)
+                              // Preserve user edits when re-checking (including empty strings)
                               certification_name: isCertified && selectedSkill 
                                 ? (shouldAutoFill ? selectedSkill.skill_name : prev.certification_name)
-                                : '',
+                                : prev.certification_name, // Preserve value when unchecking
                               selected_certification: isCertified && selectedSkill ? selectedSkill.skill_name : prev.selected_certification
                             }
                           })
@@ -4635,11 +5204,9 @@ const Skills = () => {
                         const skillName = selectedSkill ? selectedSkill.skill_name : ''
                         // Check if the current value matches the auto-filled skill name (only show hint if it matches)
                         const isAutoFilled = employeeSkillForm.certification_name && employeeSkillForm.certification_name === skillName
-                        // Use certification_name from state - this preserves saved modified values
-                        // Only show skill name if certification_name is truly empty/null and checkbox is checked (auto-fill case)
-                        const displayValue = employeeSkillForm.certification_name !== null && employeeSkillForm.certification_name !== undefined && employeeSkillForm.certification_name !== ''
-                          ? employeeSkillForm.certification_name 
-                          : (employeeSkillForm.certified ? skillName : '')
+                        // Use certification_name from state directly - don't auto-fill here to prevent loop
+                        // Auto-fill only happens when checkbox is checked or skill is changed
+                        const displayValue = employeeSkillForm.certification_name || ''
                         
                         return (
                           <div className="relative">
