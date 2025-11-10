@@ -11,6 +11,10 @@ const ProjectGantt = ({ projectId, project }) => {
   const [selectedRow, setSelectedRow] = useState(null)
   const [hoveredRow, setHoveredRow] = useState(null)
   const [viewMode, setViewMode] = useState('detailed') // 'detailed' or 'high-level'
+  const [buttonMode, setButtonMode] = useState('generate') // 'generate', 'regenerate_save', 'locked'
+  const [showRegenerateModal, setShowRegenerateModal] = useState(false)
+  const [regenerateFeedback, setRegenerateFeedback] = useState('')
+  const [projectDetails, setProjectDetails] = useState(null)
   const svgRef = useRef(null)
   const ganttInstance = useRef(null)
   const tableRef = useRef(null)
@@ -245,14 +249,16 @@ const ProjectGantt = ({ projectId, project }) => {
   }
 
   // 🔹 Trigger Gemini AI + persist to DB
-  const handleAIGenerate = async () => {
+  const handleAIGenerate = async (feedback = null) => {
     setAiGenerating(true)
     setError(null)
     try {
       const token = getCookie(TOKEN)
+      const bodyData = feedback ? { user_feedback: feedback } : {}
       const res = await fetch(`${getApiBaseUrl()}/api/gantt/ai-generate/${projectId}`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyData)
       })
       const body = await res.json()
       if (!res.ok || !body.success) {
@@ -296,6 +302,7 @@ const ProjectGantt = ({ projectId, project }) => {
         }))
         setAiPlan(updatedAnalysis)
         setGanttData(convertAiPlanToGantt(updatedAnalysis, project))
+        setButtonMode('regenerate_save') // Switch to regenerate_save mode after generation
       }
 
       console.log('✅ Gemini Analysis:', {
@@ -308,6 +315,45 @@ const ProjectGantt = ({ projectId, project }) => {
       setError(e.message || 'Failed to generate AI timeline')
     } finally {
       setAiGenerating(false)
+    }
+  }
+
+  // 🔹 Handle Regenerate with feedback
+  const handleRegenerate = () => {
+    setShowRegenerateModal(true)
+  }
+
+  // 🔹 Handle Save AI Plan
+  const handleSave = async () => {
+    setAiGenerating(true)
+    setError(null)
+    try {
+      const token = getCookie(TOKEN)
+      const res = await fetch(`${getApiBaseUrl()}/api/gantt/save-ai-plan/${projectId}`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ai_plan: aiPlan })
+      })
+      const body = await res.json()
+      if (!res.ok || !body.success) {
+        throw new Error(body.error || 'Save failed')
+      }
+      setButtonMode('locked') // Lock the plan after saving
+      console.log('✅ AI Plan saved successfully')
+    } catch (e) {
+      console.error('Save Error:', e)
+      setError(e.message || 'Failed to save AI plan')
+    } finally {
+      setAiGenerating(false)
+    }
+  }
+
+  // 🔹 Handle Regenerate Modal Submit
+  const handleRegenerateSubmit = () => {
+    if (regenerateFeedback.trim()) {
+      handleAIGenerate(regenerateFeedback.trim())
+      setShowRegenerateModal(false)
+      setRegenerateFeedback('')
     }
   }
 
@@ -697,10 +743,27 @@ const ProjectGantt = ({ projectId, project }) => {
             {viewMode === 'detailed' ? 'High-Level View' : 'Detailed View'}
           </button>
           <button onClick={fetchTimeline} className="px-3 py-2 bg-blue-600 text-white rounded">Refresh</button>
-          <button onClick={handleAIGenerate} disabled={aiGenerating}
-            className="px-3 py-2 bg-green-600 text-white rounded disabled:opacity-50">
-            {aiGenerating ? 'Generating…' : 'AI Generate'}
-          </button>
+          {buttonMode === 'generate' && (
+            <button onClick={() => handleAIGenerate()} disabled={aiGenerating}
+              className="px-3 py-2 bg-green-600 text-white rounded disabled:opacity-50">
+              {aiGenerating ? 'Generating…' : 'AI Generate'}
+            </button>
+          )}
+          {buttonMode === 'regenerate_save' && (
+            <>
+              <button onClick={handleRegenerate} disabled={aiGenerating}
+                className="px-3 py-2 bg-yellow-600 text-white rounded disabled:opacity-50">
+                {aiGenerating ? 'Regenerating…' : 'Regenerate'}
+              </button>
+              <button onClick={handleSave} disabled={aiGenerating}
+                className="px-3 py-2 bg-blue-600 text-white rounded disabled:opacity-50">
+                {aiGenerating ? 'Saving…' : 'Save Plan'}
+              </button>
+            </>
+          )}
+          {buttonMode === 'locked' && (
+            <span className="px-3 py-2 text-sm text-slate-500">Plan Saved</span>
+          )}
         </div>
       </div>
 
@@ -731,6 +794,40 @@ const ProjectGantt = ({ projectId, project }) => {
           </div>
         </div>
       </div>
+
+      {/* Regenerate Modal */}
+      {showRegenerateModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white p-6 rounded-lg shadow-lg max-w-md w-full">
+            <h3 className="text-lg font-semibold mb-4">Regenerate AI Plan</h3>
+            <p className="text-sm text-slate-600 mb-4">
+              Provide feedback to improve the AI-generated plan (e.g., "Add more tasks for testing" or "Make milestones shorter").
+            </p>
+            <textarea
+              value={regenerateFeedback}
+              onChange={(e) => setRegenerateFeedback(e.target.value)}
+              placeholder="Enter your feedback here..."
+              className="w-full p-2 border border-gray-300 rounded mb-4 resize-none"
+              rows={4}
+            />
+            <div className="flex gap-2 justify-end">
+              <button
+                onClick={() => setShowRegenerateModal(false)}
+                className="px-4 py-2 bg-gray-300 text-gray-700 rounded"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleRegenerateSubmit}
+                disabled={!regenerateFeedback.trim()}
+                className="px-4 py-2 bg-yellow-600 text-white rounded disabled:opacity-50"
+              >
+                Regenerate
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -226,7 +226,11 @@ class Project(db.Model):
     project_tab = db.Column(db.String(20), nullable=False, default='active')  # active or archive
     project_files = db.Column(db.String(500), nullable=True)  # File path for uploaded project files
     project_file_contents = db.Column(db.JSON, nullable=True)  # JSON array of parsed document contents
-    
+
+    # AI Plan fields
+    ai_plan = db.Column(db.JSON, nullable=True)  # Stored AI-generated project plan
+    ai_plan_status = db.Column(db.String(20), nullable=False, default='inprogress')  # 'inprogress' or 'completed'
+
     # System fields
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -257,6 +261,8 @@ class Project(db.Model):
             'project_tab': self.project_tab or 'active',
             'project_files': self.project_files,
             'project_file_contents': self.project_file_contents,
+            'ai_plan': self.ai_plan,
+            'ai_plan_status': self.ai_plan_status,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }

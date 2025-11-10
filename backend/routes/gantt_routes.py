@@ -407,6 +407,40 @@ def generate_ai_gantt(project_id):
         return jsonify({'success': False, 'error': f"Failed to generate AI Gantt chart: {str(e)}"}), 500
 
 # ---------------------------------------------------------------------
+# SAVE AI PLAN
+# ---------------------------------------------------------------------
+@gantt_bp.route('/save-ai-plan/<int:project_id>', methods=['POST'])
+@jwt_required()
+def save_ai_plan(project_id):
+    """Save AI-generated plan to project database"""
+    try:
+        current_user = get_jwt_identity()
+        logger.info(f"User {current_user} saving AI plan for project {project_id}")
+
+        project = Project.query.get_or_404(project_id)
+        data = request.get_json()
+
+        if not data or 'ai_plan' not in data:
+            return jsonify({'success': False, 'error': 'AI plan data is required'}), 400
+
+        ai_plan = data['ai_plan']
+        if not isinstance(ai_plan, dict):
+            return jsonify({'success': False, 'error': 'AI plan must be a valid object'}), 400
+
+        # Save AI plan to project
+        project.ai_plan = ai_plan
+        project.ai_plan_status = 'completed'
+        db.session.commit()
+
+        logger.info(f"AI plan saved successfully for project {project_id}")
+        return jsonify({'success': True, 'message': 'AI plan saved successfully'})
+
+    except Exception as e:
+        db.session.rollback()
+        logger.exception(f"Error saving AI plan for project {project_id}")
+        return jsonify({'success': False, 'error': f"Failed to save AI plan: {str(e)}"}), 500
+
+# ---------------------------------------------------------------------
 # TIMELINE VIEW
 # ---------------------------------------------------------------------
 @gantt_bp.route('/timeline', methods=['GET'])
