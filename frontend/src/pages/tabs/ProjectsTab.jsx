@@ -185,7 +185,7 @@ const SearchableDropdown = ({
           onFocus={handleInputFocus}
           placeholder={placeholder}
           disabled={disabled}
-          className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+          className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
             disabled ? 'bg-slate-100 cursor-not-allowed' : ''
           }`}
         />
@@ -248,7 +248,7 @@ const SearchableDropdown = ({
                     key={option.value || index}
                     onClick={() => handleOptionSelect(option)}
                     className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-100 transition-colors ${
-                      value === option.value ? 'bg-blue-50 text-blue-600' : 'text-slate-900'
+                      value === option.value ? 'bg-green-50 text-green-700' : 'text-slate-900'
                     }`}
                   >
                     {option.label || 'Unknown'}
@@ -715,7 +715,7 @@ const ProjectsTab = memo(({
       case 'Planning':
         return 'bg-yellow-100 text-yellow-800'
       case 'Completed':
-        return 'bg-blue-100 text-blue-800'
+        return 'bg-green-100 text-green-800'
       default:
         return 'bg-gray-100 text-gray-800'
     }
@@ -1506,7 +1506,7 @@ const ProjectsTab = memo(({
                 setShowCustomerDropdown(false)
               }}
               disabled={creatingProject || updatingProject || deletingProject || movingProject}
-              className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition-colors font-medium flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {creatingProject ? (
                 <>
@@ -1588,7 +1588,7 @@ const ProjectsTab = memo(({
                         </button>
                         <div className="w-[250px] min-w-[250px]">
                           <div 
-                            className="text-sm font-medium text-blue-600 hover:text-blue-800 cursor-pointer truncate"
+                            className="text-sm font-medium text-green-700 hover:text-green-800 cursor-pointer truncate"
                             onClick={(e) => {
                               e.stopPropagation()
                               navigate(`/project/${project.id}`)
@@ -1601,7 +1601,7 @@ const ProjectsTab = memo(({
                           </div>
                           <div className="mt-1 flex gap-2">
                             {project.project_type === 'Customer Projects' && project.custom_project_type && (
-                              <span className="inline-flex px-2 py-0.5 text-xs font-medium bg-blue-100 text-blue-800 rounded-full">
+                              <span className="inline-flex px-2 py-0.5 text-xs font-medium bg-green-100 text-green-800 rounded-full">
                                 {project.custom_project_type}
                               </span>
                             )}
@@ -1696,11 +1696,11 @@ const ProjectsTab = memo(({
                             handleEditProject(project)
                           }}
                           disabled={updatingProject || deletingProject || movingProject || !hasPermission('project-edit')}
-                          className={`${hasPermission('project-edit') ? 'text-blue-600 hover:text-blue-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
+                          className={`${hasPermission('project-edit') ? 'text-green-700 hover:text-green-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
                           title={hasPermission('project-edit') ? "Edit Project" : "Edit Project (No Permission)"}
                         >
                           {updatingProject ? (
-                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-green-700"></div>
                           ) : (
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
@@ -1790,7 +1790,7 @@ const ProjectsTab = memo(({
                                 ))}
                                 {currentWeekMembers.length > 8 && (
                                   <div className="bg-slate-50 rounded-lg p-3 border border-slate-200 flex items-center justify-center">
-                                    <span className="text-sm text-blue-600 hover:text-blue-800 cursor-pointer">
+                                    <span className="text-sm text-green-700 hover:text-green-800 cursor-pointer">
                                       + {currentWeekMembers.length - 8} more team members
                                     </span>
                                   </div>
@@ -1834,7 +1834,7 @@ const ProjectsTab = memo(({
                   setCustomerSearchTerm('')
                   setShowCustomerDropdown(false)
                 }}
-                className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
+                className="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition-colors"
               >
                 Create Project
               </button>
@@ -1860,7 +1860,7 @@ const ProjectsTab = memo(({
                     type="text"
                     value={newProject.name}
                     onChange={(e) => setNewProject({...newProject, name: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                     placeholder="Enter project name"
                     required
                   />
@@ -1872,7 +1872,7 @@ const ProjectsTab = memo(({
                   <textarea
                     value={newProject.description}
                     onChange={(e) => setNewProject({...newProject, description: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                     rows="3"
                     placeholder="Enter project description (optional)"
                   />
@@ -1884,7 +1884,7 @@ const ProjectsTab = memo(({
                   <select
                     value={newProject.status}
                     onChange={(e) => setNewProject({...newProject, status: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                   >
                     <option value="Planning">Planning</option>
                     <option value="Active">Active</option>
@@ -1902,7 +1902,7 @@ const ProjectsTab = memo(({
                       onChange={(e) => handleProjectManagerSearchChange(e.target.value)}
                       onFocus={() => setShowProjectManagerDropdown(true)}
                       placeholder="Search project managers..."
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                     />
                     {showProjectManagerDropdown && (
                       <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 hover:scrollbar-thumb-gray-400">
@@ -1936,7 +1936,7 @@ const ProjectsTab = memo(({
                   <select
                     value={newProject.project_type || ''}
                     onChange={(e) => setNewProject({...newProject, project_type: e.target.value, custom_project_type: '', customer_id: null})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                   >
                     <option value="">Select Project Type (Optional)</option>
                     <option value="Customer Projects">Customer Projects</option>
@@ -1960,7 +1960,7 @@ const ProjectsTab = memo(({
                           onKeyDown={handleCustomerKeyDown}
                           onFocus={() => setShowCustomerDropdown(true)}
                           placeholder="Search customers..."
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                           required
                         />
                         {showCustomerDropdown && (
@@ -1995,7 +1995,7 @@ const ProjectsTab = memo(({
                       <select
                         value={newProject.custom_project_type || ''}
                         onChange={(e) => setNewProject({...newProject, custom_project_type: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                       >
                         <option value="">Select Custom Project Type (Optional)</option>
                         <option value="Staff Augmented">Staff Augmented</option>
@@ -2040,7 +2040,7 @@ const ProjectsTab = memo(({
                   <select
                     value={newProject.priority || 'Medium'}
                     onChange={(e) => setNewProject({...newProject, priority: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                   >
                     <option value="Low">Low</option>
                     <option value="Medium">Medium</option>
@@ -2065,7 +2065,7 @@ const ProjectsTab = memo(({
                         }
                         setNewProject(updatedProject)
                       }}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                       min={getMinimumStartDate()}
                       required
                     />
@@ -2078,7 +2078,7 @@ const ProjectsTab = memo(({
                       type="date"
                       value={newProject.end_date}
                       onChange={(e) => setNewProject({...newProject, end_date: e.target.value})}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                       min={newProject.start_date || getMinimumStartDate()}
                       required
                     />
@@ -2094,7 +2094,7 @@ const ProjectsTab = memo(({
                     max="100"
                     value={newProject.progress_percentage}
                     onChange={(e) => setNewProject({...newProject, progress_percentage: parseInt(e.target.value)})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                     placeholder="0"
                   />
                 </div> */}
@@ -2109,7 +2109,7 @@ const ProjectsTab = memo(({
                       step="0.01"
                       value={newProject.budget}
                       onChange={(e) => setNewProject({...newProject, budget: parseFloat(e.target.value) || ''})}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                       placeholder="Enter total budget (optional)"
                     />
                   </div>
@@ -2123,7 +2123,7 @@ const ProjectsTab = memo(({
                       step="0.01"
                       value={newProject.spent_budget || ''}
                       onChange={(e) => setNewProject({...newProject, spent_budget: parseFloat(e.target.value) || 0})}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                       placeholder="Enter spent amount (optional)"
                     />
                   </div>
@@ -2148,7 +2148,7 @@ const ProjectsTab = memo(({
                 <button
                   onClick={handleCreateProject}
                   disabled={creatingProject || !newProject.name?.trim() || !newProject.start_date || !newProject.end_date || !newProject.practice || (newProject.practice === 'Others' && !newProject.practice_other?.trim()) || (newProject.project_type === 'Customer Projects' && (!newProject.customer_id || newProject.customer_id === null))}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                  className="px-4 py-2 bg-green-700 text-white rounded-lg hover:bg-green-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                 >
                   {creatingProject ? (
                     <>
@@ -2300,8 +2300,8 @@ const ProjectsTab = memo(({
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
             <div className="flex items-center mb-4">
-              <div className="flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center bg-blue-100">
-                <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <div className="flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center bg-green-100">
+                <svg className="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                 </svg>
               </div>
@@ -2323,7 +2323,7 @@ const ProjectsTab = memo(({
                 })()}
               </h4>
               <p className="text-sm text-slate-600">
-                Status: <span className="font-medium text-blue-600">Completed</span>
+                Status: <span className="font-medium text-green-700">Completed</span>
               </p>
             </div>
             
@@ -2352,7 +2352,7 @@ const ProjectsTab = memo(({
               <button
                 onClick={() => handleCompletionConfirm(true)}
                 disabled={updatingProject}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+                className="px-4 py-2 bg-green-700 text-white rounded-lg hover:bg-green-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
               >
                 {updatingProject ? (
                   <>
@@ -2539,7 +2539,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                     onKeyDown={handleCustomerKeyDown}
                     onFocus={() => setShowCustomerDropdown(true)}
                     placeholder="Search customers..."
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                     required
                   />
                   {showCustomerDropdown && (
@@ -2730,7 +2730,7 @@ const ProjectEmployeesModal = ({ project, employees, onClose }) => {
       case 'Planning':
         return 'bg-yellow-100 text-yellow-800'
       case 'Completed':
-        return 'bg-blue-100 text-blue-800'
+        return 'bg-green-100 text-green-800'
       default:
         return 'bg-gray-100 text-gray-800'
     }
@@ -2799,7 +2799,7 @@ const ProjectEmployeesModal = ({ project, employees, onClose }) => {
                       <div className="flex items-center">
                         <div className="w-16 bg-slate-200 rounded-full h-2 mr-2">
                           <div 
-                            className="bg-blue-600 h-2 rounded-full" 
+                            className="bg-green-700 h-2 rounded-full" 
                             style={{ width: `${employee.allocation_percentage}%` }}
                           ></div>
                         </div>

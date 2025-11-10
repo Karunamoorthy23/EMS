@@ -76,9 +76,9 @@ const Dashboard = () => {
     <div className="min-h-screen bg-slate-100 font-sans">
       <Header />
       
-      <main className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-4">
         {/* Clean Welcome Section */}
-        <div className="mb-8 animate-fade-in">
+        <div className="mb-4 animate-fade-in">
           <h1 className="page-title">Employee Directory</h1>
           <p className="page-subtitle">Manage your organization's workforce efficiently</p>
         </div>

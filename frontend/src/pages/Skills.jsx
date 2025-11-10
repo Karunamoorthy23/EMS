@@ -193,7 +193,7 @@ const SearchableSelect = ({
         type="button"
         ref={buttonRef}
         onClick={() => setIsOpen(!isOpen)}
-        className={`w-full px-3 py-2 text-left border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white flex items-center justify-between ${
+        className={`w-full px-3 py-2 text-left border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 bg-white flex items-center justify-between ${
           !value ? 'text-slate-500' : 'text-slate-900'
         }`}
       >
@@ -229,7 +229,7 @@ const SearchableSelect = ({
                 placeholder={searchPlaceholder}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full pl-10 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                 autoFocus
                 onClick={(e) => e.stopPropagation()}
               />
@@ -258,8 +258,8 @@ const SearchableSelect = ({
                   key={option.value}
                   type="button"
                   onClick={() => handleOptionSelect(option.value)}
-                  className={`w-full px-3 py-2 text-left text-sm hover:bg-blue-50 transition-colors ${
-                    value === option.value ? 'bg-blue-100 text-blue-900' : 'text-slate-900'
+                  className={`w-full px-3 py-2 text-left text-sm hover:bg-green-50 transition-colors ${
+                    value === option.value ? 'bg-green-100 text-green-900' : 'text-slate-900'
                   }`}
                 >
                   {option.label}
@@ -368,7 +368,7 @@ const MultiSelect = ({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white text-left flex items-center justify-between"
+        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800 bg-white text-left flex items-center justify-between"
       >
         <span className="text-black">
           {getDisplayText()}
@@ -399,7 +399,7 @@ const MultiSelect = ({
                 key={typeof value === 'object' && value !== null 
                   ? `${option.label}-${index}` 
                   : value}
-                className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-md"
+                className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-800 text-xs rounded-md"
               >
                 {displayText}
                 <button
@@ -408,7 +408,7 @@ const MultiSelect = ({
                     e.stopPropagation()
                     handleOptionToggle(value)
                   }}
-                  className="text-blue-600 hover:text-blue-800"
+                  className="text-green-700 hover:text-green-800"
                 >
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
@@ -431,7 +431,7 @@ const MultiSelect = ({
                 placeholder={searchPlaceholder}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full px-3 py-2 pl-8 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                className="w-full px-3 py-2 pl-8 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800 text-sm"
                 onClick={(e) => e.stopPropagation()}
               />
               <svg className="absolute left-2 top-2.5 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -459,7 +459,7 @@ const MultiSelect = ({
                   type="checkbox"
                   checked={allFilteredSelected}
                   onChange={handleSelectAll}
-                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                  className="rounded border-gray-300 text-blue-600 focus:ring-green-800"
                 />
                 <span className="text-sm font-medium text-black">
                   {allFilteredSelected ? 'Deselect All' : 'Select All'}
@@ -484,7 +484,7 @@ const MultiSelect = ({
                     type="checkbox"
                     checked={currentValues.includes(option.value)}
                     onChange={() => handleOptionToggle(option.value)}
-                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    className="rounded border-gray-300 text-blue-600 focus:ring-green-800"
                   />
                   <span className="text-sm text-black">{option.label}</span>
                 </label>
@@ -2017,7 +2017,7 @@ const Skills = () => {
         <button
           type="button"
           onClick={() => setIsOpen(!isOpen)}
-          className="w-full px-3 py-2 text-left border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white flex items-center justify-between text-sm"
+          className="w-full px-3 py-2 text-left border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 bg-white flex items-center justify-between text-sm"
         >
           <span className={selectedMonth ? 'text-slate-900' : 'text-slate-500'}>
             {selectedMonth ? selectedMonth.fullLabel : 'Select Month'}
@@ -2045,8 +2045,8 @@ const Skills = () => {
                   }}
                   className={`px-3 py-2 text-sm rounded-lg transition-colors ${
                     value === month.value
-                      ? 'bg-blue-600 text-white font-medium'
-                      : 'bg-slate-50 text-slate-700 hover:bg-blue-50 hover:text-blue-700'
+                      ? 'bg-green-700 text-white font-medium'
+                      : 'bg-slate-50 text-slate-700 hover:bg-green-50 hover:text-green-700'
                   }`}
                 >
                   {month.label}
@@ -2105,7 +2105,7 @@ const Skills = () => {
         <button
           type="button"
           onClick={() => setIsOpen(!isOpen)}
-          className="w-full px-3 py-2 text-left border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white flex items-center justify-between text-sm"
+          className="w-full px-3 py-2 text-left border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 bg-white flex items-center justify-between text-sm"
         >
           <span className={value ? 'text-slate-900' : 'text-slate-500'}>
             {value || 'Select Year'}
@@ -2159,8 +2159,8 @@ const Skills = () => {
                   }}
                   className={`px-3 py-2 text-sm rounded-lg transition-colors ${
                     value === year.toString()
-                      ? 'bg-blue-600 text-white font-medium'
-                      : 'bg-slate-50 text-slate-700 hover:bg-blue-50 hover:text-blue-700'
+                      ? 'bg-green-700 text-white font-medium'
+                      : 'bg-slate-50 text-slate-700 hover:bg-green-50 hover:text-green-700'
                   }`}
                 >
                   {year}
@@ -2871,7 +2871,7 @@ const Skills = () => {
         <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700 mx-auto mb-4"></div>
               <p className="text-slate-600">Loading Skills...</p>
             </div>
           </div>
@@ -2936,9 +2936,9 @@ const Skills = () => {
     <div className="min-h-screen bg-slate-50">
       <Header />
       
-      <div className="w-[97%] mx-auto px-6 py-8">
+      <div className="w-[97%] mx-auto px-6 py-4">
         {/* Page Header */}
-        <div className="mb-8 animate-fade-in">
+        <div className="mb-2 animate-fade-in mb-2">
           <h1 className="page-title">Skills & Certifications Matrix</h1>
           <p className="page-subtitle">Manage and track employee skills across the organization</p>
         </div>
@@ -2952,7 +2952,7 @@ const Skills = () => {
                   onClick={() => setActiveTab('skills-management')}
                   className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
                     activeTab === 'skills-management'
-                      ? 'border-blue-500 text-blue-600'
+                      ? 'border-green-800 text-green-800'
                       : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
                   }`}
                 >
@@ -2969,7 +2969,7 @@ const Skills = () => {
                   onClick={() => setActiveTab('certificate-management')}
                   className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
                     activeTab === 'certificate-management'
-                      ? 'border-blue-500 text-blue-600'
+                      ? 'border-green-800 text-green-800'
                       : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
                   }`}
                 >
@@ -2986,7 +2986,7 @@ const Skills = () => {
                   onClick={() => setActiveTab('skills-matrix')}
                   className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
                     activeTab === 'skills-matrix'
-                      ? 'border-blue-500 text-blue-600'
+                      ? 'border-green-800 text-green-800'
                       : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
                   }`}
                 >
@@ -3003,7 +3003,7 @@ const Skills = () => {
                   onClick={() => setActiveTab('certificate-matrix')}
                   className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
                     activeTab === 'certificate-matrix'
-                      ? 'border-blue-500 text-blue-600'
+                      ? 'border-green-800 text-green-800'
                       : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
                   }`}
                 >
@@ -3036,7 +3036,7 @@ const Skills = () => {
                       setIsUpdatingSkill(false)
                       setShowSkillModal(true)
                     }}
-                    className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-all duration-200 flex items-center gap-2"
+                    className="px-3 py-2 bg-green-700 text-white rounded-lg text-sm font-medium hover:bg-green-800 transition-all duration-200 flex items-center gap-2"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
@@ -3056,7 +3056,7 @@ const Skills = () => {
                       placeholder="Search skills..."
                       value={skillSearchTerm}
                       onChange={(e) => setSkillSearchTerm(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                     />
                   </div>
                   
@@ -3068,7 +3068,7 @@ const Skills = () => {
                       skillsManagementParentCategoryFilter.length > 0 || 
                       skillsManagementSkillCategoryFilter.length > 0 ||
                       skillSearchTerm.trim()
-                        ? 'bg-blue-600 text-white border-blue-600'
+                        ? 'bg-green-700 text-white border-green-700'
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                     }`}
                   >
@@ -3092,7 +3092,7 @@ const Skills = () => {
                       onClick={() => setViewMode('grid')}
                       className={`p-2 rounded-lg transition-all duration-200 ${
                         viewMode === 'grid'
-                          ? 'bg-blue-600 text-white shadow-md'
+                          ? 'bg-green-700 text-white shadow-md'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                       }`}
                       title="Grid View"
@@ -3105,7 +3105,7 @@ const Skills = () => {
                       onClick={() => setViewMode('list')}
                       className={`p-2 rounded-lg transition-all duration-200 ${
                         viewMode === 'list'
-                          ? 'bg-blue-600 text-white shadow-md'
+                          ? 'bg-green-700 text-white shadow-md'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                       }`}
                       title="List View"
@@ -3170,7 +3170,7 @@ const Skills = () => {
                             setSkillsManagementSkillCategoryFilter([])
                             setSkillSearchTerm('')
                           }}
-                          className="text-sm text-blue-600 hover:text-blue-800 font-medium transition-colors duration-200"
+                          className="text-sm text-green-700 hover:text-green-800 font-medium transition-colors duration-200"
                         >
                           Clear all filters
                         </button>
@@ -3202,7 +3202,7 @@ const Skills = () => {
                                 setIsUpdatingSkill(false)
                                 setShowSkillModal(true)
                               }}
-                                className="text-blue-600 hover:text-blue-800 text-sm"
+                                className="text-green-700 hover:text-green-800 text-sm"
                               >
                                 Edit
                               </button>
@@ -3219,7 +3219,7 @@ const Skills = () => {
                         </div>
                         <div className="flex items-center gap-2">
                           <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                            skill.skill_category === 'Technical Skill' ? 'bg-blue-100 text-blue-800' :
+                            skill.skill_category === 'Technical Skill' ? 'bg-green-100 text-green-800' :
                             skill.skill_category === 'Non-Technical Skill' ? 'bg-green-100 text-green-800' :
                             'bg-purple-100 text-purple-800'
                           }`}>
@@ -3246,7 +3246,7 @@ const Skills = () => {
                             <div className="flex items-center gap-4">
                               <h4 className="font-semibold text-slate-900 text-lg">{skill.skill_name}</h4>
                               <span className={`px-3 py-1 rounded-full text-sm font-medium ${
-                                skill.skill_category === 'Technical Skill' ? 'bg-blue-100 text-blue-800' :
+                                skill.skill_category === 'Technical Skill' ? 'bg-green-100 text-green-800' :
                                 skill.skill_category === 'Non-Technical Skill' ? 'bg-green-100 text-green-800' :
                                 'bg-purple-100 text-purple-800'
                               }`}>
@@ -3277,7 +3277,7 @@ const Skills = () => {
                                   setIsUpdatingSkill(false)
                                   setShowSkillModal(true)
                                 }}
-                                className="px-3 py-1 text-blue-600 hover:text-blue-800 text-sm border border-blue-200 rounded hover:bg-blue-50"
+                                className="px-3 py-1 text-green-700 hover:text-green-800 text-sm border border-green-200 rounded hover:bg-green-50"
                               >
                                 Edit
                               </button>
@@ -3335,7 +3335,7 @@ const Skills = () => {
                       setIsUpdatingCertificate(false)
                       setShowCertificateManagementModal(true)
                     }}
-                    className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-all duration-200 flex items-center gap-2"
+                    className="px-3 py-2 bg-green-700 text-white rounded-lg text-sm font-medium hover:bg-green-800 transition-all duration-200 flex items-center gap-2"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
@@ -3355,7 +3355,7 @@ const Skills = () => {
                       placeholder="Search certificates..."
                       value={certificateSearchTerm}
                       onChange={(e) => setCertificateSearchTerm(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                     />
                   </div>
                   
@@ -3367,7 +3367,7 @@ const Skills = () => {
                       certificateManagementParentCategoryFilter.length > 0 || 
                       certificateManagementDifficultyFilter.length > 0 ||
                       certificateSearchTerm.trim()
-                        ? 'bg-blue-600 text-white border-blue-600'
+                        ? 'bg-green-700 text-white border-green-700'
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                     }`}
                   >
@@ -3391,7 +3391,7 @@ const Skills = () => {
                       onClick={() => setCertificateViewMode('grid')}
                       className={`p-2 rounded-lg transition-all duration-200 ${
                         certificateViewMode === 'grid'
-                          ? 'bg-blue-600 text-white shadow-md'
+                          ? 'bg-green-700 text-white shadow-md'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                       }`}
                       title="Grid View"
@@ -3404,7 +3404,7 @@ const Skills = () => {
                       onClick={() => setCertificateViewMode('list')}
                       className={`p-2 rounded-lg transition-all duration-200 ${
                         certificateViewMode === 'list'
-                          ? 'bg-blue-600 text-white shadow-md'
+                          ? 'bg-green-700 text-white shadow-md'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                       }`}
                       title="List View"
@@ -3470,7 +3470,7 @@ const Skills = () => {
                             setCertificateManagementDifficultyFilter([])
                             setCertificateSearchTerm('')
                           }}
-                          className="text-sm text-blue-600 hover:text-blue-800 font-medium transition-colors duration-200"
+                          className="text-sm text-green-700 hover:text-green-800 font-medium transition-colors duration-200"
                         >
                           Clear all filters
                         </button>
@@ -3504,7 +3504,7 @@ const Skills = () => {
                                   setIsUpdatingCertificate(false)
                                   setShowCertificateManagementModal(true)
                                 }}
-                                className="text-blue-600 hover:text-blue-800 text-sm"
+                                className="text-green-700 hover:text-green-800 text-sm"
                               >
                                 Edit
                               </button>
@@ -3521,7 +3521,7 @@ const Skills = () => {
                         </div>
                         <div className="flex items-center gap-2">
                           <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                            certificate.certificate_category === 'Web Development' ? 'bg-blue-100 text-blue-800' :
+                            certificate.certificate_category === 'Web Development' ? 'bg-green-100 text-green-800' :
                             certificate.certificate_category === 'Mobile Development' ? 'bg-green-100 text-green-800' :
                             certificate.certificate_category === 'Database Management' ? 'bg-purple-100 text-purple-800' :
                             certificate.certificate_category === 'Elastic' ? 'bg-yellow-100 text-yellow-800' :
@@ -3577,7 +3577,7 @@ const Skills = () => {
                             <div className="flex items-center gap-4">
                               <h6 className="font-semibold text-slate-900 text-lg">{certificate.certificate_name}</h6>
                               <span className={`px-3 py-1 rounded-full text-sm font-medium ${
-                                certificate.certificate_category === 'Web Development' ? 'bg-blue-100 text-blue-800' :
+                                certificate.certificate_category === 'Web Development' ? 'bg-green-100 text-green-800' :
                                 certificate.certificate_category === 'Mobile Development' ? 'bg-green-100 text-green-800' :
                                 certificate.certificate_category === 'Database Management' ? 'bg-purple-100 text-purple-800' :
                                 certificate.certificate_category === 'Elastic' ? 'bg-yellow-100 text-yellow-800' :
@@ -3642,7 +3642,7 @@ const Skills = () => {
                                   setIsUpdatingCertificate(false)
                                   setShowCertificateManagementModal(true)
                                 }}
-                                className="px-3 py-1 text-blue-600 hover:text-blue-800 text-sm border border-blue-200 rounded hover:bg-blue-50"
+                                className="px-3 py-1 text-green-700 hover:text-green-800 text-sm border border-green-200 rounded hover:bg-green-50"
                               >
                                 Edit
                               </button>
@@ -3697,7 +3697,7 @@ const Skills = () => {
                   placeholder="Search employees..."
                   value={skillsMatrixSearchTerm}
                   onChange={(e) => setSkillsMatrixSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                 />
               </div>
               </div>
@@ -3715,7 +3715,7 @@ const Skills = () => {
                   placeholder="Search skills..."
                   value={skillsMatrixSkillsSearchTerm}
                   onChange={(e) => setSkillsMatrixSkillsSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                 />
               </div>
               </div>
@@ -3779,7 +3779,7 @@ const Skills = () => {
                     clearMultiAllocSkillAlert() // Clear any previous alerts
                     setShowMultiAllocSkillModal(true)
                   }}
-                  className="px-3 py-2 bg-purple-600 text-white rounded-lg text-sm font-medium hover:bg-purple-700 transition-all duration-200 flex items-center gap-2"
+                  className="px-3 py-2 bg-green-700 text-white rounded-lg text-sm font-medium hover:bg-green-800 transition-all duration-200 flex items-center gap-2"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
@@ -3878,7 +3878,7 @@ const Skills = () => {
                     <select
                       value={skillsMatrixCertifiedFilter}
                       onChange={(e) => setSkillsMatrixCertifiedFilter(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 text-sm"
                     >
                       <option value="All">All</option>
                       <option value="Certified">Certified</option>
@@ -3925,7 +3925,7 @@ const Skills = () => {
                     <select
                       value={skillsMatrixAssignStatusFilter}
                       onChange={(e) => setSkillsMatrixAssignStatusFilter(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 text-sm"
                     >
                       <option value="All">All</option>
                       <option value="Assigned">Assigned</option>
@@ -3986,7 +3986,7 @@ const Skills = () => {
           <div className="px-6 py-4 border-b border-slate-200 bg-slate-50">
             <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
               <div className="flex items-center gap-2">
-                <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-5 h-5 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
                 </svg>
                 <span className="text-sm font-semibold text-slate-900">Matrix Legend & Instructions</span>
@@ -4007,7 +4007,7 @@ const Skills = () => {
                         <span className="hidden sm:inline">Expert</span>
                       </div>
                       <div className="flex items-center gap-1">
-                        <div className="w-3 h-3 bg-blue-100 text-blue-800 rounded-full text-xs flex items-center justify-center font-semibold">A</div>
+                        <div className="w-3 h-3 bg-green-100 text-green-800 rounded-full text-xs flex items-center justify-center font-semibold">A</div>
                         <span className="hidden sm:inline">Advanced</span>
                       </div>
                       <div className="flex items-center gap-1">
@@ -4215,7 +4215,7 @@ const Skills = () => {
                     {/* Employee Cell */}
                     <td className="border border-slate-200 p-2 sm:p-4 bg-slate-50 border-r-2 border-r-slate-400 sticky left-0 z-10">
                       <div className="flex items-center gap-2 sm:gap-3">
-                        <div className="avatar avatar-sm bg-blue-600 flex-shrink-0">
+                        <div className="avatar avatar-sm bg-green-700 flex-shrink-0">
                           <span className="text-xs font-semibold">
                             {employee.first_name?.[0]}{employee.last_name?.[0]}
                           </span>
@@ -4285,7 +4285,7 @@ const Skills = () => {
                             employeeSkill?.certified 
                               ? 'bg-green-100 hover:bg-green-200 border-green-300' 
                               : canEdit 
-                              ? 'cursor-pointer hover:bg-blue-50 hover:border-blue-300' 
+                              ? 'cursor-pointer hover:bg-green-50 hover:border-green-300' 
                               : 'cursor-default'
                           } ${canEdit && !employeeSkill?.certified ? 'cursor-pointer' : ''}`}
                         >
@@ -4293,7 +4293,7 @@ const Skills = () => {
                             <div className="flex flex-col items-center gap-1">
                               <div className={`px-1 sm:px-2 py-1 rounded-full text-xs font-medium ${
                                 employeeSkill.proficiency_level === 'Expert' ? 'bg-green-100 text-green-800' :
-                                employeeSkill.proficiency_level === 'Advanced' ? 'bg-blue-100 text-blue-800' :
+                                employeeSkill.proficiency_level === 'Advanced' ? 'bg-green-100 text-green-800' :
                                 employeeSkill.proficiency_level === 'Intermediate' ? 'bg-yellow-100 text-yellow-800' :
                                 'bg-gray-100 text-gray-800'
                               }`}>
@@ -4366,7 +4366,7 @@ const Skills = () => {
                             employeeSkill?.certified 
                               ? 'bg-green-100 hover:bg-green-200 border-green-300' 
                               : canEdit 
-                              ? 'cursor-pointer hover:bg-blue-50 hover:border-blue-300' 
+                              ? 'cursor-pointer hover:bg-green-50 hover:border-green-300' 
                               : 'cursor-default'
                           } ${canEdit && !employeeSkill?.certified ? 'cursor-pointer' : ''}`}
                         >
@@ -4374,7 +4374,7 @@ const Skills = () => {
                             <div className="flex flex-col items-center gap-1">
                               <div className={`px-1 sm:px-2 py-1 rounded-full text-xs font-medium ${
                                 employeeSkill.proficiency_level === 'Expert' ? 'bg-green-100 text-green-800' :
-                                employeeSkill.proficiency_level === 'Advanced' ? 'bg-blue-100 text-blue-800' :
+                                employeeSkill.proficiency_level === 'Advanced' ? 'bg-green-100 text-green-800' :
                                 employeeSkill.proficiency_level === 'Intermediate' ? 'bg-yellow-100 text-yellow-800' :
                                 'bg-gray-100 text-gray-800'
                               }`}>
@@ -4405,15 +4405,15 @@ const Skills = () => {
           <div className="bg-slate-100 border-t-2 border-slate-300 p-4 sm:p-6">
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-6 text-center">
               <div className="hover-lift">
-                <div className="text-lg sm:text-2xl font-bold text-blue-600 mb-1">{filteredEmployeesForSkillsMatrix.length}</div>
+                <div className="text-lg sm:text-2xl font-bold text-green-700 mb-1">{filteredEmployeesForSkillsMatrix.length}</div>
                 <div className="text-xs sm:text-sm text-slate-600 font-semibold">Total Employees</div>
               </div>
               <div className="hover-lift">
-                <div className="text-lg sm:text-2xl font-bold text-blue-600 mb-1">{hardSkillsCount}</div>
+                <div className="text-lg sm:text-2xl font-bold text-green-700 mb-1">{hardSkillsCount}</div>
                 <div className="text-xs sm:text-sm text-slate-600 font-semibold">Technical Skills</div>
               </div>
               <div className="hover-lift">
-                <div className="text-lg sm:text-2xl font-bold text-blue-600 mb-1">{softSkillsCount}</div>
+                <div className="text-lg sm:text-2xl font-bold text-green-700 mb-1">{softSkillsCount}</div>
                 <div className="text-xs sm:text-sm text-slate-600 font-semibold">Non-Technical Skills</div>
               </div>
             </div>
@@ -4441,7 +4441,7 @@ const Skills = () => {
                   placeholder="Search employees..."
                   value={certificateMatrixSearchTerm}
                   onChange={(e) => setCertificateMatrixSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                 />
               </div>
               </div>
@@ -4459,7 +4459,7 @@ const Skills = () => {
                   placeholder="Search certificates..."
                   value={certificateMatrixCertificatesSearchTerm}
                   onChange={(e) => setCertificateMatrixCertificatesSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                 />
               </div>
               </div>
@@ -4648,7 +4648,7 @@ const Skills = () => {
                     <select
                       value={certificateMatrixAssignStatusFilter}
                       onChange={(e) => setCertificateMatrixAssignStatusFilter(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 text-sm"
                     >
                       <option value="All">All</option>
                       <option value="Assigned">Assigned</option>
@@ -4707,7 +4707,7 @@ const Skills = () => {
           <div className="px-6 py-4 border-b border-slate-200 bg-slate-50">
             <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
               <div className="flex items-center gap-2">
-                <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-5 h-5 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                 </svg>
                 <span className="text-sm font-semibold text-slate-900">Matrix Legend & Instructions</span>
@@ -4820,7 +4820,7 @@ const Skills = () => {
                     {/* Employee Cell */}
                     <td className="border border-slate-200 p-2 sm:p-4 bg-slate-50 border-r-2 border-r-slate-400 sticky left-0 z-10">
                       <div className="flex items-center gap-2 sm:gap-3">
-                        <div className="avatar avatar-sm bg-blue-600 flex-shrink-0">
+                        <div className="avatar avatar-sm bg-green-700 flex-shrink-0">
                           <span className="text-xs font-semibold">
                             {employee.first_name?.[0]}{employee.last_name?.[0]}
                           </span>
@@ -4889,7 +4889,7 @@ const Skills = () => {
                           onClick={canEdit ? () => handleCertificateCellClick(employee, certificate) : undefined}
                           className={`border border-slate-200 p-2 sm:p-3 text-center transition-all duration-200 group min-w-28 sm:min-w-40 max-w-56 sm:max-w-80 ${
                             canEdit 
-                              ? 'cursor-pointer hover:bg-blue-50 hover:border-blue-300' 
+                              ? 'cursor-pointer hover:bg-green-50 hover:border-green-300' 
                               : 'cursor-default'
                           }`}
                         >
@@ -4937,11 +4937,11 @@ const Skills = () => {
           <div className="bg-slate-100 border-t-2 border-slate-300 p-4 sm:p-6">
             <div className="grid grid-cols-2 sm:grid-cols-2 gap-3 sm:gap-6 text-center">
               <div className="hover-lift">
-                <div className="text-lg sm:text-2xl font-bold text-blue-600 mb-1">{filteredEmployeesForCertificateMatrix.length}</div>
+                <div className="text-lg sm:text-2xl font-bold text-green-700 mb-1">{filteredEmployeesForCertificateMatrix.length}</div>
                 <div className="text-xs sm:text-sm text-slate-600 font-semibold">Total Employees</div>
               </div>
               <div className="hover-lift">
-                <div className="text-lg sm:text-2xl font-bold text-blue-600 mb-1">{certificates.length}</div>
+                <div className="text-lg sm:text-2xl font-bold text-green-700 mb-1">{certificates.length}</div>
                 <div className="text-xs sm:text-sm text-slate-600 font-semibold">Certificates</div>
               </div>
             </div>
@@ -4966,7 +4966,7 @@ const Skills = () => {
                     type="text"
                     value={skillForm.skill_name}
                     onChange={(e) => setSkillForm({...skillForm, skill_name: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                     required
                   />
                 </div>
@@ -4994,7 +4994,7 @@ const Skills = () => {
                         type="text"
                         value={skillForm.custom_parent_skill}
                         onChange={(e) => setSkillForm({...skillForm, custom_parent_skill: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                         placeholder="Enter custom parent category name"
                         required
                       />
@@ -5008,7 +5008,7 @@ const Skills = () => {
                   <select
                     value={skillForm.skill_category}
                     onChange={(e) => setSkillForm({...skillForm, skill_category: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                     required
                   >
                     <option value="Technical Skill">Technical Skill</option>
@@ -5033,7 +5033,7 @@ const Skills = () => {
                     className={`px-4 py-2 text-white rounded-lg flex items-center gap-2 ${
                       isCreatingSkill || isUpdatingSkill
                         ? 'bg-blue-400 cursor-not-allowed'
-                        : 'bg-blue-600 hover:bg-blue-700'
+                        : 'bg-green-700 hover:bg-green-800'
                     }`}
                   >
                     {(isCreatingSkill || isUpdatingSkill) && (
@@ -5081,7 +5081,7 @@ const Skills = () => {
                       <select
                         value={employeeSkillForm.emp_id}
                         onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, emp_id: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                         required
                         disabled={editingEmployeeSkill ? true : false}
                       >
@@ -5124,7 +5124,7 @@ const Skills = () => {
                             selected_certification: prev.certified && selectedSkill ? selectedSkill.skill_name : prev.selected_certification
                           }))
                         }}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                         required
                         disabled={editingEmployeeSkill ? true : false}
                       >
@@ -5147,7 +5147,7 @@ const Skills = () => {
                     <select
                       value={employeeSkillForm.proficiency_level}
                       onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, proficiency_level: e.target.value})}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                       required
                     >
                       <option value="Beginner">Beginner</option>
@@ -5214,7 +5214,7 @@ const Skills = () => {
                               type="text"
                               value={displayValue}
                               onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, certification_name: e.target.value})}
-                              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                               placeholder="Enter certification name"
                             />
                             {isAutoFilled && (
@@ -5240,7 +5240,7 @@ const Skills = () => {
                           type="date"
                           value={employeeSkillForm.start_date}
                           onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, start_date: e.target.value})}
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                         />
                       </div>
                       <div>
@@ -5251,7 +5251,7 @@ const Skills = () => {
                           type="date"
                           value={employeeSkillForm.expiry_date}
                           onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, expiry_date: e.target.value})}
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                         />
                       </div>
                     </div>
@@ -5299,7 +5299,7 @@ const Skills = () => {
                     onChange={(e) => setEmployeeSkillForm({...employeeSkillForm, description_note: e.target.value})}
                     placeholder="Enter comments or notes about this skill..."
                     rows={4}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-vertical"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 resize-vertical"
                   />
                 </div>
 
@@ -5343,7 +5343,7 @@ const Skills = () => {
                     className={`px-4 py-2 text-white rounded-lg flex items-center gap-2 ${
                       isCreatingEmployeeSkill || isUpdatingEmployeeSkill
                         ? 'bg-blue-400 cursor-not-allowed'
-                        : 'bg-blue-600 hover:bg-blue-700'
+                        : 'bg-green-700 hover:bg-green-800'
                     }`}
                   >
                     {(isCreatingEmployeeSkill || isUpdatingEmployeeSkill) && (
@@ -5377,7 +5377,7 @@ const Skills = () => {
                     type="text"
                     value={certificateManagementForm.certificate_name}
                     onChange={(e) => setCertificateManagementForm({...certificateManagementForm, certificate_name: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                     required
                   />
                 </div>
@@ -5405,7 +5405,7 @@ const Skills = () => {
                         type="text"
                         value={certificateManagementForm.custom_parent_category}
                         onChange={(e) => setCertificateManagementForm({...certificateManagementForm, custom_parent_category: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                         placeholder="Enter custom parent category name"
                         required
                       />
@@ -5419,7 +5419,7 @@ const Skills = () => {
                   <select
                     value={certificateManagementForm.difficulty_level}
                     onChange={(e) => setCertificateManagementForm({...certificateManagementForm, difficulty_level: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                   >
                     <option value="">Select Difficulty (Optional)</option>
                     <option value="Easy">Easy</option>
@@ -5435,7 +5435,7 @@ const Skills = () => {
                     type="text"
                     value={certificateManagementForm.issued_by}
                     onChange={(e) => setCertificateManagementForm({...certificateManagementForm, issued_by: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                     placeholder="e.g., Microsoft, AWS, Google"
                   />
                 </div>
@@ -5457,7 +5457,7 @@ const Skills = () => {
                     className={`px-4 py-2 text-white rounded-lg flex items-center gap-2 ${
                       isCreatingCertificate || isUpdatingCertificate
                         ? 'bg-blue-400 cursor-not-allowed'
-                        : 'bg-blue-600 hover:bg-blue-700'
+                        : 'bg-green-700 hover:bg-green-800'
                     }`}
                   >
                     {(isCreatingCertificate || isUpdatingCertificate) && (
@@ -5520,7 +5520,7 @@ const Skills = () => {
                   <select
                     value={certificateStatusForm.status}
                     onChange={(e) => setCertificateStatusForm({...certificateStatusForm, status: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                     required
                   >
                     <option value="In-Progress">In-Progress</option>
@@ -5537,7 +5537,7 @@ const Skills = () => {
                     type="date"
                     value={certificateStatusForm.start_date}
                     onChange={(e) => setCertificateStatusForm({...certificateStatusForm, start_date: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                   />
                 </div>
                 
@@ -5549,7 +5549,7 @@ const Skills = () => {
                     type="date"
                     value={certificateStatusForm.expiry_date}
                     onChange={(e) => setCertificateStatusForm({...certificateStatusForm, expiry_date: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                   />
                 </div>
 
@@ -5593,7 +5593,7 @@ const Skills = () => {
                     className={`px-4 py-2 text-white rounded-lg flex items-center gap-2 ${
                       isCreatingCertificateStatus || isUpdatingCertificateStatus
                         ? 'bg-blue-400 cursor-not-allowed'
-                        : 'bg-blue-600 hover:bg-blue-700'
+                        : 'bg-green-700 hover:bg-green-800'
                     }`}
                   >
                     {(isCreatingCertificateStatus || isUpdatingCertificateStatus) && (
@@ -5631,7 +5631,7 @@ const Skills = () => {
                     ? 'bg-yellow-50 border-yellow-200' 
                     : multiAllocSkillAlert.type === 'error'
                     ? 'bg-red-50 border-red-200'
-                    : 'bg-blue-50 border-blue-200'
+                    : 'bg-green-50 border-green-200'
                 }`}>
                   <div className="flex items-start justify-between">
                     <div className="flex items-start">
@@ -5683,7 +5683,7 @@ const Skills = () => {
                       className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 min-h-[40px] cursor-pointer flex flex-wrap items-center gap-1 ${
                         multiAllocSkillErrors.emp_ids 
                           ? 'border-red-500 focus:ring-red-500' 
-                          : 'border-slate-300 focus:ring-blue-500'
+                          : 'border-slate-300 focus:ring-green-800'
                       }`}
                       onClick={() => setShowEmployeeDropdown(!showEmployeeDropdown)}
                     >
@@ -5738,7 +5738,7 @@ const Skills = () => {
                               placeholder="Filter employees..."
                               value={employeeSearchTerm}
                               onChange={(e) => setEmployeeSearchTerm(e.target.value)}
-                              className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800"
                               onClick={(e) => e.stopPropagation()}
                             />
                           </div>
@@ -5831,7 +5831,7 @@ const Skills = () => {
                       className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 min-h-[40px] cursor-pointer flex items-center ${
                         multiAllocSkillErrors.skill_id 
                           ? 'border-red-500 focus:ring-red-500' 
-                          : 'border-slate-300 focus:ring-blue-500'
+                          : 'border-slate-300 focus:ring-green-800'
                       }`}
                       onClick={() => setShowSkillDropdown(!showSkillDropdown)}
                     >
@@ -5862,7 +5862,7 @@ const Skills = () => {
                               placeholder="Filter skills..."
                               value={multiAllocSkillSearchTerm}
                               onChange={(e) => setMultiAllocSkillSearchTerm(e.target.value)}
-                              className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800"
                               onClick={(e) => e.stopPropagation()}
                             />
                           </div>
@@ -5924,7 +5924,7 @@ const Skills = () => {
                       className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
                         multiAllocSkillErrors.proficiency_level 
                           ? 'border-red-500 focus:ring-red-500' 
-                          : 'border-slate-300 focus:ring-blue-500'
+                          : 'border-slate-300 focus:ring-green-800'
                       }`}
                       required
                     >
@@ -5987,7 +5987,7 @@ const Skills = () => {
                           type="date"
                           value={multiAllocSkillForm.start_date}
                           onChange={(e) => setMultiAllocSkillForm({...multiAllocSkillForm, start_date: e.target.value})}
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                         />
                       </div>
                       <div>
@@ -5998,7 +5998,7 @@ const Skills = () => {
                           type="date"
                           value={multiAllocSkillForm.expiry_date}
                           onChange={(e) => setMultiAllocSkillForm({...multiAllocSkillForm, expiry_date: e.target.value})}
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                         />
                       </div>
                     </div>
@@ -6046,7 +6046,7 @@ const Skills = () => {
                     onChange={(e) => setMultiAllocSkillForm({...multiAllocSkillForm, description_note: e.target.value})}
                     placeholder="Enter comments or notes about this skill..."
                     rows={4}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-vertical"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 resize-vertical"
                   />
                 </div>
 
@@ -6071,8 +6071,8 @@ const Skills = () => {
                     disabled={isCreatingMultiAllocSkill}
                     className={`px-4 py-2 text-white rounded-lg flex items-center gap-2 ${
                       isCreatingMultiAllocSkill
-                        ? 'bg-purple-400 cursor-not-allowed'
-                        : 'bg-purple-600 hover:bg-purple-700'
+                        ? 'bg-green-700 cursor-not-allowed'
+                        : 'bg-green-700 hover:bg-green-800'
                     }`}
                   >
                     {isCreatingMultiAllocSkill && (
@@ -6110,7 +6110,7 @@ const Skills = () => {
                     ? 'bg-yellow-50 border-yellow-200' 
                     : multiAllocCertificateAlert.type === 'error'
                     ? 'bg-red-50 border-red-200'
-                    : 'bg-blue-50 border-blue-200'
+                    : 'bg-green-50 border-green-200'
                 }`}>
                   <div className="flex items-start justify-between">
                     <div className="flex items-start">
@@ -6162,7 +6162,7 @@ const Skills = () => {
                       className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 min-h-[40px] cursor-pointer flex flex-wrap items-center gap-1 ${
                         multiAllocCertificateErrors.emp_ids 
                           ? 'border-red-500 focus:ring-red-500' 
-                          : 'border-slate-300 focus:ring-blue-500'
+                          : 'border-slate-300 focus:ring-green-800'
                       }`}
                       onClick={() => setShowMultiAllocEmployeeDropdown(!showMultiAllocEmployeeDropdown)}
                     >
@@ -6217,7 +6217,7 @@ const Skills = () => {
                               placeholder="Filter employees..."
                               value={multiAllocEmployeeSearchTerm}
                               onChange={(e) => setMultiAllocEmployeeSearchTerm(e.target.value)}
-                              className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800"
                               onClick={(e) => e.stopPropagation()}
                             />
                           </div>
@@ -6283,7 +6283,7 @@ const Skills = () => {
                       className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 min-h-[40px] cursor-pointer flex items-center ${
                         multiAllocCertificateErrors.certificate_id 
                           ? 'border-red-500 focus:ring-red-500' 
-                          : 'border-slate-300 focus:ring-blue-500'
+                          : 'border-slate-300 focus:ring-green-800'
                       }`}
                       onClick={() => setShowMultiAllocCertificateDropdown(!showMultiAllocCertificateDropdown)}
                     >
@@ -6314,7 +6314,7 @@ const Skills = () => {
                               placeholder="Filter certificates..."
                               value={multiAllocCertificateSearchTerm}
                               onChange={(e) => setMultiAllocCertificateSearchTerm(e.target.value)}
-                              className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800"
                               onClick={(e) => e.stopPropagation()}
                             />
                           </div>
@@ -6375,7 +6375,7 @@ const Skills = () => {
                     className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
                       multiAllocCertificateErrors.status 
                         ? 'border-red-500 focus:ring-red-500' 
-                        : 'border-slate-300 focus:ring-blue-500'
+                        : 'border-slate-300 focus:ring-green-800'
                     }`}
                     required
                   >
@@ -6397,7 +6397,7 @@ const Skills = () => {
                       type="date"
                       value={multiAllocCertificateForm.start_date}
                       onChange={(e) => setMultiAllocCertificateForm({...multiAllocCertificateForm, start_date: e.target.value})}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                     />
                   </div>
                   
@@ -6409,7 +6409,7 @@ const Skills = () => {
                       type="date"
                       value={multiAllocCertificateForm.expiry_date}
                       onChange={(e) => setMultiAllocCertificateForm({...multiAllocCertificateForm, expiry_date: e.target.value})}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                     />
                   </div>
                 </div>
@@ -6481,7 +6481,7 @@ const Skills = () => {
             <div className="flex justify-end">
               <button
                 onClick={closeCustomAlert}
-                className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors"
+                className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-green-800 focus:ring-offset-2 transition-colors"
               >
                 OK
               </button>
