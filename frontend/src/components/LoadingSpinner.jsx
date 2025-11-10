@@ -16,12 +16,12 @@ const LoadingSpinner = ({ message = "Loading...", size = "large", fullScreen = f
     <div className={containerClasses}>
       {/* Equalizer-style loading animation */}
       <div className="flex items-end space-x-1">
-        <div className={`${sizeClasses[size]} bg-blue-600 rounded-t-sm animate-pulse`} style={{ animationDelay: '0ms', animationDuration: '1s' }}></div>
-        <div className={`${sizeClasses[size]} bg-blue-600 rounded-t-sm animate-pulse`} style={{ animationDelay: '100ms', animationDuration: '1s' }}></div>
-        <div className={`${sizeClasses[size]} bg-blue-600 rounded-t-sm animate-pulse`} style={{ animationDelay: '200ms', animationDuration: '1s' }}></div>
-        <div className={`${sizeClasses[size]} bg-blue-600 rounded-t-sm animate-pulse`} style={{ animationDelay: '300ms', animationDuration: '1s' }}></div>
-        <div className={`${sizeClasses[size]} bg-blue-600 rounded-t-sm animate-pulse`} style={{ animationDelay: '400ms', animationDuration: '1s' }}></div>
-        <div className={`${sizeClasses[size]} bg-blue-600 rounded-t-sm animate-pulse`} style={{ animationDelay: '500ms', animationDuration: '1s' }}></div>
+        <div className={`${sizeClasses[size]} bg-green-800 rounded-t-sm animate-pulse`} style={{ animationDelay: '0ms', animationDuration: '1s' }}></div>
+        <div className={`${sizeClasses[size]} bg-green-800 rounded-t-sm animate-pulse`} style={{ animationDelay: '100ms', animationDuration: '1s' }}></div>
+        <div className={`${sizeClasses[size]} bg-green-800 rounded-t-sm animate-pulse`} style={{ animationDelay: '200ms', animationDuration: '1s' }}></div>
+        <div className={`${sizeClasses[size]} bg-green-800 rounded-t-sm animate-pulse`} style={{ animationDelay: '300ms', animationDuration: '1s' }}></div>
+        <div className={`${sizeClasses[size]} bg-green-800 rounded-t-sm animate-pulse`} style={{ animationDelay: '400ms', animationDuration: '1s' }}></div>
+        <div className={`${sizeClasses[size]} bg-green-800 rounded-t-sm animate-pulse`} style={{ animationDelay: '500ms', animationDuration: '1s' }}></div>
       </div>
 
       {/* Loading text */}

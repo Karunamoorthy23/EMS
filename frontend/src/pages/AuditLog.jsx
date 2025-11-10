@@ -368,7 +368,7 @@ const AuditLog = () => {
       case 'CREATE':
         return 'text-green-600 bg-green-100'
       case 'EDIT':
-        return 'text-blue-600 bg-blue-100'
+        return 'text-green-700 bg-green-100'
       case 'DELETE':
         return 'text-red-600 bg-red-100'
       case 'BULK_IMPORT':
@@ -406,7 +406,7 @@ const AuditLog = () => {
         <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700 mx-auto mb-4"></div>
               <p className="text-slate-600">Loading Audit Log...</p>
             </div>
           </div>
@@ -440,7 +440,7 @@ const AuditLog = () => {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700 mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading audit logs...</p>
         </div>
       </div>
@@ -450,9 +450,9 @@ const AuditLog = () => {
   return (
     <div className="min-h-screen bg-gray-50">
       <Header />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
         {/* Header */}
-        <div className="mb-8">
+        <div className="mb-2">
           <h1 className="text-3xl font-bold text-gray-900">Audit Log</h1>
           <p className="mt-2 text-gray-600">
             Track all your actions across the system
@@ -461,24 +461,24 @@ const AuditLog = () => {
 
         {/* Statistics Cards */}
         {stats && (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-            <div className="bg-white rounded-lg shadow p-6">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-2">
+            <div className="bg-white rounded-lg shadow p-2">
               <div className="flex items-center">
                 <div className="flex-shrink-0">
-                  <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
-                    <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
+                    <svg className="w-5 h-5 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                     </svg>
                   </div>
                 </div>
                 <div className="ml-4">
                   <p className="text-sm font-medium text-gray-500">Total Actions</p>
-                  <p className="text-2xl font-semibold text-gray-900">{stats.total_actions}</p>
+                  <p className="text-xl font-semibold text-gray-900">{stats.total_actions}</p>
                 </div>
               </div>
             </div>
 
-            <div className="bg-white rounded-lg shadow p-6">
+            <div className="bg-white rounded-lg shadow p-2">
               <div className="flex items-center">
                 <div className="flex-shrink-0">
                   <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
@@ -489,28 +489,28 @@ const AuditLog = () => {
                 </div>
                 <div className="ml-4">
                   <p className="text-sm font-medium text-gray-500">Created</p>
-                  <p className="text-2xl font-semibold text-gray-900">{stats.actions_by_type.CREATE || 0}</p>
+                  <p className="text-xl font-semibold text-gray-900">{stats.actions_by_type.CREATE || 0}</p>
                 </div>
               </div>
             </div>
 
-            <div className="bg-white rounded-lg shadow p-6">
+            <div className="bg-white rounded-lg shadow p-2">
               <div className="flex items-center">
                 <div className="flex-shrink-0">
-                  <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
-                    <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
+                    <svg className="w-5 h-5 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                     </svg>
                   </div>
                 </div>
                 <div className="ml-4">
                   <p className="text-sm font-medium text-gray-500">Edited</p>
-                  <p className="text-2xl font-semibold text-gray-900">{stats.actions_by_type.EDIT || 0}</p>
+                  <p className="text-xl font-semibold text-gray-900">{stats.actions_by_type.EDIT || 0}</p>
                 </div>
               </div>
             </div>
 
-            <div className="bg-white rounded-lg shadow p-6">
+            <div className="bg-white rounded-lg shadow p-2">
               <div className="flex items-center">
                 <div className="flex-shrink-0">
                   <div className="w-8 h-8 bg-red-100 rounded-full flex items-center justify-center">
@@ -521,7 +521,7 @@ const AuditLog = () => {
                 </div>
                 <div className="ml-4">
                   <p className="text-sm font-medium text-gray-500">Deleted</p>
-                  <p className="text-2xl font-semibold text-gray-900">{stats.actions_by_type.DELETE || 0}</p>
+                  <p className="text-xl font-semibold text-gray-900">{stats.actions_by_type.DELETE || 0}</p>
                 </div>
               </div>
             </div>
@@ -530,8 +530,8 @@ const AuditLog = () => {
 
         {/* Filters and Actions */}
         <div className="bg-white rounded-lg shadow mb-6">
-          <div className="p-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-4">
+          <div className="p-2">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
               <h2 className="text-lg font-semibold text-gray-900">Audit Logs</h2>
               <div className="flex space-x-3 mt-4 sm:mt-0">
                 <button
@@ -801,7 +801,7 @@ const AuditLog = () => {
                           onClick={() => handlePageChange(i)}
                           className={`relative inline-flex items-center px-4 py-2 border text-sm font-medium ${
                             i === currentPage
-                              ? 'z-10 bg-blue-600 border-blue-600 text-white'
+                              ? 'z-10 bg-green-700 border-green-700 text-white'
                               : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50'
                           }`}
                         >

@@ -266,7 +266,7 @@ const SavedFiltersManager = ({
           disabled={!hasActiveFilters() || !hasPermission('utilization-filters-create')}
           className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
             hasActiveFilters() && hasPermission('utilization-filters-create')
-              ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
+              ? 'bg-green-700 text-white border-green-700 hover:bg-green-800'
               : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
           }`}
           title={getTitle()}

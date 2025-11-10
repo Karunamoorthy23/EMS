@@ -420,9 +420,9 @@ const ProjectDetails = () => {
     <div className="min-h-screen bg-slate-100">
       <Header />
       
-      <div className="w-[97%] mx-auto px-6 py-6">
+      <div className="w-[97%] mx-auto px-6 py-2">
         {/* Back Button */}
-        <div className="mb-6">
+        <div className="mb-2">
           <button
             onClick={() => navigate('/projects')}
             className="text-slate-600 hover:text-slate-800 flex items-center gap-2"
@@ -435,7 +435,7 @@ const ProjectDetails = () => {
         </div>
 
         {/* Project Header */}
-        <div className="bg-white border border-slate-200 rounded-lg p-6 mb-6">
+        <div className="bg-white border border-slate-200 rounded-lg p-6 mb-2">
           <div className="flex justify-between items-start">
             <div className="flex items-center gap-4">
               <h1 className="text-xl font-semibold text-slate-900">{project.name}</h1>
@@ -458,13 +458,13 @@ const ProjectDetails = () => {
         </div>
 
         {/* Detail Tabs */}
-        <div className="bg-white border border-slate-200 rounded-lg mb-6">
+        <div className="bg-white border border-slate-200 rounded-lg mb-2">
           <div className="flex border-b border-slate-200">
             {['Summary', 'Team', 'Timeline', 'Budget', 'Risks', 'Documents'].map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab.toLowerCase())}
-                className={`px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
+                className={`px-6 py-2 text-sm font-medium border-b-2 transition-colors ${
                   activeTab === tab.toLowerCase()
                     ? 'border-blue-600 text-blue-600 bg-blue-50'
                     : 'border-transparent text-slate-600 hover:text-slate-800 hover:bg-slate-50'
@@ -769,7 +769,6 @@ const ProjectDetails = () => {
 
         {activeTab === 'timeline' && (
           <div className="bg-white border border-slate-200 rounded-lg p-6">
-            <h2 className="text-lg font-semibold text-slate-900 mb-4">Project Timeline</h2>
             <ProjectGantt projectId={id} project={project} />
           </div>
         )}

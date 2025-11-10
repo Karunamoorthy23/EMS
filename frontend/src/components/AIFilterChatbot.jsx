@@ -230,7 +230,7 @@ const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage })
     <div className="fixed bottom-6 right-6 z-50">
       <div className="bg-white rounded-xl shadow-2xl w-80 h-[500px] flex flex-col border border-gray-200">
         {/* Header */}
-        <div className="flex items-center justify-between p-3 border-b border-gray-200 bg-gradient-to-r from-blue-600 to-blue-700 text-white rounded-t-xl">
+        <div className="flex items-center justify-between p-3 border-b border-gray-200 bg-gradient-to-r from-green-700 to-green-800 text-white rounded-t-xl">
           <div className="flex items-center gap-2">
             <div className="w-6 h-6 bg-white bg-opacity-20 rounded-full flex items-center justify-center">
               <svg
@@ -350,7 +350,7 @@ const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage })
                 onChange={(e) => setInputValue(e.target.value)}
                 onKeyPress={handleKeyPress}
                 placeholder="Ask me to filter employees..."
-                className="w-full px-2 py-1 text-xs border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+                className="w-full px-2 py-1 text-xs border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent resize-none"
                 rows="2"
                 disabled={isLoading || isApplying}
               />
@@ -358,7 +358,7 @@ const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage })
             <button
               onClick={sendMessage}
               disabled={!inputValue.trim() || isLoading || isApplying}
-              className="px-3 py-1 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+              className="px-3 py-1 bg-green-700 text-white rounded-lg hover:bg-green-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
             >
               {isLoading ? (
                 <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></div>

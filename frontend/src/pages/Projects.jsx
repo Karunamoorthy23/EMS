@@ -80,6 +80,28 @@ const animationStyles = `
   .hover\\:scrollbar-thumb-gray-400:hover::-webkit-scrollbar-thumb {
     background: #9ca3af;
   }
+  
+  /* Select dropdown option styling - green theme */
+  select option {
+    background-color: white;
+    color: #1e293b;
+  }
+  
+  select option:checked {
+    background-color: #166534 !important; /* green-800 */
+    color: white !important;
+  }
+  
+  select option:hover {
+    background-color: #dcfce7 !important; /* green-100 */
+    color: #166534 !important; /* green-800 */
+  }
+  
+  /* For selected option in dropdown (when dropdown is open) */
+  select:focus option:checked {
+    background-color: #166534 !important; /* green-800 */
+    color: white !important;
+  }
 `
 
 // Multi-Select Component
@@ -180,7 +202,7 @@ const MultiSelect = ({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white text-left flex items-center justify-between"
+        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800 bg-white text-left flex items-center justify-between"
       >
         <span className="text-black">
           {getDisplayText()}
@@ -218,7 +240,7 @@ const MultiSelect = ({
                 key={typeof value === 'object' && value !== null 
                   ? `${option.label}-${index}` 
                   : value}
-                className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-md"
+                className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-800 text-xs rounded-md"
               >
                 {displayText}
                 <button
@@ -227,7 +249,7 @@ const MultiSelect = ({
                     e.stopPropagation()
                     handleOptionToggle(value)
                   }}
-                  className="text-blue-600 hover:text-blue-800"
+                  className="text-green-700 hover:text-green-800"
                 >
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
@@ -250,7 +272,7 @@ const MultiSelect = ({
                 placeholder={searchPlaceholder}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full px-3 py-2 pl-8 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                className="w-full px-3 py-2 pl-8 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800 text-sm"
                 onClick={(e) => e.stopPropagation()}
               />
               <svg className="absolute left-2 top-2.5 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -278,7 +300,7 @@ const MultiSelect = ({
                   type="checkbox"
                   checked={allFilteredSelected}
                   onChange={handleSelectAll}
-                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                  className="rounded border-gray-300 text-green-700 focus:ring-green-800"
                 />
                 <span className="text-sm font-medium text-black">
                   {allFilteredSelected ? 'Deselect All' : 'Select All'}
@@ -303,7 +325,7 @@ const MultiSelect = ({
                     type="checkbox"
                     checked={currentValues.includes(option.value)}
                     onChange={() => handleOptionToggle(option.value)}
-                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    className="rounded border-gray-300 text-green-700 focus:ring-green-800"
                   />
                   <span className="text-sm text-black">
                     {(() => {
@@ -402,7 +424,7 @@ const UtilizationPercentageFilter = ({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white text-left flex items-center justify-between"
+        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800 bg-white text-left flex items-center justify-between"
       >
         <span className="text-black">{getDisplayText()}</span>
         <svg 
@@ -424,7 +446,7 @@ const UtilizationPercentageFilter = ({
             return (
               <span
                 key={value}
-                className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-medium"
+                className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-800 rounded text-xs font-medium"
               >
                 {range.label}
                 <button
@@ -432,7 +454,7 @@ const UtilizationPercentageFilter = ({
                     e.stopPropagation()
                     handleRangeToggle(value)
                   }}
-                  className="hover:text-blue-900"
+                  className="hover:text-green-900"
                 >
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
@@ -474,7 +496,7 @@ const UtilizationPercentageFilter = ({
                   type="checkbox"
                   checked={selectedRanges.includes(range.value)}
                   onChange={() => handleRangeToggle(range.value)}
-                  className="w-4 h-4 text-blue-600 border-slate-300 rounded focus:ring-blue-500"
+                  className="w-4 h-4 text-green-700 border-slate-300 rounded focus:ring-green-800"
                 />
                 <span className="ml-2 text-sm text-slate-700">{range.label}</span>
               </label>
@@ -486,9 +508,9 @@ const UtilizationPercentageFilter = ({
                 onClick={() => setShowCustomInput(!showCustomInput)}
                 className="w-full flex items-center justify-between px-3 py-2 hover:bg-slate-50 rounded text-left"
               >
-                <span className="text-sm font-medium text-blue-600">Custom Range</span>
+                <span className="text-sm font-medium text-green-700">Custom Range</span>
                 <svg 
-                  className={`w-4 h-4 text-blue-600 transition-transform ${showCustomInput ? 'rotate-180' : ''}`}
+                  className={`w-4 h-4 text-green-700 transition-transform ${showCustomInput ? 'rotate-180' : ''}`}
                   fill="none" 
                   stroke="currentColor" 
                   viewBox="0 0 24 24"
@@ -513,7 +535,7 @@ const UtilizationPercentageFilter = ({
                     
                     {/* Active Track */}
                     <div 
-                      className="absolute h-1.5 bg-blue-600 rounded-full pointer-events-none" 
+                      className="absolute h-1.5 bg-green-700 rounded-full pointer-events-none" 
                       style={{ 
                         left: `${tempMinValue || 0}%`, 
                         width: `${(tempMaxValue || 100) - (tempMinValue || 0)}%`
@@ -609,7 +631,7 @@ const UtilizationPercentageFilter = ({
                   <div className="flex gap-2">
                     <button
                       onClick={handleCustomApply}
-                      className="flex-1 px-3 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700"
+                      className="flex-1 px-3 py-1.5 text-sm bg-green-700 text-white rounded hover:bg-green-800"
                     >
                       Apply
                     </button>
@@ -1430,7 +1452,7 @@ const Projects = () => {
         <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700 mx-auto mb-4"></div>
               <p className="text-slate-600">Loading Projects...</p>
             </div>
           </div>
@@ -1539,25 +1561,25 @@ const Projects = () => {
       <style>{animationStyles}</style>
       <Header />
       
-      <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-4">
         {/* Partial Loading Warning */}
         <PartialLoadingWarning />
         {/* Header Section */}
-        <div className="mb-8">    
+        <div className="mb-2">    
           <h1 className="text-2xl font-bold text-slate-900 mb-2">Projects & Allocations</h1>
           <p className="text-slate-600 text-md">Manage and track all company projects with enhanced visibility and control</p>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex space-x-1 mb-8 bg-slate-100 p-1 rounded-lg">
+        <div className="flex space-x-1 mb-2 bg-slate-100 p-1 rounded-lg">
           {/* Customer Projects Tab */}
           {hasPermission('view-account-dashboard') && (
             <button
               onClick={() => handleTabSwitch('customer-projects')}
-              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+              className={`flex items-center gap-2 px-4 text-sm font-medium transition-all duration-200 ${
                 currentView === 'customer-projects'
-                  ? 'bg-white text-blue-600 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                  ? 'border-b-2 border-green-700 text-green-700'
+                  : 'text-slate-600 hover:text-slate-900 hover:border-b-2 hover:border-slate-300'
               }`}
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1570,10 +1592,10 @@ const Projects = () => {
           {hasPermission('view-project-dashboard') && (
             <button
               onClick={() => handleTabSwitch('projects')}
-              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+              className={`flex items-center gap-2 px-4 text-sm font-medium transition-all duration-200 ${
                 currentView === 'projects'
-                  ? 'bg-white text-blue-600 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                  ? 'border-b-2 border-green-700 text-green-700'
+                  : 'text-slate-600 hover:text-slate-900 hover:border-b-2 hover:border-slate-300'
               }`}
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1587,10 +1609,10 @@ const Projects = () => {
           {hasPermission('view-allocations-dashboard') && (
             <button
               onClick={() => handleTabSwitch('utilization')}
-              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+              className={`flex items-center gap-2 px-4 text-sm font-medium transition-all duration-200 ${
                 currentView === 'utilization'
-                  ? 'bg-white text-blue-600 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                  ? 'border-b-2 border-green-700 text-green-700'
+                  : 'text-slate-600 hover:text-slate-900 hover:border-b-2 hover:border-slate-300'
               }`}
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1604,10 +1626,10 @@ const Projects = () => {
           {hasPermission('view-this-week-dashboard') && (
             <button
               onClick={() => handleTabSwitch('matrix')}
-              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+              className={`flex items-center gap-2 px-4 text-sm font-medium transition-all duration-200 ${
                 currentView === 'matrix'
-                  ? 'bg-white text-blue-600 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                  ? 'border-b-2 border-green-700 text-green-700'
+                  : 'text-slate-600 hover:text-slate-900 hover:border-b-2 hover:border-slate-300'
               }`}
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1621,10 +1643,10 @@ const Projects = () => {
           {hasPermission('view-six-weeks-dashboard') && (
             <button
               onClick={() => handleTabSwitch('forecast')}
-              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+              className={`flex items-center gap-2 px-4 text-sm font-medium transition-all duration-200 ${
                 currentView === 'forecast'
-                  ? 'bg-white text-blue-600 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                  ? 'border-b-2 border-green-700 text-green-700'
+                  : 'text-slate-600 hover:text-slate-900 hover:border-b-2 hover:border-slate-300'
               }`}
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1638,10 +1660,10 @@ const Projects = () => {
           {hasPermission('view-allocation-analysis-dashboard') && (
             <button
               onClick={() => handleTabSwitch('analytics')}
-              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${
+              className={`flex items-center gap-2 px-4 text-sm font-medium transition-all duration-200 ${
                 currentView === 'analytics'
-                  ? 'bg-white text-blue-600 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                  ? 'border-b-2 border-green-700 text-green-700'
+                  : 'text-slate-600 hover:text-slate-900 hover:border-b-2 hover:border-slate-300'
               }`}
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1689,7 +1711,7 @@ const Projects = () => {
                         }
                       }}
                       className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${showAIFilter
-                        ? 'bg-blue-600 text-white border-blue-600'
+                        ? 'bg-green-700 text-white border-green-700'
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                         }`}
                     >
@@ -1709,7 +1731,7 @@ const Projects = () => {
                       showFilters || Object.values(filters).some(filter => 
                         Array.isArray(filter) ? filter.length > 0 : filter !== ''
                       )
-                            ? 'bg-blue-600 text-white border-blue-600'
+                            ? 'bg-green-700 text-white border-green-700'
                             : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                         }`}
                       >
@@ -1720,7 +1742,7 @@ const Projects = () => {
                     {/* {Object.values(filters).filter(filter => 
                       Array.isArray(filter) ? filter.length > 0 : filter !== ''
                     ).length > 0 && (
-                      <span className="bg-white text-blue-600 px-2 py-0.5 rounded-full text-xs font-bold">
+                      <span className="bg-white text-green-700 px-2 py-0.5 rounded-full text-xs font-bold">
                         {Object.values(filters).filter(filter => 
                           Array.isArray(filter) ? filter.length > 0 : filter !== ''
                         ).length}
@@ -1772,9 +1794,9 @@ const Projects = () => {
               <div className="flex gap-4">
                 {currentView === 'projects' && (
                   <>
-                    <div className="bg-blue-50 rounded-lg px-4 py-2 border border-blue-200">
-                      <div className="text-sm font-medium text-blue-600">Total Budget</div>
-                      <div className="text-lg font-bold text-blue-900">{formatCurrency(budgetStats.totalBudget)}</div>
+                    <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
+                      <div className="text-sm font-medium text-green-700">Total Budget</div>
+                      <div className="text-lg font-bold text-green-900">{formatCurrency(budgetStats.totalBudget)}</div>
                     </div>
                     <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
                       <div className="text-sm font-medium text-green-600">Total Spent</div>
@@ -1788,9 +1810,9 @@ const Projects = () => {
                       <div className="text-sm font-medium text-green-600">Total Employees</div>
                       <div className="text-lg font-bold text-green-900">{employees.length}</div>
                     </div>
-                    <div className="bg-blue-50 rounded-lg px-4 py-2 border border-blue-200">
-                      <div className="text-sm font-medium text-blue-600">Active Allocations</div>
-                      <div className="text-lg font-bold text-blue-900">
+                    <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
+                      <div className="text-sm font-medium text-green-700">Active Allocations</div>
+                      <div className="text-lg font-bold text-green-900">
                         {(() => {
                           // Count employees with at least one active allocation
                           const employeesWithAllocations = new Set()
@@ -1908,9 +1930,9 @@ const Projects = () => {
                 )}
                 {currentView === 'customer-projects' && (
                   <>
-                    <div className="bg-blue-50 rounded-lg px-4 py-2 border border-blue-200">
-                      <div className="text-sm font-medium text-blue-600">Total Customers</div>
-                      <div className="text-lg font-bold text-blue-900">{customers.length}</div>
+                    <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
+                      <div className="text-sm font-medium text-green-700">Total Customers</div>
+                      <div className="text-lg font-bold text-green-900">{customers.length}</div>
                     </div>
                     <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
                       <div className="text-sm font-medium text-green-600">Total Projects</div>
@@ -1953,7 +1975,7 @@ const Projects = () => {
                       <select 
                         value={filters.status}
                         onChange={(e) => setFilters({...filters, status: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       >
                         <option value="">All Status</option>
                         <option value="Planning">Planning</option>
@@ -1970,7 +1992,7 @@ const Projects = () => {
                       <select 
                         value={filters.project_manager}
                         onChange={(e) => setFilters({...filters, project_manager: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       >
                         <option value="">All Managers</option>
                         {employees
@@ -2023,7 +2045,7 @@ const Projects = () => {
                       <select 
                         value={filters.priority}
                         onChange={(e) => setFilters({...filters, priority: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       >
                         <option value="">All Priorities</option>
                         <option value="Low">Low</option>
@@ -2161,7 +2183,7 @@ const Projects = () => {
                       <select 
                         value={filters.allocation_status}
                         onChange={(e) => setFilters({...filters, allocation_status: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       >
                         <option value="">All Status</option>
                         <option value="Available">Available</option>
@@ -2203,7 +2225,7 @@ const Projects = () => {
                       <select 
                         value={filters.utilization}
                         onChange={(e) => setFilters({...filters, utilization: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       >
                         <option value="">All Levels</option>
                         <option value="available">Available (0%)</option>
@@ -2219,7 +2241,7 @@ const Projects = () => {
                       <select 
                         value={filters.allocation_status}
                         onChange={(e) => setFilters({...filters, allocation_status: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       >
                         <option value="">All Status</option>
                         <option value="available">Available</option>
@@ -2397,7 +2419,7 @@ const Projects = () => {
                       <select 
                         value={filters.allocation_status}
                         onChange={(e) => setFilters({...filters, allocation_status: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       >
                         <option value="">All Status</option>
                         <option value="Available">Available</option>
@@ -2490,7 +2512,7 @@ const Projects = () => {
                       <select 
                         value={filters.time_period}
                         onChange={(e) => setFilters({...filters, time_period: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       >
                         <option value="">All Periods</option>
                         <option value="week">This Week</option>
@@ -2506,7 +2528,7 @@ const Projects = () => {
                       <select 
                         value={filters.efficiency}
                         onChange={(e) => setFilters({...filters, efficiency: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       >
                         <option value="">All Ranges</option>
                         <option value="low">Low (0-50%)</option>
@@ -2521,7 +2543,7 @@ const Projects = () => {
                       <select 
                         value={filters.analysis_type}
                         onChange={(e) => setFilters({...filters, analysis_type: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       >
                         <option value="">All Types</option>
                         <option value="utilization">Utilization</option>
@@ -2537,7 +2559,7 @@ const Projects = () => {
                       <select 
                         value={filters.metric}
                         onChange={(e) => setFilters({...filters, metric: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       >
                         <option value="">All Metrics</option>
                         <option value="allocation">Allocation %</option>
@@ -2553,7 +2575,7 @@ const Projects = () => {
                       <select 
                         value={filters.project_type}
                         onChange={(e) => setFilters({...filters, project_type: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       >
                         <option value="">All Types</option>
                         {Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
@@ -2584,7 +2606,7 @@ const Projects = () => {
                       <select 
                         value={filters.account_status}
                         onChange={(e) => setFilters({...filters, account_status: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       >
                         <option value="">All Status</option>
                         <option value="Planning">Planning</option>
