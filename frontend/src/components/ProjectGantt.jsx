@@ -225,22 +225,27 @@ const ProjectGantt = ({ projectId, project }) => {
     updateAiPlan(updatedPlan)
   }
 
-  // 🔹 Fetch saved milestones/tasks/subtasks from DB (via timeline)
+  // 🔹 Fetch saved AI plan from DB
   const fetchTimeline = async () => {
     setLoading(true)
     setError(null)
     try {
       const token = getCookie(TOKEN)
-      const res = await fetch(`${getApiBaseUrl()}/api/gantt/timeline`, {
+      const res = await fetch(`${getApiBaseUrl()}/api/projects/${projectId}`, {
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
       })
-      if (!res.ok) throw new Error(`Failed to load timeline (${res.status})`)
+      if (!res.ok) throw new Error(`Failed to load project (${res.status})`)
       const body = await res.json()
-      if (!body.success) throw new Error(body.error || 'Failed to load timeline')
+      if (!body.project) throw new Error('Project not found')
 
-      const pidKey = `project_${projectId}`
-      const filtered = (body.data || []).filter(item => item.id === pidKey || item.parent === pidKey)
-      setGanttData(filtered)
+      const aiPlan = body.project.ai_plan
+      if (aiPlan) {
+        setAiPlan(aiPlan)
+        setGanttData(convertAiPlanToGantt(aiPlan, project))
+      } else {
+        setAiPlan(null)
+        setGanttData([])
+      }
     } catch (e) {
       setError(e.message)
     } finally {
