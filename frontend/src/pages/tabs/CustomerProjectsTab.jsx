@@ -293,7 +293,7 @@ const SearchableDropdown = ({
           onFocus={handleInputFocus}
           placeholder={placeholder}
           disabled={disabled}
-          className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+          className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
             disabled ? 'bg-slate-100 cursor-not-allowed' : ''
           }`}
         />
@@ -361,7 +361,7 @@ const SearchableDropdown = ({
                     key={uniqueKey}
                     onClick={() => handleOptionSelect(option)}
                     className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-100 transition-colors ${
-                      String(value) === String(option.value) ? 'bg-blue-50 text-blue-600' : 'text-slate-900'
+                      String(value) === String(option.value) ? 'bg-green-50 text-green-700' : 'text-slate-900'
                     }`}
                   >
                     {option.label || 'Unknown'}
@@ -445,14 +445,14 @@ const ProjectCompletionPopup = ({ isOpen, onClose, projectData }) => {
               </div>
             )}
 
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+            <div className="bg-green-50 border border-green-200 rounded-lg p-4">
               <div className="flex items-start">
-                <svg className="w-5 h-5 text-blue-400 mr-2 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-5 h-5 text-green-400 mr-2 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                 </svg>
                 <div>
-                  <p className="text-sm text-blue-800 font-medium">Action Required</p>
-                  <p className="text-sm text-blue-700 mt-1">
+                  <p className="text-sm text-green-800 font-medium">Action Required</p>
+                  <p className="text-sm text-green-700 mt-1">
                     Please complete all child projects before setting the customer status to Completed.
                   </p>
                 </div>
@@ -463,7 +463,7 @@ const ProjectCompletionPopup = ({ isOpen, onClose, projectData }) => {
           <div className="flex justify-end pt-4">
             <button
               onClick={onClose}
-              className="px-4 py-2 bg-blue-600 text-white hover:bg-blue-700 rounded-lg transition-colors"
+              className="px-4 py-2 bg-green-700 text-white hover:bg-green-800 rounded-lg transition-colors"
             >
               Understood
             </button>
@@ -700,7 +700,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     name="customer_name"
                     value={formData.customer_name}
                     onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
                       errors.customer_name ? 'border-red-300' : 'border-slate-300'
                     }`}
                     placeholder="Enter customer name"
@@ -757,7 +757,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                         name="custom_domain"
                         value={formData.custom_domain}
                         onChange={handleInputChange}
-                        className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                        className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
                           errors.custom_domain ? 'border-red-300' : 'border-slate-300'
                         }`}
                         placeholder="Enter custom domain"
@@ -801,7 +801,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     name="account_status"
                     value={formData.account_status}
                     onChange={handleInputChange}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
                   >
                     <option value="Planning">Planning</option>
                     <option value="Active">Active</option>
@@ -819,7 +819,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     name="expiry_date"
                     value={formData.expiry_date}
                     onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
                       errors.expiry_date ? 'border-red-300' : 'border-slate-300'
                     }`}
                   />
@@ -837,7 +837,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     value={formData.description}
                     onChange={handleInputChange}
                     rows={3}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
                     placeholder="Enter customer description"
                   />
                 </div>
@@ -868,7 +868,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
               <button
                 type="submit"
                 disabled={isCreating || isUpdating}
-                className="px-6 py-2 bg-blue-600 text-white hover:bg-blue-700 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                className="px-6 py-2 bg-green-700 text-white hover:bg-green-800 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
               >
                 {(isCreating || isUpdating) && (
                   <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
@@ -1422,7 +1422,7 @@ const CustomerProjectsTab = ({
                   setApiError('') // Clear any previous errors
                   setShowCreateModal(true)
                 }}
-                className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2"
+                className="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition-colors font-medium flex items-center gap-2"
               >
                 <span>+</span>
                 Add Customer
@@ -1520,7 +1520,7 @@ const CustomerProjectsTab = ({
                         <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
                           customer.account_status === 'Active' ? 'bg-green-100 text-green-800' :
                           customer.account_status === 'Planning' ? 'bg-yellow-100 text-yellow-800' :
-                          customer.account_status === 'Completed' ? 'bg-blue-100 text-blue-800' :
+                          customer.account_status === 'Completed' ? 'bg-green-100 text-green-800' :
                           customer.account_status === 'Onhold' ? 'bg-red-100 text-red-800' :
                           'bg-gray-100 text-gray-800'
                         }`}>
@@ -1531,7 +1531,7 @@ const CustomerProjectsTab = ({
                         {customer.expiry_date ? new Date(customer.expiry_date).toLocaleDateString() : 'N/A'}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">
-                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
                           {customerProjects.length} project{customerProjects.length !== 1 ? 's' : ''}
                         </span>
                       </td>
@@ -1543,7 +1543,7 @@ const CustomerProjectsTab = ({
                               handleEditCustomer(customer)
                             }}
                             disabled={!hasPermission('customer-project-edit')}
-                            className={`${hasPermission('customer-project-edit') ? 'text-blue-600 hover:text-blue-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
+                            className={`${hasPermission('customer-project-edit') ? 'text-green-700 hover:text-green-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
                             title={hasPermission('customer-project-edit') ? "Edit Customer" : "Edit Customer (No Permission)"}
                           >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1622,7 +1622,7 @@ const CustomerProjectsTab = ({
                                           <td className="px-4 py-3">
                                             <div className="max-w-xs">
                                               <div 
-                                                className="text-sm font-medium text-blue-600 hover:text-blue-800 cursor-pointer break-words"
+                                                className="text-sm font-medium text-green-700 hover:text-green-800 cursor-pointer break-words"
                                                 onClick={() => handleProjectNameClick(project)}
                                               >
                                                 {project.name}
@@ -1648,7 +1648,7 @@ const CustomerProjectsTab = ({
                                             <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
                                               project.status === 'Active' ? 'bg-green-100 text-green-800' :
                                               project.status === 'Planning' ? 'bg-yellow-100 text-yellow-800' :
-                                              project.status === 'Completed' ? 'bg-blue-100 text-blue-800' :
+                                              project.status === 'Completed' ? 'bg-green-100 text-green-800' :
                                               'bg-gray-100 text-gray-800'
                                             }`}>
                                               {project.status}

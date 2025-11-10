@@ -90,7 +90,7 @@ const Header = () => {
               to="/workforce" 
               className={`font-medium transition-colors ${
                 isActive('/workforce') 
-                  ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
+                  ? 'text-slate-900 border-b-2 border-green-800 pb-1' 
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -101,7 +101,7 @@ const Header = () => {
               to="/projects" 
               className={`font-medium transition-colors ${
                 isActive('/projects') 
-                  ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
+                  ? 'text-slate-900 border-b-2 border-green-800 pb-1' 
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -112,7 +112,7 @@ const Header = () => {
               to="/skills" 
               className={`font-medium transition-colors ${
                 isActive('/skills') 
-                  ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
+                  ? 'text-slate-900 border-b-2 border-green-800 pb-1' 
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -123,7 +123,7 @@ const Header = () => {
                 to="/kra" 
                 className={`font-medium transition-colors ${
                   isActive('/kra') 
-                    ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
+                    ? 'text-slate-900 border-b-2 border-green-800 pb-1' 
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -135,7 +135,7 @@ const Header = () => {
               to="/audit-log" 
               className={`font-medium transition-colors ${
                 isActive('/audit-log') 
-                  ? 'text-slate-900 border-b-2 border-blue-500 pb-1' 
+                  ? 'text-slate-900 border-b-2 border-green-800 pb-1' 
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -192,7 +192,7 @@ const Header = () => {
                 onMouseLeave={() => setShowProfileTooltip(false)}
                 style={{ pointerEvents: employeeId ? 'auto' : 'none', opacity: employeeId ? 1 : 0.6 }}
               >
-                <div className={`avatar avatar-sm bg-blue-600 text-white-600`}>
+                <div className={`avatar avatar-sm bg-[#426653] text-white-600`}>
                   <span>{user?.avatar || (user?.name ? user.name.charAt(0).toUpperCase() : 'A')}</span>
                 </div>
                 <span className="text-sm font-semibold">{user?.name || 'Admin User'}</span>
