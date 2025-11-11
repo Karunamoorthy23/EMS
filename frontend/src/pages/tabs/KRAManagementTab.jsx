@@ -184,7 +184,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                      onClick={() => setShowFilters(!showFilters)}
                      className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
                        showFilters || activeFiltersCount > 0
-                         ? 'bg-blue-600 text-white border-blue-600'
+                         ? 'bg-green-700 text-white border-green-700'
                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                      }`}
                    >
@@ -193,7 +193,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                      </svg>
                      Filters
                      {activeFiltersCount > 0 && (
-                       <span className="bg-white text-blue-600 text-xs font-bold px-1.5 py-0.5 rounded-full">
+                       <span className="bg-white text-green-700 text-xs font-bold px-1.5 py-0.5 rounded-full">
                          {activeFiltersCount}
                        </span>
                      )}
@@ -220,7 +220,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                 disabled={!hasPermission('kra-add')}
                 className={`inline-flex items-center gap-1 px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
                   hasPermission('kra-add')
-                    ? 'text-white bg-blue-600 hover:bg-blue-700'
+                    ? 'text-white bg-green-700 hover:bg-green-800'
                     : 'text-slate-400 bg-slate-100 cursor-not-allowed'
                 }`}
               >
@@ -296,7 +296,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                      </button>
                      <button
                        onClick={() => setShowFilters(false)}
-                       className="px-3 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
+                       className="px-3 py-2 bg-green-700 text-white text-sm font-medium rounded-lg hover:bg-green-800 transition-colors"
                      >
                        Close
                      </button>
@@ -309,7 +309,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
       <div className="overflow-x-auto rounded-b-xl">
         {loading ? (
           <div className="flex justify-center items-center py-12">
-            <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
+            <div className="w-8 h-8 border-4 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
             <span className="ml-3 text-slate-600">Loading KRAs...</span>
           </div>
         ) : filteredKRAs.length === 0 ? (
@@ -331,7 +331,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                          disabled={!hasPermission('kra-add')}
                          className={`inline-flex items-center gap-1 px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
                            hasPermission('kra-add')
-                             ? 'text-white bg-blue-600 hover:bg-blue-700'
+                             ? 'text-white bg-green-700 hover:bg-green-800'
                              : 'text-slate-400 bg-slate-100 cursor-not-allowed'
                          }`}
                        >
@@ -380,7 +380,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
                           </svg>
                         </button>
-                        <span className="text-blue-600 font-medium">{kra.kra_title}</span>
+                        <span className="text-green-700 font-medium">{kra.kra_title}</span>
                       </div>
                     </td>
                     <td className="py-3 px-4 text-slate-700">{kra.department}</td>
@@ -409,7 +409,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                             disabled={!hasPermission('kra-edit')}
                             className={`p-1 transition-colors ${
                               hasPermission('kra-edit')
-                                ? 'text-blue-600 hover:text-blue-800'
+                                ? 'text-green-700 hover:text-green-800'
                                 : 'text-slate-400 cursor-not-allowed'
                             }`}
                             title={hasPermission('kra-edit') ? "Edit KRA" : "No permission to edit KRA"}
@@ -447,7 +447,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                           {/* KRA Description Card */}
                           <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
                             <div className="flex items-center gap-2 mb-3">
-                              <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+                              <div className="w-2 h-2 bg-green-600 rounded-full"></div>
                               <h4 className="font-semibold text-slate-900 text-sm">
                                 KRA Description
                               </h4>

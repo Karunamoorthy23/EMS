@@ -932,7 +932,7 @@ const KRAGoalsAndMilestones = () => {
   const getStatusColor = (status) => {
     switch (status) {
       case 'completed': return 'bg-green-100 text-green-800 border-green-200'
-      case 'in_progress': return 'bg-blue-100 text-blue-800 border-blue-200'
+      case 'in_progress': return 'bg-green-100 text-green-800 border-green-200'
       case 'pending': return 'bg-yellow-100 text-yellow-800 border-yellow-200'
       case 'cancelled': return 'bg-red-100 text-red-800 border-red-200'
       case 'backlog': return 'bg-gray-100 text-gray-800 border-gray-200'
@@ -1324,7 +1324,7 @@ const KRAGoalsAndMilestones = () => {
 
   const getStatusColumns = () => [
     { key: 'milestones', label: 'MILESTONES', color: 'bg-slate-100' },
-    { key: 'this_weeks_plan', label: "THIS WEEK'S PLAN", color: 'bg-blue-100' },
+    { key: 'this_weeks_plan', label: "THIS WEEK'S PLAN", color: 'bg-green-100' },
     { key: 'wip', label: 'WIP', color: 'bg-yellow-100' },
     { key: 'blocked', label: 'BLOCKED', color: 'bg-red-100' },
     { key: 'done', label: 'DONE', color: 'bg-green-100' }
@@ -1365,7 +1365,7 @@ const KRAGoalsAndMilestones = () => {
                       console.error('Failed to refresh permissions:', err)
                     }
                   }}
-                  className="px-3 py-1 text-sm bg-blue-500 text-white rounded hover:bg-blue-600"
+                  className="px-3 py-1 text-sm bg-green-700 text-white rounded hover:bg-green-800"
                 >
                   Refresh Permissions
                 </button>
@@ -1396,7 +1396,7 @@ const KRAGoalsAndMilestones = () => {
                 onChange={(e) => handleEmployeeSearchChange(e.target.value)}
                 onFocus={() => setShowEmployeeDropdown(true)}
                 placeholder="Search employees..."
-                className="block w-full px-3 py-2 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                className="block w-full px-3 py-2 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
               />
               {employeeSearchTerm && (
                 <button
@@ -1446,7 +1446,7 @@ const KRAGoalsAndMilestones = () => {
                     {!employeeSearchTerm.trim() && !showAllEmployees && employees.length > 20 && (
                       <button
                         onClick={() => setShowAllEmployees(true)}
-                        className="w-full text-left px-3 py-2 text-sm text-blue-600 hover:bg-blue-50 focus:bg-blue-50 focus:outline-none border-t border-slate-200"
+                        className="w-full text-left px-3 py-2 text-sm text-green-700 hover:bg-green-50 focus:bg-green-50 focus:outline-none border-t border-slate-200"
                       >
                         Show all {employees.length} employees...
                       </button>
@@ -1462,7 +1462,7 @@ const KRAGoalsAndMilestones = () => {
             {hasPermission('kra-goals-add') && (
               <button
                 onClick={handleAddGoal}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-transparent bg-blue-600 text-white hover:bg-blue-700 transition-all duration-200"
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-transparent bg-green-700 text-white hover:bg-green-800 transition-all duration-200"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
@@ -1533,7 +1533,7 @@ const KRAGoalsAndMilestones = () => {
         <div className="p-6">
           {loading ? (
             <div className="flex justify-center items-center py-12">
-              <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
+              <div className="w-8 h-8 border-4 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
               <span className="ml-3 text-slate-600">Loading goals and milestones...</span>
             </div>
           ) : (goals.length === 0 && milestones.length === 0) ? (
@@ -1572,7 +1572,7 @@ const KRAGoalsAndMilestones = () => {
                             </svg>
                           </button>
                           <div className="flex items-center gap-2">
-                            <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
                             </svg>
                             <h4 className="font-medium text-slate-900">Goal</h4>
@@ -1609,7 +1609,7 @@ const KRAGoalsAndMilestones = () => {
                                 onChange={(e) => handleGoalStatusChange(goal.id, e.target.value)}
                                 onClick={(e) => e.stopPropagation()}
                                 disabled={updatingGoalStatus === goal.id}
-                                className={`px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(goal.status)} focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}
+                                className={`px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(goal.status)} focus:outline-none focus:ring-2 focus:ring-green-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}
                               >
                                 {goalStatusOptions.map(option => (
                                   <option key={option.value} value={option.value}>
@@ -1619,7 +1619,7 @@ const KRAGoalsAndMilestones = () => {
                               </select>
                               {updatingGoalStatus === goal.id && (
                                 <div className="absolute inset-0 flex items-center justify-center">
-                                  <svg className="animate-spin h-3 w-3 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                  <svg className="animate-spin h-3 w-3 text-green-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                                     <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                   </svg>
@@ -1675,7 +1675,7 @@ const KRAGoalsAndMilestones = () => {
                       <div className="ml-6 mb-2">
                         <div className="flex items-center gap-2 mb-1">
                         <p className="text-sm text-slate-700">{goal.description}</p>
-                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
                             KRA: {kra?.kra_title || 'N/A'}
                           </span>
                         </div>
@@ -1849,7 +1849,7 @@ const KRAGoalsAndMilestones = () => {
                         <div className="flex items-center gap-2 mb-1">
                           <span className="text-xs font-medium text-slate-600 uppercase">GOAL</span>
                           <span className="text-xs text-slate-500">Archived</span>
-                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
                             KRA: {kra?.kra_title || 'N/A'}
                           </span>
                         </div>
@@ -1896,7 +1896,7 @@ const KRAGoalsAndMilestones = () => {
                         <div className="flex items-center gap-2 mb-1">
                           <span className="text-xs font-medium text-slate-600 uppercase">MILESTONE</span>
                           <span className="text-xs text-slate-500">Archived</span>
-                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
                             KRA: {kra?.kra_title || 'N/A'}
                           </span>
                         </div>
@@ -1972,7 +1972,7 @@ const KRAGoalsAndMilestones = () => {
                 <select
                   value={goalForm.kra_id}
                   onChange={(e) => setGoalForm({...goalForm, kra_id: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                   required
                 >
                   <option value="">-- Select KRA --</option>
@@ -1991,7 +1991,7 @@ const KRAGoalsAndMilestones = () => {
                   onChange={(e) => setGoalForm({...goalForm, description: e.target.value})}
                   rows="3"
                   placeholder="Enter goal description..."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                   required
                 />
               </div>
@@ -2002,7 +2002,7 @@ const KRAGoalsAndMilestones = () => {
                   <select
                     value={goalForm.priority}
                     onChange={(e) => setGoalForm({...goalForm, priority: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     required
                   >
                     <option value="critical">Critical</option>
@@ -2019,7 +2019,7 @@ const KRAGoalsAndMilestones = () => {
                     max="100"
                     value={goalForm.weightage}
                     onChange={(e) => setGoalForm({...goalForm, weightage: parseInt(e.target.value) || 0})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     placeholder="0-100"
                     required
                   />
@@ -2033,7 +2033,7 @@ const KRAGoalsAndMilestones = () => {
                     type="date"
                     value={goalForm.start_date}
                     onChange={(e) => setGoalForm({...goalForm, start_date: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     required
                   />
                 </div>
@@ -2043,7 +2043,7 @@ const KRAGoalsAndMilestones = () => {
                     type="date"
                     value={goalForm.target_date}
                     onChange={(e) => setGoalForm({...goalForm, target_date: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     required
                   />
                 </div>
@@ -2064,8 +2064,8 @@ const KRAGoalsAndMilestones = () => {
                 disabled={savingGoal}
                 className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors flex items-center gap-2 ${
                   savingGoal 
-                    ? 'bg-blue-400 cursor-not-allowed' 
-                    : 'bg-blue-600 hover:bg-blue-700'
+                    ? 'bg-green-400 cursor-not-allowed' 
+                    : 'bg-green-700 hover:bg-green-800'
                 }`}
               >
                 {savingGoal && (
@@ -2117,7 +2117,7 @@ const KRAGoalsAndMilestones = () => {
                 <select
                   value={milestoneForm.goal_id}
                   onChange={(e) => setMilestoneForm({...milestoneForm, goal_id: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                   required
                 >
                   <option value="">-- Select Goal --</option>
@@ -2136,7 +2136,7 @@ const KRAGoalsAndMilestones = () => {
                   onChange={(e) => setMilestoneForm({...milestoneForm, description: e.target.value})}
                   rows="3"
                   placeholder="Enter milestone description..."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                   required
                 />
               </div>
@@ -2146,7 +2146,7 @@ const KRAGoalsAndMilestones = () => {
                 <select
                   value={milestoneForm.priority}
                   onChange={(e) => setMilestoneForm({...milestoneForm, priority: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                   required
                 >
                   <option value="critical">Critical</option>
@@ -2163,7 +2163,7 @@ const KRAGoalsAndMilestones = () => {
                     type="date"
                     value={milestoneForm.start_date}
                     onChange={(e) => setMilestoneForm({...milestoneForm, start_date: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     required
                   />
                 </div>
@@ -2173,7 +2173,7 @@ const KRAGoalsAndMilestones = () => {
                     type="date"
                     value={milestoneForm.target_date}
                     onChange={(e) => setMilestoneForm({...milestoneForm, target_date: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     required
                   />
                 </div>
@@ -2194,8 +2194,8 @@ const KRAGoalsAndMilestones = () => {
                 disabled={savingMilestone}
                 className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors flex items-center gap-2 ${
                   savingMilestone 
-                    ? 'bg-blue-400 cursor-not-allowed' 
-                    : 'bg-blue-600 hover:bg-blue-700'
+                    ? 'bg-green-400 cursor-not-allowed' 
+                    : 'bg-green-700 hover:bg-green-800'
                 }`}
               >
                 {savingMilestone && (
@@ -2217,7 +2217,7 @@ const KRAGoalsAndMilestones = () => {
           {console.log('Rendering modal for card:', selectedCard)}
           <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
             {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-200 bg-green-600">
+            <div className="px-6 py-4 border-b border-slate-200 bg-green-700">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-white">
                   {selectedCard?.type === 'goal' ? 'GOAL DETAILS' : 'MILESTONE DETAILS'}
@@ -2294,7 +2294,7 @@ const KRAGoalsAndMilestones = () => {
                   value={cardDetail.description}
                   onChange={(e) => setCardDetail({...cardDetail, description: e.target.value})}
                   rows="3"
-                  className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 resize-none"
+                      className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 resize-none"
                 />
               </div>
               
@@ -2315,7 +2315,7 @@ const KRAGoalsAndMilestones = () => {
                           handleMilestoneStatusChange(selectedCard.id, newStatus)
                         }
                       }}
-                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     >
                       {selectedCard?.type === 'goal' ? (
                         goalStatusOptions.map(option => (
@@ -2339,7 +2339,7 @@ const KRAGoalsAndMilestones = () => {
                     <select
                       value={cardDetail.priority}
                       onChange={(e) => setCardDetail({...cardDetail, priority: e.target.value})}
-                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     >
                       <option value="critical">Critical</option>
                       <option value="high">High</option>
@@ -2361,7 +2361,7 @@ const KRAGoalsAndMilestones = () => {
                         type="date"
                         value={cardDetail.start_date}
                         onChange={(e) => setCardDetail({...cardDetail, start_date: e.target.value})}
-                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                       />
                     </div>
                     <div>
@@ -2370,7 +2370,7 @@ const KRAGoalsAndMilestones = () => {
                         type="date"
                         value={cardDetail.target_date}
                         onChange={(e) => setCardDetail({...cardDetail, target_date: e.target.value})}
-                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                       />
                     </div>
                     <div>
@@ -2379,7 +2379,7 @@ const KRAGoalsAndMilestones = () => {
                         type="date"
                         value={cardDetail.actual_end_date}
                         onChange={(e) => setCardDetail({...cardDetail, actual_end_date: e.target.value})}
-                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                       />
                     </div>
                   </div>
@@ -2467,13 +2467,13 @@ const KRAGoalsAndMilestones = () => {
                       value={newComment}
                       onChange={(e) => setNewComment(e.target.value)}
                       placeholder="Add a comment..."
-                      className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                      className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       onKeyPress={(e) => e.key === 'Enter' && handleAddComment()}
                     />
                     <button
                       onClick={handleAddComment}
                       disabled={!newComment.trim() || isAddingComment}
-                      className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="px-4 py-2 text-sm font-medium text-white bg-green-700 rounded-md hover:bg-green-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isAddingComment ? 'Adding...' : 'ADD'}
                     </button>

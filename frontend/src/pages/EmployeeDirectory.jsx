@@ -123,7 +123,7 @@ const MultiSelect = ({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white text-left flex items-center justify-between"
+        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800 bg-white text-left flex items-center justify-between"
       >
         <span className="text-slate-900">
           {getDisplayText()}
@@ -186,7 +186,7 @@ const MultiSelect = ({
                 placeholder={searchPlaceholder}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full px-3 py-2 pl-8 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                className="w-full px-3 py-2 pl-8 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800 text-sm"
                 onClick={(e) => e.stopPropagation()}
               />
               <svg className="absolute left-2 top-2.5 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -214,7 +214,7 @@ const MultiSelect = ({
                   type="checkbox"
                   checked={allFilteredSelected}
                   onChange={handleSelectAll}
-                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                  className="rounded border-gray-300 text-blue-600 focus:ring-green-800"
                 />
                 <span className="text-sm font-medium text-slate-900">
                   {allFilteredSelected ? 'Deselect All' : 'Select All'}
@@ -239,7 +239,7 @@ const MultiSelect = ({
                     type="checkbox"
                     checked={currentValues.includes(option.value)}
                     onChange={() => handleOptionToggle(option.value)}
-                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    className="rounded border-gray-300 text-blue-600 focus:ring-green-800"
                   />
                   <span className="text-sm text-slate-900">{option.label}</span>
                 </label>
@@ -1100,7 +1100,7 @@ const EmployeeDirectory = ({
       <main className={embedded ? "" : "max-w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8"}>
         {!embedded && (
           <div className="mb-8 animate-fade-in">
-            <h1 className="page-title">Employee Directory</h1>
+            <h1 className="page-title text-xl">Employee Directory</h1>
             <p className="page-subtitle">Manage and search your organization's workforce</p>
           </div>
         )}
@@ -1885,7 +1885,7 @@ const EmployeeDirectory = ({
                         type="text"
                         value={editFormData.firstName}
                         onChange={(e) => handleEditInputChange('firstName', e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                       />
                     ) : (
                       <p className="text-slate-900">{selectedEmployee.first_name || selectedEmployee.firstName || 'N/A'}</p>
@@ -1900,7 +1900,7 @@ const EmployeeDirectory = ({
                         type="text"
                         value={editFormData.lastName}
                         onChange={(e) => handleEditInputChange('lastName', e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                       />
                     ) : (
                       <p className="text-slate-900">{selectedEmployee.last_name || selectedEmployee.lastName || 'N/A'}</p>
@@ -1915,7 +1915,7 @@ const EmployeeDirectory = ({
                         type="email"
                         value={editFormData.email}
                         onChange={(e) => handleEditInputChange('email', e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                       />
                     ) : (
                       <p className="text-slate-900">{selectedEmployee.email || 'N/A'}</p>
@@ -1930,7 +1930,7 @@ const EmployeeDirectory = ({
                         type="tel"
                         value={editFormData.phone}
                         onChange={(e) => handleEditInputChange('phone', e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                       />
                     ) : (
                       <p className="text-slate-900">{selectedEmployee.phone || selectedEmployee.mobile_number || 'N/A'}</p>
@@ -1945,7 +1945,7 @@ const EmployeeDirectory = ({
                         type="date"
                         value={editFormData.dateOfBirth}
                         onChange={(e) => handleEditInputChange('dateOfBirth', e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                       />
                     ) : (
                       <p className="text-slate-900">{selectedEmployee.dateOfBirth || selectedEmployee.date_of_birth || 'N/A'}</p>
@@ -1965,7 +1965,7 @@ const EmployeeDirectory = ({
                         type="text"
                         value={editFormData.title}
                         onChange={(e) => handleEditInputChange('title', e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                       />
                     ) : (
                       <p className="text-slate-900">{selectedEmployee.title || selectedEmployee.designation || 'N/A'}</p>
@@ -1979,7 +1979,7 @@ const EmployeeDirectory = ({
                       <select
                         value={editFormData.department}
                         onChange={(e) => handleEditInputChange('department', e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                       >
                         <option value="">Select Department</option>
                         {uniqueDepartments.map(dept => (
@@ -1998,7 +1998,7 @@ const EmployeeDirectory = ({
                       <select
                         value={editFormData.location}
                         onChange={(e) => handleEditInputChange('location', e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                       >
                         <option value="">Select Location</option>
                         {uniqueLocations.map(location => (
@@ -2017,7 +2017,7 @@ const EmployeeDirectory = ({
                       <select
                         value={editFormData.employmentType || ''}
                         onChange={(e) => handleEditInputChange('employmentType', e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                       >
                         <option value="">Select employment type</option>
                         <option value="Full-time">Full-time</option>
@@ -2039,7 +2039,7 @@ const EmployeeDirectory = ({
                         type="date"
                         value={editFormData.hireDate}
                         onChange={(e) => handleEditInputChange('hireDate', e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                       />
                     ) : (
                       <p className="text-slate-900">{selectedEmployee.hireDate || selectedEmployee.date_of_joining || 'N/A'}</p>
@@ -2053,7 +2053,7 @@ const EmployeeDirectory = ({
                       <select
                         value={editFormData.employeeStatus || 'Active'}
                         onChange={(e) => handleEditInputChange('employeeStatus', e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                       >
                         <option value="Active">Active</option>
                         <option value="Inactive">Inactive</option>
