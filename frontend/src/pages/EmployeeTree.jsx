@@ -482,15 +482,11 @@ const EmployeeTree = () => {
     <div className="min-h-screen bg-slate-100">
       <Header />
       <main className="max-w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="mb-8 animate-fade-in">
-          <h1 className="page-title">Employee Tree</h1>
-          <p className="page-subtitle">Visualize your organization's hierarchical structure</p>
-        </div>
-
         <div className="card p-6 animate-slide-in">
           <div className="flex justify-between items-center mb-6">
             <div>
-              <h2 className="text-xl font-semibold text-slate-900">Organization Chart</h2>
+              <h1 className="page-title mb-1">Employee Tree</h1>
+              <p className="page-subtitle">Visualize your organization's hierarchical structure</p>
             </div>
             <div className="flex gap-2">
               {/* Zoom Controls */}
@@ -532,7 +528,7 @@ const EmployeeTree = () => {
           {/* Org Chart Container */}
           <div
             ref={containerRef}
-            className="w-full h-[calc(100vh-320px)] border-2 border-slate-200 rounded-xl overflow-hidden bg-slate-50 relative shadow-sm"
+            className="w-full h-[calc(100vh-280px)] border-2 border-slate-200 rounded-xl overflow-hidden bg-slate-50 relative shadow-sm"
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUp}
