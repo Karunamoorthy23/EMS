@@ -22,10 +22,11 @@ const ProjectGantt = ({ projectId, project }) => {
   const tableRef = useRef(null)
   const chartRef = useRef(null)
   const isUpdatingFromChart = useRef(false) // Flag to prevent re-initialization loops
-  const rowHeight = 50 // Standard row height for tasks/subtasks (reduced since we'll have more width)
-  const milestoneRowHeight = 50 // Same height for all rows now that we have horizontal scrolling
+  const rowHeight = 48 // Standard row height for tasks/subtasks (48px for uniform height)
+  const milestoneRowHeight = 48 // Same height for all rows now that we have horizontal scrolling
   const rowHeightsRef = useRef(new Map()) // Track actual row heights for alignment
   const lastGanttDataRef = useRef(null) // Track previous ganttData to detect structural changes
+  const lastViewModeRef = useRef(viewMode) // Track previous viewMode to detect changes
 
   // Helper to add days to date
   const addDays = (dateStr, days) => {
@@ -47,6 +48,7 @@ const ProjectGantt = ({ projectId, project }) => {
       start_date: project.start_date,
       end_date: project.end_date,
       progress: 0,
+      completion_percentage: 0,
       type: 'project',
       open: true,
       parent: 0
@@ -66,6 +68,7 @@ const ProjectGantt = ({ projectId, project }) => {
         start_date: msStart,
         end_date: msEnd,
         progress: (ms.completion || 0) / 100,
+        completion_percentage: ms.completion || 0,
         type: 'milestone',
         parent: `project_${project.id}`
       })
@@ -77,6 +80,7 @@ const ProjectGantt = ({ projectId, project }) => {
           start_date: t.start_date,
           end_date: t.end_date,
           progress: (t.completion || 0) / 100,
+          completion_percentage: t.completion || 0,
           type: 'task',
           parent: msId
         })
@@ -88,6 +92,7 @@ const ProjectGantt = ({ projectId, project }) => {
             start_date: st.start_date,
             end_date: st.end_date,
             progress: (st.completion || 0) / 100,
+            completion_percentage: st.completion || 0,
             type: 'task',
             parent: tId
           })
@@ -849,6 +854,9 @@ const ProjectGantt = ({ projectId, project }) => {
         bar.addEventListener('click', () => setSelectedRow(tasks[index]?.id))
       })
     }
+
+    // Update progress bars for proper initial rendering
+    updateProgressBarsInChart(ganttData)
   }
 
   // 🔹 Handle synchronized scrolling with JS event listeners
@@ -1208,7 +1216,7 @@ const ProjectGantt = ({ projectId, project }) => {
   }, [projectId, project?.ai_plan, project?.ai_plan_status])
 
   // Initialize Gantt chart when data is ready
-  useEffect(() => { 
+  useEffect(() => {
     // Ensure SVG ref is ready and we have valid data before initializing
     if (!isUpdatingFromChart.current && svgRef.current && ganttData.length > 0) {
       // Check if we have at least one item with valid dates
@@ -1216,20 +1224,24 @@ const ProjectGantt = ({ projectId, project }) => {
       if (hasValidData) {
         // Check if this is just a completion update (no structural changes)
         const lastData = lastGanttDataRef.current
-        const isCompletionOnlyUpdate = lastData && 
+        const isCompletionOnlyUpdate = lastData &&
           lastData.length === ganttData.length &&
           ganttData.every((item, idx) => {
             const lastItem = lastData[idx]
-            return lastItem && 
+            return lastItem &&
                    lastItem.id === item.id &&
                    lastItem.start_date === item.start_date &&
                    lastItem.end_date === item.end_date &&
                    lastItem.text === item.text
           })
-        
-        // Only re-initialize if structure changed or view mode changed
+
+        // Check if view mode changed
+        const viewModeChanged = lastViewModeRef.current !== viewMode
+        lastViewModeRef.current = viewMode
+
+        // Only re-initialize if structure changed, view mode changed, or no instance
         // For completion-only updates, progress bars are already updated in updateAiPlan
-        if (!isCompletionOnlyUpdate || !ganttInstance.current) {
+        if (!isCompletionOnlyUpdate || viewModeChanged || !ganttInstance.current) {
           // Add a small delay to ensure DOM is fully ready
           const timer = setTimeout(() => {
             initialize()
@@ -1467,24 +1479,66 @@ const ProjectGantt = ({ projectId, project }) => {
             </>
           )}
         </div>
-        
-        {/* Refresh Button - Moved to right side */}
-        <button onClick={fetchTimeline} className="px-3 py-1.5 text-xs bg-slate-200 text-slate-700 rounded-md hover:bg-slate-300 transition-colors flex items-center gap-1">
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-          </svg>
-          Refresh
-        </button>
       </div>
 
-      {aiPlan && (
-        <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded p-2">
+      {project && project.start_date && project.end_date && (
+        <div className="bg-slate-50 border border-slate-200 rounded p-3">
+          <div className="text-xs text-slate-600 mb-2">Project Timeline</div>
           {(() => {
-            const mCount = aiPlan.milestones?.length || 0
-            const tCount = aiPlan.milestones?.reduce((s, m) => s + (m.tasks?.length || 0), 0) || 0
-            const stCount = aiPlan.milestones?.reduce(
-              (s, m) => s + (m.tasks?.reduce((x, t) => x + (t.subtasks?.length || 0), 0) || 0), 0)
-            return <span>AI Plan: {mCount} milestones, {tCount} tasks, {stCount} subtasks</span>
+            const start = new Date(project.start_date)
+            const end = new Date(project.end_date)
+            const today = new Date()
+
+            // Calculate total project duration in days
+            const totalDays = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1
+
+            // Calculate days passed since project start
+            const daysPassed = Math.max(0, Math.ceil((today - start) / (1000 * 60 * 60 * 24)) + 1)
+
+            // Calculate today's position on the timeline (capped at 100%)
+            const todayPosition = Math.min(100, (daysPassed / totalDays) * 100)
+
+            // Calculate overall project completion from milestones (0-100%)
+            const projectCompletion = aiPlan && aiPlan.milestones && aiPlan.milestones.length > 0
+              ? Math.min(100, Math.max(0, aiPlan.milestones.reduce((sum, ms) => sum + (ms.completion || 0), 0) / aiPlan.milestones.length))
+              : 0
+
+            return (
+              <div>
+                <div className="relative h-4 bg-gray-200 rounded mb-1">
+                  {/* Progress bar showing project completion */}
+                  <div
+                    className="absolute inset-0 bg-green-500 rounded transition-all duration-300 flex items-center justify-center"
+                    style={{ width: `${projectCompletion}%` }}
+                  >
+                    <span className="text-xs font-medium text-white">
+                      {Math.round(projectCompletion)}%
+                    </span>
+                  </div>
+                  {/* Today indicator line */}
+                  <div
+                    className="absolute top-0 bottom-0 w-0.5 bg-red-500 z-10"
+                    style={{ left: `${todayPosition}%` }}
+                  ></div>
+                </div>
+                {/* Today label */}
+                <div
+                  className="absolute text-xs text-red-600 font-medium"
+                  style={{
+                    left: `${todayPosition}%`,
+                    transform: 'translateX(-50%)',
+                    top: '-1.5rem'
+                  }}
+                >
+                  Today
+                </div>
+                {/* Start and end dates */}
+                <div className="flex justify-between text-xs text-slate-500">
+                  <span>{start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' })}</span>
+                  <span>{end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' })}</span>
+                </div>
+              </div>
+            )
           })()}
         </div>
       )}

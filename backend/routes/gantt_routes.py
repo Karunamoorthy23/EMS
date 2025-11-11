@@ -397,6 +397,9 @@ def generate_ai_gantt(project_id):
         total_tasks = sum(len(m.get('tasks', [])) for m in analysis_result.get('milestones', []))
         logger.info(f"AI analysis generated {milestone_count} milestones with {total_tasks} total tasks")
 
+        # Enforce strict date alignment with project boundaries
+        analysis_result = enforce_date_boundaries(analysis_result, project.start_date, project.end_date)
+
         gantt_data = convert_gemini_to_gantt(analysis_result, project)
         logger.info(f"Successfully generated AI Gantt chart for project {project_id}")
 
@@ -530,6 +533,106 @@ def get_gantt_filters():
     except Exception as e:
         logger.exception("Error fetching Gantt filters")
         return jsonify({'success': False, 'error': 'Failed to fetch Gantt filter options'}), 500
+
+# ---------------------------------------------------------------------
+# HELPER: Enforce Date Boundaries
+# ---------------------------------------------------------------------
+def enforce_date_boundaries(analysis_result, project_start_date, project_end_date):
+    """Enforce strict date alignment between project, milestones, and tasks"""
+    if not project_start_date or not project_end_date:
+        logger.warning("Project start or end date missing, skipping date boundary enforcement")
+        return analysis_result
+
+    project_duration_days = (project_end_date - project_start_date).days
+    if project_duration_days <= 0:
+        logger.warning("Invalid project duration, skipping date boundary enforcement")
+        return analysis_result
+
+    milestones = analysis_result.get('milestones', [])
+    if not milestones:
+        return analysis_result
+
+    # Calculate total duration needed by all tasks and subtasks
+    total_required_days = 0
+    for milestone in milestones:
+        tasks = milestone.get('tasks', [])
+        for task in tasks:
+            task_offset = task.get('start_offset_days', 0)
+            task_duration = task.get('duration_days', 1)
+            task_end_offset = task_offset + task_duration
+
+            # Check subtasks
+            subtasks = task.get('subtasks', [])
+            for sub in subtasks:
+                sub_offset = sub.get('start_offset_days', 0)
+                sub_duration = sub.get('duration_days', 1)
+                sub_end_offset = task_offset + sub_offset + sub_duration
+                task_end_offset = max(task_end_offset, sub_end_offset)
+
+            total_required_days = max(total_required_days, task_end_offset)
+
+    # If total required days exceeds project duration, scale down proportionally
+    if total_required_days > project_duration_days:
+        scale_factor = project_duration_days / total_required_days
+        logger.info(f"Scaling down timeline by factor {scale_factor:.2f} to fit project duration")
+
+        for milestone in milestones:
+            tasks = milestone.get('tasks', [])
+            for task in tasks:
+                # Scale task offset and duration
+                original_offset = task.get('start_offset_days', 0)
+                original_duration = task.get('duration_days', 1)
+                task['start_offset_days'] = int(original_offset * scale_factor)
+                task['duration_days'] = max(1, int(original_duration * scale_factor))
+
+                # Scale subtasks
+                subtasks = task.get('subtasks', [])
+                for sub in subtasks:
+                    sub_original_offset = sub.get('start_offset_days', 0)
+                    sub_original_duration = sub.get('duration_days', 1)
+                    sub['start_offset_days'] = int(sub_original_offset * scale_factor)
+                    sub['duration_days'] = max(1, int(sub_original_duration * scale_factor))
+
+        # Recalculate total required days after scaling
+        total_required_days = int(total_required_days * scale_factor)
+
+    # Ensure first milestone starts exactly on project start date (offset 0)
+    if milestones:
+        first_milestone = milestones[0]
+        first_task = first_milestone.get('tasks', [{}])[0] if first_milestone.get('tasks') else {}
+        if 'start_offset_days' in first_task:
+            offset_adjustment = first_task['start_offset_days']
+            if offset_adjustment > 0:
+                # Shift all offsets to start from 0
+                for milestone in milestones:
+                    tasks = milestone.get('tasks', [])
+                    for task in tasks:
+                        if 'start_offset_days' in task:
+                            task['start_offset_days'] = max(0, task['start_offset_days'] - offset_adjustment)
+
+    # Ensure last subtask ends exactly on project end date
+    if total_required_days < project_duration_days:
+        # Extend the last subtask to fill the gap
+        last_milestone = milestones[-1]
+        last_tasks = last_milestone.get('tasks', [])
+        if last_tasks:
+            last_task = last_tasks[-1]
+            last_subtasks = last_task.get('subtasks', [])
+            if last_subtasks:
+                last_subtask = last_subtasks[-1]
+                current_end_offset = last_task.get('start_offset_days', 0) + last_subtask.get('start_offset_days', 0) + last_subtask.get('duration_days', 1)
+                if current_end_offset < project_duration_days:
+                    extension_needed = project_duration_days - current_end_offset
+                    last_subtask['duration_days'] = last_subtask.get('duration_days', 1) + extension_needed
+            else:
+                # No subtasks, extend the task itself
+                current_end_offset = last_task.get('start_offset_days', 0) + last_task.get('duration_days', 1)
+                if current_end_offset < project_duration_days:
+                    extension_needed = project_duration_days - current_end_offset
+                    last_task['duration_days'] = last_task.get('duration_days', 1) + extension_needed
+
+    logger.info(f"Enforced date boundaries: project spans {project_duration_days} days, timeline fits within bounds")
+    return analysis_result
 
 # ---------------------------------------------------------------------
 # HELPER: Convert Gemini Output to Gantt
