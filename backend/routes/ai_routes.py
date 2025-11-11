@@ -10,7 +10,6 @@ from datetime import date
 today = date.today()
 logger = logging.getLogger(__name__)
 ai_bp = Blueprint('ai', __name__)
-primary_key_mapping = {'skills': 'skill_id'}
 
 @ai_bp.route('/filter', methods=['POST'])
 @jwt_required()
@@ -125,6 +124,7 @@ def ai_filter_apply():
             'total': len(list),
             'message': f'Found {len(list)} {table_name} matching your criteria'
         })
+        
     except Exception as e:
         logger.error(f'Error applying AI filters: {str(e)}')
         return jsonify({

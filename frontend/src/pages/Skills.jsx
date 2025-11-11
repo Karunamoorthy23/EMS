@@ -699,7 +699,7 @@ const Skills = () => {
 
   const TABLE_VIEW_MAPPING = {
     'skills-management' : 'skills',
-    'certificate-management' : 'employee-skills',
+    'certificate-management' : 'certificate_management',
   }
 
   const AI_FILER_ENABLED_VIEW  = Object.keys(TABLE_VIEW_MAPPING); 
@@ -2845,7 +2845,7 @@ const Skills = () => {
   
   // Filter certificates for Certificate Management tab
   const getFilteredCertificatesForManagement = () => {
-    let filtered = certificates
+    let filtered = (showAIFilter && isAIDataFetched) ?  aiData : certificates; 
     
     // Filter by search term
     if (certificateSearchTerm.trim()) {

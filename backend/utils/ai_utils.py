@@ -1511,7 +1511,8 @@ db_obj_mapping = {
     "customers": Customer,
     "project_allocations": ProjectAllocation,
     "skills": Skill,
-    "certificate_management": CertificateManagement,
+    "certificate_management": CertificateManagement
 }
 
 join_query_tables = join_query_prompt.keys()
+
