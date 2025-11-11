@@ -38,6 +38,7 @@ from routes.audit_routes import audit_bp
 from routes.kra_assignment_routes import kra_assignment_bp
 from routes.goal_routes import goal_bp
 from routes.ai_routes import ai_bp
+from routes.employee_tree_routes import employee_tree_bp
 
 from routes.overall_kra_allocation_routes import overall_kra_bp
 
@@ -91,6 +92,7 @@ def create_app(config_name=None):
     app.register_blueprint(overall_kra_bp, url_prefix='/api')
     app.register_blueprint(admin_bp, url_prefix='/admin')
     app.register_blueprint(ai_bp, url_prefix='/api/ai')
+    app.register_blueprint(employee_tree_bp, url_prefix='/api')
     
     
     # Root route - serve frontend or API info

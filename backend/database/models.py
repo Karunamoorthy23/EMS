@@ -970,5 +970,37 @@ class AuditLog(db.Model):
         }
 
 
+class EmployeeHierarchy(db.Model):
+    """Employee hierarchy table - allows same employee under multiple managers"""
+    __tablename__ = 'employee_hierarchy'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False, index=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False, index=True)
+    
+    # System fields
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    manager = db.relationship('Employee', foreign_keys=[manager_id], backref='managed_employees')
+    employee = db.relationship('Employee', foreign_keys=[employee_id], backref='hierarchy_managers')
+    
+    # Index for faster lookups
+    __table_args__ = (
+        db.Index('idx_manager_employee', 'manager_id', 'employee_id'),
+    )
+    
+    def to_dict(self):
+        """Convert hierarchy entry to dictionary"""
+        return {
+            'id': self.id,
+            'manager_id': self.manager_id,
+            'employee_id': self.employee_id,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
 
 
