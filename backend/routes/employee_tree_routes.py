@@ -198,6 +198,18 @@ def get_employee_subtree(employee_id):
 def assign_employee():
     """Assign employee(s) to a manager (allows duplicates)"""
     try:
+        # Check if EmployeeHierarchy table exists
+        try:
+            test_query = EmployeeHierarchy.query.limit(1).all()
+        except Exception as table_error:
+            logger.error(f'EmployeeHierarchy table error: {str(table_error)}')
+            return jsonify({
+                'success': False,
+                'error': 'Employee hierarchy table not found. Please run database migration.',
+                'code': 'TABLE_NOT_FOUND',
+                'details': str(table_error) if request.environ.get('FLASK_ENV') == 'development' else None
+            }), 500
+        
         data = request.get_json()
         manager_id = data.get('manager_id')
         employee_ids = data.get('employee_ids', [])
@@ -263,11 +275,10 @@ def assign_employee():
         # Log action
         user_email = get_jwt_identity()
         log_employee_action(
-            user_email=user_email,
-            action='ASSIGN_HIERARCHY',
-            entity_id=manager_id,
-            entity_name=f"{manager.first_name} {manager.last_name}",
-            new_values={'assigned_employees': employee_ids}
+            action_performed='ASSIGN_HIERARCHY',
+            employee=manager,
+            new_values={'assigned_employees': employee_ids},
+            user_email=user_email
         )
         
         return jsonify({
@@ -279,11 +290,15 @@ def assign_employee():
         
     except Exception as e:
         db.session.rollback()
+        import traceback
+        error_trace = traceback.format_exc()
         logger.error(f'Error assigning employee: {str(e)}')
+        logger.error(f'Traceback: {error_trace}')
         return jsonify({
             'success': False,
             'error': 'Failed to assign employee',
-            'details': str(e)
+            'details': str(e),
+            'traceback': error_trace if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500
 
 
@@ -313,14 +328,14 @@ def unassign_employee():
         
         # Log action
         manager = Employee.query.get(manager_id)
-        user_email = get_jwt_identity()
-        log_employee_action(
-            user_email=user_email,
-            action='UNASSIGN_HIERARCHY',
-            entity_id=manager_id,
-            entity_name=f"{manager.first_name} {manager.last_name}" if manager else 'Unknown',
-            old_values={'unassigned_employees': employee_ids}
-        )
+        if manager:
+            user_email = get_jwt_identity()
+            log_employee_action(
+                action_performed='UNASSIGN_HIERARCHY',
+                employee=manager,
+                old_values={'unassigned_employees': employee_ids},
+                user_email=user_email
+            )
         
         return jsonify({
             'success': True,
