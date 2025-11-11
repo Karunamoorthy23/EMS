@@ -435,11 +435,11 @@ const ProjectDetails = () => {
         </div>
 
         {/* Project Header */}
-        <div className="bg-white border border-slate-200 rounded-lg p-6 mb-2">
-          <div className="flex justify-between items-start">
-            <div className="flex items-center gap-4">
-              <h1 className="text-xl font-semibold text-slate-900">{project.name}</h1>
-              <span className={`px-3 py-1 text-sm font-semibold rounded-full ${getStatusColor(project.status)}`}>
+        <div className="bg-white border border-slate-200 rounded-lg p-3 mb-2">
+          <div className="flex justify-between items-center">
+            <div className="flex items-center gap-3">
+              <h1 className="text-lg font-semibold text-slate-900">{project.name}</h1>
+              <span className={`px-2 py-0.5 text-xs font-semibold rounded-full ${getStatusColor(project.status)}`}>
                 {project.status}
               </span>
             </div>
@@ -448,7 +448,7 @@ const ProjectDetails = () => {
               <button 
                 onClick={handleEditProject}
                 disabled={!hasPermission('project-edit')}
-                className={`${hasPermission('project-edit') ? 'bg-blue-600 hover:bg-blue-700' : 'bg-gray-400 cursor-not-allowed'} px-3 py-2 text-sm text-white rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed`}
+                className={`${hasPermission('project-edit') ? 'bg-blue-600 hover:bg-blue-700' : 'bg-gray-400 cursor-not-allowed'} px-3 py-1.5 text-xs text-white rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed`}
                 title={hasPermission('project-edit') ? "Edit Project" : "Edit Project (No Permission)"}
               >
                 Edit Project

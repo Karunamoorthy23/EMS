@@ -27,6 +27,9 @@ const ProjectGantt = ({ projectId, project }) => {
   const rowHeightsRef = useRef(new Map()) // Track actual row heights for alignment
   const lastGanttDataRef = useRef(null) // Track previous ganttData to detect structural changes
   const lastViewModeRef = useRef(viewMode) // Track previous viewMode to detect changes
+  const colorTimeoutRef = useRef(null) // Track color application timeout
+  const colorApplicationInProgress = useRef(false) // Flag to prevent concurrent color applications
+  const barEventListenersRef = useRef([]) // Track event listeners for cleanup
 
   // Helper to add days to date
   const addDays = (dateStr, days) => {
@@ -103,72 +106,276 @@ const ProjectGantt = ({ projectId, project }) => {
   }
 
   // Change bar colors to golden brown with green progress indicator
-  const applyGoldenBrownColors = () => {
-    if (!svgRef.current) return
+  // Optimized to reduce DOM queries and improve performance
+  const applyGoldenBrownColors = (resetColors = false, tasksArray = null) => {
+    if (!svgRef.current || colorApplicationInProgress.current) return
     
+    // Batch DOM reads and writes for better performance
     const bars = svgRef.current.querySelectorAll('.bar')
-    const barProgresses = svgRef.current.querySelectorAll('.bar-progress')
-    const goldenBrown = '#D4AF37' // Golden brown color for main bar
+    if (bars.length === 0) return
+    
+    const goldenBrown = 'rgb(212, 175, 55)' // Golden brown color for main bar (#D4AF37)
+    const goldenBrownHex = '#D4AF37' // Hex version for attributes
     const goldenBrownDark = '#B8941F' // Darker shade for stroke
-    const green800 = '#166534' // Green-800 for completed portion
+    const greenProgress = 'rgb(22, 101, 52)' // Green for completed portion (#166534)
+    const greenProgressHex = '#166534' // Hex version for attributes
+    
+    // Create maps for faster lookup - by ID, by name, and by index
+    const progressMapById = new Map()
+    const progressMapByName = new Map()
+    if (ganttData.length > 0) {
+      ganttData.forEach(item => {
+        // Get progress value - prefer completion_percentage, then progress
+        let progress = 0
+        if (item.completion_percentage !== undefined && item.completion_percentage !== null) {
+          progress = item.completion_percentage // Already in 0-100 format
+        } else if (item.progress !== undefined && item.progress !== null) {
+          progress = item.progress
+          // If progress is between 0-1, convert to percentage
+          if (progress <= 1) {
+            progress = progress * 100
+          }
+        }
+        
+        // Map by ID for most reliable matching
+        if (item.id) {
+          progressMapById.set(item.id, progress)
+        }
+        // Also map by name as fallback
+        if (item.text) {
+          progressMapByName.set(item.text, progress)
+        }
+      })
+    }
+    
+    // Also create a map from tasks array if provided (for index-based matching)
+    const progressMapByIndex = new Map()
+    if (tasksArray && tasksArray.length > 0) {
+      tasksArray.forEach((task, index) => {
+        // Try to find matching ganttData item by task ID
+        const matchingItem = ganttData.find(item => item.id === task.id)
+        if (matchingItem) {
+          let progress = 0
+          if (matchingItem.completion_percentage !== undefined && matchingItem.completion_percentage !== null) {
+            progress = matchingItem.completion_percentage
+          } else if (matchingItem.progress !== undefined && matchingItem.progress !== null) {
+            progress = matchingItem.progress
+            if (progress <= 1) {
+              progress = progress * 100
+            }
+          }
+          progressMapByIndex.set(index, progress)
+        } else if (task.progress !== undefined) {
+          // Fallback to task's own progress value
+          progressMapByIndex.set(index, task.progress > 1 ? task.progress : task.progress * 100)
+        }
+      })
+    }
+    
+    // Batch DOM updates using DocumentFragment for better performance
+    const updates = []
     
     // Apply colors to all bars (works for both detailed and high-level view)
     bars.forEach(bar => {
-      if (bar) {
+      if (!bar) return
+      
+      // Reset to default golden brown color (rgb(212, 175, 55))
+      updates.push(() => {
         bar.style.fill = goldenBrown
         bar.style.stroke = goldenBrownDark
-        bar.setAttribute('fill', goldenBrown)
+        bar.setAttribute('fill', goldenBrownHex)
         bar.setAttribute('stroke', goldenBrownDark)
-        
-        // For each bar, ensure its progress bar exists and is colored
-        const barWrapper = bar.closest('.bar-wrapper') || bar.parentElement
-        if (barWrapper) {
-          // Try multiple selectors to find progress bar
-          let barProgress = barWrapper.querySelector('.bar-progress') ||
-                          barWrapper.querySelector('rect.bar-progress') ||
-                          barWrapper.querySelector('rect[class*="progress"]') ||
-                          barWrapper.querySelector('.progress')
-          
-          // If still not found, look for any rect that's not the main bar
-          if (!barProgress) {
-            const allRects = barWrapper.querySelectorAll('rect')
-            allRects.forEach(rect => {
-              if (rect !== bar && rect.getAttribute('class') !== 'bar') {
-                // This might be the progress bar
-                const rectX = parseFloat(rect.getAttribute('x') || 0)
-                const barX = parseFloat(bar.getAttribute('x') || 0)
-                if (Math.abs(rectX - barX) < 1) {
-                  barProgress = rect
-                }
-              }
-            })
-          }
-          
-          if (barProgress && barProgress !== bar) {
-            barProgress.style.fill = green800
-            barProgress.setAttribute('fill', green800)
-            barProgress.style.display = ''
-            barProgress.setAttribute('display', '')
-            barProgress.style.visibility = 'visible'
-            barProgress.setAttribute('visibility', 'visible')
-            barProgress.style.opacity = '1'
-            barProgress.setAttribute('opacity', '1')
+        // Force override any inline styles that might have been set by frappe-gantt
+        bar.style.setProperty('fill', goldenBrown, 'important')
+        if (resetColors) {
+          bar.removeAttribute('data-custom-color')
+          bar.classList.remove('custom-colored')
+        }
+      })
+      
+      // Find progress bar more efficiently
+      const barWrapper = bar.closest('.bar-wrapper') || bar.parentElement
+      if (!barWrapper) return
+      
+      // Get progress value using multiple matching strategies
+      let progressValue = 0
+      const barIndex = Array.from(bars).indexOf(bar)
+      
+      // Strategy 1: Try to match by bar index (if tasksArray provided)
+      if (tasksArray && barIndex >= 0 && barIndex < tasksArray.length) {
+        if (progressMapByIndex.has(barIndex)) {
+          progressValue = progressMapByIndex.get(barIndex)
+        } else {
+          // Fallback: get from task itself
+          const task = tasksArray[barIndex]
+          if (task && task.progress !== undefined) {
+            progressValue = task.progress > 1 ? task.progress : task.progress * 100
           }
         }
       }
+      
+      // Strategy 2: Try to match by task ID from bar data attribute or wrapper
+      if (progressValue === 0) {
+        const barId = barWrapper.getAttribute('data-task-id') || 
+                     bar.getAttribute('data-id') ||
+                     barWrapper.querySelector('[data-task-id]')?.getAttribute('data-task-id')
+        if (barId && progressMapById.has(barId)) {
+          progressValue = progressMapById.get(barId)
+        }
+      }
+      
+      // Strategy 3: Try to match by label text (name)
+      if (progressValue === 0) {
+        const label = barWrapper.querySelector('.bar-label')
+        if (label) {
+          const labelText = label.textContent?.trim() || ''
+          // Try exact match first
+          if (progressMapByName.has(labelText)) {
+            progressValue = progressMapByName.get(labelText)
+          } else {
+            // Fallback to partial match
+            for (const [text, progress] of progressMapByName.entries()) {
+              if (labelText.includes(text) || text.includes(labelText)) {
+                progressValue = progress
+                break
+              }
+            }
+          }
+        }
+      }
+      
+      // Convert progress to decimal if it's a percentage
+      if (progressValue > 1) {
+        progressValue = progressValue / 100
+      }
+      
+      // Try to find progress bar with minimal queries
+      let barProgress = barWrapper.querySelector('.bar-progress')
+      if (!barProgress) {
+        // Fallback: look for rect with similar x position (frappe-gantt might use different class)
+        const barX = parseFloat(bar.getAttribute('x') || 0)
+        const allRects = barWrapper.querySelectorAll('rect')
+        for (let i = 0; i < allRects.length; i++) {
+          const rect = allRects[i]
+          if (rect !== bar && rect.getAttribute('class') !== 'bar') {
+            const rectX = parseFloat(rect.getAttribute('x') || 0)
+            // Check if this rect is at the same position as the bar (likely a progress bar)
+            if (Math.abs(rectX - barX) < 1) {
+              barProgress = rect
+              break
+            }
+          }
+        }
+      }
+      
+      // If still no progress bar found and we have progress, create one
+      if (!barProgress && progressValue > 0) {
+        try {
+          const barRect = bar.getBBox()
+          const barX = parseFloat(bar.getAttribute('x') || barRect.x)
+          const barY = parseFloat(bar.getAttribute('y') || barRect.y)
+          const barWidth = parseFloat(bar.getAttribute('width') || barRect.width)
+          const barHeight = parseFloat(bar.getAttribute('height') || barRect.height)
+          
+          // Calculate progress width
+          const progressWidth = Math.max(0, Math.min(barWidth, barWidth * progressValue))
+          
+          // Create progress bar element
+          barProgress = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+          barProgress.setAttribute('class', 'bar-progress')
+          barProgress.setAttribute('x', barX.toString())
+          barProgress.setAttribute('y', barY.toString())
+          barProgress.setAttribute('width', progressWidth.toString())
+          barProgress.setAttribute('height', barHeight.toString())
+          barProgress.setAttribute('rx', '3') // Match bar corner radius
+          barProgress.setAttribute('ry', '3')
+          barProgress.setAttribute('fill', greenProgressHex)
+          barProgress.style.fill = greenProgress
+          barProgress.style.setProperty('fill', greenProgress, 'important')
+          barProgress.style.pointerEvents = 'none'
+          
+          // Insert before the bar so it appears behind it
+          if (bar.parentNode) {
+            bar.parentNode.insertBefore(barProgress, bar)
+          } else if (barWrapper) {
+            barWrapper.insertBefore(barProgress, barWrapper.firstChild)
+          }
+        } catch (e) {
+          console.warn('Could not create progress bar:', e)
+        }
+      }
+      
+      if (barProgress && barProgress !== bar) {
+        
+        // Batch progress bar updates
+        updates.push(() => {
+          try {
+            const barRect = bar.getBBox()
+            const barWidth = barRect.width
+            // progressValue is already in decimal format (0-1), so multiply by barWidth
+            const progressWidth = Math.max(0, Math.min(barWidth, barWidth * progressValue))
+            
+            // Only update if progress is greater than 0
+            if (progressValue > 0 && progressWidth > 0) {
+              barProgress.setAttribute('width', progressWidth.toString())
+              barProgress.setAttribute('x', barRect.x.toString())
+              barProgress.setAttribute('y', barRect.y.toString())
+              barProgress.setAttribute('height', barRect.height.toString())
+              
+              // Ensure progress bar is visible
+              barProgress.style.display = 'block'
+              barProgress.style.visibility = 'visible'
+              barProgress.style.opacity = '1'
+              barProgress.style.pointerEvents = 'none' // Don't interfere with bar interactions
+            } else {
+              // Hide progress bar if no progress
+              barProgress.setAttribute('width', '0')
+              barProgress.style.display = 'none'
+            }
+          } catch (e) {
+            // Fallback if getBBox fails
+            try {
+              const barWidth = parseFloat(bar.getAttribute('width') || '0')
+              if (barWidth > 0 && progressValue > 0) {
+                const progressWidth = Math.max(0, Math.min(barWidth, barWidth * progressValue))
+                const barX = parseFloat(bar.getAttribute('x') || '0')
+                barProgress.setAttribute('width', progressWidth.toString())
+                barProgress.setAttribute('x', barX.toString())
+                barProgress.setAttribute('y', bar.getAttribute('y') || '0')
+                barProgress.setAttribute('height', bar.getAttribute('height') || '20')
+                barProgress.style.display = 'block'
+                barProgress.style.visibility = 'visible'
+              } else {
+                barProgress.setAttribute('width', '0')
+                barProgress.style.display = 'none'
+              }
+            } catch (err) {
+              // Ignore errors
+            }
+          }
+          
+          // Set progress bar color to green (rgb(22, 101, 52))
+          if (progressValue > 0) {
+            barProgress.style.fill = greenProgress
+            barProgress.setAttribute('fill', greenProgressHex)
+            // Force override any inline styles
+            barProgress.style.setProperty('fill', greenProgress, 'important')
+          }
+          
+          if (resetColors) {
+            barProgress.removeAttribute('data-custom-color')
+            barProgress.classList.remove('custom-colored')
+          }
+        })
+      }
     })
     
-    // Also apply to any existing progress bars found directly
-    barProgresses.forEach(barProgress => {
-      if (barProgress) {
-        barProgress.style.fill = green800
-        barProgress.setAttribute('fill', green800)
-        barProgress.style.display = ''
-        barProgress.setAttribute('display', '')
-        barProgress.style.visibility = 'visible'
-        barProgress.setAttribute('visibility', 'visible')
-        barProgress.style.opacity = '1'
-        barProgress.setAttribute('opacity', '1')
+    // Execute all updates in a single batch
+    updates.forEach(update => {
+      try {
+        update()
+      } catch (e) {
+        console.warn('Error applying color update:', e)
       }
     })
   }
@@ -212,77 +419,166 @@ const ProjectGantt = ({ projectId, project }) => {
   }
 
   // Update progress bars in the chart without re-initializing
+  // Optimized to reduce DOM queries and improve performance
   const updateProgressBarsInChart = (ganttDataArray) => {
-    if (!svgRef.current || !ganttInstance.current) return
+    if (!svgRef.current || !ganttInstance.current || colorApplicationInProgress.current) return
 
     try {
       // Get all bar wrappers once (more efficient)
       const barWrappers = svgRef.current.querySelectorAll('.bar-wrapper')
       if (barWrappers.length === 0) return
       
-      // Create a map for faster lookup
+      // Create a map for faster lookup (O(1) instead of O(n) for each lookup)
       const dataMap = new Map()
       ganttDataArray.forEach(item => {
-        if (item.start_date && item.end_date && item.type !== 'project') {
-          dataMap.set(item.text, item.progress || 0)
+        if (item.start_date && item.end_date && item.type !== 'project' && item.text) {
+          // Get progress value - prefer completion_percentage, then progress
+          let progress = 0
+          if (item.completion_percentage !== undefined && item.completion_percentage !== null) {
+            progress = item.completion_percentage / 100 // Convert to decimal
+          } else if (item.progress !== undefined && item.progress !== null) {
+            progress = item.progress
+            // If progress is greater than 1, assume it's a percentage and convert
+            if (progress > 1) {
+              progress = progress / 100
+            }
+          }
+          dataMap.set(item.text, progress) // Store as decimal (0-1)
         }
       })
+      
+      if (dataMap.size === 0) return
+      
+      const greenProgress = 'rgb(22, 101, 52)' // Green for completed portion
+      const greenProgressHex = '#166534' // Hex version
+      
+      // Batch DOM updates
+      const updates = []
       
       // Update progress bars
       barWrappers.forEach(barWrapper => {
         const bar = barWrapper.querySelector('.bar')
-        const barProgress = barWrapper.querySelector('.bar-progress')
+        if (!bar) return
         
-        if (!bar || !barProgress) return
+        let barProgress = barWrapper.querySelector('.bar-progress')
         
         // Get task name from label
         const label = barWrapper.querySelector('.bar-label')
         const labelText = label?.textContent?.trim() || ''
         
-        // Find matching item
-        let progress = null
-        for (const [text, prog] of dataMap.entries()) {
-          if (labelText === text || labelText.includes(text) || text.includes(labelText)) {
-            progress = prog
-            break
+        if (!labelText) return
+        
+        // Find matching item (try exact match first, then partial)
+        let progress = 0
+        if (dataMap.has(labelText)) {
+          progress = dataMap.get(labelText)
+        } else {
+          // Fallback to partial match (only if exact match fails)
+          for (const [text, prog] of dataMap.entries()) {
+            if (labelText.includes(text) || text.includes(labelText)) {
+              progress = prog
+              break
+            }
           }
         }
         
-        if (progress === null || progress === undefined) return
-        
-        try {
-          // Get bar dimensions
-          const barRect = bar.getBBox()
-          const barWidth = barRect.width
-          const progressWidth = Math.max(0, Math.min(barWidth, barWidth * progress))
-          
-          // Update progress bar attributes
-          barProgress.setAttribute('width', progressWidth.toString())
-          barProgress.setAttribute('fill', '#166534') // Green-800
-          barProgress.setAttribute('x', barRect.x.toString())
-          barProgress.setAttribute('y', barRect.y.toString())
-          barProgress.setAttribute('height', barRect.height.toString())
-          barProgress.style.display = ''
-          barProgress.style.visibility = 'visible'
-          barProgress.style.opacity = '1'
-        } catch (e) {
-          // Fallback: use attributes if getBBox fails
+        // Create progress bar if it doesn't exist and we have progress
+        if (!barProgress && progress > 0) {
           try {
-            const barWidth = parseFloat(bar.getAttribute('width') || '0')
-            if (barWidth > 0) {
-              const progressWidth = Math.max(0, Math.min(barWidth, barWidth * progress))
-              const barX = parseFloat(bar.getAttribute('x') || '0')
-              barProgress.setAttribute('width', progressWidth.toString())
-              barProgress.setAttribute('fill', '#166534')
-              barProgress.setAttribute('x', barX.toString())
-              barProgress.setAttribute('y', bar.getAttribute('y') || '0')
-              barProgress.setAttribute('height', bar.getAttribute('height') || '20')
-              barProgress.style.display = ''
-              barProgress.style.visibility = 'visible'
+            const barRect = bar.getBBox()
+            const barX = parseFloat(bar.getAttribute('x') || barRect.x)
+            const barY = parseFloat(bar.getAttribute('y') || barRect.y)
+            const barWidth = parseFloat(bar.getAttribute('width') || barRect.width)
+            const barHeight = parseFloat(bar.getAttribute('height') || barRect.height)
+            const progressWidth = Math.max(0, Math.min(barWidth, barWidth * progress))
+            
+            barProgress = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+            barProgress.setAttribute('class', 'bar-progress')
+            barProgress.setAttribute('x', barX.toString())
+            barProgress.setAttribute('y', barY.toString())
+            barProgress.setAttribute('width', progressWidth.toString())
+            barProgress.setAttribute('height', barHeight.toString())
+            barProgress.setAttribute('rx', '3')
+            barProgress.setAttribute('ry', '3')
+            barProgress.setAttribute('fill', greenProgressHex)
+            barProgress.style.fill = greenProgress
+            barProgress.style.setProperty('fill', greenProgress, 'important')
+            barProgress.style.pointerEvents = 'none'
+            
+            if (bar.parentNode) {
+              bar.parentNode.insertBefore(barProgress, bar)
+            } else if (barWrapper) {
+              barWrapper.insertBefore(barProgress, barWrapper.firstChild)
             }
-          } catch (err) {
-            console.warn('Could not update progress bar:', err)
+          } catch (e) {
+            console.warn('Could not create progress bar:', e)
+            return
           }
+        }
+        
+        if (!barProgress) return
+        
+        // Batch the update
+        updates.push(() => {
+          try {
+            // Get bar dimensions
+            const barRect = bar.getBBox()
+            const barWidth = barRect.width
+            // progress is in decimal format (0-1)
+            const progressWidth = Math.max(0, Math.min(barWidth, barWidth * progress))
+            
+            // Only update if progress is greater than 0
+            if (progress > 0 && progressWidth > 0) {
+              // Update progress bar attributes with green color
+              barProgress.setAttribute('width', progressWidth.toString())
+              barProgress.setAttribute('fill', greenProgressHex)
+              barProgress.setAttribute('x', barRect.x.toString())
+              barProgress.setAttribute('y', barRect.y.toString())
+              barProgress.setAttribute('height', barRect.height.toString())
+              barProgress.style.fill = greenProgress
+              barProgress.style.setProperty('fill', greenProgress, 'important')
+              barProgress.style.display = 'block'
+              barProgress.style.visibility = 'visible'
+              barProgress.style.opacity = '1'
+              barProgress.style.pointerEvents = 'none'
+            } else {
+              // Hide progress bar if no progress
+              barProgress.setAttribute('width', '0')
+              barProgress.style.display = 'none'
+            }
+          } catch (e) {
+            // Fallback: use attributes if getBBox fails
+            try {
+              const barWidth = parseFloat(bar.getAttribute('width') || '0')
+              if (barWidth > 0 && progress > 0) {
+                const progressWidth = Math.max(0, Math.min(barWidth, barWidth * progress))
+                const barX = parseFloat(bar.getAttribute('x') || '0')
+                barProgress.setAttribute('width', progressWidth.toString())
+                barProgress.setAttribute('fill', greenProgressHex)
+                barProgress.setAttribute('x', barX.toString())
+                barProgress.setAttribute('y', bar.getAttribute('y') || '0')
+                barProgress.setAttribute('height', bar.getAttribute('height') || '20')
+                barProgress.style.fill = greenProgress
+                barProgress.style.setProperty('fill', greenProgress, 'important')
+                barProgress.style.display = 'block'
+                barProgress.style.visibility = 'visible'
+              } else {
+                barProgress.setAttribute('width', '0')
+                barProgress.style.display = 'none'
+              }
+            } catch (err) {
+              // Silently ignore errors to prevent console spam
+            }
+          }
+        })
+      })
+      
+      // Execute all updates in a batch
+      updates.forEach(update => {
+        try {
+          update()
+        } catch (e) {
+          // Silently ignore errors
         }
       })
     } catch (e) {
@@ -687,7 +983,7 @@ const ProjectGantt = ({ projectId, project }) => {
   }
 
   // 🔹 Initialize Gantt Chart after data load
-  const initialize = async () => {
+  const initialize = async (shouldResetColors = false) => {
     if (!svgRef.current) {
       console.log('⚠️ SVG ref not ready, skipping initialization')
       return
@@ -722,6 +1018,16 @@ const ProjectGantt = ({ projectId, project }) => {
       }
       ganttInstance.current = null
     }
+    
+    // Clean up previous event listeners
+    barEventListenersRef.current.forEach(({ element, event, handler }) => {
+      try {
+        element.removeEventListener(event, handler)
+      } catch (e) {
+        // Ignore errors during cleanup
+      }
+    })
+    barEventListenersRef.current = []
 
     // Clear SVG after a small delay to ensure frappe-gantt has finished
     // This prevents the "Cannot read properties of undefined" error
@@ -747,25 +1053,29 @@ const ProjectGantt = ({ projectId, project }) => {
       filteredGanttData = filteredGanttData.filter(i => i.type === 'milestone')
     }
     const tasks = filteredGanttData
-      .map(i => ({
-        id: i.id,
-        name: i.text,
-        start: i.start_date,
-        end: i.end_date,
-        progress: i.progress || 0, // Ensure progress is always set (0-1 range)
-        dependencies: Array.isArray(i.depends_on) ? i.depends_on.join(',') : ''
-      }))
+      .map(i => {
+        // Convert progress from percentage (0-100) to decimal (0-1) if needed
+        let progress = i.progress || 0
+        // If progress is greater than 1, assume it's a percentage and convert
+        if (progress > 1) {
+          progress = progress / 100
+        }
+        // Also handle completion_percentage if it exists
+        if (i.completion_percentage !== undefined && i.completion_percentage !== null) {
+          progress = i.completion_percentage / 100
+        }
+        
+        return {
+          id: i.id,
+          name: i.text,
+          start: i.start_date,
+          end: i.end_date,
+          progress: Math.max(0, Math.min(1, progress)), // Ensure progress is between 0 and 1
+          dependencies: Array.isArray(i.depends_on) ? i.depends_on.join(',') : ''
+        }
+      })
       .filter(task => task.id !== pidKey)
       .sort((a, b) => (a.id === pidKey ? -1 : b.id === pidKey ? 1 : 0))
-      .map(task => {
-        // Ensure all tasks have valid progress values (important for high-level view)
-        if (task.progress === undefined || task.progress === null) {
-          task.progress = 0
-        }
-        // Ensure progress is between 0 and 1
-        task.progress = Math.max(0, Math.min(1, task.progress))
-        return task
-      })
 
     console.log('📊 Creating Gantt chart with', tasks.length, 'tasks')
     if (tasks.length === 0) {
@@ -820,38 +1130,75 @@ const ProjectGantt = ({ projectId, project }) => {
       }
     }
 
-    // Apply colors using requestAnimationFrame for better timing
-    const applyColorsWithRAF = () => {
-      requestAnimationFrame(() => {
-        applyGoldenBrownColors()
-        // Also apply after a short delay as fallback
-        setTimeout(applyGoldenBrownColors, 50)
-      })
+    // Apply colors and progress bars immediately after chart creation
+    // This ensures initial colors are set correctly (golden brown bars with green progress)
+    const applyColorsAndProgress = () => {
+      if (!colorApplicationInProgress.current) {
+        colorApplicationInProgress.current = true
+        // First update progress bars to ensure they exist
+        updateProgressBarsInChart(ganttData)
+        // Then apply colors (which will also create progress bars if needed)
+        // Pass tasks array for better matching
+        requestAnimationFrame(() => {
+          applyGoldenBrownColors(shouldResetColors, tasks)
+          // Update progress bars again after colors are applied
+          setTimeout(() => {
+            updateProgressBarsInChart(ganttData)
+            colorApplicationInProgress.current = false
+          }, 50)
+        })
+      }
     }
     
-    // Apply colors after a short delay to ensure SVG is rendered
-    // Multiple timeouts ensure it works even when view mode changes
-    setTimeout(applyColorsWithRAF, 100)
-    setTimeout(applyColorsWithRAF, 300)
-    setTimeout(applyColorsWithRAF, 500) // Extra delay for view mode changes
-    setTimeout(applyColorsWithRAF, 800) // Additional delay for high-level view
-    setTimeout(applyColorsWithRAF, 1200) // Final fallback
+    // Apply after a delay to ensure SVG is fully rendered by frappe-gantt
+    // Frappe-gantt needs time to create all the DOM elements
+    if (colorTimeoutRef.current) {
+      clearTimeout(colorTimeoutRef.current)
+    }
+    colorTimeoutRef.current = setTimeout(() => {
+      applyColorsAndProgress()
+    }, 300) // Delay to ensure SVG is fully rendered
+    
+    // Also apply after a longer delay as a fallback
+    setTimeout(() => {
+      if (!colorApplicationInProgress.current) {
+        applyColorsAndProgress()
+      }
+    }, 600) // Additional fallback delay
 
-    // Add event listeners for highlighting
+    // Add event listeners for highlighting (with proper cleanup tracking)
     if (svgRef.current) {
       const bars = svgRef.current.querySelectorAll('.bar')
       bars.forEach((bar, index) => {
-        bar.addEventListener('mouseenter', () => {
-          setHoveredRow(tasks[index]?.id)
-          // Add hover effect
-          bar.style.fill = '#E5C158' // Lighter golden brown on hover
-        })
-        bar.addEventListener('mouseleave', () => {
+        const taskId = tasks[index]?.id
+        
+        // Mouse enter handler
+        const handleMouseEnter = () => {
+          setHoveredRow(taskId)
+          bar.style.fill = 'rgb(229, 193, 88)' // Lighter golden brown on hover (#E5C158)
+        }
+        
+        // Mouse leave handler
+        const handleMouseLeave = () => {
           setHoveredRow(null)
-          // Restore original color
-          bar.style.fill = '#D4AF37'
-        })
-        bar.addEventListener('click', () => setSelectedRow(tasks[index]?.id))
+          bar.style.fill = 'rgb(212, 175, 55)' // Restore original golden brown color
+        }
+        
+        // Click handler
+        const handleClick = () => {
+          setSelectedRow(taskId)
+        }
+        
+        // Add listeners and track them for cleanup
+        bar.addEventListener('mouseenter', handleMouseEnter)
+        bar.addEventListener('mouseleave', handleMouseLeave)
+        bar.addEventListener('click', handleClick)
+        
+        barEventListenersRef.current.push(
+          { element: bar, event: 'mouseenter', handler: handleMouseEnter },
+          { element: bar, event: 'mouseleave', handler: handleMouseLeave },
+          { element: bar, event: 'click', handler: handleClick }
+        )
       })
     }
 
@@ -1244,7 +1591,7 @@ const ProjectGantt = ({ projectId, project }) => {
         if (!isCompletionOnlyUpdate || viewModeChanged || !ganttInstance.current) {
           // Add a small delay to ensure DOM is fully ready
           const timer = setTimeout(() => {
-            initialize()
+            initialize(viewModeChanged) // Pass flag to reset colors if view mode changed
           }, 150)
           return () => clearTimeout(timer)
         }
@@ -1261,7 +1608,7 @@ const ProjectGantt = ({ projectId, project }) => {
       const timer = setTimeout(() => {
         if (!isUpdatingFromChart.current) {
           console.log('🔄 Force initializing Gantt chart on aiPlan load')
-          initialize()
+          initialize(false) // Don't reset colors on initial load
         }
       }, 200)
       return () => clearTimeout(timer)
@@ -1269,106 +1616,62 @@ const ProjectGantt = ({ projectId, project }) => {
   }, [aiPlan])
 
   // Reapply golden brown colors with green progress when chart is updated
+  // Optimized to prevent excessive calls and performance issues
   useEffect(() => {
     if (ganttInstance.current && svgRef.current && ganttData.length > 0) {
-      const applyColors = () => {
-        if (!svgRef.current) return
-        
-        const bars = svgRef.current.querySelectorAll('.bar')
-        const barProgresses = svgRef.current.querySelectorAll('.bar-progress')
-        const goldenBrown = '#D4AF37'
-        const goldenBrownDark = '#B8941F'
-        const green800 = '#166534' // Green-800 for completed portion
-        
-        // Apply colors to all bars (works for both detailed and high-level view)
-        bars.forEach(bar => {
-          if (bar) {
-            bar.style.fill = goldenBrown
-            bar.style.stroke = goldenBrownDark
-            bar.setAttribute('fill', goldenBrown)
-            bar.setAttribute('stroke', goldenBrownDark)
-            
-            // For each bar, find and color its progress bar
-            const barWrapper = bar.closest('.bar-wrapper') || bar.parentElement
-            if (barWrapper) {
-              let barProgress = barWrapper.querySelector('.bar-progress')
-              // Try alternative selectors
-              if (!barProgress) {
-                barProgress = barWrapper.querySelector('rect[class*="progress"]') ||
-                            barWrapper.querySelector('.progress') ||
-                            barWrapper.querySelector('rect[fill]')
-              }
-              
-              if (barProgress && barProgress !== bar) {
-                barProgress.style.fill = green800
-                barProgress.setAttribute('fill', green800)
-                barProgress.style.display = ''
-                barProgress.setAttribute('display', '')
-                barProgress.style.visibility = 'visible'
-                barProgress.setAttribute('visibility', 'visible')
-                barProgress.style.opacity = '1'
-                barProgress.setAttribute('opacity', '1')
-              }
-            }
-          }
-        })
-        
-        // Progress bars show completed portion in green-800
-        // This is important for high-level view where only milestones are shown
-        barProgresses.forEach(barProgress => {
-          if (barProgress) {
-            barProgress.style.fill = green800
-            barProgress.setAttribute('fill', green800)
-            barProgress.style.display = ''
-            barProgress.setAttribute('display', '')
-            barProgress.style.visibility = 'visible'
-            barProgress.setAttribute('visibility', 'visible')
-            barProgress.style.opacity = '1'
-            barProgress.setAttribute('opacity', '1')
-          }
-        })
+      // Check if view mode changed to reset colors
+      const viewModeChanged = lastViewModeRef.current !== viewMode
+      const shouldResetColors = viewModeChanged
+      
+      // Clear any pending color application
+      if (colorTimeoutRef.current) {
+        clearTimeout(colorTimeoutRef.current)
       }
       
-      // Use requestAnimationFrame for better timing
-      const applyWithRAF = () => {
-        requestAnimationFrame(() => {
-          applyColors()
-          setTimeout(applyColors, 50)
-        })
-      }
-      
-      // Apply colors after chart initialization/update
-      // Multiple timeouts ensure colors are applied even if rendering is delayed
-      const timer1 = setTimeout(applyWithRAF, 150)
-      const timer2 = setTimeout(applyWithRAF, 400)
-      const timer3 = setTimeout(applyWithRAF, 600)
-      const timer4 = setTimeout(applyWithRAF, 800) // Extra delay for view mode changes
-      const timer5 = setTimeout(applyWithRAF, 1200) // Additional fallback for high-level view
-      
-      // Also use MutationObserver to watch for DOM changes
-      const observer = new MutationObserver(() => {
-        applyWithRAF()
-      })
-      
-      if (svgRef.current) {
-        observer.observe(svgRef.current, {
-          childList: true,
-          subtree: true,
-          attributes: true,
-          attributeFilter: ['class', 'fill', 'style']
-        })
-      }
+      // Debounce color application to prevent excessive calls
+      // Only apply once after a short delay
+      colorTimeoutRef.current = setTimeout(() => {
+        if (!colorApplicationInProgress.current) {
+          colorApplicationInProgress.current = true
+          // First update progress bars
+          updateProgressBarsInChart(ganttData)
+          requestAnimationFrame(() => {
+            applyGoldenBrownColors(shouldResetColors)
+            // Update progress bars again after colors are applied
+            setTimeout(() => {
+              updateProgressBarsInChart(ganttData)
+              colorApplicationInProgress.current = false
+            }, 50)
+          })
+        }
+      }, 150)
       
       return () => {
-        clearTimeout(timer1)
-        clearTimeout(timer2)
-        clearTimeout(timer3)
-        clearTimeout(timer4)
-        clearTimeout(timer5)
-        observer.disconnect()
+        if (colorTimeoutRef.current) {
+          clearTimeout(colorTimeoutRef.current)
+        }
       }
     }
   }, [ganttData, viewMode, aiPlan])
+  
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      // Clean up all timeouts
+      if (colorTimeoutRef.current) {
+        clearTimeout(colorTimeoutRef.current)
+      }
+      // Clean up all event listeners
+      barEventListenersRef.current.forEach(({ element, event, handler }) => {
+        try {
+          element.removeEventListener(event, handler)
+        } catch (e) {
+          // Ignore errors during cleanup
+        }
+      })
+      barEventListenersRef.current = []
+    }
+  }, [])
 
   // Sync chart height with table height for perfect alignment
   useEffect(() => {
@@ -1428,55 +1731,10 @@ const ProjectGantt = ({ projectId, project }) => {
             </button>
           )}
           {buttonMode === 'regenerate_save' && (
-            <>
-              <button onClick={handleRegenerate} disabled={aiGenerating}
-                className="px-3 py-1 text-xs bg-yellow-600 text-white rounded disabled:opacity-50">
-                {aiGenerating ? 'Regenerating…' : 'Regenerate'}
-              </button>
-              <button onClick={handleSave} disabled={aiGenerating}
-                className="px-3 py-1 text-xs bg-blue-600 text-white rounded disabled:opacity-50">
-                {aiGenerating ? 'Saving…' : 'Save Plan'}
-              </button>
-            </>
-          )}
-          {buttonMode === 'locked' && !isEditMode && (
-            <button onClick={handleEditMode}
-              className="px-3 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors flex items-center gap-1">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
-              </svg>
-              Edit
+            <button onClick={handleRegenerate} disabled={aiGenerating}
+              className="px-3 py-1 text-xs bg-yellow-600 text-white rounded disabled:opacity-50">
+              {aiGenerating ? 'Regenerating…' : 'Regenerate'}
             </button>
-          )}
-          {isEditMode && (
-            <>
-              <button onClick={handleSave} disabled={isSaving}
-                className="px-3 py-1 text-xs bg-green-600 text-white rounded hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1">
-                {isSaving ? (
-                  <>
-                    <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    Saving...
-                  </>
-                ) : (
-                  <>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
-                    </svg>
-                    Save
-                  </>
-                )}
-              </button>
-              <button onClick={handleCancelEdit} disabled={isSaving}
-                className="px-3 py-1 text-xs bg-gray-500 text-white rounded hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
-                </svg>
-                Cancel
-              </button>
-            </>
           )}
         </div>
       </div>
@@ -1504,33 +1762,53 @@ const ProjectGantt = ({ projectId, project }) => {
               : 0
 
             return (
-              <div>
+              <div className="relative">
                 <div className="relative h-4 bg-gray-200 rounded mb-1">
                   {/* Progress bar showing project completion */}
                   <div
-                    className="absolute inset-0 bg-green-500 rounded transition-all duration-300 flex items-center justify-center"
+                    className="absolute inset-0 bg-green-500 rounded transition-all duration-300"
                     style={{ width: `${projectCompletion}%` }}
                   >
-                    <span className="text-xs font-medium text-white">
+                    {/* Show percentage inside bar only if there's enough space (>= 15%) */}
+                    {projectCompletion >= 15 && (
+                      <span className="absolute inset-0 flex items-center justify-center text-xs font-medium text-white">
+                        {Math.round(projectCompletion)}%
+                      </span>
+                    )}
+                  </div>
+                  {/* Show percentage outside bar if progress is too low */}
+                  {projectCompletion < 15 && projectCompletion > 0 && (
+                    <span 
+                      className="absolute text-xs font-medium text-slate-700"
+                      style={{ 
+                        left: `${Math.max(projectCompletion + 2, 2)}%`,
+                        top: '50%',
+                        transform: 'translateY(-50%)'
+                      }}
+                    >
                       {Math.round(projectCompletion)}%
                     </span>
-                  </div>
+                  )}
+                  {/* Show 0% on the left if progress is 0 */}
+                  {projectCompletion === 0 && (
+                    <span 
+                      className="absolute text-xs font-medium text-slate-700 px-1"
+                      style={{ 
+                        left: '2px',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        backgroundColor: 'rgba(255, 255, 255, 0.8)',
+                        borderRadius: '2px'
+                      }}
+                    >
+                      0%
+                    </span>
+                  )}
                   {/* Today indicator line */}
                   <div
                     className="absolute top-0 bottom-0 w-0.5 bg-red-500 z-10"
                     style={{ left: `${todayPosition}%` }}
                   ></div>
-                </div>
-                {/* Today label */}
-                <div
-                  className="absolute text-xs text-red-600 font-medium"
-                  style={{
-                    left: `${todayPosition}%`,
-                    transform: 'translateX(-50%)',
-                    top: '-1.5rem'
-                  }}
-                >
-                  Today
                 </div>
                 {/* Start and end dates */}
                 <div className="flex justify-between text-xs text-slate-500">
@@ -1595,6 +1873,19 @@ const ProjectGantt = ({ projectId, project }) => {
         </div>
 
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 overflow-hidden">
+          <style>{`
+            /* Ensure initial Gantt chart colors are golden brown with green progress */
+            svg .bar {
+              fill: rgb(212, 175, 55) !important;
+              stroke: #B8941F !important;
+            }
+            svg .bar-progress {
+              fill: rgb(22, 101, 52) !important;
+            }
+            svg rect.bar {
+              fill: rgb(212, 175, 55) !important;
+            }
+          `}</style>
           <div
             ref={chartRef}
             className="h-full overflow-auto scroll-smooth"
