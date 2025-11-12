@@ -1763,7 +1763,7 @@ const EmployeeTree = () => {
                               height: 0;
                             }
                           `}</style>
-                          <div className="p-2 space-y-2">
+                          <div className="px-2 pt-2 pb-8 space-y-2">
                             {column.map((item, rowIndex) => {
                               const node = item.node
                               const isCollapsed = collapsedNodes.has(node.id)
