@@ -2,13 +2,13 @@
 Employee Tree management routes
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 from collections import defaultdict
 
 from database.models import db, Employee, EmployeeHierarchy
 from middlewares.permission_middleware import require_permission
-from utils.audit_utils import log_employee_action
+from utils.audit_utils import log_employee_tree_action
 
 logger = logging.getLogger(__name__)
 employee_tree_bp = Blueprint('employee_tree', __name__)
@@ -272,12 +272,15 @@ def assign_employee():
         
         db.session.commit()
         
-        # Log action
-        user_email = get_jwt_identity()
-        log_employee_action(
+        # Log action - get user name and email from JWT claims
+        claims = get_jwt()
+        user_email = claims.get('email') or get_jwt_identity()
+        user_name = claims.get('name')
+        log_employee_tree_action(
             action_performed='ASSIGN_HIERARCHY',
             employee=manager,
             new_values={'assigned_employees': employee_ids},
+            user_name=user_name,
             user_email=user_email
         )
         
@@ -326,14 +329,17 @@ def unassign_employee():
         
         db.session.commit()
         
-        # Log action
+        # Log action - get user name and email from JWT claims
         manager = Employee.query.get(manager_id)
         if manager:
-            user_email = get_jwt_identity()
-            log_employee_action(
+            claims = get_jwt()
+            user_email = claims.get('email') or get_jwt_identity()
+            user_name = claims.get('name')
+            log_employee_tree_action(
                 action_performed='UNASSIGN_HIERARCHY',
                 employee=manager,
                 old_values={'unassigned_employees': employee_ids},
+                user_name=user_name,
                 user_email=user_email
             )
         

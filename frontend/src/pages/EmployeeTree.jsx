@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import Header from '../components/Header.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
@@ -105,7 +105,7 @@ const EmployeeNode = ({ node, x, y, isCollapsed, onToggle, onAddClick, canEdit, 
               width={40}
               height={20}
               rx={10}
-              fill="#3b82f6"
+              fill="#15803d"
               className="select-none"
             />
             <text
@@ -168,8 +168,8 @@ const EmployeeNode = ({ node, x, y, isCollapsed, onToggle, onAddClick, canEdit, 
             cx={NODE_WIDTH - 20}
             cy={NODE_HEIGHT - 20}
             r={15}
-            fill="#3b82f6"
-            className="hover:fill-blue-600 transition-colors"
+            fill="#15803d"
+            className="hover:fill-green-700 transition-colors"
           />
           <text
             x={NODE_WIDTH - 20}
@@ -216,13 +216,21 @@ const EmployeeTree = () => {
   const [showAssignModal, setShowAssignModal] = useState(false)
   const [assigningManager, setAssigningManager] = useState(null)
   const [allEmployees, setAllEmployees] = useState([])
-  const [searchTerm, setSearchTerm] = useState('')
+  const [searchTerm, setSearchTerm] = useState('') // For assign modal
+  const [rootEmployeeSearchTerm, setRootEmployeeSearchTerm] = useState('') // For root employee selector
   const [selectedEmployees, setSelectedEmployees] = useState([])
   const [assigning, setAssigning] = useState(false)
+  const [showUnassignModal, setShowUnassignModal] = useState(false)
+  const [unassigningManager, setUnassigningManager] = useState(null)
+  const [selectedEmployeesToUnassign, setSelectedEmployeesToUnassign] = useState([])
+  const [unassigning, setUnassigning] = useState(false)
+  const [unassignSearchTerm, setUnassignSearchTerm] = useState('')
   
   // Column scroll state
   const [columnScrolls, setColumnScrolls] = useState({}) // { columnIndex: scrollPosition }
+  const [horizontalScroll, setHorizontalScroll] = useState(0) // Horizontal scroll position of columns container
   const columnRefs = useRef({}) // Refs for each column container
+  const columnsContainerRef = useRef(null) // Ref for the horizontal scrolling container
   const nodeRefs = useRef({}) // Refs for each node to get actual positions
 
   const apiBaseUrl = getApiBaseUrl()
@@ -396,6 +404,71 @@ const EmployeeTree = () => {
     return null
   }
 
+  // Update tree node with new children (optimistic update)
+  const updateTreeNodeWithChildren = (tree, managerId, newChildren) => {
+    const updateNode = (node) => {
+      if (node.id === managerId) {
+        // Create a new node object with updated children
+        const existingChildren = node.children || []
+        const existingChildIds = new Set(existingChildren.map(c => c.id))
+        
+        // Only add children that don't already exist
+        const childrenToAdd = newChildren.filter(child => !existingChildIds.has(child.id))
+        
+        // Calculate team_size increment: count of new children + their team_size
+        const teamSizeIncrement = childrenToAdd.reduce((sum, child) => {
+          return sum + 1 + (child.team_size || 0)
+        }, 0)
+        
+        return {
+          ...node,
+          children: [...existingChildren, ...childrenToAdd],
+          team_size: (node.team_size || 0) + teamSizeIncrement
+        }
+      }
+      
+      if (node.children && node.children.length > 0) {
+        return {
+          ...node,
+          children: node.children.map(updateNode)
+        }
+      }
+      
+      return node
+    }
+    
+    return tree.map(updateNode)
+  }
+
+  // Create child node from employee data
+  const createChildNode = (employee) => {
+    // Check if this employee already exists in the tree
+    // If so, reuse that node structure (including children) for consistency
+    const existingNode = findEmployeeInTree(treeData, employee.id)
+    
+    if (existingNode) {
+      // Reuse existing node structure but create a new reference
+      // This allows the same employee to appear under multiple managers
+      return {
+        ...existingNode,
+        // Keep the existing children structure if any
+        children: existingNode.children ? [...existingNode.children] : []
+      }
+    }
+    
+    // Create new node if employee doesn't exist in tree
+    return {
+      id: employee.id,
+      name: employee.name,
+      title: employee.title || '',
+      avatar: employee.avatar,
+      email: employee.email,
+      employee_id: employee.employee_id,
+      team_size: 0,
+      children: []
+    }
+  }
+
   // Handle column scroll
   const handleColumnScroll = (columnIndex, direction) => {
     const columnElement = columnRefs.current[columnIndex]
@@ -450,6 +523,21 @@ const EmployeeTree = () => {
     }
   }, [columns.length, columnScrolls])
 
+  // Handle horizontal scroll of columns container
+  useEffect(() => {
+    const container = columnsContainerRef.current
+    if (!container) return
+
+    const handleHorizontalScroll = () => {
+      setHorizontalScroll(container.scrollLeft)
+    }
+
+    container.addEventListener('scroll', handleHorizontalScroll)
+    return () => {
+      container.removeEventListener('scroll', handleHorizontalScroll)
+    }
+  }, [columns.length])
+
   // Handle assign button click
   const handleAddClick = (node) => {
     if (!canEdit) return
@@ -472,30 +560,357 @@ const EmployeeTree = () => {
 
   // Handle select all
   const handleSelectAll = () => {
-    const filtered = filteredEmployees.map(emp => emp.id)
-    const allSelected = filtered.every(id => selectedEmployees.includes(id))
+    // Only select employees that are not already assigned
+    const availableEmployees = filteredEmployees.filter(emp => !emp.isAlreadyAssigned).map(emp => emp.id)
+    const allSelected = availableEmployees.every(id => selectedEmployees.includes(id)) && availableEmployees.length > 0
     
     if (allSelected) {
-      setSelectedEmployees(prev => prev.filter(id => !filtered.includes(id)))
+      setSelectedEmployees(prev => prev.filter(id => !availableEmployees.includes(id)))
     } else {
-      setSelectedEmployees(prev => [...new Set([...prev, ...filtered])])
+      setSelectedEmployees(prev => [...new Set([...prev, ...availableEmployees])])
     }
   }
 
-  // Filter employees (exclude the manager being assigned to)
-  const filteredEmployees = allEmployees.filter(emp => {
-    // Exclude the manager themselves
-    if (assigningManager && emp.id === assigningManager.id) return false
+  // Check if an employee is already assigned to ANY manager in the entire tree
+  const isEmployeeAssignedToAnyManager = (employeeId) => {
+    if (!employeeId) return false
     
-    // Apply search filter
-    if (!searchTerm) return true
-    const search = searchTerm.toLowerCase()
-    return (
-      emp.name.toLowerCase().includes(search) ||
-      emp.email.toLowerCase().includes(search) ||
-      emp.employee_id.toLowerCase().includes(search)
-    )
-  })
+    // Helper function to check if employee is a child of any node in the tree
+    const checkInNodeTree = (node) => {
+      if (!node) return false
+      
+      // Check if this node has the employee as a direct child
+      const existingChildren = node.children || []
+      if (existingChildren.some(child => child.id === employeeId)) {
+        return true
+      }
+      
+      // Recursively check children
+      if (node.children && node.children.length > 0) {
+        for (const child of node.children) {
+          if (checkInNodeTree(child)) {
+            return true
+          }
+        }
+      }
+      
+      return false
+    }
+    
+    // Check in rootEmployee if it exists (for the current view)
+    if (rootEmployee) {
+      if (checkInNodeTree(rootEmployee)) {
+        return true
+      }
+    }
+    
+    // Check in the full tree data
+    for (const root of treeData) {
+      if (checkInNodeTree(root)) {
+        return true
+      }
+    }
+    
+    // Check in columns structure (the actual displayed structure)
+    if (columns && columns.length > 0) {
+      // Check all columns - if employee appears in any column (except column 0 as root),
+      // it means they're assigned to someone
+      for (let colIndex = 1; colIndex < columns.length; colIndex++) {
+        const column = columns[colIndex]
+        for (const item of column) {
+          if (item.node.id === employeeId && item.parentId) {
+            // Employee is in a column with a parent, meaning they're assigned
+            return true
+          }
+        }
+      }
+      
+      // Also check if any manager has this employee as a child
+      for (let colIndex = 0; colIndex < columns.length; colIndex++) {
+        const column = columns[colIndex]
+        for (const item of column) {
+          const existingChildren = item.node.children || []
+          if (existingChildren.some(child => child.id === employeeId)) {
+            return true
+          }
+        }
+      }
+    }
+    
+    return false
+  }
+
+  // Check if an employee is already a direct child of a specific manager (for backward compatibility)
+  const isEmployeeAlreadyAssigned = (managerId, employeeId) => {
+    if (!managerId || !employeeId) return false
+    
+    // Helper function to check if employee is a direct child of manager in a node tree
+    const checkInNodeTree = (node) => {
+      if (!node) return false
+      
+      if (node.id === managerId) {
+        const existingChildren = node.children || []
+        const isAssigned = existingChildren.some(child => child.id === employeeId)
+        return isAssigned
+      }
+      
+      if (node.children && node.children.length > 0) {
+        for (const child of node.children) {
+          const result = checkInNodeTree(child)
+          if (result) return true
+        }
+      }
+      
+      return false
+    }
+    
+    // First check in rootEmployee if it exists (for the current view)
+    if (rootEmployee) {
+      const result = checkInNodeTree(rootEmployee)
+      if (result) return true
+    }
+    
+    // Also check in the full tree data
+    for (const root of treeData) {
+      const result = checkInNodeTree(root)
+      if (result) return true
+    }
+    
+    // Also check in columns structure
+    if (columns && columns.length > 0) {
+      for (let colIndex = 0; colIndex < columns.length; colIndex++) {
+        const column = columns[colIndex]
+        for (const item of column) {
+          if (item.node.id === managerId) {
+            const existingChildren = item.node.children || []
+            if (existingChildren.some(child => child.id === employeeId)) {
+              return true
+            }
+          }
+        }
+      }
+    }
+    
+    return false
+  }
+
+  // Filter employees (show all but mark already assigned as disabled)
+  const filteredEmployees = useMemo(() => {
+    return allEmployees.filter(emp => {
+      // Exclude the manager themselves
+      if (assigningManager && emp.id === assigningManager.id) return false
+      
+      // Apply search filter
+      if (!searchTerm) return true
+      const search = searchTerm.toLowerCase()
+      return (
+        emp.name.toLowerCase().includes(search) ||
+        emp.email.toLowerCase().includes(search) ||
+        emp.employee_id.toLowerCase().includes(search)
+      )
+    }).map(emp => ({
+      ...emp,
+      // Check if employee is assigned to ANY manager in the entire tree
+      isAlreadyAssigned: isEmployeeAssignedToAnyManager(emp.id)
+    }))
+  }, [allEmployees, assigningManager, searchTerm, rootEmployee, treeData, columns])
+
+  // Handle employee toggle for unassign modal
+  const handleUnassignEmployeeToggle = (employeeId) => {
+    setSelectedEmployeesToUnassign(prev => {
+      if (prev.includes(employeeId)) {
+        return prev.filter(id => id !== employeeId)
+      } else {
+        return [...prev, employeeId]
+      }
+    })
+  }
+
+  // Handle select all for unassign modal
+  const handleUnassignSelectAll = () => {
+    if (!unassigningManager || !unassigningManager.children) return
+    
+    const filteredChildren = getFilteredAssignedEmployees()
+    const allSelected = filteredChildren.every(emp => selectedEmployeesToUnassign.includes(emp.id)) && filteredChildren.length > 0
+    
+    if (allSelected) {
+      setSelectedEmployeesToUnassign([])
+    } else {
+      setSelectedEmployeesToUnassign(filteredChildren.map(emp => emp.id))
+    }
+  }
+
+  // Get filtered assigned employees for unassign modal
+  const getFilteredAssignedEmployees = () => {
+    if (!unassigningManager || !unassigningManager.children) return []
+    
+    return unassigningManager.children.filter(child => {
+      if (!unassignSearchTerm) return true
+      const search = unassignSearchTerm.toLowerCase()
+      return (
+        child.name.toLowerCase().includes(search) ||
+        child.email?.toLowerCase().includes(search) ||
+        child.employee_id?.toLowerCase().includes(search) ||
+        child.title?.toLowerCase().includes(search)
+      )
+    })
+  }
+
+  // Get count of employees to be unassigned
+  const getEmployeesToUnassignCount = () => {
+    if (!unassigningManager || !unassigningManager.children) return 0
+    const allChildrenIds = unassigningManager.children.map(child => child.id)
+    const employeesToKeep = selectedEmployeesToUnassign.filter(id => allChildrenIds.includes(id))
+    return allChildrenIds.filter(id => !employeesToKeep.includes(id)).length
+  }
+
+  // Update tree node by removing children (for unassign)
+  const updateTreeNodeByRemovingChildren = (tree, managerId, employeeIdsToRemove) => {
+    const updateNode = (node) => {
+      if (node.id === managerId) {
+        const existingChildren = node.children || []
+        const childrenToKeep = existingChildren.filter(child => !employeeIdsToRemove.includes(child.id))
+        
+        // Calculate team_size decrement: count of removed children + their team_size
+        const removedChildren = existingChildren.filter(child => employeeIdsToRemove.includes(child.id))
+        const teamSizeDecrement = removedChildren.reduce((sum, child) => {
+          return sum + 1 + (child.team_size || 0)
+        }, 0)
+        
+        return {
+          ...node,
+          children: childrenToKeep,
+          team_size: Math.max(0, (node.team_size || 0) - teamSizeDecrement)
+        }
+      }
+      
+      if (node.children && node.children.length > 0) {
+        return {
+          ...node,
+          children: node.children.map(updateNode)
+        }
+      }
+      
+      return node
+    }
+    
+    return tree.map(updateNode)
+  }
+
+  // Handle unassign
+  const handleUnassign = async () => {
+    if (!unassigningManager) return
+
+    try {
+      setUnassigning(true)
+      const token = getCookie(TOKEN)
+      
+      // Get the employees that will be unassigned (all children minus those selected to keep)
+      const allChildrenIds = unassigningManager.children.map(child => child.id)
+      const employeesToKeep = selectedEmployeesToUnassign.filter(id => allChildrenIds.includes(id))
+      const employeesToUnassign = allChildrenIds.filter(id => !employeesToKeep.includes(id))
+      
+      if (employeesToUnassign.length === 0) {
+        // No changes - all employees remain assigned
+        setShowUnassignModal(false)
+        setUnassigningManager(null)
+        setSelectedEmployeesToUnassign([])
+        setUnassignSearchTerm('')
+        setUnassigning(false)
+        return
+      }
+      
+      // Optimistically update the UI before API call
+      const updatedTree = updateTreeNodeByRemovingChildren(treeData, unassigningManager.id, employeesToUnassign)
+      setTreeData(updatedTree)
+      
+      // Update root employee if needed
+      if (rootEmployee) {
+        if (rootEmployee.id === unassigningManager.id) {
+          // Root employee is the manager being updated
+          const existingChildren = rootEmployee.children || []
+          const childrenToKeep = existingChildren.filter(child => !employeesToUnassign.includes(child.id))
+          
+          const removedChildren = existingChildren.filter(child => employeesToUnassign.includes(child.id))
+          const teamSizeDecrement = removedChildren.reduce((sum, child) => {
+            return sum + 1 + (child.team_size || 0)
+          }, 0)
+          
+          setRootEmployee({
+            ...rootEmployee,
+            children: childrenToKeep,
+            team_size: Math.max(0, (rootEmployee.team_size || 0) - teamSizeDecrement)
+          })
+        } else {
+          // Root employee contains the manager somewhere in its subtree
+          const updatedRootNode = findEmployeeInTree(updatedTree, rootEmployee.id)
+          if (updatedRootNode) {
+            setRootEmployee(updatedRootNode)
+          } else {
+            // Update rootEmployee's subtree recursively
+            const updateRootSubtree = (node) => {
+              if (node.id === unassigningManager.id) {
+                const existingChildren = node.children || []
+                const childrenToKeep = existingChildren.filter(child => !employeesToUnassign.includes(child.id))
+                
+                const removedChildren = existingChildren.filter(child => employeesToUnassign.includes(child.id))
+                const teamSizeDecrement = removedChildren.reduce((sum, child) => {
+                  return sum + 1 + (child.team_size || 0)
+                }, 0)
+                
+                return {
+                  ...node,
+                  children: childrenToKeep,
+                  team_size: Math.max(0, (node.team_size || 0) - teamSizeDecrement)
+                }
+              }
+              
+              if (node.children && node.children.length > 0) {
+                return {
+                  ...node,
+                  children: node.children.map(updateRootSubtree)
+                }
+              }
+              
+              return node
+            }
+            
+            setRootEmployee(updateRootSubtree(rootEmployee))
+          }
+        }
+      }
+      
+      // Make API call to persist changes
+      const response = await axios.post(
+        `${apiBaseUrl}/api/employee-tree/unassign`,
+        {
+          manager_id: unassigningManager.id,
+          employee_ids: employeesToUnassign
+        },
+        {
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      )
+
+      if (response.data.success) {
+        // Success - UI already updated optimistically
+        setShowUnassignModal(false)
+        setUnassigningManager(null)
+        setSelectedEmployeesToUnassign([])
+        setUnassignSearchTerm('')
+      } else {
+        // If API call failed, revert the optimistic update
+        fetchTree()
+        alert(response.data.error || 'Failed to unassign employees')
+      }
+    } catch (err) {
+      // On error, revert the optimistic update by fetching fresh data
+      fetchTree()
+      alert(err.response?.data?.error || 'Failed to unassign employees')
+    } finally {
+      setUnassigning(false)
+    }
+  }
 
   // Handle assign
   const handleAssign = async () => {
@@ -504,22 +919,119 @@ const EmployeeTree = () => {
     try {
       setAssigning(true)
       const token = getCookie(TOKEN)
-      await axios.post(
+      
+      // Filter out employees that are already assigned to ANY manager
+      const validEmployeeIds = selectedEmployees.filter(empId => 
+        !isEmployeeAssignedToAnyManager(empId)
+      )
+      
+      if (validEmployeeIds.length === 0) {
+        alert('All selected employees are already assigned to a manager in the tree')
+        setAssigning(false)
+        return
+      }
+      
+      // Get employee data for the valid selected employees
+      const employeesToAdd = allEmployees.filter(emp => validEmployeeIds.includes(emp.id))
+      const newChildNodes = employeesToAdd.map(createChildNode)
+      
+      // Optimistically update the UI before API call
+      const updatedTree = updateTreeNodeWithChildren(treeData, assigningManager.id, newChildNodes)
+      setTreeData(updatedTree)
+      
+      // Ensure the manager node is expanded so new children are visible
+      if (collapsedNodes.has(assigningManager.id)) {
+        setCollapsedNodes(prev => {
+          const newSet = new Set(prev)
+          newSet.delete(assigningManager.id)
+          return newSet
+        })
+      }
+      
+      // Update root employee - either directly if it's the manager, or find updated node in tree
+      if (rootEmployee) {
+        if (rootEmployee.id === assigningManager.id) {
+          // Root employee is the manager being updated
+          const existingChildren = rootEmployee.children || []
+          const existingChildIds = new Set(existingChildren.map(c => c.id))
+          const childrenToAdd = newChildNodes.filter(child => !existingChildIds.has(child.id))
+          
+          const teamSizeIncrement = childrenToAdd.reduce((sum, child) => {
+            return sum + 1 + (child.team_size || 0)
+          }, 0)
+          
+          setRootEmployee({
+            ...rootEmployee,
+            children: [...existingChildren, ...childrenToAdd],
+            team_size: (rootEmployee.team_size || 0) + teamSizeIncrement
+          })
+        } else {
+          // Root employee contains the manager somewhere in its subtree
+          // Find the updated node in the new treeData and update rootEmployee accordingly
+          const updatedRootNode = findEmployeeInTree(updatedTree, rootEmployee.id)
+          if (updatedRootNode) {
+            setRootEmployee(updatedRootNode)
+          } else {
+            // If not found in tree, update rootEmployee's subtree recursively
+            const updateRootSubtree = (node) => {
+              if (node.id === assigningManager.id) {
+                const existingChildren = node.children || []
+                const existingChildIds = new Set(existingChildren.map(c => c.id))
+                const childrenToAdd = newChildNodes.filter(child => !existingChildIds.has(child.id))
+                
+                const teamSizeIncrement = childrenToAdd.reduce((sum, child) => {
+                  return sum + 1 + (child.team_size || 0)
+                }, 0)
+                
+                return {
+                  ...node,
+                  children: [...existingChildren, ...childrenToAdd],
+                  team_size: (node.team_size || 0) + teamSizeIncrement
+                }
+              }
+              
+              if (node.children && node.children.length > 0) {
+                return {
+                  ...node,
+                  children: node.children.map(updateRootSubtree)
+                }
+              }
+              
+              return node
+            }
+            
+            setRootEmployee(updateRootSubtree(rootEmployee))
+          }
+        }
+      }
+      
+      // Make API call to persist changes
+      const response = await axios.post(
         `${apiBaseUrl}/api/employee-tree/assign`,
         {
           manager_id: assigningManager.id,
-          employee_ids: selectedEmployees
+          employee_ids: validEmployeeIds
         },
         {
           headers: { Authorization: `Bearer ${token}` }
         }
       )
 
-      setShowAssignModal(false)
-      setAssigningManager(null)
-      setSelectedEmployees([])
-      fetchTree() // Refresh tree
+      if (response.data.success) {
+        // Success - UI already updated optimistically
+        setShowAssignModal(false)
+        setAssigningManager(null)
+        setSelectedEmployees([])
+        // Optionally show a success message
+        // You can add a toast notification here if needed
+      } else {
+        // If API call failed, revert the optimistic update
+        fetchTree()
+        alert(response.data.error || 'Failed to assign employees')
+      }
     } catch (err) {
+      // On error, revert the optimistic update by fetching fresh data
+      fetchTree()
       alert(err.response?.data?.error || 'Failed to assign employees')
     } finally {
       setAssigning(false)
@@ -528,6 +1040,9 @@ const EmployeeTree = () => {
 
   // Handle root employee selection
   const handleRootSelect = (employee) => {
+    // Clear search term when employee is selected
+    setRootEmployeeSearchTerm('')
+    
     // Find the employee in the tree data
     const employeeNode = findEmployeeInTree(treeData, employee.id)
     if (employeeNode) {
@@ -554,7 +1069,7 @@ const EmployeeTree = () => {
     }
   }
 
-  // Handle node click - set as new root on double click
+  // Handle node click - set as new root on double click, show unassign modal on single click if has children
   const handleNodeClick = (node) => {
     const now = Date.now()
     const timeDiff = now - lastClickTime
@@ -569,6 +1084,15 @@ const EmployeeTree = () => {
       setSelectedNode(node)
       setLastClickTime(now)
       setLastClickedNode(node)
+      
+      // If node has children and user has edit permission, show unassign modal
+      if (canEdit && node.children && node.children.length > 0) {
+        setUnassigningManager(node)
+        setShowUnassignModal(true)
+        // Pre-select all assigned employees
+        setSelectedEmployeesToUnassign(node.children.map(child => child.id))
+        setUnassignSearchTerm('')
+      }
     }
   }
 
@@ -685,6 +1209,18 @@ const EmployeeTree = () => {
           {showRootSelector && (
             <div className="mb-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
               <p className="text-sm font-medium text-slate-700 mb-3">Select an employee to view their hierarchy:</p>
+              
+              {/* Search Bar */}
+              <div className="mb-3">
+                <input
+                  type="text"
+                  placeholder="Search employees by name, email, or employee ID..."
+                  value={rootEmployeeSearchTerm}
+                  onChange={(e) => setRootEmployeeSearchTerm(e.target.value)}
+                  className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-sm"
+                />
+              </div>
+              
               <div className="max-h-48 overflow-y-auto" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
                 <style>{`
                   div::-webkit-scrollbar {
@@ -693,27 +1229,51 @@ const EmployeeTree = () => {
                     height: 0;
                   }
                 `}</style>
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
-                  {allEmployees.map((emp) => (
-                    <button
-                      key={emp.id}
-                      onClick={() => handleRootSelect(emp)}
-                      className="flex items-center gap-2 p-2 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 hover:border-blue-500 transition-colors text-left"
-                    >
-                      {emp.avatar ? (
-                        <img src={emp.avatar} alt={emp.name} className="w-8 h-8 rounded-full object-cover" />
-                      ) : (
-                        <div className="w-8 h-8 rounded-full bg-[#426653] flex items-center justify-center text-white text-xs font-semibold">
-                          {emp.name.charAt(0).toUpperCase()}
-                        </div>
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-medium text-slate-900 truncate">{emp.name}</p>
-                        <p className="text-xs text-slate-500 truncate">{emp.title || 'No Title'}</p>
+                {(() => {
+                  // Filter employees based on search term
+                  const filteredRootEmployees = allEmployees.filter(emp => {
+                    if (!rootEmployeeSearchTerm) return true
+                    const search = rootEmployeeSearchTerm.toLowerCase()
+                    return (
+                      emp.name.toLowerCase().includes(search) ||
+                      emp.email?.toLowerCase().includes(search) ||
+                      emp.employee_id?.toLowerCase().includes(search) ||
+                      emp.title?.toLowerCase().includes(search)
+                    )
+                  })
+                  
+                  if (filteredRootEmployees.length === 0) {
+                    return (
+                      <div className="text-center py-8 text-slate-500 text-sm">
+                        No employees found matching "{rootEmployeeSearchTerm}"
                       </div>
-                    </button>
-                  ))}
-                </div>
+                    )
+                  }
+                  
+                  return (
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
+                      {filteredRootEmployees.map((emp) => (
+                        <button
+                          key={emp.id}
+                          onClick={() => handleRootSelect(emp)}
+                          className="flex items-center gap-2 p-2 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 hover:border-green-500 transition-colors text-left"
+                        >
+                          {emp.avatar ? (
+                            <img src={emp.avatar} alt={emp.name} className="w-8 h-8 rounded-full object-cover" />
+                          ) : (
+                            <div className="w-8 h-8 rounded-full bg-[#426653] flex items-center justify-center text-white text-xs font-semibold">
+                              {emp.name.charAt(0).toUpperCase()}
+                            </div>
+                          )}
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs font-medium text-slate-900 truncate">{emp.name}</p>
+                            <p className="text-xs text-slate-500 truncate">{emp.title || 'No Title'}</p>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )
+                })()}
               </div>
             </div>
           )}
@@ -730,6 +1290,7 @@ const EmployeeTree = () => {
                   setShowRootSelector(true)
                   setRootEmployee(null)
                   setSelectedNode(null)
+                  setRootEmployeeSearchTerm('') // Clear search when reopening selector
                 }}
                 className="px-3 py-1.5 text-sm bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 transition-colors"
               >
@@ -799,9 +1360,10 @@ const EmployeeTree = () => {
                          
                          const columnWidth = NODE_WIDTH + 60
                          // Parent X: right edge at exact center (column start + padding + node width)
-                         const parentX = (parentColumnIndex * columnWidth) + columnPadding + NODE_WIDTH
+                         // Adjust for horizontal scroll
+                         const parentX = (parentColumnIndex * columnWidth) + columnPadding + NODE_WIDTH - horizontalScroll
                          // Child X: left edge at exact center (column start + padding)
-                         const childX = (currentColumnIndex * columnWidth) + columnPadding
+                         const childX = (currentColumnIndex * columnWidth) + columnPadding - horizontalScroll
                          
                          // Get parent node to check for siblings
                          const parentNode = columns[parentColumnIndex]?.[parentRowIndex]?.node
@@ -841,9 +1403,9 @@ const EmployeeTree = () => {
                                y1={parentY}
                                x2={branchX}
                                y2={parentY}
-                               stroke={isInSelectedPath ? "#3b82f6" : "#60a5fa"}
+                               stroke={isInSelectedPath ? "#166534" : "#cbd5e1"}
                                strokeWidth={isInSelectedPath ? "3" : "2"}
-                               opacity={isInSelectedPath ? "1" : "0.8"}
+                               opacity={isInSelectedPath ? "1" : "0.6"}
                              />
                              
                              {/* Step 2: Vertical trunk from parent level to child level */}
@@ -852,9 +1414,9 @@ const EmployeeTree = () => {
                                y1={parentY}
                                x2={branchX}
                                y2={childY}
-                               stroke={isInSelectedPath ? "#3b82f6" : "#60a5fa"}
+                               stroke={isInSelectedPath ? "#166534" : "#cbd5e1"}
                                strokeWidth={isInSelectedPath ? "3" : "2"}
-                               opacity={isInSelectedPath ? "1" : "0.8"}
+                               opacity={isInSelectedPath ? "1" : "0.6"}
                              />
                              
                              {/* Step 3: Horizontal line from vertical trunk to child node center */}
@@ -863,9 +1425,9 @@ const EmployeeTree = () => {
                                y1={childY}
                                x2={childX}
                                y2={childY}
-                               stroke={isInSelectedPath ? "#3b82f6" : "#60a5fa"}
+                               stroke={isInSelectedPath ? "#166534" : "#cbd5e1"}
                                strokeWidth={isInSelectedPath ? "3" : "2"}
-                               opacity={isInSelectedPath ? "1" : "0.8"}
+                               opacity={isInSelectedPath ? "1" : "0.6"}
                              />
                            </g>
                          )
@@ -893,7 +1455,14 @@ const EmployeeTree = () => {
                 </svg>
                 
                 {/* Columns */}
-                <div className="flex h-full overflow-x-auto relative z-10" style={{ overflowY: 'hidden' }}>
+                <div 
+                  ref={columnsContainerRef}
+                  className="flex h-full overflow-x-auto relative z-10" 
+                  style={{ overflowY: 'hidden' }}
+                  onScroll={(e) => {
+                    setHorizontalScroll(e.target.scrollLeft)
+                  }}
+                >
                   {columns.map((column, columnIndex) => {
                     const columnLabel = String.fromCharCode(65 + columnIndex) // A, B, C, etc.
                     const columnElement = columnRefs.current[columnIndex]
@@ -987,7 +1556,7 @@ const EmployeeTree = () => {
                                   <div
                                     className={`bg-white rounded-lg border p-2 cursor-pointer transition-all relative flex items-center gap-3 ${
                                       selectedNode?.id === node.id
-                                        ? 'border-blue-500 bg-blue-50 shadow-sm'
+                                        ? 'border-green-700 bg-green-50 shadow-sm'
                                         : 'border-slate-200 hover:border-slate-300 hover:shadow-sm'
                                     }`}
                                     style={{ width: `${NODE_WIDTH}px`, height: `${NODE_HEIGHT}px` }}
@@ -1025,7 +1594,7 @@ const EmployeeTree = () => {
                                     {node.team_size > 0 && (
                                       <button
                                         onClick={(e) => handleTeamSizeClick(node, e)}
-                                        className="absolute top-1.5 right-1.5 bg-blue-500 text-white text-xs font-semibold px-1.5 py-0.5 rounded hover:bg-blue-600 transition-colors cursor-pointer z-20 shadow-sm"
+                                        className="absolute top-1.5 right-1.5 bg-green-700 text-white text-xs font-semibold px-1.5 py-0.5 rounded hover:bg-green-800 transition-colors cursor-pointer z-20 shadow-sm"
                                         title={`Click to view ${node.team_size} assigned employee(s)`}
                                       >
                                         {node.team_size}
@@ -1039,7 +1608,7 @@ const EmployeeTree = () => {
                                           e.stopPropagation()
                                           toggleNode(node.id)
                                         }}
-                                        className="absolute -right-2 top-1/2 transform -translate-y-1/2 w-5 h-5 bg-blue-500 text-white rounded-full flex items-center justify-center hover:bg-blue-600 transition-colors z-10 shadow-sm"
+                                        className="absolute -right-2 top-1/2 transform -translate-y-1/2 w-5 h-5 bg-green-700 text-white rounded-full flex items-center justify-center hover:bg-green-800 transition-colors z-10 shadow-sm"
                                         title={isCollapsed ? 'Expand' : 'Collapse'}
                                       >
                                         <span className="text-[10px] font-bold">{isCollapsed ? '▶' : '◀'}</span>
@@ -1053,7 +1622,7 @@ const EmployeeTree = () => {
                                           e.stopPropagation()
                                           handleAddClick(node)
                                         }}
-                                        className="absolute -bottom-1 -right-1 w-5 h-5 bg-blue-500 text-white rounded-full flex items-center justify-center hover:bg-blue-600 transition-colors z-10 shadow-sm"
+                                        className="absolute -bottom-1 -right-1 w-5 h-5 bg-green-700 text-white rounded-full flex items-center justify-center hover:bg-green-800 transition-colors z-10 shadow-sm"
                                         title="Add Employee"
                                       >
                                         <span className="text-xs font-bold">+</span>
@@ -1093,7 +1662,7 @@ const EmployeeTree = () => {
                   placeholder="Search employees..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                 />
               </div>
 
@@ -1103,12 +1672,13 @@ const EmployeeTree = () => {
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={filteredEmployees.every(emp => selectedEmployees.includes(emp.id))}
+                      checked={filteredEmployees.filter(emp => !emp.isAlreadyAssigned).every(emp => selectedEmployees.includes(emp.id)) && filteredEmployees.filter(emp => !emp.isAlreadyAssigned).length > 0}
                       onChange={handleSelectAll}
-                      className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"
+                      className="w-4 h-4 text-green-600 rounded focus:ring-green-500"
+                      disabled={filteredEmployees.filter(emp => !emp.isAlreadyAssigned).length === 0}
                     />
                     <span className="text-sm font-medium text-slate-700">
-                      Select All ({filteredEmployees.length})
+                      Select All ({filteredEmployees.filter(emp => !emp.isAlreadyAssigned).length} available)
                     </span>
                   </label>
                 </div>
@@ -1127,36 +1697,51 @@ const EmployeeTree = () => {
                   <p className="text-slate-500 text-center py-8">No employees found</p>
                 ) : (
                   <div className="space-y-2">
-                    {filteredEmployees.map((emp) => (
-                      <label
-                        key={emp.id}
-                        className="flex items-center gap-3 p-3 hover:bg-slate-50 rounded-lg cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selectedEmployees.includes(emp.id)}
-                          onChange={() => handleEmployeeToggle(emp.id)}
-                          className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"
-                        />
-                        <div className="flex items-center gap-3 flex-1">
-                          {emp.avatar ? (
-                            <img
-                              src={emp.avatar}
-                              alt={emp.name}
-                              className="w-10 h-10 rounded-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-10 h-10 rounded-full bg-[#426653] flex items-center justify-center text-white font-semibold">
-                              {emp.name.charAt(0).toUpperCase()}
+                    {filteredEmployees.map((emp) => {
+                      const isDisabled = emp.isAlreadyAssigned
+                      return (
+                        <label
+                          key={emp.id}
+                          className={`flex items-center gap-3 p-3 rounded-lg ${
+                            isDisabled 
+                              ? 'bg-slate-100 opacity-60 cursor-not-allowed' 
+                              : 'hover:bg-slate-50 cursor-pointer'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedEmployees.includes(emp.id)}
+                            onChange={() => !isDisabled && handleEmployeeToggle(emp.id)}
+                            disabled={isDisabled}
+                            className="w-4 h-4 text-green-600 rounded focus:ring-green-500 disabled:cursor-not-allowed"
+                          />
+                          <div className="flex items-center gap-3 flex-1">
+                            {emp.avatar ? (
+                              <img
+                                src={emp.avatar}
+                                alt={emp.name}
+                                className={`w-10 h-10 rounded-full object-cover ${isDisabled ? 'opacity-50' : ''}`}
+                              />
+                            ) : (
+                              <div className={`w-10 h-10 rounded-full bg-[#426653] flex items-center justify-center text-white font-semibold ${isDisabled ? 'opacity-50' : ''}`}>
+                                {emp.name.charAt(0).toUpperCase()}
+                              </div>
+                            )}
+                            <div className="flex-1">
+                              <p className={`text-sm font-medium ${isDisabled ? 'text-slate-400' : 'text-slate-900'}`}>
+                                {emp.name}
+                                {isDisabled && (
+                                  <span className="ml-2 text-xs text-slate-400 italic">(Already assigned)</span>
+                                )}
+                              </p>
+                              <p className={`text-xs ${isDisabled ? 'text-slate-300' : 'text-slate-500'}`}>
+                                {emp.title || 'No Title'}
+                              </p>
                             </div>
-                          )}
-                          <div>
-                            <p className="text-sm font-medium text-slate-900">{emp.name}</p>
-                            <p className="text-xs text-slate-500">{emp.title || 'No Title'}</p>
                           </div>
-                        </div>
-                      </label>
-                    ))}
+                        </label>
+                      )
+                    })}
                   </div>
                 )}
               </div>
@@ -1178,9 +1763,143 @@ const EmployeeTree = () => {
               <button
                 onClick={handleAssign}
                 disabled={selectedEmployees.length === 0 || assigning}
-                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex-1 px-4 py-2 bg-green-700 text-white rounded-lg font-medium hover:bg-green-800 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {assigning ? 'Assigning...' : `Assign (${selectedEmployees.length})`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Unassign Employee Modal */}
+      {showUnassignModal && unassigningManager && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 max-h-[80vh] flex flex-col">
+            <div className="p-6 border-b border-slate-200">
+              <h2 className="text-xl font-bold text-slate-900">
+                Unassign Employees from {unassigningManager.name}
+              </h2>
+              <p className="text-sm text-slate-600 mt-1">
+                Uncheck employees to remove them from this manager
+              </p>
+            </div>
+
+            <div className="p-6 flex-1 overflow-hidden flex flex-col">
+              {/* Search */}
+              <div className="mb-4">
+                <input
+                  type="text"
+                  placeholder="Search assigned employees..."
+                  value={unassignSearchTerm}
+                  onChange={(e) => setUnassignSearchTerm(e.target.value)}
+                  className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                />
+              </div>
+
+              {/* Select All */}
+              {(() => {
+                const filteredChildren = getFilteredAssignedEmployees()
+                return filteredChildren.length > 0 && (
+                  <div className="mb-3 pb-3 border-b border-slate-200">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={filteredChildren.every(emp => selectedEmployeesToUnassign.includes(emp.id)) && filteredChildren.length > 0}
+                        onChange={handleUnassignSelectAll}
+                        className="w-4 h-4 text-green-600 rounded focus:ring-green-500"
+                      />
+                      <span className="text-sm font-medium text-slate-700">
+                        Select All ({filteredChildren.length} assigned)
+                      </span>
+                    </label>
+                  </div>
+                )
+              })()}
+
+              {/* Employee List */}
+              <div className="flex-1 overflow-y-auto" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+                <style>{`
+                  div::-webkit-scrollbar {
+                    display: none;
+                    width: 0;
+                    height: 0;
+                  }
+                `}</style>
+                {(() => {
+                  const filteredChildren = getFilteredAssignedEmployees()
+                  if (filteredChildren.length === 0) {
+                    return (
+                      <p className="text-slate-500 text-center py-8">
+                        {unassignSearchTerm ? 'No employees found matching your search' : 'No employees assigned'}
+                      </p>
+                    )
+                  }
+                  
+                  return (
+                    <div className="space-y-2">
+                      {filteredChildren.map((emp) => {
+                        const isSelected = selectedEmployeesToUnassign.includes(emp.id)
+                        return (
+                          <label
+                            key={emp.id}
+                            className="flex items-center gap-3 p-3 rounded-lg hover:bg-slate-50 cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => handleUnassignEmployeeToggle(emp.id)}
+                              className="w-4 h-4 text-green-600 rounded focus:ring-green-500"
+                            />
+                            <div className="flex items-center gap-3 flex-1">
+                              {emp.avatar ? (
+                                <img
+                                  src={emp.avatar}
+                                  alt={emp.name}
+                                  className="w-10 h-10 rounded-full object-cover"
+                                />
+                              ) : (
+                                <div className="w-10 h-10 rounded-full bg-[#426653] flex items-center justify-center text-white font-semibold">
+                                  {emp.name.charAt(0).toUpperCase()}
+                                </div>
+                              )}
+                              <div className="flex-1">
+                                <p className="text-sm font-medium text-slate-900">
+                                  {emp.name}
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  {emp.title || 'No Title'}
+                                </p>
+                              </div>
+                            </div>
+                          </label>
+                        )
+                      })}
+                    </div>
+                  )
+                })()}
+              </div>
+            </div>
+
+            <div className="p-6 border-t border-slate-200 flex gap-3">
+              <button
+                onClick={() => {
+                  setShowUnassignModal(false)
+                  setUnassigningManager(null)
+                  setSelectedEmployeesToUnassign([])
+                  setUnassignSearchTerm('')
+                }}
+                className="flex-1 px-4 py-2 border border-slate-300 rounded-lg text-slate-700 font-medium hover:bg-slate-50"
+                disabled={unassigning}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleUnassign}
+                disabled={unassigning || getEmployeesToUnassignCount() === 0}
+                className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg font-medium hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {unassigning ? 'Unassigning...' : `Unassign (${getEmployeesToUnassignCount()})`}
               </button>
             </div>
           </div>
