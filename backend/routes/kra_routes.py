@@ -38,20 +38,36 @@ def create_kra():
     try:
         data = request.get_json()
         
-        # Validate required fields (using snake_case)
-        required_fields = ['kra_title', 'department_id', 'role', 'impact']
+        # Validate required fields - accept either 'department' (string) or 'department_id' (int)
+        required_fields = ['kra_title', 'role', 'impact']
         for field in required_fields:
             if field not in data or not data[field]:
                 return jsonify({'error': f'Missing required field: {field}'}), 400
         
+        # Validate department - accept either 'department' (string) or 'department_id' (int)
+        department_id = None
+        if 'department' in data and data['department']:
+            # Department provided as string - find or create it
+            department_name = data['department'].strip()
+            department = Department.query.filter_by(department_name=department_name).first()
+            if not department:
+                # Create new department if it doesn't exist
+                department = Department(department_name=department_name)
+                db.session.add(department)
+                db.session.flush()  # Get the ID without committing
+            department_id = department.department_id
+        elif 'department_id' in data and data['department_id']:
+            # Department ID provided directly
+            department_id = data['department_id']
+            department = Department.query.get(department_id)
+            if not department:
+                return jsonify({'error': 'Department not found'}), 400
+        else:
+            return jsonify({'error': 'Missing required field: department or department_id'}), 400
+        
         # Validate impact value
         if data['impact'] not in ['Low', 'Medium', 'High']:
             return jsonify({'error': 'Impact must be Low, Medium, or High'}), 400
-        
-        # Validate department exists
-        department = Department.query.get(data['department_id'])
-        if not department:
-            return jsonify({'error': 'Department not found'}), 400
         
         # Prepare details JSON
         details = {
@@ -62,7 +78,7 @@ def create_kra():
         # Create new KRA (using snake_case)
         new_kra = KRA(
             kra_title=data['kra_title'],
-            department_id=data['department_id'],
+            department_id=department_id,
             role=data['role'],
             impact=data['impact'],
             year=data.get('year'),  # Year is optional
@@ -98,17 +114,27 @@ def update_kra(kra_id):
         if 'impact' in data and data['impact'] not in ['Low', 'Medium', 'High']:
             return jsonify({'error': 'Impact must be Low, Medium, or High'}), 400
         
-        # Validate department if provided
-        if 'department_id' in data:
+        # Handle department update - accept either 'department' (string) or 'department_id' (int)
+        if 'department' in data and data['department']:
+            # Department provided as string - find or create it
+            department_name = data['department'].strip()
+            department = Department.query.filter_by(department_name=department_name).first()
+            if not department:
+                # Create new department if it doesn't exist
+                department = Department(department_name=department_name)
+                db.session.add(department)
+                db.session.flush()  # Get the ID without committing
+            kra.department_id = department.department_id
+        elif 'department_id' in data and data['department_id']:
+            # Department ID provided directly
             department = Department.query.get(data['department_id'])
             if not department:
                 return jsonify({'error': 'Department not found'}), 400
+            kra.department_id = data['department_id']
         
         # Update fields
         if 'kra_title' in data:
             kra.kra_title = data['kra_title']
-        if 'department_id' in data:
-            kra.department_id = data['department_id']
         if 'role' in data:
             kra.role = data['role']
         if 'impact' in data:

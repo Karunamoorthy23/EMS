@@ -590,7 +590,7 @@ const CreateEmployee = () => {
                         value={newCertification.title}
                         onChange={(e) => setNewCertification(prev => ({ ...prev, title: e.target.value }))}
                         placeholder="e.g., AWS Solutions Architect"
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       />
                     </div>
                     <div>
@@ -600,7 +600,7 @@ const CreateEmployee = () => {
                         value={newCertification.issuer}
                         onChange={(e) => setNewCertification(prev => ({ ...prev, issuer: e.target.value }))}
                         placeholder="e.g., Amazon Web Services"
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       />
                     </div>
                     <div className="flex gap-2">
@@ -610,7 +610,7 @@ const CreateEmployee = () => {
                           type="month"
                           value={newCertification.expiry}
                           onChange={(e) => setNewCertification(prev => ({ ...prev, expiry: e.target.value }))}
-                          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                         />
                       </div>
                       <div className="flex items-end">

@@ -585,7 +585,7 @@ const KRAAssignmentTab = () => {
               onClick={() => setShowFilters(!showFilters)}
               className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
                 showFilters
-                  ? 'bg-blue-600 text-white border-blue-600'
+                  ? 'bg-green-700 text-white border-green-700'
                   : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
               }`}
             >
@@ -601,7 +601,7 @@ const KRAAssignmentTab = () => {
             {hasPermission('kra-export') && (
               <button
                 onClick={handleExport}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-transparent bg-blue-600 text-white hover:bg-blue-700 transition-all duration-200"
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-transparent bg-green-700 text-white hover:bg-green-800 transition-all duration-200"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
@@ -657,7 +657,7 @@ const KRAAssignmentTab = () => {
               </button>
               <button
                 onClick={() => setShowFilters(false)}
-                className="px-3 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
+                className="px-3 py-2 bg-green-700 text-white text-sm font-medium rounded-lg hover:bg-green-800 transition-colors"
               >
                 Close
               </button>
@@ -679,7 +679,7 @@ const KRAAssignmentTab = () => {
                     type="checkbox"
                     checked={showOnlyUnassigned}
                     onChange={(e) => setShowOnlyUnassigned(e.target.checked)}
-                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    className="rounded border-slate-300 text-green-700 focus:ring-green-500"
                   />
                   Show only unassigned
                 </label>
@@ -689,7 +689,7 @@ const KRAAssignmentTab = () => {
           <div className="p-6">
             {krasLoading ? (
               <div className="flex justify-center items-center py-12">
-                <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
+                <div className="w-8 h-8 border-4 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
                 <span className="ml-3 text-slate-600">Loading KRAs...</span>
               </div>
             ) : filteredAvailableKRAs.length === 0 ? (
@@ -732,7 +732,7 @@ const KRAAssignmentTab = () => {
                                     
                                     <div className="flex-1">
                                       <h4 className={`font-medium text-sm mb-1 ${
-                                        isAssigned ? 'text-blue-600' : 'text-blue-600'
+                                        isAssigned ? 'text-green-700' : 'text-green-700'
                                       }`}>{kra.kra_title}</h4>
                                       <div className="flex items-center gap-1 text-xs text-slate-600">
                                         <span>{kra.department}</span>
@@ -754,7 +754,7 @@ const KRAAssignmentTab = () => {
                                         className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
                                           isAssigned
                                             ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
-                                            : 'bg-blue-600 text-white hover:bg-blue-700'
+                                            : 'bg-green-700 text-white hover:bg-green-800'
                                         }`}
                                         title={isAssigned ? "Already assigned" : "Assign KRA"}
                                       >
@@ -780,7 +780,7 @@ const KRAAssignmentTab = () => {
                                   {kra.description && (
                                     <div className="bg-white rounded-lg border border-slate-200 p-4">
                                       <h5 className="font-semibold text-sm text-slate-900 mb-2 flex items-center gap-2">
-                                        <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                                         </svg>
                                         Description
@@ -801,7 +801,7 @@ const KRAAssignmentTab = () => {
                                       <ul className="space-y-2">
                                         {kra.expectations.map((expectation, index) => (
                                           <li key={index} className="flex items-start gap-2 text-sm text-slate-700">
-                                            <span className="flex-shrink-0 w-1.5 h-1.5 bg-blue-600 rounded-full mt-2"></span>
+                                            <span className="flex-shrink-0 w-1.5 h-1.5 bg-green-700 rounded-full mt-2"></span>
                                             <span className="leading-relaxed">{expectation}</span>
                                           </li>
                                         ))}
@@ -842,7 +842,7 @@ const KRAAssignmentTab = () => {
                                   onChange={(e) => handleEmployeeSearchChange(e.target.value)}
                                   onFocus={() => setShowEmployeeDropdown(true)}
                                   placeholder="Search employees..."
-                                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                                 />
                                 {employeeSearchTerm && (
                                   <button
@@ -893,7 +893,7 @@ const KRAAssignmentTab = () => {
                                       {!employeeSearchTerm.trim() && !showAllEmployees && filteredEmployees.length > 20 && (
                                         <button
                                           onClick={() => setShowAllEmployees(true)}
-                                          className="w-full text-left px-3 py-2 text-sm text-blue-600 hover:bg-blue-50 focus:bg-blue-50 focus:outline-none border-t border-slate-200"
+                                          className="w-full text-left px-3 py-2 text-sm text-green-700 hover:bg-green-50 focus:bg-green-50 focus:outline-none border-t border-slate-200"
                                         >
                                           Show all {filteredEmployees.length} employees...
                                         </button>
@@ -908,7 +908,7 @@ const KRAAssignmentTab = () => {
           <div className="p-6">
             {loadingAssignments ? (
               <div className="flex justify-center items-center py-12">
-                <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
+                <div className="w-8 h-8 border-4 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
                 <span className="ml-3 text-slate-600">Loading assigned KRAs...</span>
               </div>
             ) : (employeeAssignments.length === 0 && pendingAssignments.length === 0) ? (
@@ -952,7 +952,7 @@ const KRAAssignmentTab = () => {
                             </button>
                             
                             <div className="flex-1">
-                              <h4 className="font-medium text-blue-600 text-sm mb-1">{assignment.kra.kra_title}</h4>
+                              <h4 className="font-medium text-green-700 text-sm mb-1">{assignment.kra.kra_title}</h4>
                               <div className="flex items-center gap-4 text-xs text-slate-600">
                                 <span>{assignment.kra.department}</span>
                                 <span>•</span>
@@ -1002,7 +1002,7 @@ const KRAAssignmentTab = () => {
                           {assignment.kra.description && (
                             <div className="bg-white rounded-lg border border-slate-200 p-4">
                               <h5 className="font-semibold text-sm text-slate-900 mb-2 flex items-center gap-2">
-                                <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                                 </svg>
                                 Description
@@ -1053,18 +1053,18 @@ const KRAAssignmentTab = () => {
                   
                   const isExpanded = expandedKRAs.has(assignment.kra.id)
                   return (
-                    <div key={assignment.id} className="border border-blue-200 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors">
+                    <div key={assignment.id} className="border border-green-200 bg-green-50 rounded-lg hover:bg-green-100 transition-colors">
                       <div className="p-3">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-3 flex-1">
                             {/* Accordion Toggle Button */}
                             <button
                               onClick={() => toggleKRAExpansion(assignment.kra.id)}
-                              className="flex-shrink-0 w-6 h-6 rounded-full bg-blue-100 hover:bg-blue-200 flex items-center justify-center transition-colors"
+                              className="flex-shrink-0 w-6 h-6 rounded-full bg-green-100 hover:bg-green-200 flex items-center justify-center transition-colors"
                               title={isExpanded ? "Collapse details" : "Expand details"}
                             >
                               <svg 
-                                className={`w-4 h-4 text-blue-600 transition-transform duration-200 ${
+                                className={`w-4 h-4 text-green-700 transition-transform duration-200 ${
                                   isExpanded ? 'rotate-180' : ''
                                 }`} 
                                 fill="none" 
@@ -1121,12 +1121,12 @@ const KRAAssignmentTab = () => {
                       
                       {/* Accordion Content */}
                       {isExpanded && (
-                        <div className="border-t border-blue-200 bg-blue-100 p-4 space-y-4">
+                        <div className="border-t border-green-200 bg-green-100 p-4 space-y-4">
                           {/* Description Card */}
                           {assignment.kra.description && (
                             <div className="bg-white rounded-lg border border-slate-200 p-4">
                               <h5 className="font-semibold text-sm text-slate-900 mb-2 flex items-center gap-2">
-                                <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                                 </svg>
                                 Description
@@ -1182,10 +1182,10 @@ const KRAAssignmentTab = () => {
                   disabled={saving}
                   className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 ${
                     saving
-                      ? 'bg-blue-400 cursor-not-allowed'
+                      ? 'bg-green-400 cursor-not-allowed'
                       : saveSuccess
                       ? 'bg-green-600 text-white'
-                      : 'bg-blue-600 text-white hover:bg-blue-700'
+                      : 'bg-green-700 text-white hover:bg-green-800'
                   }`}
                 >
                   {saving ? (

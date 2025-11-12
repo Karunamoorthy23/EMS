@@ -2939,7 +2939,7 @@ const Skills = () => {
       <div className="w-[97%] mx-auto px-6 py-4">
         {/* Page Header */}
         <div className="mb-2 animate-fade-in mb-2">
-          <h1 className="page-title">Skills & Certifications Matrix</h1>
+          <h1 className="page-title text-xl">Skills & Certifications Matrix</h1>
           <p className="page-subtitle">Manage and track employee skills across the organization</p>
         </div>
 
@@ -2956,7 +2956,7 @@ const Skills = () => {
                       : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
                   }`}
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 text-medium">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                     </svg>
@@ -2973,11 +2973,11 @@ const Skills = () => {
                       : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
                   }`}
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 text-medium">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                     </svg>
-                    Certificate Management
+                    Certificates Management
                   </div>
                 </button>
               )}
@@ -3026,7 +3026,7 @@ const Skills = () => {
             {/* Skills Management Section */}
             <div className="card p-6 mb-6">
               <div className="flex justify-between items-center mb-4">
-                <h3 className="text-lg font-semibold text-slate-900">Skills Management ({filteredSkillsForManagement.length})</h3>
+                <h3 className="text-medium font-semibold text-slate-900">Skills Management ({filteredSkillsForManagement.length})</h3>
                 {hasPermission('skill-add') && (
                   <button
                     onClick={() => {
@@ -3318,7 +3318,7 @@ const Skills = () => {
             {/* Certificate Management Section */}
             <div className="card p-6 mb-6">
               <div className="flex justify-between items-center mb-4">
-                <h3 className="text-lg font-semibold text-slate-900">Certificate Management ({filteredCertificatesForManagement.length})</h3>
+                <h3 className="text-medium font-semibold text-slate-900">Certificates Management ({filteredCertificatesForManagement.length})</h3>
                 {hasPermission('certificate-add') && (
                   <button 
                     onClick={() => {
@@ -3974,7 +3974,7 @@ const Skills = () => {
         <div className="px-6 py-4 border-b border-slate-200">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-6">
-              <h2 className="text-xl font-semibold text-slate-900">
+              <h2 className="text-medium font-semibold text-slate-900">
                 Skills ({filteredEmployeesForSkillsMatrix.length} {filteredEmployeesForSkillsMatrix.length === 1 ? 'employee' : 'employees'})
               </h2>
             </div>
@@ -4695,7 +4695,7 @@ const Skills = () => {
         <div className="px-6 py-4 border-b border-slate-200">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-6">
-              <h2 className="text-xl font-semibold text-slate-900">
+              <h2 className="text-medium font-semibold text-slate-900">
                 Certificates ({filteredEmployeesForCertificateMatrix.length} {filteredEmployeesForCertificateMatrix.length === 1 ? 'employee' : 'employees'})
               </h2>
             </div>

@@ -1561,9 +1561,8 @@ const ProjectsTab = memo(({
             </thead>
             <tbody className="bg-white divide-y divide-slate-200">
               {filteredProjects.map((project) => (
-                <>
+                <React.Fragment key={project.id}>
                   <tr 
-                    key={project.id} 
                     className="hover:bg-slate-50 cursor-pointer"
                     onClick={() => toggleProjectAccordion(project.id)}
                     onContextMenu={(e) => handleRightClick(e, project)}
@@ -1806,7 +1805,7 @@ const ProjectsTab = memo(({
                       </td>
                     </tr>
                   )}
-                </>
+                </React.Fragment>
               ))}
             </tbody>
           </table>
@@ -2027,7 +2026,7 @@ const ProjectsTab = memo(({
                       type="text"
                       value={newProject.practice_other || ''}
                       onChange={(e) => setNewProject({...newProject, practice_other: e.target.value})}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mt-2"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 mt-2"
                       placeholder="Enter custom practice name"
                       required
                     />
@@ -2470,7 +2469,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
               type="text"
               value={editData.name}
               onChange={(e) => setEditData({...editData, name: e.target.value})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
             />
           </div>
           <div>
@@ -2478,7 +2477,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
             <textarea
               value={editData.description}
               onChange={(e) => setEditData({...editData, description: e.target.value})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
               rows="3"
             />
           </div>
@@ -2487,7 +2486,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
             <select
               value={editData.status}
               onChange={(e) => setEditData({...editData, status: e.target.value})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
             >
               <option value="Planning">Planning</option>
               <option value="Active">Active</option>
@@ -2515,7 +2514,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
             <select
               value={editData.project_type || ''}
               onChange={(e) => setEditData({...editData, project_type: e.target.value, custom_project_type: '', customer_id: null})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
             >
               <option value="">Select Project Type</option>
               <option value="Customer Projects">Customer Projects</option>
@@ -2572,7 +2571,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                 <select
                   value={editData.custom_project_type || ''}
                   onChange={(e) => setEditData({...editData, custom_project_type: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                 >
                   <option value="">Select Custom Project Type (Optional)</option>
                   <option value="Staff Augmented">Staff Augmented</option>
@@ -2612,7 +2611,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
             <select
               value={editData.priority || 'Medium'}
               onChange={(e) => setEditData({...editData, priority: e.target.value})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
             >
               <option value="Low">Low</option>
               <option value="Medium">Medium</option>
@@ -2627,7 +2626,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                 type="date"
                 value={editData.start_date}
                 onChange={(e) => setEditData({...editData, start_date: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
               />
             </div>
             <div>
@@ -2636,7 +2635,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                 type="date"
                 value={editData.end_date}
                 onChange={(e) => setEditData({...editData, end_date: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
               />
             </div>
           </div>
@@ -2659,7 +2658,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                 max="100"
                 value={editData.progress_percentage}
                 onChange={(e) => setEditData({...editData, progress_percentage: parseInt(e.target.value)})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
               />
             </div>
           </div>
@@ -2672,7 +2671,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                 step="0.01"
                 value={editData.budget || ''}
                 onChange={(e) => setEditData({...editData, budget: parseFloat(e.target.value) || ''})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                 placeholder="Enter total budget"
               />
             </div>
@@ -2684,7 +2683,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                 step="0.01"
                 value={editData.spent_budget || ''}
                 onChange={(e) => setEditData({...editData, spent_budget: parseFloat(e.target.value) || 0})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                 placeholder="Enter spent amount"
               />
             </div>

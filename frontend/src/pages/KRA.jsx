@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Header from '../components/Header.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
-import { useKRAs } from '../hooks/useKRAs.js'
+import { useKRAs, useDepartments } from '../hooks/useKRAs.js'
 import KRAManagementTab from './tabs/KRAManagementTab.jsx'
 import KRAAssignmentTab from './tabs/KRAAssignmentTab.jsx'
 import KRAGoalsAndMilestones from './tabs/KRAGoalsAndMilestones.jsx'
@@ -20,6 +20,14 @@ const KRA = () => {
     refresh,
     clearError 
   } = useKRAs()
+  
+  // Fetch departments once when KRA page loads
+  const { fetchDepartments } = useDepartments()
+  
+  useEffect(() => {
+    // Fetch departments once when component mounts
+    fetchDepartments()
+  }, [fetchDepartments])
   
   const location = useLocation()
   const navigate = useNavigate()
@@ -47,7 +55,7 @@ const KRA = () => {
         <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700 mx-auto mb-4"></div>
               <p className="text-slate-600">Loading KRA...</p>
             </div>
           </div>
@@ -74,15 +82,11 @@ const KRA = () => {
   return (
     <div className="min-h-screen bg-slate-100">
       <Header />
-      <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Page Title */}
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold text-slate-900">
-            Key Result Areas (KRA)
-          </h1>
-          <p className="text-slate-600 mt-1">
-            Manage and track key result areas for your organization
-          </p>
+      <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-4 py-4">
+        {/* Page Header */}
+        <div className="mb-2 animate-fade-in mb-2">
+          <h1 className="page-title">Key Result Areas (KRA)</h1>
+          <p className="page-subtitle">Manage and track key result areas for your organization</p>
         </div>
 
         {/* Error Display */}

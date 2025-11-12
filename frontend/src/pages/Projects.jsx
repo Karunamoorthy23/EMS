@@ -1563,8 +1563,8 @@ const Projects = () => {
         {/* Partial Loading Warning */}
         <PartialLoadingWarning />
         {/* Header Section */}
-        <div className="mb-2">    
-          <h1 className="text-2xl font-bold text-slate-900 mb-2">Projects & Allocations</h1>
+        <div className="mb-4">    
+          <h1 className="text-xl font-bold text-slate-900 mb-2">Projects & Allocations</h1>
           <p className="text-slate-600 text-md">Manage and track all company projects with enhanced visibility and control</p>
         </div>
 
@@ -1916,11 +1916,11 @@ const Projects = () => {
                 )}
                 {currentView === 'analytics' && (
                   <>
-                    <div className="bg-purple-50 rounded-lg px-4 py-2 border border-purple-200">
+                    <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
                       <div className="text-sm font-medium text-purple-600">Allocation Efficiency</div>
                       <div className="text-lg font-bold text-purple-900">92%</div>
                     </div>
-                    <div className="bg-indigo-50 rounded-lg px-4 py-2 border border-indigo-200">
+                    <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
                       <div className="text-sm font-medium text-indigo-600">Over-allocated</div>
                       <div className="text-lg font-bold text-indigo-900">3</div>
                     </div>

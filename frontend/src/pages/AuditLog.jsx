@@ -453,7 +453,7 @@ const AuditLog = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
         {/* Header */}
         <div className="mb-2">
-          <h1 className="text-3xl font-bold text-gray-900">Audit Log</h1>
+          <h1 className="text-xl font-bold text-gray-900">Audit Log</h1>
           <p className="mt-2 text-gray-600">
             Track all your actions across the system
           </p>
@@ -473,7 +473,7 @@ const AuditLog = () => {
                 </div>
                 <div className="ml-4">
                   <p className="text-sm font-medium text-gray-500">Total Actions</p>
-                  <p className="text-xl font-semibold text-gray-900">{stats.total_actions}</p>
+                  <p className="text-medium font-semibold text-gray-900">{stats.total_actions}</p>
                 </div>
               </div>
             </div>
@@ -489,7 +489,7 @@ const AuditLog = () => {
                 </div>
                 <div className="ml-4">
                   <p className="text-sm font-medium text-gray-500">Created</p>
-                  <p className="text-xl font-semibold text-gray-900">{stats.actions_by_type.CREATE || 0}</p>
+                  <p className="text-medium font-semibold text-gray-900">{stats.actions_by_type.CREATE || 0}</p>
                 </div>
               </div>
             </div>
@@ -505,7 +505,7 @@ const AuditLog = () => {
                 </div>
                 <div className="ml-4">
                   <p className="text-sm font-medium text-gray-500">Edited</p>
-                  <p className="text-xl font-semibold text-gray-900">{stats.actions_by_type.EDIT || 0}</p>
+                  <p className="text-medium font-semibold text-gray-900">{stats.actions_by_type.EDIT || 0}</p>
                 </div>
               </div>
             </div>
@@ -521,7 +521,7 @@ const AuditLog = () => {
                 </div>
                 <div className="ml-4">
                   <p className="text-sm font-medium text-gray-500">Deleted</p>
-                  <p className="text-xl font-semibold text-gray-900">{stats.actions_by_type.DELETE || 0}</p>
+                  <p className="text-medium font-semibold text-gray-900">{stats.actions_by_type.DELETE || 0}</p>
                 </div>
               </div>
             </div>
