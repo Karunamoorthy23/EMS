@@ -81,6 +81,7 @@ def create_kra():
             department_id=department_id,
             role=data['role'],
             impact=data['impact'],
+            year=data.get('year'),  # Year is optional
             details=details,
             created_by=get_jwt_identity(),
             updated_by=get_jwt_identity()
@@ -138,6 +139,8 @@ def update_kra(kra_id):
             kra.role = data['role']
         if 'impact' in data:
             kra.impact = data['impact']
+        if 'year' in data:
+            kra.year = data['year']
         
         # Update details if provided
         if 'description' in data or 'expectations' in data:
@@ -258,6 +261,7 @@ def import_kras():
                         department_id=kra_data['department_id'],
                         role=kra_data['role'],
                         impact=kra_data['impact'],
+                        year=kra_data.get('year'),
                         details={
                             'description': kra_data.get('description', ''),
                             'expectations': kra_data.get('expectations', [])

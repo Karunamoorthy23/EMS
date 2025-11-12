@@ -350,6 +350,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                 <th className="text-left py-3 px-4 font-semibold text-slate-700">KRA Title</th>
                 <th className="text-left py-3 px-4 font-semibold text-slate-700">Department</th>
                 <th className="text-left py-3 px-4 font-semibold text-slate-700">Role</th>
+                <th className="text-left py-3 px-4 font-semibold text-slate-700">Year</th>
                 <th className="text-left py-3 px-4 font-semibold text-slate-700">Impact</th>
                 <th className="text-left py-3 px-4 font-semibold text-slate-700">Actions</th>
               </tr>
@@ -385,6 +386,15 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                     </td>
                     <td className="py-3 px-4 text-slate-700">{kra.department}</td>
                     <td className="py-3 px-4 text-slate-700">{kra.role}</td>
+                    <td className="py-3 px-4 text-slate-700">
+                      {kra.year ? (
+                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                          {kra.year}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 text-xs">N/A</span>
+                      )}
+                    </td>
                     <td className="py-3 px-4">
                       <select 
                         value={kra.impact}
@@ -442,7 +452,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                   {/* Expandable Details Row */}
                   {expandedKRA === kra.id && (
                     <tr>
-                      <td colSpan="5" className="px-4 py-6">
+                      <td colSpan="6" className="px-4 py-6">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           {/* KRA Description Card */}
                           <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">

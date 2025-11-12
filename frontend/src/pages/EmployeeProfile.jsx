@@ -248,6 +248,7 @@ const EmployeeProfile = () => {
   const [selectedQuarters, setSelectedQuarters] = useState([])
   const [showFilters, setShowFilters] = useState(false)
   const [allGoals, setAllGoals] = useState([]) // Store all goals for year/quarter filtering
+  const [selectedSimpleYear, setSelectedSimpleYear] = useState(new Date().getFullYear()) // Simple year filter (defaults to current year)
   
   // Tab switching
   const switchTab = (tabName) => {
@@ -272,17 +273,11 @@ const EmployeeProfile = () => {
     return date.getFullYear()
   }
 
-  // Helper to check if goal matches filters
-  const goalMatchesFilters = (goal) => {
+  // Helper to check if goal matches quarter filter (year is now handled at KRA level)
+  const goalMatchesQuarterFilter = (goal) => {
     if (!goal.start_date) return false
     
-    const goalYear = getYearFromDate(goal.start_date)
     const goalQuarter = getQuarterFromDate(goal.start_date)
-    
-    // Check year filter
-    if (selectedYears.length > 0 && !selectedYears.includes(goalYear.toString())) {
-      return false
-    }
     
     // Check quarter filter
     if (selectedQuarters.length > 0 && !selectedQuarters.includes(goalQuarter)) {
@@ -292,17 +287,80 @@ const EmployeeProfile = () => {
     return true
   }
 
-  // Generate year options from all goals
+  // Generate year options from KRA assignments (not goals)
   const getYearOptions = () => {
     const allYears = new Set()
-    allGoals.forEach(goal => {
-      const year = getYearFromDate(goal.start_date)
-      if (year) allYears.add(year)
+    kraAssignments.forEach(assignment => {
+      const year = assignment.kra?.year || assignment.year
+      if (year) {
+        // Handle both string and number years
+        const yearNum = typeof year === 'string' ? parseInt(year) : year
+        if (!isNaN(yearNum)) allYears.add(yearNum)
+      }
     })
     return Array.from(allYears).sort((a, b) => b - a).map(year => ({
       value: year.toString(),
       label: year.toString()
     }))
+  }
+
+  // Get year from KRA assignment
+  const getKraYear = (assignment) => {
+    const year = assignment.kra?.year || assignment.year
+    if (!year) return null
+    // Handle both string and number years
+    const yearNum = typeof year === 'string' ? parseInt(year) : year
+    return isNaN(yearNum) ? null : yearNum
+  }
+
+  // Check if KRA matches year filter
+  const kraMatchesYearFilter = (assignment) => {
+    const kraYear = getKraYear(assignment)
+    if (kraYear === null) return false
+    
+    // Check year filter - prioritize multi-select, then simple year filter
+    if (selectedYears.length > 0) {
+      // Multi-select year filter is active
+      if (!selectedYears.includes(kraYear.toString())) {
+        return false
+      }
+    } else if (selectedSimpleYear !== null) {
+      // Simple year filter is active (only when multi-select is not active)
+      if (kraYear !== selectedSimpleYear) {
+        return false
+      }
+    }
+    
+    return true
+  }
+
+  // Get filtered KRAs with at least one goal (matching backend logic)
+  const getFilteredKRAsWithGoals = () => {
+    return kraAssignments.filter(assignment => {
+      // First check if KRA matches year filter
+      if (!kraMatchesYearFilter(assignment)) {
+        return false
+      }
+      
+      // Then check if it has at least one goal (after applying quarter filter)
+      const kraId = assignment.kra_id
+      const allGoals = kraGoals[kraId] || []
+      // Filter goals based on quarter only (year is filtered at KRA level)
+      const goals = allGoals.filter(goal => goalMatchesQuarterFilter(goal))
+      
+      // Only include KRAs that have at least one goal (matching the backend logic)
+      return goals.length > 0
+    })
+  }
+
+  // Navigate to previous year
+  const handlePreviousYear = () => {
+    setSelectedSimpleYear(prev => prev - 1)
+  }
+
+  // Navigate to next year
+  const handleNextYear = () => {
+    setSelectedSimpleYear(prev => prev + 1)
   }
 
   // Fetch all goals when KRA tab is active
@@ -652,7 +710,38 @@ const EmployeeProfile = () => {
   // Round to nearest 0.5
   const roundToHalf = (value) => Math.round(value * 2) / 2
 
+  // Calculate average KRA rating for all filtered KRAs
+  const calculateAverageKraRating = () => {
+    // Get filtered KRAs based on year filter and having at least one goal
+    const filteredKras = getFilteredKRAsWithGoals()
+    
+    if (filteredKras.length === 0) return null
+    
+    const ratings = []
+    
+    filteredKras.forEach(assignment => {
+      const kraId = assignment.kra_id
+      const allGoals = kraGoals[kraId] || []
+      // Filter goals based on quarter only (year is filtered at KRA level)
+      const goals = allGoals.filter(goal => goalMatchesQuarterFilter(goal))
+      
+      // Calculate weighted rating for this KRA
+      const kraRating = calculateKraWeightedRating(kraId, goals)
+      if (kraRating !== null) {
+        ratings.push(kraRating)
+      }
+    })
+    
+    if (ratings.length === 0) return null
+    
+    // Calculate average
+    const sum = ratings.reduce((acc, rating) => acc + rating, 0)
+    return sum / ratings.length
+  }
+
   // Calculate weighted average rating for a KRA (completed goals only)
+  // Using Boosted Weighted Rating Formula: Σ(Rᵢ × Wᵢ) / 100
+  // Where Rᵢ = Rating of each goal (out of 5), Wᵢ = Weight of each goal (in %)
   const calculateKraWeightedRating = (kraId, candidateGoals = null) => {
     const base = candidateGoals || kraGoals[kraId] || []
     const goalsForKra = base.filter(g =>
@@ -664,22 +753,25 @@ const EmployeeProfile = () => {
     if (goalsForKra.length === 0) return null
 
     let weightedSum = 0
-    let weightTotal = 0
     goalsForKra.forEach(goal => {
       let weight = getGoalWeight(goal)
       const rating = Number(goal.rating)
-      // Fallback to equal weights when weight is missing or invalid
-      if (weight === null || Number.isNaN(weight)) weight = 1
-      if (!Number.isNaN(rating)) {
-        weightedSum += weight * rating
-        weightTotal += weight
+      
+      // Skip if weight or rating is invalid
+      if (weight === null || Number.isNaN(weight) || Number.isNaN(rating)) {
+        return
       }
+      
+      // Multiply each goal's rating by its weight (weight is already in percentage)
+      weightedSum += weight * rating
     })
 
-    if (weightTotal <= 0) return null
-    const avg = weightedSum / weightTotal
-    // Ensure within 0-5 and round to nearest 0.5 for display
-    return roundToHalf(Math.max(0, Math.min(5, avg)))
+    // Divide by 100 because weights are percentage-based
+    // Formula: Σ(Rᵢ × Wᵢ) / 100
+    const overallRating = weightedSum / 100
+    
+    // Ensure within 0-5 range
+    return Math.max(0, Math.min(5, overallRating))
   }
 
   // Render fractional star rating (supports halves) e.g., 3.5
@@ -1215,28 +1307,86 @@ const EmployeeProfile = () => {
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 animate-fade-in">
               <div className="p-6 border-b border-slate-200">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-xl font-semibold text-slate-900 flex items-center gap-2">
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
-                    </svg>
-                    Key Result Areas (KRA)
-                  </h2>
-                  <button
-                    onClick={() => setShowFilters(!showFilters)}
-                    className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
-                      showFilters || selectedYears.length > 0 || selectedQuarters.length > 0
-                        ? 'bg-green-700 text-white border-green-700'
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
-                    </svg>
-                    Filters
-                    <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
-                    </svg>
-                  </button>
+                  <div className="flex items-center gap-4">
+                    <h2 className="text-xl font-semibold text-slate-900 flex items-center gap-2">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                      </svg>
+                      Key Result Areas (KRA)
+                    </h2>
+                    {(() => {
+                      const averageRating = calculateAverageKraRating()
+                      if (averageRating === null) return null
+                      const accurateRating = averageRating.toFixed(2)
+                      return (
+                        <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg">
+                          <span className="text-xs font-medium text-slate-600">Avg Rating:</span>
+                          <div className="flex items-center gap-1">
+                            {renderFractionalStarRating(averageRating)}
+                          </div>
+                          <span className="text-xs font-semibold text-slate-700">({accurateRating}/5)</span>
+                        </div>
+                      )
+                    })()}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {/* Simple Year Navigation Filter */}
+                    <div className={`inline-flex items-center gap-1 px-3 py-2 border rounded-lg transition-all duration-200 ${
+                      selectedYears.length > 0
+                        ? 'bg-slate-100 border-slate-300 text-slate-400 cursor-not-allowed'
+                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                    }`}>
+                      <button
+                        onClick={handlePreviousYear}
+                        disabled={selectedYears.length > 0}
+                        className={`p-1 rounded transition-colors ${
+                          selectedYears.length > 0
+                            ? 'text-slate-300 cursor-not-allowed'
+                            : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                        }`}
+                        title="Previous year"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+                        </svg>
+                      </button>
+                      <span className={`px-3 py-1 text-sm font-medium min-w-[60px] text-center ${
+                        selectedYears.length > 0 ? 'text-slate-400' : 'text-slate-900'
+                      }`}>
+                        {selectedSimpleYear}
+                      </span>
+                      <button
+                        onClick={handleNextYear}
+                        disabled={selectedYears.length > 0}
+                        className={`p-1 rounded transition-colors ${
+                          selectedYears.length > 0
+                            ? 'text-slate-300 cursor-not-allowed'
+                            : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                        }`}
+                        title="Next year"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                        </svg>
+                      </button>
+                    </div>
+                    <button
+                      onClick={() => setShowFilters(!showFilters)}
+                      className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
+                        showFilters || selectedYears.length > 0 || selectedQuarters.length > 0
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+                      </svg>
+                      Filters
+                      <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                      </svg>
+                    </button>
+                  </div>
                 </div>
               </div>
               {/* Expandable Filters Panel */}
@@ -1301,21 +1451,24 @@ const EmployeeProfile = () => {
                     <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700 mb-4"></div>
                     <p className="text-slate-600">Loading KRA goals...</p>
                   </div>
-                ) : kraAssignments.length > 0 ? (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead className="bg-slate-50">
-                        <tr>
-                          <th className="px-4 py-3 text-left font-semibold text-slate-700">KRA</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200">
-                        {kraAssignments.map((assignment) => {
+                ) : (() => {
+                  const filteredKRAs = getFilteredKRAsWithGoals()
+                  return filteredKRAs.length > 0 ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead className="bg-slate-50">
+                          <tr>
+                            <th className="px-4 py-3 text-left font-semibold text-slate-700">KRA</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {filteredKRAs.map((assignment) => {
                           const isExpanded = expandedKras.has(assignment.kra_id)
                           const kraId = assignment.kra_id
                           const allGoals = kraGoals[kraId] || []
-                          // Filter goals based on year and quarter
-                          const goals = allGoals.filter(goal => goalMatchesFilters(goal))
+                          // Filter goals based on quarter only (year is filtered at KRA level)
+                          const goals = allGoals.filter(goal => goalMatchesQuarterFilter(goal))
+                          const kraYear = getKraYear(assignment)
                           
                           return (
                             <React.Fragment key={assignment.id}>
@@ -1341,30 +1494,49 @@ const EmployeeProfile = () => {
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
                                       </svg>
                                     </button>
-                                    <div>
-                                      <div className="text-xs text-slate-500">
-                                        <span>{assignment.kra?.kra_name || assignment.kra_name}</span>
-                                        <span>{assignment.kra?.description || assignment.description}</span>
-                                        <span className="text-xs font-normal text-slate-500 ms-2">
-                                          ({goals.length} {goals.length === 1 ? 'goal' : 'goals'})
+                                    <div className="flex-1">
+                                      <div>
+                                        <span className="text-sm font-medium text-slate-900">
+                                          {assignment.kra?.kra_name || assignment.kra_name}
                                         </span>
                                       </div>
-                                      {(() => {
-                                        const kraWeighted = calculateKraWeightedRating(kraId, goals)
-                                        if (kraWeighted === null) {
+                                      {assignment.kra?.description || assignment.description ? (
+                                        <div className="flex items-center gap-2 mt-1">
+                                          <span className="text-xs text-slate-500">
+                                            {assignment.kra?.description || assignment.description}
+                                          </span>
+                                          {kraYear && (
+                                            <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                                              {kraYear}
+                                            </span>
+                                          )}
+                                        </div>
+                                      ) : kraYear ? (
+                                        <div className="mt-1">
+                                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                                            {kraYear}
+                                          </span>
+                                        </div>
+                                      ) : null}
+                                      <div className="flex items-center gap-2 mt-1">
+                                        <span className="text-xs font-normal text-slate-500">
+                                          ({goals.length} {goals.length === 1 ? 'goal' : 'goals'})
+                                        </span>
+                                        {(() => {
+                                          const kraWeighted = calculateKraWeightedRating(kraId, goals)
+                                          if (kraWeighted === null) {
+                                            return null
+                                          }
+                                          // Format to 2 decimal places for accurate display
+                                          const accurateRating = kraWeighted.toFixed(2)
                                           return (
-                                            <div className="mt-1 text-[11px] text-slate-400">
-                                              No completed rated goals
+                                            <div className="flex items-center gap-2">
+                                              {renderFractionalStarRating(kraWeighted)}
+                                              <span className="text-[11px] text-slate-600">({accurateRating}/5)</span>
                                             </div>
                                           )
-                                        }
-                                        return (
-                                          <div className="flex items-center gap-2 mt-1">
-                                            {renderFractionalStarRating(kraWeighted)}
-                                            <span className="text-[11px] text-slate-600">({kraWeighted}/5)</span>
-                                          </div>
-                                        )
-                                      })()}
+                                        })()}
+                                      </div>
                                     </div>
                                   </div>
                                 </td>
@@ -1460,14 +1632,15 @@ const EmployeeProfile = () => {
                       </tbody>
                     </table>
                   </div>
-                ) : (
-                  <div className="text-center py-12">
-                    <svg className="w-12 h-12 text-slate-400 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
-                    </svg>
-                    <p className="text-slate-500">No KRA assignments found</p>
-                  </div>
-                )}
+                  ) : (
+                    <div className="text-center py-12">
+                      <svg className="w-12 h-12 text-slate-400 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                      </svg>
+                      <p className="text-slate-500">No KRA assignments found with goals</p>
+                    </div>
+                  )
+                })()}
               </div>
             </div>
           )}

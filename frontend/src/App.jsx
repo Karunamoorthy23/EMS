@@ -17,6 +17,7 @@ import Projects from './pages/Projects.jsx'
 import ProjectDetails from './pages/ProjectDetails.jsx'
 import Skills from './pages/Skills.jsx'
 import KRA from './pages/KRA.jsx'
+import EmployeeTree from './pages/EmployeeTree.jsx'
 import AuditLog from './pages/AuditLog.jsx'
 import AdminLogin from './pages/AdminLogin.jsx'
 import AdminDashboard from './pages/AdminDashboard.jsx'
@@ -106,6 +107,12 @@ function App() {
                   </ProtectedRoute>
                 } />
                 
+                <Route path="/employee-tree" element={
+                  <ProtectedRoute>
+                    <EmployeeTree />
+                  </ProtectedRoute>
+                } />
+                
                 <Route path="/audit-log" element={
                   <ProtectedRoute>
                     <AuditLog />
@@ -119,6 +126,12 @@ function App() {
                 } />
                 
                 <Route path="/kra/goals" element={
+                  <ProtectedRoute>
+                    <KRA />
+                  </ProtectedRoute>
+                } />
+                
+                <Route path="/kra/overall" element={
                   <ProtectedRoute>
                     <KRA />
                   </ProtectedRoute>

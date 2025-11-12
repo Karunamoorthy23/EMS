@@ -7,6 +7,7 @@ import logging
 from middlewares.permission_middleware import require_permission
 from database.models import db, KRAAssignment, KRA, Employee
 from datetime import datetime
+from routes.overall_kra_allocation_routes import sync_employee_allocation
 
 logger = logging.getLogger(__name__)
 kra_assignment_bp = Blueprint('kra_assignments', __name__)
@@ -158,6 +159,18 @@ def create_kra_assignment():
         db.session.add(new_assignment)
         db.session.commit()
         
+        # Auto-sync overall allocation - use KRA's year if available
+        try:
+            years_to_sync = [kra.year] if kra.year else None
+            sync_employee_allocation(
+                employee_id=data['employee_id'],
+                years=years_to_sync,
+                updated_by=get_jwt_identity()
+            )
+        except Exception as sync_error:
+            logger.warning(f"Failed to auto-sync allocation after KRA assignment creation: {sync_error}")
+            # Don't fail the main operation if sync fails
+        
         return jsonify(new_assignment.to_dict()), 201
         
     except Exception as e:
@@ -230,6 +243,31 @@ def bulk_create_kra_assignments():
         # Commit all assignments
         db.session.commit()
         
+        # Auto-sync overall allocations for affected employees
+        try:
+            # Get unique employee IDs and their KRA years
+            employee_years_map = {}
+            for assignment in created_assignments:
+                employee_id = assignment.employee_id
+                if assignment.kra and assignment.kra.year:
+                    if employee_id not in employee_years_map:
+                        employee_years_map[employee_id] = set()
+                    employee_years_map[employee_id].add(assignment.kra.year)
+            
+            # Sync each employee's allocations
+            for employee_id, years_set in employee_years_map.items():
+                try:
+                    sync_employee_allocation(
+                        employee_id=employee_id,
+                        years=list(years_set),
+                        updated_by=get_jwt_identity()
+                    )
+                except Exception as sync_error:
+                    logger.warning(f"Failed to auto-sync allocation for employee {employee_id}: {sync_error}")
+        except Exception as sync_error:
+            logger.warning(f"Failed to auto-sync allocations after bulk KRA assignment creation: {sync_error}")
+            # Don't fail the main operation if sync fails
+        
         # Convert created assignments to dictionary format
         created_assignments_data = [assignment.to_dict() for assignment in created_assignments]
         
@@ -279,6 +317,23 @@ def update_kra_assignment(assignment_id):
         
         db.session.commit()
         
+        # Auto-sync overall allocation - determine affected years
+        try:
+            employee_id = assignment.employee_id
+            years_to_sync = None
+            if assignment.kra and assignment.kra.year:
+                years_to_sync = [assignment.kra.year]
+            # Also check if employee_id or kra_id changed
+            if 'employee_id' in data or 'kra_id' in data:
+                # Re-sync with auto-detection
+                sync_employee_allocation(
+                    employee_id=employee_id,
+                    years=years_to_sync,
+                    updated_by=get_jwt_identity()
+                )
+        except Exception as sync_error:
+            logger.warning(f"Failed to auto-sync allocation after KRA assignment update: {sync_error}")
+        
         return jsonify(assignment.to_dict()), 200
         
     except Exception as e:
@@ -297,8 +352,24 @@ def delete_kra_assignment(assignment_id):
         if not assignment:
             return jsonify({'error': 'KRA assignment not found'}), 404
         
+        # Store employee_id and year before deletion for sync
+        employee_id = assignment.employee_id
+        year_to_sync = None
+        if assignment.kra and assignment.kra.year:
+            year_to_sync = [assignment.kra.year]
+        
         db.session.delete(assignment)
         db.session.commit()
+        
+        # Auto-sync overall allocation after deletion
+        try:
+            sync_employee_allocation(
+                employee_id=employee_id,
+                years=year_to_sync,
+                updated_by=get_jwt_identity()
+            )
+        except Exception as sync_error:
+            logger.warning(f"Failed to auto-sync allocation after KRA assignment deletion: {sync_error}")
         
         return jsonify({'message': 'KRA assignment deleted successfully'}), 200
         

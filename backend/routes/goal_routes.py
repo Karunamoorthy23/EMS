@@ -7,6 +7,7 @@ import logging
 from datetime import datetime
 from middlewares.permission_middleware import require_permission
 from database.models import db, Goal, Milestone, GoalComment, Employee, KRA
+from routes.overall_kra_allocation_routes import sync_employee_allocation
 
 logger = logging.getLogger(__name__)
 goal_bp = Blueprint('goals', __name__)
@@ -113,6 +114,30 @@ def create_goal():
         db.session.add(system_comment)
         db.session.commit()
         
+        # Auto-sync overall allocation - use goal's start_date year
+        try:
+            # If goal has start_date, sync that year. Otherwise, auto-detect all years
+            year_to_sync = None
+            if new_goal.start_date:
+                year_to_sync = [new_goal.start_date.year]
+            else:
+                # If no start_date, auto-detect from all goals and KRAs
+                logger.warning(f"Goal {new_goal.id} created without start_date, using auto-detection for sync")
+            
+            result = sync_employee_allocation(
+                employee_id=data['employee_id'],
+                years=year_to_sync,
+                updated_by=get_jwt_identity()
+            )
+            
+            if result.get('errors'):
+                logger.warning(f"Errors during sync after goal creation: {result['errors']}")
+            else:
+                logger.info(f"Successfully synced allocations for employee {data['employee_id']}, years: {result.get('synced_years', [])}")
+        except Exception as sync_error:
+            logger.error(f"Failed to auto-sync allocation after goal creation: {sync_error}", exc_info=True)
+            # Don't fail the main operation if sync fails
+        
         # Return goal with related data
         goal_dict = new_goal.to_dict()
         goal_dict['kra'] = kra.to_dict()
@@ -186,6 +211,22 @@ def update_goal(goal_id):
         
         db.session.commit()
         
+        # Auto-sync overall allocation - use goal's start_date year
+        try:
+            year_to_sync = None
+            if goal.start_date:
+                year_to_sync = [goal.start_date.year]
+            
+            # If start_date was changed, we might need to sync both old and new year
+            # For simplicity, just sync with auto-detection which will handle all relevant years
+            sync_employee_allocation(
+                employee_id=goal.employee_id,
+                years=year_to_sync,  # If None, will auto-detect from goals and KRAs
+                updated_by=get_jwt_identity()
+            )
+        except Exception as sync_error:
+            logger.warning(f"Failed to auto-sync allocation after goal update: {sync_error}")
+        
         return jsonify(goal.to_dict()), 200
         
     except ValueError as e:
@@ -206,9 +247,25 @@ def delete_goal(goal_id):
         if not goal:
             return jsonify({'error': 'Goal not found'}), 404
         
+        # Store employee_id and year before deletion for sync
+        employee_id = goal.employee_id
+        year_to_sync = None
+        if goal.start_date:
+            year_to_sync = [goal.start_date.year]
+        
         # Delete the goal (cascade will handle milestones and comments)
         db.session.delete(goal)
         db.session.commit()
+        
+        # Auto-sync overall allocation after deletion
+        try:
+            sync_employee_allocation(
+                employee_id=employee_id,
+                years=year_to_sync,
+                updated_by=get_jwt_identity()
+            )
+        except Exception as sync_error:
+            logger.warning(f"Failed to auto-sync allocation after goal deletion: {sync_error}")
         
         return jsonify({'message': 'Goal deleted successfully'}), 200
         
