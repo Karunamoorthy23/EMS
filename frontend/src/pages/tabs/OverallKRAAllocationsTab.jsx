@@ -220,16 +220,39 @@ const OverallKRAAllocationsTab = () => {
   const [expandedEmployees, setExpandedEmployees] = useState(new Set())
   const [expandedKRAs, setExpandedKRAs] = useState(new Set()) // Track expanded KRAs: "employeeId-kraId"
   const [generating, setGenerating] = useState(false)
+  const [selectedSimpleYear, setSelectedSimpleYear] = useState(new Date().getFullYear()) // Simple year filter (defaults to current year)
+  const [sortOrder, setSortOrder] = useState(null) // null, 'asc', or 'desc'
 
-  // Generate year options
-  const currentYear = new Date().getFullYear()
-  const yearOptions = []
-  for (let i = currentYear - 5; i <= currentYear + 2; i++) {
-    yearOptions.push({
-      value: i.toString(),
-      label: i.toString()
+  // Generate year options dynamically from KRA years in allocations
+  const getYearOptions = useMemo(() => {
+    const allYears = new Set()
+    allocations.forEach(alloc => {
+      const kraAllocations = alloc.allocation_data?.kra_allocations || []
+      kraAllocations.forEach(kra => {
+        const kraYear = kra.kra_year
+        if (kraYear !== null && kraYear !== undefined) {
+          // Handle both string and number years
+          const yearNum = typeof kraYear === 'string' ? parseInt(kraYear) : kraYear
+          if (!isNaN(yearNum)) {
+            allYears.add(yearNum)
+          }
+        }
+      })
     })
-  }
+    
+    // If no years found, default to current year range
+    if (allYears.size === 0) {
+      const currentYear = new Date().getFullYear()
+      for (let i = currentYear - 5; i <= currentYear + 2; i++) {
+        allYears.add(i)
+      }
+    }
+    
+    return Array.from(allYears).sort((a, b) => b - a).map(year => ({
+      value: year.toString(),
+      label: year.toString()
+    }))
+  }, [allocations])
 
   // Quarter options
   const quarterOptions = [
@@ -343,71 +366,151 @@ const OverallKRAAllocationsTab = () => {
     return 'Q4'
   }
 
+  // Extract numeric weight from a goal, supporting multiple possible field names
+  const getGoalWeight = (goal) => {
+    const possibleKeys = [
+      'weight',
+      'weightage',
+      'weightage_percentage',
+      'weightage_percent',
+      'goal_weight'
+    ]
+    for (const key of possibleKeys) {
+      if (goal && goal[key] !== undefined && goal[key] !== null) {
+        const raw = goal[key]
+        if (typeof raw === 'number') {
+          if (!Number.isNaN(raw)) return raw
+        } else if (typeof raw === 'string') {
+          // Extract first float from strings like "20%", "20.5 percent"
+          const match = raw.match(/\d+(?:\.\d+)?/)
+          if (match) {
+            const num = parseFloat(match[0])
+            if (!Number.isNaN(num)) return num
+          }
+        }
+      }
+    }
+    return null
+  }
+
+  // Helper to check if goal matches quarter filter
+  const goalMatchesQuarterFilter = (goal) => {
+    if (!goal.start_date) return false
+    
+    const goalQuarter = getQuarterFromDate(goal.start_date)
+    
+    // Check quarter filter
+    if (selectedQuarters.length > 0 && !selectedQuarters.includes(goalQuarter)) {
+      return false
+    }
+    
+    return true
+  }
+
+  // Navigate to previous year
+  const handlePreviousYear = () => {
+    setSelectedSimpleYear(prev => prev - 1)
+  }
+
+  // Navigate to next year
+  const handleNextYear = () => {
+    setSelectedSimpleYear(prev => prev + 1)
+  }
+
+  // Toggle sort order
+  const handleSortToggle = () => {
+    if (sortOrder === null) {
+      setSortOrder('desc') // Start with descending (highest rating first)
+    } else if (sortOrder === 'desc') {
+      setSortOrder('asc') // Then ascending (lowest rating first)
+    } else {
+      setSortOrder(null) // Then no sort
+    }
+  }
+
+  // Check if KRA matches year filter
+  const kraMatchesYearFilter = (kra) => {
+    const kraYear = kra.kra_year
+    if (kraYear === null || kraYear === undefined) return false
+    
+    // Handle both string and number years
+    const yearNum = typeof kraYear === 'string' ? parseInt(kraYear) : kraYear
+    if (isNaN(yearNum)) return false
+    
+    // Check year filter - prioritize multi-select, then simple year filter
+    if (selectedYears.length > 0) {
+      // Multi-select year filter is active
+      if (!selectedYears.includes(yearNum.toString())) {
+        return false
+      }
+    } else if (selectedSimpleYear !== null) {
+      // Simple year filter is active (only when multi-select is not active)
+      if (yearNum !== selectedSimpleYear) {
+        return false
+      }
+    }
+    
+    return true
+  }
+
+  // Calculate weighted average rating for a KRA (completed goals only)
+  // Using Boosted Weighted Rating Formula: Σ(Rᵢ × Wᵢ) / 100
+  // Where Rᵢ = Rating of each goal (out of 5), Wᵢ = Weight of each goal (in %)
+  const calculateKraWeightedRating = (kra) => {
+    const goals = kra.goals || []
+    const goalsForKra = goals.filter(g =>
+      (g?.status || '').toLowerCase() === 'completed' &&
+      g?.goal_rating !== undefined && g?.goal_rating !== null &&
+      !Number.isNaN(Number(g.goal_rating))
+    )
+
+    if (goalsForKra.length === 0) return null
+
+    let weightedSum = 0
+    goalsForKra.forEach(goal => {
+      let weight = getGoalWeight(goal)
+      const rating = Number(goal.goal_rating)
+      
+      // Skip if weight or rating is invalid
+      if (weight === null || Number.isNaN(weight) || Number.isNaN(rating)) {
+        return
+      }
+      
+      // Multiply each goal's rating by its weight (weight is already in percentage)
+      weightedSum += weight * rating
+    })
+
+    // Divide by 100 because weights are percentage-based
+    // Formula: Σ(Rᵢ × Wᵢ) / 100
+    const overallRating = weightedSum / 100
+    
+    // Ensure within 0-5 range
+    return Math.max(0, Math.min(5, overallRating))
+  }
+
+  // Calculate overall rating for an employee (average of all KRA ratings)
+  const calculateOverallRating = (kraAllocations) => {
+    if (!kraAllocations || kraAllocations.length === 0) return 0
+    
+    const ratings = kraAllocations
+      .map(kra => {
+        // Use calculated weighted rating if available, otherwise use kra_rating
+        const calculatedRating = calculateKraWeightedRating(kra)
+        return calculatedRating !== null ? calculatedRating : kra.kra_rating
+      })
+      .filter(rating => rating !== null && rating !== undefined && !Number.isNaN(rating))
+    
+    if (ratings.length === 0) return 0
+    
+    const sum = ratings.reduce((a, b) => a + b, 0)
+    return (sum / ratings.length).toFixed(2)
+  }
+
   // Filter allocations by year, quarter, and search term (frontend filtering)
   const filteredAllocations = useMemo(() => {
     let filtered = allocations
 
-    // Filter by years
-    if (selectedYears.length > 0) {
-      filtered = filtered.filter(alloc => {
-        const allocYear = alloc.year?.toString()
-        return selectedYears.includes(allocYear)
-      })
-    }
-
-    // Filter by quarters (need to check goals within each allocation)
-    if (selectedQuarters.length > 0) {
-      filtered = filtered.map(alloc => {
-        const kraAllocations = alloc.allocation_data?.kra_allocations || []
-        
-        // Filter goals within each KRA by quarter
-        const filteredKraAllocations = kraAllocations.map(kra => {
-          const goals = kra.goals || []
-          const filteredGoals = goals.filter(goal => {
-            if (!goal.start_date) return false
-            const goalQuarter = getQuarterFromDate(goal.start_date)
-            return selectedQuarters.includes(goalQuarter)
-          })
-          
-          // Recalculate KRA rating with filtered goals
-          if (filteredGoals.length > 0) {
-            // Calculate weighted rating: Σ(Rᵢ × Wᵢ) / 100
-            let weightedSum = 0
-            filteredGoals.forEach(goal => {
-              const rating = Number(goal.goal_rating || 0)
-              const weight = Number(goal.weightage || 0)
-              if (!isNaN(rating) && !isNaN(weight)) {
-                weightedSum += weight * rating
-              }
-            })
-            const kraRating = weightedSum / 100
-            const calculatedRating = Math.max(0, Math.min(5, kraRating))
-            
-            return {
-              ...kra,
-              goals: filteredGoals,
-              kra_rating: Number(calculatedRating.toFixed(2))
-            }
-          }
-          return null
-        }).filter(kra => kra !== null) // Remove KRAs with no goals after filtering
-        
-        // Only include allocation if it has KRAs after filtering
-        if (filteredKraAllocations.length === 0) {
-          return null
-        }
-        
-        return {
-          ...alloc,
-          allocation_data: {
-            ...alloc.allocation_data,
-            kra_allocations: filteredKraAllocations
-          }
-        }
-      }).filter(alloc => alloc !== null) // Remove allocations with no KRAs
-    }
-
-    // Filter by search term (employee name, email, ID)
+    // Filter by search term first (employee name, email, ID)
     if (searchTerm.trim()) {
       filtered = filtered.filter(alloc => {
         const employee = alloc.employee
@@ -423,22 +526,95 @@ const OverallKRAAllocationsTab = () => {
       })
     }
 
-    return filtered
-  }, [allocations, selectedYears, selectedQuarters, searchTerm])
+    // Filter KRAs by year and goals by quarter
+    filtered = filtered.map(alloc => {
+      const kraAllocations = alloc.allocation_data?.kra_allocations || []
+      
+      // Filter KRAs by year and goals by quarter
+      const filteredKraAllocations = kraAllocations
+        .map(kra => {
+          // First check if KRA matches year filter
+          if (selectedYears.length > 0 && !kraMatchesYearFilter(kra)) {
+            return null
+          }
+          
+          // Filter goals by quarter
+          const allGoals = kra.goals || []
+          const filteredGoals = allGoals.filter(goal => goalMatchesQuarterFilter(goal))
+          
+          // Only include KRAs that have at least one goal after filtering
+          if (filteredGoals.length === 0) {
+            return null
+          }
+          
+          // Recalculate KRA rating with filtered goals (only completed goals)
+          // Filter only completed goals with valid ratings
+          const completedGoals = filteredGoals.filter(g =>
+            (g?.status || '').toLowerCase() === 'completed' &&
+            g?.goal_rating !== undefined && g?.goal_rating !== null &&
+            !Number.isNaN(Number(g.goal_rating))
+          )
+          
+          let kraRating = null
+          if (completedGoals.length > 0) {
+            // Calculate weighted rating: Σ(Rᵢ × Wᵢ) / 100
+            let weightedSum = 0
+            completedGoals.forEach(goal => {
+              const weight = getGoalWeight(goal)
+              const rating = Number(goal.goal_rating)
+              
+              // Skip if weight or rating is invalid
+              if (weight === null || Number.isNaN(weight) || Number.isNaN(rating)) {
+                return
+              }
+              
+              weightedSum += weight * rating
+            })
+            
+            const calculatedRating = weightedSum / 100
+            kraRating = Number(Math.max(0, Math.min(5, calculatedRating)).toFixed(2))
+          }
+          
+          return {
+            ...kra,
+            goals: filteredGoals,
+            kra_rating: kraRating
+          }
+        })
+        .filter(kra => kra !== null) // Remove null entries
+      
+      // Only include allocation if it has KRAs after filtering
+      if (filteredKraAllocations.length === 0) {
+        return null
+      }
+      
+      return {
+        ...alloc,
+        allocation_data: {
+          ...alloc.allocation_data,
+          kra_allocations: filteredKraAllocations
+        }
+      }
+    }).filter(alloc => alloc !== null) // Remove allocations with no KRAs
 
-  // Calculate overall rating for an employee
-  const calculateOverallRating = (kraAllocations) => {
-    if (!kraAllocations || kraAllocations.length === 0) return 0
-    
-    const ratings = kraAllocations
-      .map(kra => kra.kra_rating)
-      .filter(rating => rating !== null && rating !== undefined)
-    
-    if (ratings.length === 0) return 0
-    
-    const sum = ratings.reduce((a, b) => a + b, 0)
-    return (sum / ratings.length).toFixed(1)
-  }
+    // Sort by overall rating if sort order is set
+    if (sortOrder) {
+      filtered = [...filtered].sort((a, b) => {
+        const kraAllocationsA = a.allocation_data?.kra_allocations || []
+        const kraAllocationsB = b.allocation_data?.kra_allocations || []
+        const ratingA = parseFloat(calculateOverallRating(kraAllocationsA)) || 0
+        const ratingB = parseFloat(calculateOverallRating(kraAllocationsB)) || 0
+        
+        if (sortOrder === 'desc') {
+          return ratingB - ratingA // Descending: highest first
+        } else {
+          return ratingA - ratingB // Ascending: lowest first
+        }
+      })
+    }
+
+    return filtered
+  }, [allocations, selectedYears, selectedQuarters, searchTerm, selectedSimpleYear, sortOrder])
 
   // Get display years text
   const getYearsDisplayText = () => {
@@ -511,7 +687,30 @@ const OverallKRAAllocationsTab = () => {
     }
   }
 
-  // Render star rating
+  // Render fractional star rating (supports halves) e.g., 3.5, 2.08
+  const renderFractionalStarRating = (rating) => {
+    if (!rating || rating === 0) return null
+    
+    const stars = []
+    for (let i = 0; i < 5; i++) {
+      const remainder = rating - i
+      const fillPercent = Math.max(0, Math.min(1, remainder)) * 100
+      stars.push(
+        <span key={i} className="relative inline-block w-4 h-4 align-middle">
+          <span className="absolute inset-0 text-gray-300">★</span>
+          <span
+            className="absolute inset-0 overflow-hidden text-yellow-400"
+            style={{ width: `${fillPercent}%` }}
+          >
+            ★
+          </span>
+        </span>
+      )
+    }
+    return <div className="flex items-center gap-1">{stars}</div>
+  }
+
+  // Render star rating (for goals - simple version)
   const renderStarRating = (rating) => {
     if (!rating || rating === 0) return null
     
@@ -578,25 +777,97 @@ const OverallKRAAllocationsTab = () => {
 
       {/* Filters and Actions */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200">
-        <div className="p-6 border-b border-slate-200">
+        <div className="p-4 border-b border-slate-200">
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-semibold text-slate-900">Overall KRA Allocations</h2>
-            <button
-              onClick={() => setShowFilters(!showFilters)}
-              className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
-                showFilters || selectedYears.length > 0 || selectedQuarters.length > 0
-                  ? 'bg-blue-600 text-white border-blue-600'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
-              </svg>
-              Filters
-              <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
-              </svg>
-            </button>
+            <h2 className="text-base font-semibold text-slate-900">Overall KRA Allocations</h2>
+            <div className="flex items-center gap-2">
+              {/* Simple Year Navigation Filter */}
+              <div className={`inline-flex items-center gap-1 px-2 py-1.5 border rounded-lg transition-all duration-200 ${
+                selectedYears.length > 0
+                  ? 'bg-slate-100 border-slate-300 text-slate-400 cursor-not-allowed'
+                  : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+              }`}>
+                <button
+                  onClick={handlePreviousYear}
+                  disabled={selectedYears.length > 0}
+                  className={`p-1 rounded transition-colors ${
+                    selectedYears.length > 0
+                      ? 'text-slate-300 cursor-not-allowed'
+                      : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                  }`}
+                  title="Previous year"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+                  </svg>
+                </button>
+                <span className={`px-2 py-0.5 text-xs font-medium min-w-[50px] text-center ${
+                  selectedYears.length > 0 ? 'text-slate-400' : 'text-slate-900'
+                }`}>
+                  {selectedSimpleYear}
+                </span>
+                <button
+                  onClick={handleNextYear}
+                  disabled={selectedYears.length > 0}
+                  className={`p-1 rounded transition-colors ${
+                    selectedYears.length > 0
+                      ? 'text-slate-300 cursor-not-allowed'
+                      : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                  }`}
+                  title="Next year"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                  </svg>
+                </button>
+              </div>
+              
+              {/* Sort Button */}
+              <button
+                onClick={handleSortToggle}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all duration-200 border ${
+                  sortOrder === null
+                    ? 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    : sortOrder === 'desc'
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-green-600 text-white border-green-600'
+                }`}
+                title={sortOrder === null ? 'Sort by rating' : sortOrder === 'desc' ? 'Sorting: Highest first' : 'Sorting: Lowest first'}
+              >
+                {sortOrder === 'desc' ? (
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"/>
+                  </svg>
+                ) : sortOrder === 'asc' ? (
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 10l7-7m0 0l7 7m-7-7v18"/>
+                  </svg>
+                ) : (
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/>
+                  </svg>
+                )}
+                <span className="text-xs">Sort</span>
+              </button>
+              
+              {/* Filters Button */}
+              <button
+                onClick={() => setShowFilters(!showFilters)}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg transition-all duration-200 border ${
+                  showFilters || selectedYears.length > 0 || selectedQuarters.length > 0
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+                </svg>
+                Filters
+                <svg className={`w-3.5 h-3.5 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -620,7 +891,7 @@ const OverallKRAAllocationsTab = () => {
                 <div className="flex-1">
                   <MultiSelect
                     label="Year"
-                    options={yearOptions}
+                    options={getYearOptions}
                     selectedValues={selectedYears}
                     onSelectionChange={setSelectedYears}
                     placeholder="All Years"
@@ -657,8 +928,8 @@ const OverallKRAAllocationsTab = () => {
           </div>
         )}
 
-        <div className="p-6">
-          <div className="flex flex-wrap items-center gap-4">
+        <div className="p-4">
+          <div className="flex flex-wrap items-center gap-3">
             {/* Search Input */}
             <div className="relative flex-1 min-w-[200px]">
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -729,7 +1000,7 @@ const OverallKRAAllocationsTab = () => {
 
       {/* Allocations List */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200">
-        <div className="p-6">
+        <div className="p-4">
           {loading ? (
             <div className="flex justify-center items-center py-12">
               <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
@@ -775,41 +1046,38 @@ const OverallKRAAllocationsTab = () => {
                     {/* Employee Header */}
                     <button
                       onClick={() => toggleEmployeeExpansion(employeeId)}
-                      className="w-full text-left p-5 hover:bg-slate-50 transition-colors flex justify-between items-center"
+                      className="w-full text-left p-3 hover:bg-slate-50 transition-colors flex justify-between items-center"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2">
                         <svg
-                          className={`w-5 h-5 text-slate-400 transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}`}
+                          className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}`}
                           fill="none"
                           stroke="currentColor"
                           viewBox="0 0 24 24"
                         >
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
                         </svg>
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2">
                           <div className="flex items-center gap-2">
-                            <span className="text-lg font-semibold text-slate-900">
+                            <span className="text-base font-semibold text-slate-900">
                               {employee.first_name} {employee.last_name}
                             </span>
-                            <span className="text-sm text-slate-500">
+                            <span className="text-xs text-slate-500">
                               ({employee.employee_id || `EMP-${employee.id}`})
                             </span>
                           </div>
                           {kraAllocations.length > 0 && (
-                            <span className="px-2 py-1 bg-blue-100 text-blue-800 text-xs font-semibold rounded-full">
+                            <span className="px-1.5 py-0.5 bg-blue-100 text-blue-800 text-xs font-semibold rounded-full">
                               {kraAllocations.length} KRA{kraAllocations.length !== 1 ? 's' : ''}
                             </span>
                           )}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-sm text-slate-500">
-                          Year: {allocation.year}
-                        </span>
                         {overallRating > 0 && (
                           <div className="flex items-center gap-1">
-                            <span className="text-yellow-500 text-lg">⭐</span>
-                            <span className="text-lg font-semibold text-slate-900">{overallRating}</span>
+                            <span className="text-yellow-500 text-base">⭐</span>
+                            <span className="text-sm font-semibold text-slate-900">({overallRating}/5)</span>
                           </div>
                         )}
                       </div>
@@ -817,7 +1085,7 @@ const OverallKRAAllocationsTab = () => {
 
                     {/* Expanded Details */}
                     {isExpanded && (
-                      <div className="border-t border-slate-200 bg-slate-50 p-5 space-y-3">
+                      <div className="border-t border-slate-200 bg-slate-50 p-3 space-y-2">
                         {kraAllocations.length === 0 ? (
                           <p className="text-sm text-slate-500 text-center py-4">
                             No KRA allocations found for this employee
@@ -827,35 +1095,48 @@ const OverallKRAAllocationsTab = () => {
                             const goalsCount = kra.goals?.length || 0
                             const kraKey = `${employeeId}-${kra.kra_id || kraIndex}`
                             const isKRAExpanded = expandedKRAs.has(kraKey)
+                            // Calculate accurate KRA rating using weighted formula
+                            const kraWeightedRating = calculateKraWeightedRating(kra)
+                            const kraRating = kraWeightedRating !== null ? kraWeightedRating : kra.kra_rating
                             
                             return (
                               <div key={kra.kra_id || kraIndex} className="bg-white border border-slate-200 rounded-lg overflow-hidden">
                                 {/* KRA Header - Clickable to toggle goals */}
                                 <button
                                   onClick={() => toggleKRAExpansion(employeeId, kra.kra_id || kraIndex)}
-                                  className="w-full text-left p-4 hover:bg-slate-50 transition-colors flex justify-between items-center"
+                                  className="w-full text-left p-2.5 hover:bg-slate-50 transition-colors flex justify-between items-center"
                                 >
-                                  <div className="flex items-center gap-3">
+                                  <div className="flex items-center gap-2 flex-1">
                                     <svg
-                                      className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isKRAExpanded ? 'rotate-90' : ''}`}
+                                      className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isKRAExpanded ? 'rotate-90' : ''}`}
                                       fill="none"
                                       stroke="currentColor"
                                       viewBox="0 0 24 24"
                                     >
                                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
                                     </svg>
-                                    <span className="font-medium text-slate-900">
-                                      KRA: {kra.kra_name}
-                                    </span>
-                                    {goalsCount > 0 && (
-                                      <span className="px-2 py-1 bg-green-100 text-green-800 text-xs font-semibold rounded-full">
-                                        {goalsCount} Goal{goalsCount !== 1 ? 's' : ''}
-                                      </span>
-                                    )}
+                                    <div className="flex-1">
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="text-sm font-medium text-slate-900">
+                                          KRA: {kra.kra_name}
+                                        </span>
+                                        {goalsCount > 0 && (
+                                          <span className="px-1.5 py-0.5 bg-green-100 text-green-800 text-xs font-semibold rounded-full">
+                                            {goalsCount} Goal{goalsCount !== 1 ? 's' : ''}
+                                          </span>
+                                        )}
+                                        {(kra.kra_year || allocation.year) && (
+                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                                            {kra.kra_year || allocation.year}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
                                   </div>
-                                  {kra.kra_rating && (
-                                    <div className="flex items-center gap-2">
-                                      {renderStarRating(kra.kra_rating)}
+                                  {kraRating && (
+                                    <div className="flex items-center gap-1.5">
+                                      {renderFractionalStarRating(kraRating)}
+                                      <span className="text-xs text-slate-600">({Number(kraRating).toFixed(2)}/5)</span>
                                     </div>
                                   )}
                                 </button>
@@ -864,57 +1145,57 @@ const OverallKRAAllocationsTab = () => {
                                 {isKRAExpanded && (
                                   <div className="border-t border-slate-200 bg-slate-50">
                                     {goalsCount > 0 ? (
-                                      <div className="p-3">
+                                      <div className="p-2">
                                         <div className="overflow-x-auto">
                                           <table className="w-full text-xs">
                                             <thead className="bg-slate-100">
                                               <tr>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Goal Description</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Quarter</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Start Date</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">End Date</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Status</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Weightage</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Rating</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Rated By</th>
+                                                <th className="px-2 py-1.5 text-left font-semibold text-slate-700 text-xs">Goal Description</th>
+                                                <th className="px-2 py-1.5 text-left font-semibold text-slate-700 text-xs">Quarter</th>
+                                                <th className="px-2 py-1.5 text-left font-semibold text-slate-700 text-xs">Start Date</th>
+                                                <th className="px-2 py-1.5 text-left font-semibold text-slate-700 text-xs">End Date</th>
+                                                <th className="px-2 py-1.5 text-left font-semibold text-slate-700 text-xs">Status</th>
+                                                <th className="px-2 py-1.5 text-left font-semibold text-slate-700 text-xs">Weightage</th>
+                                                <th className="px-2 py-1.5 text-left font-semibold text-slate-700 text-xs">Rating</th>
+                                                <th className="px-2 py-1.5 text-left font-semibold text-slate-700 text-xs">Rated By</th>
                                               </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-200 bg-white">
                                               {kra.goals.map((goal, goalIndex) => (
                                                   <tr key={goal.goal_id || goalIndex} className="hover:bg-slate-50">
-                                                    <td className="px-3 py-3">
+                                                    <td className="px-2 py-2">
                                                       <div className="flex items-center gap-2">
-                                                        <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <svg className="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
                                                         </svg>
-                                                        <span className="text-slate-900">{goal.goal_description}</span>
+                                                        <span className="text-slate-900 text-xs">{goal.goal_description}</span>
                                                       </div>
                                                     </td>
-                                                    <td className="px-3 py-3">
+                                                    <td className="px-2 py-2">
                                                       {goal.quarter ? (
-                                                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
                                                           {goal.quarter}
                                                         </span>
                                                       ) : (
-                                                        <span className="text-slate-400">N/A</span>
+                                                        <span className="text-slate-400 text-xs">N/A</span>
                                                       )}
                                                     </td>
-                                                    <td className="px-3 py-3 text-slate-600">{formatDate(goal.start_date)}</td>
-                                                    <td className="px-3 py-3 text-slate-600">{formatDate(goal.end_date)}</td>
-                                                    <td className="px-3 py-3">
-                                                      <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${getStatusColor(goal.status)}`}>
+                                                    <td className="px-2 py-2 text-slate-600 text-xs">{formatDate(goal.start_date)}</td>
+                                                    <td className="px-2 py-2 text-slate-600 text-xs">{formatDate(goal.end_date)}</td>
+                                                    <td className="px-2 py-2">
+                                                      <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold ${getStatusColor(goal.status)}`}>
                                                         {goal.status || 'N/A'}
                                                       </span>
                                                     </td>
-                                                    <td className="px-3 py-3 text-slate-600">{goal.weightage ? `${goal.weightage}%` : '0%'}</td>
-                                                    <td className="px-3 py-3">
+                                                    <td className="px-2 py-2 text-slate-600 text-xs">{goal.weightage ? `${goal.weightage}%` : '0%'}</td>
+                                                    <td className="px-2 py-2">
                                                       {goal.goal_rating ? (
                                                         renderStarRating(goal.goal_rating)
                                                       ) : (
-                                                        <span className="text-slate-400">Not rated</span>
+                                                        <span className="text-slate-400 text-xs">Not rated</span>
                                                       )}
                                                     </td>
-                                                    <td className="px-3 py-3 text-slate-600">
+                                                    <td className="px-2 py-2 text-slate-600 text-xs">
                                                       {goal.rated_by && goal.rated_by !== 'N/A' ? goal.rated_by : '-'}
                                                     </td>
                                                   </tr>

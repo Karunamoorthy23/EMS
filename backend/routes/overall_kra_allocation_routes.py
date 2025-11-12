@@ -131,6 +131,7 @@ def build_allocation_data(employee_id, year, quarters=None):
             kra_allocations.append({
                 'kra_id': kra.id,
                 'kra_name': kra.kra_title,
+                'kra_year': kra.year,  # Include KRA's year
                 'kra_rating': kra_rating,
                 'goals': goals_list
             })
@@ -184,6 +185,7 @@ def build_allocation_data(employee_id, year, quarters=None):
             kra_allocations.append({
                 'kra_id': kra.id,
                 'kra_name': kra.kra_title,
+                'kra_year': kra.year,  # Include KRA's year
                 'kra_rating': kra_rating,
                 'goals': goals_list
             })
@@ -314,12 +316,23 @@ def get_overall_allocations():
         
         # Enrich allocations with start_date for goals if missing (for backward compatibility)
         allocations_data = []
+        updated_allocations = []
         for alloc in allocations:
             alloc_dict = alloc.to_dict()
             
             # Enrich goals with missing fields (for backward compatibility with older data)
             kra_allocations = alloc_dict.get('allocation_data', {}).get('kra_allocations', [])
+            needs_update = False
             for kra_alloc in kra_allocations:
+                # Add KRA year if missing (for backward compatibility)
+                if 'kra_year' not in kra_alloc or kra_alloc.get('kra_year') is None:
+                    kra_id = kra_alloc.get('kra_id')
+                    if kra_id:
+                        kra_obj = db.session.query(KRA).get(kra_id)
+                        if kra_obj and kra_obj.year:
+                            kra_alloc['kra_year'] = kra_obj.year
+                            needs_update = True  # Mark that we need to update the database
+                
                 goals = kra_alloc.get('goals', [])
                 for goal in goals:
                     goal_obj = db.session.query(Goal).get(goal.get('goal_id'))
@@ -343,7 +356,22 @@ def get_overall_allocations():
                             if goal_obj.start_date:
                                 goal['quarter'] = get_quarter_from_date(goal_obj.start_date)
             
+            # Update the database record if we enriched it with KRA years
+            if needs_update:
+                alloc.allocation_data = alloc_dict['allocation_data']
+                flag_modified(alloc, 'allocation_data')
+                updated_allocations.append(alloc)
+            
             allocations_data.append(alloc_dict)
+        
+        # Commit any updates we made to enrich allocations with KRA years
+        if updated_allocations:
+            try:
+                db.session.commit()
+                logger.debug(f"Updated {len(updated_allocations)} allocations with KRA years")
+            except Exception as commit_error:
+                logger.warning(f"Error committing enriched allocation data: {commit_error}")
+                db.session.rollback()
         
         return jsonify(allocations_data), 200
         
