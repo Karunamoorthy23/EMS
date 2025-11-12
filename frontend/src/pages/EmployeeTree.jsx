@@ -225,6 +225,7 @@ const EmployeeTree = () => {
   const [selectedEmployeesToUnassign, setSelectedEmployeesToUnassign] = useState([])
   const [unassigning, setUnassigning] = useState(false)
   const [unassignSearchTerm, setUnassignSearchTerm] = useState('')
+  const [parentEmployee, setParentEmployee] = useState(null) // Parent of current root employee
   
   // Column scroll state
   const [columnScrolls, setColumnScrolls] = useState({}) // { columnIndex: scrollPosition }
@@ -276,6 +277,30 @@ const EmployeeTree = () => {
       console.error('Error fetching employees:', err)
     }
   }, [apiBaseUrl])
+
+  // Identify main root/CEO employee
+  const identifyMainRoot = useMemo(() => {
+    if (!allEmployees.length || !treeData.length) return null
+    
+    // First, try to find CEO by title
+    const ceo = allEmployees.find(emp => 
+      emp.title && emp.title.toLowerCase().includes('ceo')
+    )
+    if (ceo) return ceo
+    
+    // If no CEO found, find the first root node from treeData
+    if (treeData.length > 0) {
+      const firstRootId = treeData[0].id
+      const rootEmployee = allEmployees.find(emp => emp.id === firstRootId)
+      if (rootEmployee) return rootEmployee
+    }
+    
+    // Fallback: find employee with no reporting_manager_name
+    const rootEmp = allEmployees.find(emp => 
+      !emp.reporting_manager_name || emp.reporting_manager_name.trim() === ''
+    )
+    return rootEmp || null
+  }, [allEmployees, treeData])
 
   useEffect(() => {
     if (canView) {
@@ -494,6 +519,20 @@ const EmployeeTree = () => {
   // Organize nodes into columns
   const displayNode = rootEmployee
   const columns = displayNode ? organizeIntoColumns(displayNode, 0, []) : []
+  
+  // Debug logging for columns
+  useEffect(() => {
+    if (displayNode) {
+      console.log('Display Node:', displayNode)
+      console.log('Display Node Children:', displayNode.children)
+      console.log('Is Collapsed:', collapsedNodes.has(displayNode.id))
+      console.log('Generated Columns:', columns)
+      console.log('Columns Length:', columns.length)
+      columns.forEach((col, idx) => {
+        console.log(`Column ${idx}:`, col.length, 'nodes')
+      })
+    }
+  }, [displayNode, columns.length, collapsedNodes])
 
   // Update scroll state when column is scrolled manually
   useEffect(() => {
@@ -1039,18 +1078,73 @@ const EmployeeTree = () => {
   }
 
   // Handle root employee selection
-  const handleRootSelect = (employee) => {
+  const handleRootSelect = async (employee) => {
     // Clear search term when employee is selected
     setRootEmployeeSearchTerm('')
     
-    // Find the employee in the tree data
-    const employeeNode = findEmployeeInTree(treeData, employee.id)
-    if (employeeNode) {
-      setRootEmployee(employeeNode)
-      setShowRootSelector(false)
-      setSelectedNode(employeeNode)
-    } else {
-      // If not found in tree, create a simple node structure
+    try {
+      setLoading(true)
+      const token = getCookie(TOKEN)
+      
+      // Fetch the employee's subtree from the API (includes parent info)
+      const response = await axios.get(
+        `${apiBaseUrl}/api/employee-tree/employee/${employee.id}`,
+        {
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      )
+      
+      if (response.data.success && response.data.tree) {
+        // Log debug information
+        if (response.data.debug) {
+          console.log('Employee Tree Debug Info:', response.data.debug)
+          console.log('Tree Node:', response.data.tree)
+          console.log('Children Count:', response.data.tree?.children?.length || 0)
+          console.log('Children:', response.data.tree?.children)
+        }
+        
+        // Set parent employee from API response
+        setParentEmployee(response.data.parent || null)
+        
+        // Ensure root node is expanded (remove from collapsed set if present)
+        setCollapsedNodes(prev => {
+          const newSet = new Set(prev)
+          newSet.delete(response.data.tree.id)
+          return newSet
+        })
+        
+        // Use the subtree returned from the API
+        setRootEmployee(response.data.tree)
+        setShowRootSelector(false)
+        setSelectedNode(response.data.tree)
+        
+        // Additional logging
+        console.log('Root Employee Set:', response.data.tree)
+        console.log('Has Children:', response.data.tree?.children && response.data.tree.children.length > 0)
+        console.log('Parent Employee:', response.data.parent)
+      } else {
+        // Fallback: create a simple node structure if API fails
+        setParentEmployee(null)
+        setRootEmployee({
+          id: employee.id,
+          name: employee.name,
+          title: employee.title,
+          avatar: employee.avatar,
+          team_size: 0,
+          children: []
+        })
+        setShowRootSelector(false)
+        setSelectedNode({
+          id: employee.id,
+          name: employee.name,
+          title: employee.title,
+          avatar: employee.avatar
+        })
+      }
+    } catch (err) {
+      console.error('Error fetching employee subtree:', err)
+      // Fallback: create a simple node structure on error
+      setParentEmployee(null)
       setRootEmployee({
         id: employee.id,
         name: employee.name,
@@ -1066,6 +1160,8 @@ const EmployeeTree = () => {
         title: employee.title,
         avatar: employee.avatar
       })
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -1076,8 +1172,13 @@ const EmployeeTree = () => {
     
     // Check for double click (within 300ms)
     if (lastClickedNode?.id === node.id && timeDiff < 300) {
-      setRootEmployee(node)
-      setShowRootSelector(false)
+      // Fetch the subtree to get parent info
+      handleRootSelect({
+        id: node.id,
+        name: node.name,
+        title: node.title,
+        avatar: node.avatar
+      })
       setLastClickTime(0)
       setLastClickedNode(null)
     } else {
@@ -1196,13 +1297,13 @@ const EmployeeTree = () => {
              <div>
                <h1 className="text-xl font-semibold text-slate-900 mb-1">Employee Tree</h1>
              </div>
-             <div className="flex gap-2">
-               {columns.length > 0 && (
-                 <div className="text-sm text-slate-500">
-                   {columns.length} Column{columns.length !== 1 ? 's' : ''}
-                 </div>
-               )}
-             </div>
+              <div className="flex gap-2 items-center">
+                {columns.length > 0 && (
+                  <div className="text-sm text-slate-500">
+                    {columns.length} Column{columns.length !== 1 ? 's' : ''}
+                  </div>
+                )}
+              </div>
            </div>
 
           {/* Root Employee Selector */}
@@ -1231,7 +1332,7 @@ const EmployeeTree = () => {
                 `}</style>
                 {(() => {
                   // Filter employees based on search term
-                  const filteredRootEmployees = allEmployees.filter(emp => {
+                  let filteredRootEmployees = allEmployees.filter(emp => {
                     if (!rootEmployeeSearchTerm) return true
                     const search = rootEmployeeSearchTerm.toLowerCase()
                     return (
@@ -1240,6 +1341,14 @@ const EmployeeTree = () => {
                       emp.employee_id?.toLowerCase().includes(search) ||
                       emp.title?.toLowerCase().includes(search)
                     )
+                  })
+                  
+                  // Sort: main root first, then others
+                  const mainRootId = identifyMainRoot?.id
+                  filteredRootEmployees = filteredRootEmployees.sort((a, b) => {
+                    if (a.id === mainRootId) return -1
+                    if (b.id === mainRootId) return 1
+                    return 0
                   })
                   
                   if (filteredRootEmployees.length === 0) {
@@ -1252,25 +1361,52 @@ const EmployeeTree = () => {
                   
                   return (
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
-                      {filteredRootEmployees.map((emp) => (
-                        <button
-                          key={emp.id}
-                          onClick={() => handleRootSelect(emp)}
-                          className="flex items-center gap-2 p-2 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 hover:border-green-500 transition-colors text-left"
-                        >
-                          {emp.avatar ? (
-                            <img src={emp.avatar} alt={emp.name} className="w-8 h-8 rounded-full object-cover" />
-                          ) : (
-                            <div className="w-8 h-8 rounded-full bg-[#426653] flex items-center justify-center text-white text-xs font-semibold">
-                              {emp.name.charAt(0).toUpperCase()}
+                      {filteredRootEmployees.map((emp) => {
+                        const isMainRoot = identifyMainRoot && emp.id === identifyMainRoot.id
+                        return (
+                          <button
+                            key={emp.id}
+                            onClick={() => handleRootSelect(emp)}
+                            className={`flex items-center gap-2 p-2 rounded-lg transition-colors text-left relative ${
+                              isMainRoot
+                                ? 'bg-green-50 border-2 border-green-500 hover:bg-green-100 hover:border-green-600 shadow-sm'
+                                : 'bg-white border border-slate-300 hover:bg-slate-50 hover:border-green-500'
+                            }`}
+                          >
+                            {isMainRoot && (
+                              <div className="absolute top-1 right-1 z-10">
+                                <div className="bg-green-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-1 shadow-sm">
+                                  <svg className="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fillRule="evenodd" d="M9.504 1.132a1 1 0 01.992 0l1.75 1a1 1 0 11-.992 1.736L10 3.152l-1.254.716a1 1 0 11-.992-1.736l1.75-1zM5.618 4.504a1 1 0 01-.372 1.364L5.016 6l.23.132a1 1 0 11-.992 1.736L3 7.723V8a1 1 0 01-2 0V6a.996.996 0 01.52-.878l1.734-.99a1 1 0 011.364.372zm8.764 0a1 1 0 011.364-.372l1.734.99A.996.996 0 0118 6v2a1 1 0 11-2 0v-.277l-1.254.145a1 1 0 11-.992-1.736L14.984 6l-.23-.132a1 1 0 01-.372-1.364zm-7 4a1 1 0 011.364-.372L10 8.848l1.254-.716a1 1 0 11.992 1.736L11 10.723V12a1 1 0 11-2 0v-1.277l-1.246-.855a1 1 0 01-.372-1.364zM3 11a1 1 0 011 1v1.277l1.246.855a1 1 0 11-.992 1.736l-1.75-1A1 1 0 012 14v-2a1 1 0 011-1zm14 0a1 1 0 011 1v2a1 1 0 01-.504.868l-1.75 1a1 1 0 11-.992-1.736L16 13.277V12a1 1 0 011-1zm-9.618 5.504a1 1 0 01.372 1.364l-.254.145V16a1 1 0 112 0v.013l-.254-.145a1 1 0 01-.372-1.364z" clipRule="evenodd" />
+                                  </svg>
+                                  MAIN ROOT
+                                </div>
+                              </div>
+                            )}
+                            {emp.avatar ? (
+                              <img src={emp.avatar} alt={emp.name} className={`w-8 h-8 rounded-full object-cover ${isMainRoot ? 'ring-2 ring-green-500' : ''}`} />
+                            ) : (
+                              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-semibold ${
+                                isMainRoot ? 'bg-green-600 ring-2 ring-green-500' : 'bg-[#426653]'
+                              }`}>
+                                {emp.name.charAt(0).toUpperCase()}
+                              </div>
+                            )}
+                            <div className="flex-1 min-w-0">
+                              <p className={`text-xs font-medium truncate ${
+                                isMainRoot ? 'text-green-900 font-semibold' : 'text-slate-900'
+                              }`}>
+                                {emp.name}
+                              </p>
+                              <p className={`text-xs truncate ${
+                                isMainRoot ? 'text-green-700' : 'text-slate-500'
+                              }`}>
+                                {emp.title || 'No Title'}
+                              </p>
                             </div>
-                          )}
-                          <div className="flex-1 min-w-0">
-                            <p className="text-xs font-medium text-slate-900 truncate">{emp.name}</p>
-                            <p className="text-xs text-slate-500 truncate">{emp.title || 'No Title'}</p>
-                          </div>
-                        </button>
-                      ))}
+                          </button>
+                        )
+                      })}
                     </div>
                   )
                 })()}
@@ -1285,17 +1421,38 @@ const EmployeeTree = () => {
                 <span className="text-sm text-slate-600">Viewing hierarchy for:</span>
                 <span className="text-sm font-semibold text-slate-900">{rootEmployee.name}</span>
               </div>
-              <button
-                onClick={() => {
-                  setShowRootSelector(true)
-                  setRootEmployee(null)
-                  setSelectedNode(null)
-                  setRootEmployeeSearchTerm('') // Clear search when reopening selector
-                }}
-                className="px-3 py-1.5 text-sm bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 transition-colors"
-              >
-                Change Employee
-              </button>
+              <div className="flex items-center gap-2">
+                {parentEmployee && (
+                  <button
+                    onClick={async () => {
+                      // Navigate to parent employee
+                      await handleRootSelect(parentEmployee)
+                    }}
+                    className="px-3 py-1.5 text-sm bg-green-50 hover:bg-green-100 border border-green-300 text-green-700 rounded-lg transition-colors flex items-center gap-2"
+                    title={`View ${parentEmployee.name}'s hierarchy`}
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 15l7-7 7 7" />
+                    </svg>
+                    <span className="hidden sm:inline">
+                      <span className="font-medium">↑</span> {parentEmployee.name.split(' ').slice(0, 2).join(' ')}
+                    </span>
+                    <span className="sm:hidden">↑</span>
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    setShowRootSelector(true)
+                    setRootEmployee(null)
+                    setSelectedNode(null)
+                    setParentEmployee(null)
+                    setRootEmployeeSearchTerm('') // Clear search when reopening selector
+                  }}
+                  className="px-3 py-1.5 text-sm bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 transition-colors"
+                >
+                  Change Employee
+                </button>
+              </div>
             </div>
           )}
 
@@ -1304,6 +1461,25 @@ const EmployeeTree = () => {
             {columns.length === 0 ? (
               <div className="flex items-center justify-center h-full">
                 <p className="text-slate-500">Select an employee to view their hierarchy</p>
+              </div>
+            ) : columns.length === 1 && rootEmployee && (!rootEmployee.children || rootEmployee.children.length === 0) ? (
+              <div className="flex flex-col items-center justify-center h-full">
+                <div className="text-center p-8">
+                  <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <svg className="w-8 h-8 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                  </div>
+                  <h3 className="text-lg font-semibold text-slate-900 mb-2">No Direct Reports</h3>
+                  <p className="text-slate-600 mb-4">
+                    {rootEmployee.name} doesn't have any employees reporting to them yet.
+                  </p>
+                  {canEdit && (
+                    <p className="text-sm text-slate-500">
+                      Click the <span className="font-semibold">+</span> button on the employee card to assign direct reports.
+                    </p>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="relative h-full">
