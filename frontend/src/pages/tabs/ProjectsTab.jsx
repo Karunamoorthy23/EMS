@@ -314,7 +314,7 @@ const ProjectsTab = memo(({
   const [contextMenuProject, setContextMenuProject] = useState(null)
   
   // State for project manager search
-  const [projectManagerSearchTerm, setProjectManagerSearchTerm] = useState('')
+  const [projectManagerSearchTerm, setProjectManagerSearchTerm] = useState(null)
   const [showProjectManagerDropdown, setShowProjectManagerDropdown] = useState(false)
   
   // State for available practices
@@ -904,7 +904,7 @@ const ProjectsTab = memo(({
         practice_other: '',
         priority: ''
       })
-      setProjectManagerSearchTerm('')
+      setProjectManagerSearchTerm(null)
       setShowProjectManagerDropdown(false)
       setCustomerSearchTerm('')
       setShowCustomerDropdown(false)
@@ -1245,10 +1245,12 @@ const ProjectsTab = memo(({
     if (!projectManagerSearchTerm.trim()) {
       return employees
     }
-    return employees.filter(employee => 
-      `${employee.first_name} ${employee.last_name}`.toLowerCase().includes(projectManagerSearchTerm.toLowerCase()) ||
-      employee.designation.toLowerCase().includes(projectManagerSearchTerm.toLowerCase())
-    )
+    const searchLower = projectManagerSearchTerm.toLowerCase()
+    return employees.filter(employee => {
+      const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim().toLowerCase()
+      const designation = (employee.designation || '').toLowerCase()
+      return fullName.includes(searchLower) || designation.includes(searchLower)
+    })
   }
 
   // Filter customers based on search term
@@ -1256,16 +1258,17 @@ const ProjectsTab = memo(({
     if (!customerSearchTerm.trim()) {
       return customers
     }
+    const searchLower = customerSearchTerm.toLowerCase()
     return customers.filter(customer => 
-      customer.name.toLowerCase().includes(customerSearchTerm.toLowerCase()) ||
-      customer.email.toLowerCase().includes(customerSearchTerm.toLowerCase())
+      (customer.name && customer.name.toLowerCase().includes(searchLower)) ||
+      (customer.email && customer.email.toLowerCase().includes(searchLower))
     )
   }
 
   // Handle project manager selection
   const handleProjectManagerSelect = (employeeId) => {
     setNewProject({...newProject, project_manager_id: employeeId})
-    setProjectManagerSearchTerm('')
+    setProjectManagerSearchTerm(null) // Set to null so the selected name shows in the input
     setShowProjectManagerDropdown(false)
   }
 
@@ -1273,10 +1276,14 @@ const ProjectsTab = memo(({
   const handleProjectManagerSearchChange = (value) => {
     setProjectManagerSearchTerm(value)
     setShowProjectManagerDropdown(true)
-    // Clear project manager selection if search doesn't match current selection
+    // Always clear project manager selection when user types (including when clearing)
+    // This allows the user to clear the selection by deleting the text
     if (newProject.project_manager_id) {
       const selectedEmployee = employees.find(emp => emp.id === newProject.project_manager_id)
-      if (!selectedEmployee || !`${selectedEmployee.first_name} ${selectedEmployee.last_name}`.toLowerCase().includes(value.toLowerCase())) {
+      const selectedName = selectedEmployee ? `${selectedEmployee.first_name || ''} ${selectedEmployee.last_name || ''}`.trim().toLowerCase() : ''
+      const searchLower = value.toLowerCase()
+      // Only keep selection if the search exactly matches the selected employee's name
+      if (!selectedEmployee || selectedName !== searchLower) {
         setNewProject({...newProject, project_manager_id: null})
       }
     }
@@ -1500,7 +1507,7 @@ const ProjectsTab = memo(({
             <button
               onClick={() => {
                 setShowCreateModal(true)
-                setProjectManagerSearchTerm('')
+                setProjectManagerSearchTerm(null)
                 setShowProjectManagerDropdown(false)
                 setCustomerSearchTerm('')
                 setShowCustomerDropdown(false)
@@ -1828,7 +1835,7 @@ const ProjectsTab = memo(({
               <button
                 onClick={() => {
                   setShowCreateModal(true)
-                  setProjectManagerSearchTerm('')
+                  setProjectManagerSearchTerm(null)
                   setShowProjectManagerDropdown(false)
                   setCustomerSearchTerm('')
                   setShowCustomerDropdown(false)
@@ -1897,9 +1904,20 @@ const ProjectsTab = memo(({
                   <div className="relative project-manager-dropdown-container">
                     <input
                       type="text"
-                      value={projectManagerSearchTerm || (newProject.project_manager_id ? getEmployeeName(newProject.project_manager_id) : '')}
+                      value={projectManagerSearchTerm !== null && projectManagerSearchTerm !== undefined 
+                        ? projectManagerSearchTerm 
+                        : (newProject.project_manager_id ? getEmployeeName(newProject.project_manager_id) : '')}
                       onChange={(e) => handleProjectManagerSearchChange(e.target.value)}
                       onFocus={() => setShowProjectManagerDropdown(true)}
+                      onKeyDown={(e) => {
+                        // Allow clearing with backspace/delete when showing selected name
+                        if ((e.key === 'Backspace' || e.key === 'Delete') && 
+                            (projectManagerSearchTerm === null || projectManagerSearchTerm === '') && 
+                            newProject.project_manager_id) {
+                          setNewProject({...newProject, project_manager_id: null})
+                          setProjectManagerSearchTerm('')
+                        }
+                      }}
                       placeholder="Search project managers..."
                       className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                     />
@@ -2134,7 +2152,7 @@ const ProjectsTab = memo(({
                 <button
                 onClick={() => {
                   setShowCreateModal(false)
-                  setProjectManagerSearchTerm('')
+                  setProjectManagerSearchTerm(null)
                   setShowProjectManagerDropdown(false)
                   setCustomerSearchTerm('')
                   setShowCustomerDropdown(false)
@@ -2402,9 +2420,10 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
     if (!customerSearchTerm.trim()) {
       return customers
     }
+    const searchLower = customerSearchTerm.toLowerCase()
     return customers.filter(customer => 
-      customer.name.toLowerCase().includes(customerSearchTerm.toLowerCase()) ||
-      customer.email.toLowerCase().includes(customerSearchTerm.toLowerCase())
+      (customer.name && customer.name.toLowerCase().includes(searchLower)) ||
+      (customer.email && customer.email.toLowerCase().includes(searchLower))
     )
   }
 

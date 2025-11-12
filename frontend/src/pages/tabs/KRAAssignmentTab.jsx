@@ -614,7 +614,7 @@ const KRAAssignmentTab = () => {
 
         {/* Filters Panel */}
         {showFilters && (
-          <div className="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-lg animate-fade-in">
+          <div className="px-6 py-4 border-b border-slate-200 bg-slate-50">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-semibold text-slate-900">Filter Options</h3>
               <button
@@ -626,41 +626,41 @@ const KRAAssignmentTab = () => {
                 </svg>
               </button>
             </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <MultiSelect
-                label="Department"
-                options={departments.map(dept => ({ value: dept, label: dept }))}
-                selectedValues={filters.department}
-                onSelectionChange={(values) => setFilters(prev => ({ ...prev, department: values }))}
-                placeholder="All Departments"
-                searchPlaceholder="Filter departments..."
-              />
+            <div className="p-6">
+              <div className="flex flex-col md:flex-row gap-4">
+                <div className="flex-1">
+                  <MultiSelect
+                    label="Department"
+                    options={departments.map(dept => ({ value: dept, label: dept }))}
+                    selectedValues={filters.department}
+                    onSelectionChange={(values) => setFilters(prev => ({ ...prev, department: values }))}
+                    placeholder="All Departments"
+                    searchPlaceholder="Filter departments..."
+                  />
+                </div>
 
-              <MultiSelect
-                label="Role"
-                options={roles.map(role => ({ value: role, label: role }))}
-                selectedValues={filters.role}
-                onSelectionChange={(values) => setFilters(prev => ({ ...prev, role: values }))}
-                placeholder="All Roles"
-                searchPlaceholder="Filter roles..."
-              />
-            </div>
-            
-            <div className="flex justify-end gap-2 mt-4">
-              <button
-                onClick={() => setFilters({ department: [], role: [] })}
-                className="px-3 py-3 text-sm text-slate-600 hover:text-slate-800 font-medium transition-colors"
-                disabled={filters.department.length === 0 && filters.role.length === 0}
-              >
-                Clear All
-              </button>
-              <button
-                onClick={() => setShowFilters(false)}
-                className="px-3 py-2 bg-green-700 text-white text-sm font-medium rounded-lg hover:bg-green-800 transition-colors"
-              >
-                Close
-              </button>
+                <div className="flex-1">
+                  <MultiSelect
+                    label="Role"
+                    options={roles.map(role => ({ value: role, label: role }))}
+                    selectedValues={filters.role}
+                    onSelectionChange={(values) => setFilters(prev => ({ ...prev, role: values }))}
+                    placeholder="All Roles"
+                    searchPlaceholder="Filter roles..."
+                  />
+                </div>
+              </div>
+              
+              {/* Clear Filters Button */}
+              <div className="mt-4 flex justify-end">
+                <button
+                  onClick={() => setFilters({ department: [], role: [] })}
+                  className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
+                  disabled={filters.department.length === 0 && filters.role.length === 0}
+                >
+                  Clear all filters
+                </button>
+              </div>
             </div>
           </div>
         )}

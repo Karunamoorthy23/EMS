@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { useEmployees } from '../../context/EmployeeContext.jsx'
 import KRAForm from '../../components/KRAForm.jsx'
 import KRAImport from '../../components/KRAImport.jsx'
 import MultiSelect from '../../components/MultiSelect.jsx'
@@ -8,6 +9,9 @@ import MultiSelect from '../../components/MultiSelect.jsx'
 const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh }) => {
   const { hasPermission } = usePermissions()
   const { user } = useAuth()
+  const { getAllEmployees } = useEmployees()
+  const allEmployees = getAllEmployees()
+  
   const [searchTerm, setSearchTerm] = useState('')
   const [filters, setFilters] = useState({
     department: [],
@@ -21,9 +25,32 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
   const [formLoading, setFormLoading] = useState(false)
   const [showImport, setShowImport] = useState(false)
 
-  // Dynamic filter options based on actual data
-  const departments = [...new Set(kras.map(kra => kra.department).filter(Boolean))].sort()
-  const roles = [...new Set(kras.map(kra => kra.role).filter(Boolean))].sort()
+  // Get all departments from employees (dynamic filter options)
+  const getFilteredDepartments = useMemo(() => {
+    return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort()
+  }, [allEmployees])
+  
+  // Get designations/roles based on selected departments (cascading filter)
+  const getFilteredRoles = useMemo(() => {
+    if (filters.department.length === 0) {
+      // If no department selected, show all designations from employees
+      return [...new Set(allEmployees
+        .map(emp => emp.designation || emp.title)
+        .filter(Boolean)
+      )].sort()
+    } else {
+      // Only show designations that belong to selected departments
+      return [...new Set(allEmployees
+        .filter(emp => 
+          emp.department && 
+          filters.department.includes(emp.department) &&
+          (emp.designation || emp.title)
+        )
+        .map(emp => emp.designation || emp.title)
+        .filter(Boolean)
+      )].sort()
+    }
+  }, [allEmployees, filters.department])
   
   // Impact options
   const impacts = ['Low', 'Medium', 'High']
@@ -235,72 +262,95 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
 
         {/* Expandable Filters Panel */}
         {showFilters && (
-          <div className="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-lg animate-fade-in">
-                   <div className="flex items-center justify-between mb-4">
-                     <h3 className="text-sm font-semibold text-slate-900">Filter Options</h3>
-                     <button
-                       onClick={() => setShowFilters(false)}
-                       className="text-slate-400 hover:text-slate-600 transition-colors"
-                     >
-                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
-                       </svg>
-                     </button>
-                   </div>
-            
-                   <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                     {/* Department Filter */}
-                     <div className="space-y-1">
-                       <MultiSelect
-                         label="Department"
-                         options={departments.map(dept => ({ value: dept, label: dept }))}
-                         selectedValues={filters.department}
-                         onSelectionChange={(values) => setFilters({...filters, department: values})}
-                         placeholder="All Departments"
-                         searchPlaceholder="Filter departments..."
-                       />
-                     </div>
+          <div className="px-6 py-4 border-b border-slate-200 bg-slate-50">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-slate-900">Filter Options</h3>
+              <button
+                onClick={() => setShowFilters(false)}
+                className="text-slate-400 hover:text-slate-600 transition-colors"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              </button>
+            </div>
+            <div className="p-6">
+              <div className="flex flex-col md:flex-row gap-4">
+                {/* Department Filter */}
+                <div className="flex-1">
+                  <MultiSelect
+                    label="Department"
+                    options={getFilteredDepartments.map(dept => ({ value: dept, label: dept }))}
+                    selectedValues={filters.department}
+                    onSelectionChange={(values) => {
+                      // When department changes, clear role filter if selected roles are no longer valid
+                      const newFilters = { ...filters, department: values }
+                      if (values.length === 0 || 
+                          filters.role.length === 0 || 
+                          filters.role.some(role => {
+                            // Check if this role still exists in the new department filter
+                            const roleExists = allEmployees.some(emp => 
+                              (emp.designation === role || emp.title === role) &&
+                              (values.length === 0 || values.includes(emp.department))
+                            )
+                            return !roleExists
+                          })) {
+                        // Keep valid roles, remove invalid ones
+                        if (values.length > 0) {
+                          const validRoles = filters.role.filter(role => {
+                            return allEmployees.some(emp => 
+                              (emp.designation === role || emp.title === role) &&
+                              values.includes(emp.department)
+                            )
+                          })
+                          newFilters.role = validRoles
+                        } else {
+                          // If no departments selected, keep all roles
+                        }
+                      }
+                      setFilters(newFilters)
+                    }}
+                    placeholder="All Departments"
+                    searchPlaceholder="Filter departments..."
+                  />
+                </div>
 
-                     {/* Role Filter */}
-                     <div className="space-y-1">
-                       <MultiSelect
-                         label="Role"
-                         options={roles.map(role => ({ value: role, label: role }))}
-                         selectedValues={filters.role}
-                         onSelectionChange={(values) => setFilters({...filters, role: values})}
-                         placeholder="All Roles"
-                         searchPlaceholder="Filter roles..."
-                       />
-                     </div>
+                {/* Role Filter */}
+                <div className="flex-1">
+                  <MultiSelect
+                    label="Role"
+                    options={getFilteredRoles.map(role => ({ value: role, label: role }))}
+                    selectedValues={filters.role}
+                    onSelectionChange={(values) => setFilters({ ...filters, role: values })}
+                    placeholder={filters.department.length > 0 ? "Filtered by Department" : "All Roles"}
+                    searchPlaceholder="Filter roles/designations..."
+                  />
+                </div>
 
-                     {/* Impact Filter */}
-                     <div className="space-y-1">
-                       <MultiSelect
-                         label="Impact"
-                         options={impacts.map(impact => ({ value: impact, label: impact }))}
-                         selectedValues={filters.impact}
-                         onSelectionChange={(values) => setFilters({...filters, impact: values})}
-                         placeholder="All Impact Levels"
-                         searchPlaceholder="Filter impact levels..."
-                       />
-                     </div>
-                   </div>
-            
-                   <div className="flex justify-end gap-2 mt-4">
-                     <button
-                       onClick={clearFilters}
-                       className="px-3 py-2 text-sm text-slate-600 hover:text-slate-800 font-medium transition-colors"
-                       disabled={activeFiltersCount === 0}
-                     >
-                       Clear All
-                     </button>
-                     <button
-                       onClick={() => setShowFilters(false)}
-                       className="px-3 py-2 bg-green-800 text-white text-sm font-medium rounded-lg hover:bg-green-900 transition-colors"
-                     >
-                       Close
-                     </button>
-                   </div>
+                {/* Impact Filter */}
+                <div className="flex-1">
+                  <MultiSelect
+                    label="Impact"
+                    options={impacts.map(impact => ({ value: impact, label: impact }))}
+                    selectedValues={filters.impact}
+                    onSelectionChange={(values) => setFilters({...filters, impact: values})}
+                    placeholder="All Impact Levels"
+                    searchPlaceholder="Filter impact levels..."
+                  />
+                </div>
+              </div>
+              
+              {/* Clear Filters Button */}
+              <div className="mt-4 flex justify-end">
+                <button
+                  onClick={clearFilters}
+                  className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
+                  disabled={activeFiltersCount === 0}
+                >
+                  Clear all filters
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>
