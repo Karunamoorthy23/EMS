@@ -11,6 +11,27 @@ const NODE_HEIGHT = 90
 const HORIZONTAL_SPACING = 280  // Space between columns (left to right)
 const VERTICAL_SPACING = 110     // Space between nodes in same column (up to down)
 
+// Helper function to construct proper image URL
+const getImageUrl = (photoUrl, apiBaseUrl) => {
+  if (!photoUrl || typeof photoUrl !== 'string') return null
+  
+  const trimmedUrl = photoUrl.trim()
+  if (!trimmedUrl) return null
+  
+  // If it's already a full URL (http/https), return as is
+  if (trimmedUrl.startsWith('http://') || trimmedUrl.startsWith('https://')) {
+    return trimmedUrl
+  }
+  
+  // If it starts with /, it's a relative path from the API base
+  if (trimmedUrl.startsWith('/')) {
+    return `${apiBaseUrl}${trimmedUrl}`
+  }
+  
+  // Otherwise, assume it's relative to the API base
+  return `${apiBaseUrl}/${trimmedUrl}`
+}
+
 // Employee Node Component
 const EmployeeNode = ({ node, x, y, isCollapsed, onToggle, onAddClick, canEdit, selectedNode, onNodeClick }) => {
   const isSelected = selectedNode?.id === node.id
@@ -203,7 +224,7 @@ const ConnectionLine = ({ x1, y1, x2, y2 }) => {
 }
 
 const EmployeeTree = () => {
-  const { hasPermission } = usePermissions()
+  const { hasPermission, loading: permissionsLoading } = usePermissions()
   const [treeData, setTreeData] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -226,6 +247,7 @@ const EmployeeTree = () => {
   const [unassigning, setUnassigning] = useState(false)
   const [unassignSearchTerm, setUnassignSearchTerm] = useState('')
   const [parentEmployee, setParentEmployee] = useState(null) // Parent of current root employee
+  const [failedImages, setFailedImages] = useState(new Set()) // Track which images failed to load
   
   // Column scroll state
   const [columnScrolls, setColumnScrolls] = useState({}) // { columnIndex: scrollPosition }
@@ -1244,6 +1266,22 @@ const EmployeeTree = () => {
     ? findPathToNode(rootEmployee, selectedNode.id) 
     : null
 
+  // Show loader while permissions are being fetched
+  if (permissionsLoading) {
+    return (
+      <div className="min-h-screen bg-slate-100">
+        <Header />
+        <main className="max-w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="flex items-center justify-center py-12">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600 mx-auto mb-4"></div>
+              <p className="text-slate-600">Loading Employee Tree...</p>
+            </div>
+          </div>
+        </main>
+      </div>
+    )
+  }
 
   if (!canView) {
     return (
@@ -1383,15 +1421,30 @@ const EmployeeTree = () => {
                                 </div>
                               </div>
                             )}
-                            {emp.avatar ? (
-                              <img src={emp.avatar} alt={emp.name} className={`w-8 h-8 rounded-full object-cover ${isMainRoot ? 'ring-2 ring-green-500' : ''}`} />
-                            ) : (
-                              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-semibold ${
+                            {emp.avatar && !failedImages.has(emp.id) ? (
+                              <img 
+                                src={getImageUrl(emp.avatar, apiBaseUrl) || emp.avatar} 
+                                alt={emp.name} 
+                                className={`w-8 h-8 rounded-full object-cover ${isMainRoot ? 'ring-2 ring-green-500' : ''}`}
+                                onError={(e) => {
+                                  // Mark this image as failed
+                                  setFailedImages(prev => new Set(prev).add(emp.id))
+                                  e.target.style.display = 'none'
+                                }}
+                                onLoad={(e) => {
+                                  // Ensure image is visible on successful load
+                                  e.target.style.display = 'block'
+                                }}
+                              />
+                            ) : null}
+                            <div 
+                              className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-semibold ${
                                 isMainRoot ? 'bg-green-600 ring-2 ring-green-500' : 'bg-[#426653]'
-                              }`}>
-                                {emp.name.charAt(0).toUpperCase()}
-                              </div>
-                            )}
+                              }`}
+                              style={{ display: (emp.avatar && !failedImages.has(emp.id)) ? 'none' : 'flex' }}
+                            >
+                              {emp.name.charAt(0).toUpperCase()}
+                            </div>
                             <div className="flex-1 min-w-0">
                               <p className={`text-xs font-medium truncate ${
                                 isMainRoot ? 'text-green-900 font-semibold' : 'text-slate-900'
@@ -1740,17 +1793,23 @@ const EmployeeTree = () => {
                                   >
                                     {/* Avatar - Left Side */}
                                     <div className="flex-shrink-0">
-                                      {node.avatar ? (
+                                      {node.avatar && !failedImages.has(node.id) ? (
                                         <img
-                                          src={node.avatar}
+                                          src={getImageUrl(node.avatar, apiBaseUrl) || node.avatar}
                                           alt={node.name}
                                           className="w-12 h-12 rounded-full object-cover border-2 border-slate-200"
+                                          onError={(e) => {
+                                            setFailedImages(prev => new Set(prev).add(node.id))
+                                            e.target.style.display = 'none'
+                                          }}
                                         />
-                                      ) : (
-                                        <div className="w-12 h-12 rounded-full bg-slate-300 flex items-center justify-center text-slate-600 font-semibold text-base border-2 border-slate-200">
-                                          {node.name.charAt(0).toUpperCase()}
-                                        </div>
-                                      )}
+                                      ) : null}
+                                      <div 
+                                        className="w-12 h-12 rounded-full bg-slate-300 flex items-center justify-center text-slate-600 font-semibold text-base border-2 border-slate-200"
+                                        style={{ display: (node.avatar && !failedImages.has(node.id)) ? 'none' : 'flex' }}
+                                      >
+                                        {node.name.charAt(0).toUpperCase()}
+                                      </div>
                                     </div>
                                     
                                     {/* Name and Title - Right Side */}
@@ -1892,17 +1951,23 @@ const EmployeeTree = () => {
                             className="w-4 h-4 text-green-600 rounded focus:ring-green-500 disabled:cursor-not-allowed"
                           />
                           <div className="flex items-center gap-3 flex-1">
-                            {emp.avatar ? (
+                            {emp.avatar && !failedImages.has(emp.id) ? (
                               <img
-                                src={emp.avatar}
+                                src={getImageUrl(emp.avatar, apiBaseUrl) || emp.avatar}
                                 alt={emp.name}
                                 className={`w-10 h-10 rounded-full object-cover ${isDisabled ? 'opacity-50' : ''}`}
+                                onError={(e) => {
+                                  setFailedImages(prev => new Set(prev).add(emp.id))
+                                  e.target.style.display = 'none'
+                                }}
                               />
-                            ) : (
-                              <div className={`w-10 h-10 rounded-full bg-[#426653] flex items-center justify-center text-white font-semibold ${isDisabled ? 'opacity-50' : ''}`}>
-                                {emp.name.charAt(0).toUpperCase()}
-                              </div>
-                            )}
+                            ) : null}
+                            <div 
+                              className={`w-10 h-10 rounded-full bg-[#426653] flex items-center justify-center text-white font-semibold ${isDisabled ? 'opacity-50' : ''}`}
+                              style={{ display: (emp.avatar && !failedImages.has(emp.id)) ? 'none' : 'flex' }}
+                            >
+                              {emp.name.charAt(0).toUpperCase()}
+                            </div>
                             <div className="flex-1">
                               <p className={`text-sm font-medium ${isDisabled ? 'text-slate-400' : 'text-slate-900'}`}>
                                 {emp.name}
@@ -2028,17 +2093,23 @@ const EmployeeTree = () => {
                               className="w-4 h-4 text-green-600 rounded focus:ring-green-500"
                             />
                             <div className="flex items-center gap-3 flex-1">
-                              {emp.avatar ? (
+                              {emp.avatar && !failedImages.has(emp.id) ? (
                                 <img
-                                  src={emp.avatar}
+                                  src={getImageUrl(emp.avatar, apiBaseUrl) || emp.avatar}
                                   alt={emp.name}
                                   className="w-10 h-10 rounded-full object-cover"
+                                  onError={(e) => {
+                                    setFailedImages(prev => new Set(prev).add(emp.id))
+                                    e.target.style.display = 'none'
+                                  }}
                                 />
-                              ) : (
-                                <div className="w-10 h-10 rounded-full bg-[#426653] flex items-center justify-center text-white font-semibold">
-                                  {emp.name.charAt(0).toUpperCase()}
-                                </div>
-                              )}
+                              ) : null}
+                              <div 
+                                className="w-10 h-10 rounded-full bg-[#426653] flex items-center justify-center text-white font-semibold"
+                                style={{ display: (emp.avatar && !failedImages.has(emp.id)) ? 'none' : 'flex' }}
+                              >
+                                {emp.name.charAt(0).toUpperCase()}
+                              </div>
                               <div className="flex-1">
                                 <p className="text-sm font-medium text-slate-900">
                                   {emp.name}
