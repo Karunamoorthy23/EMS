@@ -630,7 +630,7 @@ const KRAForm = ({
               <select
                 value={formData.year || ''}
                 onChange={(e) => handleInputChange('year', e.target.value ? parseInt(e.target.value) : '')}
-                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 ${
                   errors.year ? 'border-red-300' : 'border-slate-300'
                 }`}
                 disabled={loading}

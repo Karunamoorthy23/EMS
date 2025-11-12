@@ -1023,7 +1023,7 @@ const KRAAssignmentTab = () => {
                               <ul className="space-y-2">
                                 {assignment.kra.expectations.map((expectation, index) => (
                                   <li key={index} className="flex items-start gap-2 text-sm text-slate-700">
-                                    <span className="flex-shrink-0 w-1.5 h-1.5 bg-blue-600 rounded-full mt-2"></span>
+                                    <span className="flex-shrink-0 w-1.5 h-1.5 bg-green-800 rounded-full mt-2"></span>
                                     <span className="leading-relaxed">{expectation}</span>
                                   </li>
                                 ))}
@@ -1147,7 +1147,7 @@ const KRAAssignmentTab = () => {
                               <ul className="space-y-2">
                                 {assignment.kra.expectations.map((expectation, index) => (
                                   <li key={index} className="flex items-start gap-2 text-sm text-slate-700">
-                                    <span className="flex-shrink-0 w-1.5 h-1.5 bg-blue-600 rounded-full mt-2"></span>
+                                    <span className="flex-shrink-0 w-1.5 h-1.5 bg-green-800 rounded-full mt-2"></span>
                                     <span className="leading-relaxed">{expectation}</span>
                                   </li>
                                 ))}

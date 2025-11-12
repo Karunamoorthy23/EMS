@@ -1365,7 +1365,7 @@ const KRAGoalsAndMilestones = () => {
                       console.error('Failed to refresh permissions:', err)
                     }
                   }}
-                  className="px-3 py-1 text-sm bg-green-700 text-white rounded hover:bg-green-800"
+                  className="px-3 py-1 text-sm bg-green-800 text-white rounded hover:bg-green-900"
                 >
                   Refresh Permissions
                 </button>
@@ -1396,7 +1396,7 @@ const KRAGoalsAndMilestones = () => {
                 onChange={(e) => handleEmployeeSearchChange(e.target.value)}
                 onFocus={() => setShowEmployeeDropdown(true)}
                 placeholder="Search employees..."
-                className="block w-full px-3 py-2 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                className="block w-full px-3 py-2 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-800 focus:border-green-800"
               />
               {employeeSearchTerm && (
                 <button
@@ -1462,7 +1462,7 @@ const KRAGoalsAndMilestones = () => {
             {hasPermission('kra-goals-add') && (
               <button
                 onClick={handleAddGoal}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-transparent bg-green-700 text-white hover:bg-green-800 transition-all duration-200"
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-transparent bg-green-800 text-white hover:bg-green-900 transition-all duration-200"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
@@ -1533,7 +1533,7 @@ const KRAGoalsAndMilestones = () => {
         <div className="p-6">
           {loading ? (
             <div className="flex justify-center items-center py-12">
-              <div className="w-8 h-8 border-4 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
+              <div className="w-8 h-8 border-4 border-green-200 border-t-green-800 rounded-full animate-spin"></div>
               <span className="ml-3 text-slate-600">Loading goals and milestones...</span>
             </div>
           ) : (goals.length === 0 && milestones.length === 0) ? (

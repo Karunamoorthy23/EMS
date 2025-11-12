@@ -184,7 +184,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                      onClick={() => setShowFilters(!showFilters)}
                      className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
                        showFilters || activeFiltersCount > 0
-                         ? 'bg-green-700 text-white border-green-700'
+                         ? 'bg-green-800 text-white border-green-800'
                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                      }`}
                    >
@@ -220,7 +220,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                 disabled={!hasPermission('kra-add')}
                 className={`inline-flex items-center gap-1 px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
                   hasPermission('kra-add')
-                    ? 'text-white bg-green-700 hover:bg-green-800'
+                    ? 'text-white bg-green-800 hover:bg-green-900'
                     : 'text-slate-400 bg-slate-100 cursor-not-allowed'
                 }`}
               >
@@ -296,7 +296,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                      </button>
                      <button
                        onClick={() => setShowFilters(false)}
-                       className="px-3 py-2 bg-green-700 text-white text-sm font-medium rounded-lg hover:bg-green-800 transition-colors"
+                       className="px-3 py-2 bg-green-800 text-white text-sm font-medium rounded-lg hover:bg-green-900 transition-colors"
                      >
                        Close
                      </button>
