@@ -1242,7 +1242,7 @@ const ProjectsTab = memo(({
 
   // Filter employees based on search term
   const getFilteredEmployees = () => {
-    if (!projectManagerSearchTerm.trim()) {
+    if (!projectManagerSearchTerm || !projectManagerSearchTerm.trim()) {
       return employees
     }
     const searchLower = projectManagerSearchTerm.toLowerCase()
