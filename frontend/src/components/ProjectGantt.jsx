@@ -17,20 +17,39 @@ const ProjectGantt = ({ projectId, project }) => {
   const [projectDetails, setProjectDetails] = useState(null)
   const [isEditMode, setIsEditMode] = useState(false) // Edit mode for making changes without saving to DB
   const [isSaving, setIsSaving] = useState(false) // Loading state for save button
+  const [showAddModal, setShowAddModal] = useState(false)
+  const [addType, setAddType] = useState(null) // 'milestone', 'task', 'subtask'
+  const [addParentIdx, setAddParentIdx] = useState(null)
+  const [addParentTIdx, setAddParentTIdx] = useState(null)
+  const [addFormData, setAddFormData] = useState({
+    title: '',
+    start_date: '',
+    end_date: '',
+    priority: 'Medium',
+    completion: 0
+  })
+  const [headerLabels, setHeaderLabels] = useState({
+    milestoneTask: 'Milestone / Task',
+    priority: 'Priority',
+    startDate: 'Start Date',
+    endDate: 'End Date',
+    duration: 'Duration',
+    completion: 'Completion %',
+    actions: 'Actions'
+  })
   const svgRef = useRef(null)
   const ganttInstance = useRef(null)
   const tableRef = useRef(null)
   const chartRef = useRef(null)
   const isUpdatingFromChart = useRef(false) // Flag to prevent re-initialization loops
-  const rowHeight = 48 // Standard row height for tasks/subtasks (48px for uniform height)
-  const milestoneRowHeight = 48 // Same height for all rows now that we have horizontal scrolling
+  const rowHeight = 40// Standard row height for tasks/subtasks (48px for uniform height)
+  const milestoneRowHeight = 33 // Same height for all rows now that we have horizontal scrolling
   const rowHeightsRef = useRef(new Map()) // Track actual row heights for alignment
   const lastGanttDataRef = useRef(null) // Track previous ganttData to detect structural changes
   const lastViewModeRef = useRef(viewMode) // Track previous viewMode to detect changes
   const colorTimeoutRef = useRef(null) // Track color application timeout
   const colorApplicationInProgress = useRef(false) // Flag to prevent concurrent color applications
   const barEventListenersRef = useRef([]) // Track event listeners for cleanup
-
   // Helper to add days to date
   const addDays = (dateStr, days) => {
     if (!dateStr) return null
@@ -68,8 +87,8 @@ const ProjectGantt = ({ projectId, project }) => {
       ganttData.push({
         id: msId,
         text: ms.title,
-        start_date: msStart,
-        end_date: msEnd,
+        start_date: ms.start_date || msStart,
+        end_date: ms.end_date || msEnd,
         progress: (ms.completion || 0) / 100,
         completion_percentage: ms.completion || 0,
         type: 'milestone',
@@ -102,6 +121,9 @@ const ProjectGantt = ({ projectId, project }) => {
         })
       })
     })
+
+    // No date adjustment needed - bars are positioned relative to project.start_date
+
     return ganttData
   }
 
@@ -586,75 +608,83 @@ const ProjectGantt = ({ projectId, project }) => {
     }
   }
 
-  // Recursively update parent completions
+  // Recursively update parent completions (immutably)
   const updateParentCompletions = (plan) => {
-    plan.milestones.forEach(ms => {
-      // First, update task completions based on subtasks
-      ms.tasks.forEach(task => {
+    const updatedMilestones = plan.milestones.map(ms => {
+      const updatedTasks = ms.tasks.map(task => {
+        let newCompletion = task.completion;
         if (task.subtasks && task.subtasks.length > 0) {
-          const sum = task.subtasks.reduce((acc, st) => acc + (st.completion || 0), 0)
-          task.completion = Math.round(sum / task.subtasks.length)
+          const sum = task.subtasks.reduce((acc, st) => acc + (st.completion || 0), 0);
+          newCompletion = Math.round(sum / task.subtasks.length);
         }
-      })
-      // Then, update milestone completion based on tasks
-      if (ms.tasks.length > 0) {
-        const sum = ms.tasks.reduce((acc, t) => acc + (t.completion || 0), 0)
-        ms.completion = Math.round(sum / ms.tasks.length)
-      } else {
-        ms.completion = 0
-      }
-    })
-  }
+        return { ...task, completion: newCompletion };
+      });
 
-  // Update parent dates based on children
+      let newMsCompletion = ms.completion;
+      if (updatedTasks.length > 0) {
+        const sum = updatedTasks.reduce((acc, t) => acc + (t.completion || 0), 0);
+        newMsCompletion = Math.round(sum / updatedTasks.length);
+      } else {
+        newMsCompletion = 0;
+      }
+      return { ...ms, tasks: updatedTasks, completion: newMsCompletion };
+    });
+    return { ...plan, milestones: updatedMilestones };
+  };
+
+  // Update parent dates based on children (immutably)
   const updateParentDates = (plan) => {
-    plan.milestones.forEach((ms, msIdx) => {
-      ms.tasks.forEach((t, tIdx) => {
-        // Update task dates based on subtasks
-        if (t.subtasks && t.subtasks.length > 0) {
-          let minStart = null, maxEnd = null
-          t.subtasks.forEach(st => {
+    const updatedMilestones = plan.milestones.map(ms => {
+      const updatedTasks = ms.tasks.map(task => {
+        let newStart = task.start_date;
+        let newEnd = task.end_date;
+        let newDuration = task.duration_days;
+
+        if (task.subtasks && task.subtasks.length > 0) {
+          let minStart = null, maxEnd = null;
+          task.subtasks.forEach(st => {
             if (st.start_date) {
-              if (!minStart || st.start_date < minStart) minStart = st.start_date
+              if (!minStart || st.start_date < minStart) minStart = st.start_date;
             }
             if (st.end_date) {
-              if (!maxEnd || st.end_date > maxEnd) maxEnd = st.end_date
+              if (!maxEnd || st.end_date > maxEnd) maxEnd = st.end_date;
             }
-          })
-          t.start_date = minStart
-          t.end_date = maxEnd
-          // Duration = sum of durations of all subtasks
-          t.duration_days = t.subtasks.reduce((sum, st) => sum + (st.duration_days || 0), 0)
+          });
+          newStart = minStart;
+          newEnd = maxEnd;
+          // Recalculate duration based on new start/end dates
+          if (newStart && newEnd) {
+            const start = new Date(newStart);
+            const end = new Date(newEnd);
+            newDuration = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
+          } else {
+            newDuration = null;
+          }
         }
-      })
-      // Update milestone dates based on all tasks and subtasks
-      let msMinStart = null, msMaxEnd = null
-      ms.tasks.forEach(t => {
-        // Consider task dates
+        return { ...task, start_date: newStart, end_date: newEnd, duration_days: newDuration };
+      });
+
+      let msMinStart = null, msMaxEnd = null;
+      updatedTasks.forEach(t => {
         if (t.start_date) {
-          if (!msMinStart || t.start_date < msMinStart) msMinStart = t.start_date
+          if (!msMinStart || t.start_date < msMinStart) msMinStart = t.start_date;
         }
         if (t.end_date) {
-          if (!msMaxEnd || t.end_date > msMaxEnd) msMaxEnd = t.end_date
+          if (!msMaxEnd || t.end_date > msMaxEnd) msMaxEnd = t.end_date;
         }
-        // Also consider subtasks
-        if (t.subtasks) {
-          t.subtasks.forEach(st => {
-            if (st.start_date) {
-              if (!msMinStart || st.start_date < msMinStart) msMinStart = st.start_date
-            }
-            if (st.end_date) {
-              if (!msMaxEnd || st.end_date > msMaxEnd) msMaxEnd = st.end_date
-            }
-          })
-        }
-      })
-      ms.start_date = msMinStart
-      ms.end_date = msMaxEnd
-      // Duration = sum of durations of all tasks
-      ms.duration_days = ms.tasks.reduce((sum, t) => sum + (t.duration_days || 0), 0)
-    })
-  }
+      });
+      // Recalculate milestone duration based on new start/end dates
+      let newMsDuration = null;
+      if (msMinStart && msMaxEnd) {
+        const start = new Date(msMinStart);
+        const end = new Date(msMaxEnd);
+        newMsDuration = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
+      }
+
+      return { ...ms, tasks: updatedTasks, start_date: msMinStart, end_date: msMaxEnd, duration_days: newMsDuration };
+    });
+    return { ...plan, milestones: updatedMilestones };
+  };
 
   // Create a mapping from Gantt task ID to AI plan structure
   const createTaskIdMapping = (plan) => {
@@ -729,12 +759,12 @@ const ProjectGantt = ({ projectId, project }) => {
     }
 
     // Update parent dates and completions
-    updateParentDates(updatedPlan)
-    updateParentCompletions(updatedPlan)
+    let newPlan = updateParentDates(updatedPlan)
+    newPlan = updateParentCompletions(newPlan)
     
     // Update state
-    setAiPlan(updatedPlan)
-    const newGanttData = convertAiPlanToGantt(updatedPlan, project)
+    setAiPlan(newPlan)
+    const newGanttData = convertAiPlanToGantt(newPlan, project)
     setGanttData(newGanttData)
     
     // Update the chart directly without re-initializing
@@ -770,63 +800,338 @@ const ProjectGantt = ({ projectId, project }) => {
     }, 100)
   }
 
-  // Handle field updates from table
-  const handleFieldUpdate = (msIdx, tIdx, stIdx, field, value) => {
-    const updatedPlan = { ...aiPlan }
-    const task = stIdx !== undefined
-      ? updatedPlan.milestones[msIdx].tasks[tIdx].subtasks[stIdx]
-      : updatedPlan.milestones[msIdx].tasks[tIdx]
+  // ✅ ---- CRUD Handlers for Milestones, Tasks, Subtasks ----
+  const handleAddMilestone = () => {
+    setAddType('Milestone');
+    setAddParentIdx(null);
+    setAddParentTIdx(null);
+    setAddFormData({
+      title: '',
+      start_date: '',
+      end_date: '',
+      priority: 'Medium',
+      completion: 0
+    });
+    setShowAddModal(true);
+  };
 
-    const milestone = updatedPlan.milestones[msIdx]
+  const handleAddTask = (msIdx) => {
+    setAddType('Task');
+    setAddParentIdx(msIdx);
+    setAddParentTIdx(null);
+    setAddFormData({
+      title: '',
+      start_date: aiPlan.milestones[msIdx].start_date || '',
+      end_date: aiPlan.milestones[msIdx].end_date || '',
+      priority: 'Medium',
+      completion: 0
+    });
+    setShowAddModal(true);
+  };
 
-    if (field === 'priority') {
-      task.priority = value
-    } else if (field === 'start_date') {
-      // Validation: Prevent child task from starting before milestone start
-      if (milestone.start_date && new Date(value) < new Date(milestone.start_date)) {
-        return // Invalid - cannot start before milestone
+  const handleAddSubtask = (msIdx, tIdx) => {
+    setAddType('Subtask');
+    setAddParentIdx(msIdx);
+    setAddParentTIdx(tIdx);
+    setAddFormData({
+      title: '',
+      start_date: aiPlan.milestones[msIdx].tasks[tIdx].start_date || '',
+      end_date: aiPlan.milestones[msIdx].tasks[tIdx].end_date || '',
+      priority: 'Low',
+      completion: 0
+    });
+    setShowAddModal(true);
+  };
+
+  // Handle Add Modal Submit
+  const handleAddSubmit = (e) => {
+    e.preventDefault();
+    const newId = Date.now(); // Unique ID for new items
+    const newItem = {
+      id: `${addType.toLowerCase()}_${newId}`,
+      title: addFormData.title,
+      start_date: addFormData.start_date,
+      end_date: addFormData.end_date,
+      priority: addFormData.priority,
+      completion: addFormData.completion,
+      duration_days: addFormData.start_date && addFormData.end_date
+        ? Math.ceil((new Date(addFormData.end_date) - new Date(addFormData.start_date)) / (1000 * 60 * 60 * 24)) + 1
+        : null,
+    };
+
+    const updatedPlan = { ...aiPlan };
+
+    if (addType === 'Milestone') {
+      updatedPlan.milestones.push({ ...newItem, tasks: [] });
+    } else if (addType === 'Task') {
+      if (!updatedPlan.milestones[addParentIdx].tasks) {
+        updatedPlan.milestones[addParentIdx].tasks = [];
       }
-      task.start_date = value
-      if (task.end_date && new Date(task.end_date) < new Date(value)) {
-        task.end_date = value
+      updatedPlan.milestones[addParentIdx].tasks.push({ ...newItem, subtasks: [] });
+    } else if (addType === 'Subtask') {
+      if (!updatedPlan.milestones[addParentIdx].tasks[addParentTIdx].subtasks) {
+        updatedPlan.milestones[addParentIdx].tasks[addParentTIdx].subtasks = [];
       }
-      // Recalculate duration
-      if (task.start_date && task.end_date) {
-        const start = new Date(task.start_date)
-        const end = new Date(task.end_date)
-        task.duration_days = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1
-      }
-      // Update parent dates
-      updateParentDates(updatedPlan)
-    } else if (field === 'end_date') {
-      if (task.start_date && new Date(value) < new Date(task.start_date)) {
-        return // Invalid
-      }
-      // Validation: Prevent child task from ending after milestone end (unless milestone auto-extends)
-      if (milestone.end_date && new Date(value) > new Date(milestone.end_date)) {
-        // Auto-extend milestone end date
-        milestone.end_date = value
-      }
-      task.end_date = value
-      // Recalculate duration
-      if (task.start_date && task.end_date) {
-        const start = new Date(task.start_date)
-        const end = new Date(task.end_date)
-        task.duration_days = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1
-      }
-      // Update parent dates
-      updateParentDates(updatedPlan)
-    } else if (field === 'completion') {
-      const numValue = Math.max(0, Math.min(100, Number(value) || 0))
-      task.completion = numValue
-      // Update parent completions recursively
-      updateParentCompletions(updatedPlan)
-      // Update parent dates (in case completion affects hierarchy)
-      updateParentDates(updatedPlan)
+      updatedPlan.milestones[addParentIdx].tasks[addParentTIdx].subtasks.push(newItem);
     }
 
-    updateAiPlan(updatedPlan)
-  }
+    let newPlan = updateParentDates(updatedPlan);
+    newPlan = updateParentCompletions(newPlan);
+    updateAiPlan(newPlan);
+
+    setShowAddModal(false);
+    setAddFormData({
+      title: '',
+      start_date: '',
+      end_date: '',
+      priority: 'Medium',
+      completion: 0
+    });
+  };
+
+  const handleTitleUpdate = (msIdx, tIdx, sIdx, newTitle) => {
+    const updatedMilestones = aiPlan.milestones.map((milestone, mIndex) => {
+      if (mIndex === msIdx) {
+        const updatedMilestone = { ...milestone };
+        if (sIdx !== undefined) {
+          // Updating a subtask title
+          const updatedTasks = milestone.tasks.map((task, tIndexMap) => {
+            if (tIndexMap === tIdx) {
+              const updatedSubtasks = task.subtasks.map((subtask, sIndexMap) => {
+                if (sIndexMap === sIdx) {
+                  return { ...subtask, title: newTitle };
+                }
+                return subtask;
+              });
+              return { ...task, subtasks: updatedSubtasks };
+            }
+            return task;
+          });
+          updatedMilestone.tasks = updatedTasks;
+        } else if (tIdx !== undefined) {
+          // Updating a task title
+          const updatedTasks = milestone.tasks.map((task, tIndexMap) => {
+            if (tIndexMap === tIdx) {
+              return { ...task, title: newTitle };
+            }
+            return task;
+          });
+          updatedMilestone.tasks = updatedTasks;
+        } else {
+          // Updating a milestone title
+          updatedMilestone.title = newTitle;
+        }
+        return updatedMilestone;
+      }
+      return milestone;
+    });
+
+    const updatedPlan = { ...aiPlan, milestones: updatedMilestones };
+    updateAiPlan(updatedPlan);
+  };
+
+  const handleDeleteMilestone = (msIdx) => {
+    if (!window.confirm('Delete this milestone?')) return;
+    const updatedPlan = { ...aiPlan };
+    updatedPlan.milestones.splice(msIdx, 1);
+    updateAiPlan(updatedPlan);
+  };
+
+  const handleDeleteTask = (msIdx, tIdx) => {
+    if (!window.confirm('Delete this task?')) return;
+    const updatedPlan = { ...aiPlan };
+    updatedPlan.milestones[msIdx].tasks.splice(tIdx, 1);
+    let newPlan = updateParentDates(updatedPlan);
+    newPlan = updateParentCompletions(newPlan);
+    updateAiPlan(newPlan);
+  };
+
+  const handleDeleteSubtask = (msIdx, tIdx, sIdx) => {
+    if (!window.confirm('Delete this subtask?')) return;
+    const updatedPlan = { ...aiPlan };
+    updatedPlan.milestones[msIdx].tasks[tIdx].subtasks.splice(sIdx, 1);
+    let newPlan = updateParentDates(updatedPlan);
+    newPlan = updateParentCompletions(newPlan);
+    updateAiPlan(newPlan);
+  };
+
+  // Handle field updates from table
+  const handleFieldUpdate = (msIdx, tIdx, stIdx, field, value) => {
+    const updatedMilestones = aiPlan.milestones.map((milestone, mIndex) => {
+      if (mIndex === msIdx) {
+        const updatedMilestone = { ...milestone };
+        const updatedTasks = milestone.tasks.map((task, tIndex) => {
+          if (tIndex === tIdx) {
+            const updatedTask = { ...task };
+            if (stIdx !== undefined) {
+              // Updating a subtask
+              const updatedSubtasks = task.subtasks.map((subtask, sIndex) => {
+                if (sIndex === stIdx) {
+                  const updatedSubtask = { ...subtask };
+                  if (field === 'priority') {
+                    const allowed = ['High', 'Medium', 'Low'];
+                    const normalized = typeof value === 'string' ? (value[0]?.toUpperCase() + value.slice(1).toLowerCase()) : value;
+                    updatedSubtask.priority = allowed.includes(normalized) ? normalized : updatedSubtask.priority;
+                  } else if (field === 'start_date') {
+                    // Validation: Prevent child task from starting before parent task start
+                    if (updatedTask.start_date && new Date(value) < new Date(updatedTask.start_date)) {
+                      return updatedSubtask; // Invalid - cannot start before parent task
+                    }
+                    updatedSubtask.start_date = value;
+                    if (updatedSubtask.end_date && new Date(updatedSubtask.end_date) < new Date(value)) {
+                      updatedSubtask.end_date = value;
+                    }
+                    // Recalculate duration
+                    if (updatedSubtask.start_date && updatedSubtask.end_date) {
+                      const start = new Date(updatedSubtask.start_date);
+                      const end = new Date(updatedSubtask.end_date);
+                      updatedSubtask.duration_days = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
+                    }
+                  } else if (field === 'end_date') {
+                    if (updatedSubtask.start_date && new Date(value) < new Date(updatedSubtask.start_date)) {
+                      return updatedSubtask; // Invalid
+                    }
+                    // Validation: Prevent child task from ending after parent task end (unless parent auto-extends)
+                    if (updatedTask.end_date && new Date(value) > new Date(updatedTask.end_date)) {
+                      // Auto-extend parent task end date
+                      updatedTask.end_date = value;
+                    }
+                    updatedSubtask.end_date = value;
+                    // Recalculate duration
+                    if (updatedSubtask.start_date && updatedSubtask.end_date) {
+                      const start = new Date(updatedSubtask.start_date);
+                      const end = new Date(updatedSubtask.end_date);
+                      updatedSubtask.duration_days = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
+                    }
+                  } else if (field === 'completion') {
+                    const numValue = Math.max(0, Math.min(100, Number(value) || 0));
+                    updatedSubtask.completion = numValue;
+                  } else if (field === 'duration_days') {
+                    const numValue = Math.max(1, Number(value) || 1);
+                    updatedSubtask.duration_days = numValue;
+                    if (updatedSubtask.start_date) {
+                      const start = new Date(updatedSubtask.start_date);
+                      const end = new Date(start);
+                      end.setDate(start.getDate() + numValue - 1);
+                      const endStr = end.toISOString().split('T')[0];
+                      updatedSubtask.end_date = endStr;
+                    }
+                  }
+                  return updatedSubtask;
+                }
+                return subtask;
+              });
+              updatedTask.subtasks = updatedSubtasks;
+            } else {
+              // Updating a task (not a subtask)
+              if (field === 'priority') {
+                const allowed = ['High', 'Medium', 'Low'];
+                const normalized = typeof value === 'string' ? (value[0]?.toUpperCase() + value.slice(1).toLowerCase()) : value;
+                updatedTask.priority = allowed.includes(normalized) ? normalized : updatedTask.priority;
+              } else if (field === 'start_date') {
+                // Validation: Prevent task from starting before milestone start
+                if (updatedMilestone.start_date && new Date(value) < new Date(updatedMilestone.start_date)) {
+                  return updatedTask; // Invalid - cannot start before milestone
+                }
+                updatedTask.start_date = value;
+                if (updatedTask.end_date && new Date(updatedTask.end_date) < new Date(value)) {
+                  updatedTask.end_date = value;
+                }
+                // Recalculate duration
+                if (updatedTask.start_date && updatedTask.end_date) {
+                  const start = new Date(updatedTask.start_date);
+                  const end = new Date(updatedTask.end_date);
+                  updatedTask.duration_days = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
+                }
+              } else if (field === 'end_date') {
+                if (updatedTask.start_date && new Date(value) < new Date(updatedTask.start_date)) {
+                  return updatedTask; // Invalid
+                }
+                // Validation: Prevent task from ending after milestone end (unless milestone auto-extends)
+                if (updatedMilestone.end_date && new Date(value) > new Date(updatedMilestone.end_date)) {
+                  // Auto-extend milestone end date
+                  updatedMilestone.end_date = value;
+                }
+                updatedTask.end_date = value;
+                // Recalculate duration
+                if (updatedTask.start_date && updatedTask.end_date) {
+                  const start = new Date(updatedTask.start_date);
+                  const end = new Date(updatedTask.end_date);
+                  updatedTask.duration_days = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
+                }
+              } else if (field === 'completion') {
+                const numValue = Math.max(0, Math.min(100, Number(value) || 0));
+                updatedTask.completion = numValue;
+              } else if (field === 'duration_days') {
+                const numValue = Math.max(1, Number(value) || 1);
+                updatedTask.duration_days = numValue;
+                if (updatedTask.start_date) {
+                  const start = new Date(updatedTask.start_date);
+                  const end = new Date(start);
+                  end.setDate(start.getDate() + numValue - 1);
+                  const endStr = end.toISOString().split('T')[0];
+                  updatedTask.end_date = endStr;
+                }
+              }
+            }
+            return updatedTask;
+          }
+          return task;
+        });
+        updatedMilestone.tasks = updatedTasks;
+        return updatedMilestone;
+      }
+      return milestone;
+    });
+
+    const updatedPlan = { ...aiPlan, milestones: updatedMilestones };
+
+    // Update parent dates and completions after all changes
+    let newPlan = updateParentDates(updatedPlan);
+    newPlan = updateParentCompletions(newPlan);
+    updateAiPlan(newPlan);
+  };
+
+  const handleMilestoneFieldUpdate = (msIdx, field, value) => {
+    const updatedMilestones = aiPlan.milestones.map((ms, index) => {
+      if (index === msIdx) {
+        const updatedMilestone = { ...ms };
+        if (field === 'priority') {
+          const allowed = ['High', 'Medium', 'Low'];
+          const normalized = typeof value === 'string' ? (value[0]?.toUpperCase() + value.slice(1).toLowerCase()) : value;
+          updatedMilestone.priority = allowed.includes(normalized) ? normalized : updatedMilestone.priority;
+        } else if (field === 'start_date') {
+          updatedMilestone.start_date = value;
+          if (updatedMilestone.end_date && new Date(updatedMilestone.end_date) < new Date(value)) {
+            updatedMilestone.end_date = value;
+          }
+        } else if (field === 'end_date') {
+          updatedMilestone.end_date = value;
+          if (updatedMilestone.start_date && new Date(updatedMilestone.end_date) < new Date(updatedMilestone.start_date)) {
+            updatedMilestone.start_date = updatedMilestone.end_date;
+          }
+        } else if (field === 'completion') {
+          const numValue = Math.max(0, Math.min(100, Number(value) || 0));
+          updatedMilestone.completion = numValue;
+        } else if (field === 'duration_days') {
+          const numValue = Math.max(1, Number(value) || 1);
+          updatedMilestone.duration_days = numValue;
+          if (updatedMilestone.start_date) {
+            const start = new Date(updatedMilestone.start_date);
+            const end = new Date(start);
+            end.setDate(start.getDate() + numValue - 1);
+            const endStr = end.toISOString().split('T')[0];
+            updatedMilestone.end_date = endStr;
+          }
+        }
+        return updatedMilestone;
+      }
+      return ms;
+    });
+
+    const updatedPlan = { ...aiPlan, milestones: updatedMilestones };
+    updateAiPlan(updatedPlan);
+  };
 
   // 🔹 Fetch saved AI plan from DB
   const fetchTimeline = async () => {
@@ -947,6 +1252,11 @@ const ProjectGantt = ({ projectId, project }) => {
       setButtonMode('locked') // Lock the plan after saving
       setIsEditMode(false) // Exit edit mode after saving
       console.log('✅ AI Plan saved successfully')
+
+      // Force re-initialize the chart to ensure it reflects the saved data
+      if (svgRef.current) {
+        initialize(false)
+      }
     } catch (e) {
       console.error('Save Error:', e)
       setError(e.message || 'Failed to save AI plan')
@@ -1086,15 +1396,17 @@ const ProjectGantt = ({ projectId, project }) => {
     // Use milestoneRowHeight for all bars to ensure alignment with table rows
     try {
       ganttInstance.current = new Gantt(svgRef.current, tasks, {
-      header_height: 50,
-      column_width: 30,
+      header_height: 60,
+      column_width: 20,
       view_modes: ['Day', 'Week', 'Month'],
       bar_height: milestoneRowHeight, // Use milestone height for all bars (now 50px)
-      padding: 18,
+      padding: 11,
       view_mode: 'Week',
       date_format: 'YYYY-MM-DD',
       bar_corner_radius: 3,
       arrow_curve: 5,
+      start_date: project.start_date, // Start chart from project start date to remove extra space
+      end_date: project.end_date, // End chart at project end date to remove extra space
       custom_popup_html: task => `
         <div class="p-2">
           <strong>${task.name}</strong><br/>
@@ -1231,98 +1543,116 @@ const ProjectGantt = ({ projectId, project }) => {
   }, [aiPlan])
 
   // 🔹 Render editable cell
-  const EditableCell = ({ value, type, onChange, min, max }) => {
-    const [editing, setEditing] = useState(false)
-    const [tempValue, setTempValue] = useState(value)
+  const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix }) => {
+  const [editing, setEditing] = useState(false);
+  const [tempValue, setTempValue] = useState(value);
 
-    const handleSave = () => {
-      onChange(tempValue)
-      setEditing(false)
-    }
+  // Update tempValue when the external 'value' prop changes, but only if not actively editing
+  // This ensures that if the parent state updates (e.g., due to another field's change),
+  // the non-editing cells reflect the latest data.
+  useEffect(() => {
+    setTempValue(value);
+  }, [value]);
 
-    const handleCancel = () => {
-      setTempValue(value)
-      setEditing(false)
-    }
+  const handleSave = () => {
+    onChange(tempValue); // Call parent's onChange first
+    setEditing(false);    // Then exit editing mode
+  };
 
-    // Disable editing if not in edit mode
-    if (!isEditMode) {
+  const handleCancel = () => {
+    setTempValue(value); // Revert to original value
+    setEditing(false);
+  };
+
+
+  // ✏️ Active editing mode
+  if (editing) {
+    if (type === "select") {
       return (
-        <div
-          className="cursor-not-allowed px-2 py-1 rounded text-[10px] opacity-75"
+        <select
+          value={tempValue}
+          onChange={(e) => setTempValue(e.target.value)}
+          onBlur={handleSave}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") handleSave();
+            if (e.key === "Escape") handleCancel();
+          }}
+          className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          autoFocus
         >
-          {type === 'number' ? `${value}%` : value}
-        </div>
-      )
+          <option value="High">High</option>
+          <option value="Medium">Medium</option>
+          <option value="Low">Low</option>
+        </select>
+      );
+    } else if (type === "date") {
+      return (
+        <input
+          type="date"
+          value={tempValue || ""}
+          onChange={(e) => setTempValue(e.target.value)}
+          onBlur={handleSave}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") handleSave();
+            if (e.key === "Escape") handleCancel();
+          }}
+          className="w-full px-2 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          autoFocus
+        />
+      );
+    } else if (type === "number") {
+      return (
+        <input
+          type="number"
+          value={tempValue}
+          onChange={(e) =>
+            setTempValue(
+              Math.max(min ?? 0, Math.min(max ?? 100, Number(e.target.value) || 0))
+            )
+          }
+          onBlur={handleSave}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") handleSave();
+            if (e.key === "Escape") handleCancel();
+          }}
+          className="w-full px-2 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          min={min}
+          max={max}
+          autoFocus
+        />
+      );
+    } else {
+      // default text input (title editing, etc.)
+      return (
+        <input
+          type="text"
+          value={tempValue}
+          onChange={(e) => setTempValue(e.target.value)}
+          onBlur={handleSave}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") handleSave();
+            if (e.key === "Escape") handleCancel();
+          }}
+          className="w-full px-2 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          autoFocus
+        />
+      );
     }
-
-    if (editing) {
-      if (type === 'select') {
-        return (
-          <select
-            value={tempValue}
-            onChange={(e) => setTempValue(e.target.value)}
-            onBlur={handleSave}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleSave()
-              if (e.key === 'Escape') handleCancel()
-            }}
-            className="w-full px-2 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-            autoFocus
-          >
-            <option value="High">High</option>
-            <option value="Medium">Medium</option>
-            <option value="Low">Low</option>
-          </select>
-        )
-      } else if (type === 'date') {
-        return (
-          <input
-            type="date"
-            value={tempValue || ''}
-            onChange={(e) => setTempValue(e.target.value)}
-            onBlur={handleSave}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleSave()
-              if (e.key === 'Escape') handleCancel()
-            }}
-            className="w-full px-2 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-            autoFocus
-          />
-        )
-      } else if (type === 'number') {
-        return (
-          <input
-            type="number"
-            value={tempValue}
-            onChange={(e) => setTempValue(Math.max(min, Math.min(max, Number(e.target.value) || 0)))}
-            onBlur={handleSave}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleSave()
-              if (e.key === 'Escape') handleCancel()
-            }}
-            className="w-full px-2 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-            min={min}
-            max={max}
-            autoFocus
-          />
-        )
-      }
-    }
-
-    return (
-      <div
-        onClick={() => isEditMode && setEditing(true)}
-        className={`px-2 py-1 rounded text-[10px] ${
-          isEditMode 
-            ? 'cursor-pointer hover:bg-gray-100' 
-            : 'cursor-not-allowed opacity-75'
-        }`}
-      >
-        {type === 'number' ? `${value}%` : value}
-      </div>
-    )
   }
+
+  // 🧱 Default display mode (click to enter edit mode)
+  return (
+    <div
+      onClick={() => isEditMode && setEditing(true)}
+      className={`w-full h-full px-2 py-1 rounded text-[10px] ${
+        isEditMode ? "cursor-pointer hover:bg-gray-100" : "cursor-not-allowed opacity-75"
+      }`}
+    >
+      {type === "number" ? `${value}${suffix ?? '%'}` : value}
+    </div>
+  );
+};
+
 
   // 🔹 Render table beside chart
   const renderPlanTable = () => {
@@ -1347,20 +1677,83 @@ const ProjectGantt = ({ projectId, project }) => {
 
     let rowIndex = 0
     return (
+
       <div
         ref={tableRef}
         className="border border-gray-200 rounded-md overflow-x-auto overflow-y-auto scroll-smooth h-full"
         style={{ minWidth: '100%' }}
       >
-        <table className="w-full border-collapse" style={{ minWidth: '800px' }}>
+        {isEditMode && (
+          <div className="flex justify-end mb-2">
+            <button
+              onClick={handleAddMilestone}
+              className="text-xs bg-green-600 text-white px-2 py-1 rounded hover:bg-green-700"
+            >
+              + Add Milestone
+            </button>
+          </div>
+        )}
+        <table className="w-full border-collapse" style={{ minWidth: '600px' }}>
           <thead className="sticky top-0 z-10 bg-slate-50">
             <tr className="text-[10px] font-semibold border-b border-gray-200">
-              <th className="px-4 py-2 text-left" style={{ minWidth: '350px', width: '350px' }}>Milestone / Task</th>
-              <th className="px-3 py-2 text-left" style={{ minWidth: '100px', width: '100px' }}>Priority</th>
-              <th className="px-3 py-2 text-left" style={{ minWidth: '120px', width: '120px' }}>Start</th>
-              <th className="px-3 py-2 text-left" style={{ minWidth: '120px', width: '120px' }}>End</th>
-              <th className="px-3 py-2 text-left" style={{ minWidth: '100px', width: '100px' }}>Duration</th>
-              <th className="px-3 py-2 text-left" style={{ minWidth: '120px', width: '120px' }}>Completion %</th>
+              <th className="px-1 py-2 text-left" style={{ minWidth: '200px', width: '200px' }}>
+                <EditableCell
+                  value={headerLabels.milestoneTask}
+                  type="text"
+                  onChange={(value) => setHeaderLabels(prev => ({ ...prev, milestoneTask: value }))}
+                  isEditMode={isEditMode}
+                />
+              </th>
+              <th className="px-1 py-2 text-left" style={{ minWidth: '30px', width: '30px' }}>
+                <EditableCell
+                  value={headerLabels.priority}
+                  type="text"
+                  onChange={(value) => setHeaderLabels(prev => ({ ...prev, priority: value }))}
+                  isEditMode={isEditMode}
+                />
+              </th>
+              <th className="px-1 py-2 text-left" style={{ minWidth: '60px', width: '60px' }}>
+                <EditableCell
+                  value={headerLabels.startDate}
+                  type="text"
+                  onChange={(value) => setHeaderLabels(prev => ({ ...prev, startDate: value }))}
+                  isEditMode={isEditMode}
+                />
+              </th>
+              <th className="px-1 py-2 text-left" style={{ minWidth: '60px', width: '60px' }}>
+                <EditableCell
+                  value={headerLabels.endDate}
+                  type="text"
+                  onChange={(value) => setHeaderLabels(prev => ({ ...prev, endDate: value }))}
+                  isEditMode={isEditMode}
+                />
+              </th>
+              <th className="px-1 py-2 text-left" style={{ minWidth: '20px', width: '20px' }}>
+                <EditableCell
+                  value={headerLabels.duration}
+                  type="text"
+                  onChange={(value) => setHeaderLabels(prev => ({ ...prev, duration: value }))}
+                  isEditMode={isEditMode}
+                />
+              </th>
+              <th className="px-1 py-2 text-left" style={{ minWidth: '60px', width: '60px' }}>
+                <EditableCell
+                  value={headerLabels.completion}
+                  type="text"
+                  onChange={(value) => setHeaderLabels(prev => ({ ...prev, completion: value }))}
+                  isEditMode={isEditMode}
+                />
+              </th>
+              {isEditMode && (
+                <th className="px-1 py-2 text-center" style={{ minWidth: '80px', width: '80px' }}>
+                  <EditableCell
+                    value={headerLabels.actions}
+                    type="text"
+                    onChange={(value) => setHeaderLabels(prev => ({ ...prev, actions: value }))}
+                    isEditMode={isEditMode}
+                  />
+                </th>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y">
@@ -1394,22 +1787,77 @@ const ProjectGantt = ({ projectId, project }) => {
                   onMouseEnter={() => setHoveredRow(msRowId)}
                   onMouseLeave={() => setHoveredRow(null)}
                 >
-                  <td className="px-4 py-2 align-middle text-[10px]" style={{ minWidth: '350px', width: '350px' }}>
-                    <div className="cursor-pointer whitespace-normal" title={ms.title || `Milestone ${idx + 1}`}>
-                      {ms.title || `Milestone ${idx + 1}`}
+                  <td className="px-1 py-2 align-middle text-[10px]" style={{ minWidth: '200px', width: '200px' }}>
+                    <EditableCell
+                      value={ms.title}
+                      type="text"
+                      onChange={(value) => handleTitleUpdate(idx, undefined, undefined, value)}
+                      isEditMode={isEditMode}
+                    />
+                  </td>
+                  <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '30px' }}>
+                    <EditableCell
+                      value={ms.priority || 'High'}
+                      type="select"
+                      onChange={(value) => handleMilestoneFieldUpdate(idx, 'priority', value)}
+                      isEditMode={isEditMode}
+                    />
+                  </td>
+                  <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
+                    <EditableCell
+                      value={ms.start_date || msStart || ''}
+                      type="date"
+                      onChange={(value) => handleMilestoneFieldUpdate(idx, 'start_date', value)}
+                      isEditMode={isEditMode}
+                    />
+                  </td>
+                  <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
+                    <EditableCell
+                      value={ms.end_date || msEnd || ''}
+                      type="date"
+                      onChange={(value) => handleMilestoneFieldUpdate(idx, 'end_date', value)}
+                      isEditMode={isEditMode}
+                    />
+                  </td>
+                  <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '20px' }}>
+                    <EditableCell
+                      value={ms.duration_days || (msStart && msEnd ? Math.ceil((new Date(msEnd) - new Date(msStart)) / (1000 * 60 * 60 * 24)) + 1 : '')}
+                      type="number"
+                      min={1}
+                      max={3650}
+                      onChange={(value) => handleMilestoneFieldUpdate(idx, 'duration_days', value)}
+                      isEditMode={isEditMode}
+                      suffix={" days"}
+                    />
+                  </td>
+                  <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
+                    <EditableCell
+                      value={ms.completion || 0}
+                      type="number"
+                      min={0}
+                      max={100}
+                      onChange={(value) => handleMilestoneFieldUpdate(idx, 'completion', value)}
+                      isEditMode={isEditMode}
+                    />
+                  </td>
+                  {isEditMode && <td className="px-1 py-2 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
+                    <div className="flex gap-1 justify-center">
+                      <button
+                        onClick={() => handleAddTask(idx)}
+                        className="text-[9px] text-blue-600 hover:underline"
+                        title="Add Task"
+                      >
+                        + Task
+                      </button>
+                      <button
+                        onClick={() => handleDeleteMilestone(idx)}
+                        className="text-[9px] text-red-600 hover:underline"
+                        title="Delete Milestone"
+                      >
+                        🗑
+                      </button>
                     </div>
-                  </td>
-                  <td className="px-3 py-2 align-middle text-[10px]" style={{ minWidth: '100px', width: '100px' }}>{ms.priority || 'High'}</td>
-                  <td className="px-3 py-2 align-middle text-[10px]" style={{ minWidth: '120px', width: '120px' }}>{formatDate(msStart)}</td>
-                  <td className="px-3 py-2 align-middle text-[10px]" style={{ minWidth: '120px', width: '120px' }}>{formatDate(msEnd)}</td>
-                  <td className="px-3 py-2 align-middle text-[10px]" style={{ minWidth: '100px', width: '100px' }}>
-                    {msStart && msEnd ?
-                      Math.ceil((new Date(msEnd) - new Date(msStart)) / (1000 * 60 * 60 * 24)) + 1 :
-                      ''}
-                  </td>
-                  <td className="px-3 py-2 align-middle text-[10px]" style={{ minWidth: '120px', width: '120px' }}>
-                    <div className="px-2 py-1 text-[10px]">{ms.completion || 0}%</div>
-                  </td>
+                  </td>}
                 </tr>
                 {viewMode === 'detailed' && (ms.tasks || []).map((t, tIdx) => {
                   rowIndex++
@@ -1435,42 +1883,77 @@ const ProjectGantt = ({ projectId, project }) => {
                         onMouseEnter={() => setHoveredRow(taskRowId)}
                         onMouseLeave={() => setHoveredRow(null)}
                       >
-                        <td className="px-6 py-2 align-middle text-[10px] font-medium" style={{ minWidth: '350px', width: '350px' }}>
-                          <div className="cursor-pointer whitespace-normal" title={t.title || `Task ${tIdx + 1}`}>
-                            {t.title || `Task ${tIdx + 1}`}
-                          </div>
+                        <td className="px-1 py-2 align-middle text-[10px] font-medium" style={{ minWidth: '200px', width: '200px' }}>
+                          <EditableCell
+                            value={t.title}
+                            type="text"
+                            onChange={(value) => handleTitleUpdate(idx, tIdx, undefined, value)}
+                            isEditMode={isEditMode}
+                          />
                         </td>
-                        <td className="px-3 py-2 align-middle text-[10px]" style={{ minWidth: '100px', width: '100px' }}>
+                        <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '30px' }}>
                           <EditableCell
                             value={t.priority || 'Medium'}
                             type="select"
                             onChange={(value) => handleFieldUpdate(idx, tIdx, undefined, 'priority', value)}
+                            isEditMode={isEditMode}
                           />
                         </td>
-                        <td className="px-3 py-2 align-middle text-[10px]" style={{ minWidth: '120px', width: '120px' }}>
+                        <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
                           <EditableCell
                             value={t.start_date}
                             type="date"
                             onChange={(value) => handleFieldUpdate(idx, tIdx, undefined, 'start_date', value)}
+                            isEditMode={isEditMode}
                           />
                         </td>
-                        <td className="px-3 py-2 align-middle text-[10px]" style={{ minWidth: '120px', width: '120px' }}>
+                        <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
                           <EditableCell
                             value={t.end_date}
                             type="date"
                             onChange={(value) => handleFieldUpdate(idx, tIdx, undefined, 'end_date', value)}
+                            isEditMode={isEditMode}
                           />
                         </td>
-                        <td className="px-3 py-2 align-middle text-[10px]" style={{ minWidth: '100px', width: '100px' }}>{t.duration_days || ''} days</td>
-                        <td className="px-3 py-2 align-middle text-[10px]" style={{ minWidth: '120px', width: '120px' }}>
+                        <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '20px' }}>
+                          <EditableCell
+                            value={t.duration_days || ''}
+                            type="number"
+                            min={1}
+                            max={3650}
+                            onChange={(value) => handleFieldUpdate(idx, tIdx, undefined, 'duration_days', value)}
+                            isEditMode={isEditMode}
+                            suffix={" days"}
+                          />
+                        </td>
+                        <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
                           <EditableCell
                             value={t.completion || 0}
                             type="number"
                             min={0}
                             max={100}
                             onChange={(value) => handleFieldUpdate(idx, tIdx, undefined, 'completion', value)}
+                            isEditMode={isEditMode}
                           />
                         </td>
+                        {isEditMode && <td className="px-1 py-2 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
+                          <div className="flex gap-1 justify-center">
+                            <button
+                              onClick={() => handleAddSubtask(idx, tIdx)}
+                              className="text-[9px] text-blue-600 hover:underline"
+                              title="Add Subtask"
+                            >
+                              + Subtask
+                            </button>
+                            <button
+                              onClick={() => handleDeleteTask(idx, tIdx)}
+                              className="text-[9px] text-red-600 hover:underline"
+                              title="Delete Task"
+                            >
+                              🗑
+                            </button>
+                          </div>
+                        </td>}
                       </tr>
                       {(t.subtasks || []).map((st, sIdx) => {
                         rowIndex++
@@ -1496,40 +1979,72 @@ const ProjectGantt = ({ projectId, project }) => {
                             onMouseEnter={() => setHoveredRow(subtaskRowId)}
                             onMouseLeave={() => setHoveredRow(null)}
                           >
-                            <td className="px-10 py-2 align-middle text-[10px] text-slate-700" style={{ minWidth: '350px', width: '350px' }}>
-                              • {st.title || `Subtask ${sIdx + 1}`}
+                            <td className="px-1 py-2 align-middle text-[10px] text-slate-700" style={{ minWidth: '200px', width: '200px' }}>
+                             •
+                              <EditableCell
+                                value={st.title}
+                                type="text"
+                                onChange={(value) => handleTitleUpdate(idx, tIdx, sIdx, value)}
+                                isEditMode={isEditMode}
+                              />
                             </td>
-                            <td className="px-3 py-2 align-middle text-[10px]" style={{ minWidth: '100px', width: '100px' }}>
+
+                            <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '30px' }}>
                               <EditableCell
                                 value={st.priority || 'Medium'}
                                 type="select"
                                 onChange={(value) => handleFieldUpdate(idx, tIdx, sIdx, 'priority', value)}
+                                isEditMode={isEditMode}
                               />
                             </td>
-                            <td className="px-3 py-2 align-middle text-[10px]" style={{ minWidth: '120px', width: '120px' }}>
+                            <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
                               <EditableCell
                                 value={st.start_date}
                                 type="date"
                                 onChange={(value) => handleFieldUpdate(idx, tIdx, sIdx, 'start_date', value)}
+                                isEditMode={isEditMode}
                               />
                             </td>
-                            <td className="px-3 py-2 align-middle text-[10px]" style={{ minWidth: '120px', width: '120px' }}>
+                            <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
                               <EditableCell
                                 value={st.end_date}
                                 type="date"
                                 onChange={(value) => handleFieldUpdate(idx, tIdx, sIdx, 'end_date', value)}
+                                isEditMode={isEditMode}
                               />
                             </td>
-                            <td className="px-3 py-2 align-middle text-[10px]" style={{ minWidth: '100px', width: '100px' }}>{st.duration_days || ''} days</td>
-                            <td className="px-3 py-2 align-middle text-[10px]" style={{ minWidth: '120px', width: '120px' }}>
+                            <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '20px' }}>
+                              <EditableCell
+                                value={st.duration_days || ''}
+                                type="number"
+                                min={1}
+                                max={3650}
+                                onChange={(value) => handleFieldUpdate(idx, tIdx, sIdx, 'duration_days', value)}
+                                isEditMode={isEditMode}
+                                suffix={" days"}
+                              />
+                            </td>
+                            <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
                               <EditableCell
                                 value={st.completion || 0}
                                 type="number"
                                 min={0}
                                 max={100}
                                 onChange={(value) => handleFieldUpdate(idx, tIdx, sIdx, 'completion', value)}
+                                isEditMode={isEditMode}
                               />
                             </td>
+                            {isEditMode && <td className="px-1 py-2 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
+                              <div className="flex gap-1 justify-center">
+                                <button
+                                  onClick={() => handleDeleteSubtask(idx, tIdx, sIdx)}
+                                  className="text-[9px] text-red-600 hover:underline"
+                                  title="Delete Subtask"
+                                >
+                                  🗑
+                                </button>
+                              </div>
+                            </td>}
                           </tr>
                         )
                       })}
@@ -1688,8 +2203,8 @@ const ProjectGantt = ({ projectId, project }) => {
           totalRows += ms.tasks.reduce((sum, t) => sum + (t.subtasks?.length || 0), 0) // Subtask rows
         })
       }
-      const totalHeight = totalRows * milestoneRowHeight
-      chartRef.current.style.height = `${Math.max(384, totalHeight + 50)}px` // Add header height
+      //const totalHeight = totalRows * milestoneRowHeight
+      //chartRef.current.style.height = `${Math.max(384, totalHeight + 50)}px` // Add header height
     }
   }, [aiPlan, viewMode])
 
@@ -1720,7 +2235,7 @@ const ProjectGantt = ({ projectId, project }) => {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              High-Level View
+              Executive View
             </button>
           </div>
           
@@ -1756,60 +2271,180 @@ const ProjectGantt = ({ projectId, project }) => {
             // Calculate today's position on the timeline (capped at 100%)
             const todayPosition = Math.min(100, (daysPassed / totalDays) * 100)
 
-            // Calculate overall project completion from milestones (0-100%)
-            const projectCompletion = aiPlan && aiPlan.milestones && aiPlan.milestones.length > 0
-              ? Math.min(100, Math.max(0, aiPlan.milestones.reduce((sum, ms) => sum + (ms.completion || 0), 0) / aiPlan.milestones.length))
-              : 0
+            // Calculate milestone completion categories
+            let completedCount = 0
+            let inProgressCount = 0
+            let notStartedCount = 0
+
+            if (aiPlan && aiPlan.milestones && aiPlan.milestones.length > 0) {
+              aiPlan.milestones.forEach(ms => {
+                const completion = ms.completion || 0
+                if (completion === 100) {
+                  completedCount++
+                } else if (completion >= 1 && completion <= 99) {
+                  inProgressCount++
+                } else {
+                  notStartedCount++
+                }
+              })
+            }
+
+            const totalMilestones = aiPlan?.milestones?.length || 0
+            const completedPercent = totalMilestones > 0 ? (completedCount / totalMilestones) * 100 : 0
+            const inProgressPercent = totalMilestones > 0 ? (inProgressCount / totalMilestones) * 100 : 0
+            const notStartedPercent = totalMilestones > 0 ? (notStartedCount / totalMilestones) * 100 : 0
+
+            // Generate months between start and end dates
+            const generateMonths = (startDate, endDate) => {
+              const months = []
+              const current = new Date(startDate.getFullYear(), startDate.getMonth(), 1)
+              const endMonth = new Date(endDate.getFullYear(), endDate.getMonth(), 1)
+
+              while (current <= endMonth) {
+                months.push({
+                  label: current.toLocaleDateString('en-US', { month: 'short', year: '2-digit' }),
+                  date: new Date(current)
+                })
+                current.setMonth(current.getMonth() + 1)
+              }
+              return months
+            }
+
+            const months = generateMonths(start, end)
+
+            // Calculate position for each month
+            const getMonthPosition = (monthDate) => {
+              const daysFromStart = Math.ceil((monthDate - start) / (1000 * 60 * 60 * 24))
+              return Math.min(100, Math.max(0, (daysFromStart / totalDays) * 100))
+            }
 
             return (
               <div className="relative">
+                {/* Month header */}
+                <div className="relative mb-2 h-6 overflow-hidden">
+                  {months.map((month, index) => {
+                    const position = getMonthPosition(month.date)
+                    const nextPosition = index < months.length - 1 ? getMonthPosition(months[index + 1].date) : 100
+                    const width = nextPosition - position
+
+                    return (
+                      <div
+                        key={`${month.label}-${index}`}
+                        className="absolute text-xs text-slate-600 font-medium"
+                        style={{
+                          left: `${position}%`,
+                          width: `${width}%`,
+                          textAlign: 'center',
+                          transform: 'translateX(-50%)'
+                        }}
+                      >
+                        {month.label}
+                      </div>
+                    )
+                  })}
+                </div>
+
                 <div className="relative h-4 bg-gray-200 rounded mb-1">
-                  {/* Progress bar showing project completion */}
-                  <div
-                    className="absolute inset-0 bg-green-500 rounded transition-all duration-300"
-                    style={{ width: `${projectCompletion}%` }}
-                  >
-                    {/* Show percentage inside bar only if there's enough space (>= 15%) */}
-                    {projectCompletion >= 15 && (
-                      <span className="absolute inset-0 flex items-center justify-center text-xs font-medium text-white">
-                        {Math.round(projectCompletion)}%
-                      </span>
-                    )}
-                  </div>
-                  {/* Show percentage outside bar if progress is too low */}
-                  {projectCompletion < 15 && projectCompletion > 0 && (
-                    <span 
-                      className="absolute text-xs font-medium text-slate-700"
-                      style={{ 
-                        left: `${Math.max(projectCompletion + 2, 2)}%`,
+                  {/* 3-color progress bar */}
+                  {completedPercent > 0 && (
+                    <div
+                      className="absolute inset-y-0 left-0 bg-green-500 rounded-l transition-all duration-300 flex items-center justify-center"
+                      style={{ width: `${completedPercent}%` }}
+                    >
+                      {completedPercent >= 10 && (
+                        <span className="text-xs font-medium text-white">
+                          {Math.round(completedPercent)}%
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {inProgressPercent > 0 && (
+                    <div
+                      className="absolute inset-y-0 bg-yellow-500 transition-all duration-300 flex items-center justify-center"
+                      style={{
+                        left: `${completedPercent}%`,
+                        width: `${inProgressPercent}%`
+                      }}
+                    >
+                      {inProgressPercent >= 10 && (
+                        <span className="text-xs font-medium text-slate-800">
+                          {Math.round(inProgressPercent)}%
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {notStartedPercent > 0 && (
+                    <div
+                      className="absolute inset-y-0 bg-red-500 rounded-r transition-all duration-300 flex items-center justify-center"
+                      style={{
+                        left: `${completedPercent + inProgressPercent}%`,
+                        width: `${notStartedPercent}%`
+                      }}
+                    >
+                      {notStartedPercent >= 10 && (
+                        <span className="text-xs font-medium text-white">
+                          {Math.round(notStartedPercent)}%
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Show percentages outside bars if too narrow */}
+                  {completedPercent > 0 && completedPercent < 10 && (
+                    <span
+                      className="absolute text-xs font-medium text-green-700"
+                      style={{
+                        left: `${Math.max(completedPercent + 1, 1)}%`,
                         top: '50%',
                         transform: 'translateY(-50%)'
                       }}
                     >
-                      {Math.round(projectCompletion)}%
+                      {Math.round(completedPercent)}%
                     </span>
                   )}
-                  {/* Show 0% on the left if progress is 0 */}
-                  {projectCompletion === 0 && (
-                    <span 
-                      className="absolute text-xs font-medium text-slate-700 px-1"
-                      style={{ 
-                        left: '2px',
+                  {inProgressPercent > 0 && inProgressPercent < 10 && (
+                    <span
+                      className="absolute text-xs font-medium text-yellow-700"
+                      style={{
+                        left: `${Math.max(completedPercent + inProgressPercent + 1, completedPercent + 1)}%`,
                         top: '50%',
-                        transform: 'translateY(-50%)',
-                        backgroundColor: 'rgba(255, 255, 255, 0.8)',
-                        borderRadius: '2px'
+                        transform: 'translateY(-50%)'
                       }}
                     >
-                      0%
+                      {Math.round(inProgressPercent)}%
                     </span>
                   )}
+                  {notStartedPercent > 0 && notStartedPercent < 10 && (
+                    <span
+                      className="absolute text-xs font-medium text-red-700"
+                      style={{
+                        left: `${Math.max(completedPercent + inProgressPercent + notStartedPercent + 1, completedPercent + inProgressPercent + 1)}%`,
+                        top: '50%',
+                        transform: 'translateY(-50%)'
+                      }}
+                    >
+                      {Math.round(notStartedPercent)}%
+                    </span>
+                  )}
+
                   {/* Today indicator line */}
                   <div
                     className="absolute top-0 bottom-0 w-0.5 bg-red-500 z-10"
                     style={{ left: `${todayPosition}%` }}
                   ></div>
+
+                  {/* Today label above the line */}
+                  <div
+                    className="absolute -top-6 text-xs font-medium text-red-600 whitespace-nowrap"
+                    style={{
+                      left: `${todayPosition}%`,
+                      transform: 'translateX(-50%)'
+                    }}
+                  >
+                    Today
+                  </div>
                 </div>
+
                 {/* Start and end dates */}
                 <div className="flex justify-between text-xs text-slate-500">
                   <span>{start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' })}</span>
@@ -1872,7 +2507,7 @@ const ProjectGantt = ({ projectId, project }) => {
           )}
         </div>
 
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 overflow-hidden">
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
           <style>{`
             /* Ensure initial Gantt chart colors are golden brown with green progress */
             svg .bar {
@@ -1888,12 +2523,90 @@ const ProjectGantt = ({ projectId, project }) => {
           `}</style>
           <div
             ref={chartRef}
-            className="h-full overflow-auto scroll-smooth"
+            className="overflow-x-auto overflow-y-hidden"
+            style={{ pointerEvents: 'auto' , height:'auto'}}
           >
             <svg ref={svgRef}></svg>
           </div>
         </div>
       </div>
+
+      {/* Add Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white p-6 rounded-lg shadow-lg max-w-md w-full">
+            <h3 className="text-lg font-semibold mb-4">Add {addType}</h3>
+            <form onSubmit={handleAddSubmit}>
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Title</label>
+                <input
+                  type="text"
+                  value={addFormData.title}
+                  onChange={(e) => setAddFormData({ ...addFormData, title: e.target.value })}
+                  className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  required
+                />
+              </div>
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Start Date</label>
+                <input
+                  type="date"
+                  value={addFormData.start_date}
+                  onChange={(e) => setAddFormData({ ...addFormData, start_date: e.target.value })}
+                  className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+              </div>
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-1">End Date</label>
+                <input
+                  type="date"
+                  value={addFormData.end_date}
+                  onChange={(e) => setAddFormData({ ...addFormData, end_date: e.target.value })}
+                  className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+              </div>
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Priority</label>
+                <select
+                  value={addFormData.priority}
+                  onChange={(e) => setAddFormData({ ...addFormData, priority: e.target.value })}
+                  className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+                >
+                  <option value="High">High</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Low">Low</option>
+                </select>
+              </div>
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Completion %</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={addFormData.completion}
+                  onChange={(e) => setAddFormData({ ...addFormData, completion: Number(e.target.value) })}
+                  className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+              </div>
+              <div className="flex gap-2 justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700"
+                >
+                  Add {addType}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Regenerate Modal */}
       {showRegenerateModal && (
