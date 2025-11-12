@@ -1,5 +1,7 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react'
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { usePermissions } from '../../context/PermissionContext.jsx'
+import { useAuth } from '../../context/AuthContext.jsx'
+import { useEmployees } from '../../context/EmployeeContext.jsx'
 import { getApiBaseUrl, TOKEN } from '../../utils/constants.js'
 import { getCookie } from '../../utils/helpers.js'
 
@@ -210,6 +212,8 @@ const MultiSelect = ({
 
 const OverallKRAAllocationsTab = () => {
   const { hasPermission } = usePermissions()
+  const { user } = useAuth()
+  const { getAllEmployees } = useEmployees()
   const [allocations, setAllocations] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -222,6 +226,9 @@ const OverallKRAAllocationsTab = () => {
   const [generating, setGenerating] = useState(false)
   const [selectedSimpleYear, setSelectedSimpleYear] = useState(new Date().getFullYear()) // Simple year filter (defaults to current year)
   const [sortOrder, setSortOrder] = useState(null) // null, 'asc', or 'desc'
+  const [hierarchyEmployeeIds, setHierarchyEmployeeIds] = useState(new Set()) // Employee IDs in current user's hierarchy
+  const [currentUserEmployeeId, setCurrentUserEmployeeId] = useState(null) // Current logged-in user's employee ID
+  const [hierarchyLoading, setHierarchyLoading] = useState(false)
 
   // Generate year options dynamically from KRA years in allocations
   const getYearOptions = useMemo(() => {
@@ -261,6 +268,63 @@ const OverallKRAAllocationsTab = () => {
     { value: 'Q3', label: 'Q3 (July - September)' },
     { value: 'Q4', label: 'Q4 (October - December)' }
   ]
+
+  // Get current user's employee ID from email
+  const getCurrentUserEmployeeId = useMemo(() => {
+    if (!user?.email) return null
+    const employees = getAllEmployees()
+    const employee = employees.find(emp => emp.email === user.email)
+    return employee?.id || null
+  }, [user?.email, getAllEmployees])
+
+  // Extract all employee IDs from hierarchy tree recursively
+  const extractEmployeeIdsFromTree = (node) => {
+    if (!node) return []
+    const ids = [node.id]
+    if (node.children && node.children.length > 0) {
+      node.children.forEach(child => {
+        ids.push(...extractEmployeeIdsFromTree(child))
+      })
+    }
+    return ids
+  }
+
+  // Fetch current user's hierarchy to get all employees under them
+  const fetchUserHierarchy = useCallback(async (employeeId) => {
+    if (!employeeId) return
+    
+    setHierarchyLoading(true)
+    try {
+      const token = getCookie(TOKEN)
+      const baseUrl = getApiBaseUrl()
+      
+      const response = await fetch(`${baseUrl}/api/employee-tree/employee/${employeeId}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        if (data.success && data.tree) {
+          // Extract all employee IDs from the tree (including the root employee)
+          const employeeIds = extractEmployeeIdsFromTree(data.tree)
+          setHierarchyEmployeeIds(new Set(employeeIds))
+        }
+      } else {
+        console.warn('Failed to fetch user hierarchy, will show all employees if permission allows')
+        // If hierarchy fetch fails, set empty set (will rely on permission check)
+        setHierarchyEmployeeIds(new Set())
+      }
+    } catch (err) {
+      console.error('Error fetching user hierarchy:', err)
+      // If hierarchy fetch fails, set empty set (will rely on permission check)
+      setHierarchyEmployeeIds(new Set())
+    } finally {
+      setHierarchyLoading(false)
+    }
+  }, [])
 
   // Fetch all allocations once on component mount
   const fetchAllocations = async () => {
@@ -349,6 +413,23 @@ const OverallKRAAllocationsTab = () => {
       setGenerating(false)
     }
   }
+
+  // Update current user employee ID when user or employees change
+  useEffect(() => {
+    const employeeId = getCurrentUserEmployeeId
+    setCurrentUserEmployeeId(employeeId)
+    
+    // Check permission once
+    const canViewAll = hasPermission('view-all-kra-list')
+    
+    // Fetch hierarchy if employee ID is available and user doesn't have view-all permission
+    if (employeeId && !canViewAll) {
+      fetchUserHierarchy(employeeId)
+    } else if (canViewAll) {
+      // If user has view-all permission, clear hierarchy filter (show all)
+      setHierarchyEmployeeIds(new Set())
+    }
+  }, [getCurrentUserEmployeeId, fetchUserHierarchy, hasPermission, user?.email])
 
   // Fetch all allocations once on component mount
   useEffect(() => {
@@ -506,11 +587,38 @@ const OverallKRAAllocationsTab = () => {
     return (sum / ratings.length).toFixed(2)
   }
 
-  // Filter allocations by year, quarter, and search term (frontend filtering)
+  // Filter allocations by year, quarter, search term, and hierarchy permission (frontend filtering)
   const filteredAllocations = useMemo(() => {
     let filtered = allocations
 
-    // Filter by search term first (employee name, email, ID)
+    // Filter by hierarchy permission first (before other filters)
+    // If user has 'view-all-kra-list' permission, show all employees
+    // Otherwise, show only employees in their hierarchy
+    if (!hasPermission('view-all-kra-list')) {
+      // Filter to show only employees in current user's hierarchy
+      if (hierarchyEmployeeIds.size > 0) {
+        filtered = filtered.filter(alloc => {
+          const employee = alloc.employee
+          if (!employee) return false
+          return hierarchyEmployeeIds.has(employee.id)
+        })
+      } else {
+        // If hierarchy is not loaded yet and user doesn't have view-all permission,
+        // show empty list (or show only current user)
+        if (currentUserEmployeeId) {
+          filtered = filtered.filter(alloc => {
+            const employee = alloc.employee
+            return employee && employee.id === currentUserEmployeeId
+          })
+        } else {
+          // No employee ID found, show empty
+          filtered = []
+        }
+      }
+    }
+    // If user has 'view-all-kra-list' permission, show all allocations (no hierarchy filter)
+
+    // Filter by search term (employee name, email, ID)
     if (searchTerm.trim()) {
       filtered = filtered.filter(alloc => {
         const employee = alloc.employee
@@ -533,8 +641,8 @@ const OverallKRAAllocationsTab = () => {
       // Filter KRAs by year and goals by quarter
       const filteredKraAllocations = kraAllocations
         .map(kra => {
-          // First check if KRA matches year filter
-          if (selectedYears.length > 0 && !kraMatchesYearFilter(kra)) {
+          // First check if KRA matches year filter (both multi-select and simple year filter)
+          if (!kraMatchesYearFilter(kra)) {
             return null
           }
           
@@ -614,7 +722,7 @@ const OverallKRAAllocationsTab = () => {
     }
 
     return filtered
-  }, [allocations, selectedYears, selectedQuarters, searchTerm, selectedSimpleYear, sortOrder])
+  }, [allocations, selectedYears, selectedQuarters, searchTerm, selectedSimpleYear, sortOrder, hasPermission, hierarchyEmployeeIds, currentUserEmployeeId])
 
   // Get display years text
   const getYearsDisplayText = () => {
@@ -1001,7 +1109,7 @@ const OverallKRAAllocationsTab = () => {
       {/* Allocations List */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200">
         <div className="p-4">
-          {loading ? (
+          {(loading || hierarchyLoading) ? (
             <div className="flex justify-center items-center py-12">
               <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
               <span className="ml-3 text-slate-600">Loading allocations...</span>
@@ -1015,9 +1123,11 @@ const OverallKRAAllocationsTab = () => {
               <p className="text-slate-600 mb-4">
                 {searchTerm
                   ? 'No employees match your search criteria'
-                  : selectedYears.length === 0 && selectedQuarters.length === 0
-                    ? 'Please select at least one filter (Year or Quarter) to view allocations, or click "Generate Allocations" to create them.'
-                    : 'No allocations found matching the selected filters. Click "Generate Allocations" to create them.'
+                  : !hasPermission('view-all-kra-list') && hierarchyEmployeeIds.size === 0 && currentUserEmployeeId
+                    ? 'No employees found in your hierarchy. You can only view KRA allocations for employees who report to you.'
+                    : selectedYears.length === 0 && selectedQuarters.length === 0
+                      ? 'Please select at least one filter (Year or Quarter) to view allocations, or click "Generate Allocations" to create them.'
+                      : 'No allocations found matching the selected filters. Click "Generate Allocations" to create them.'
                 }
               </p>
               {hasPermission('kra-edit') && !searchTerm && selectedYears.length > 0 && (
