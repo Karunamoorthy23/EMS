@@ -214,7 +214,7 @@ Rules:
 - Use column names: {", ".join(self.filterable_column_names)}
 - 'gt' operator means >, 'gte' means >=, 'lt' means <, 'lte' means <=
 - For numeric fields with 'equals', use = (e.g., total_experience = 15)
-- Use ILIKE for string matching
+- Use ILIKE for string matching with % in front and back.
 - Combine conditions with AND
 - Return ONLY the conditions, no WHERE keyword
 
