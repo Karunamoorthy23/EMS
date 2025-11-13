@@ -5,8 +5,9 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required
 import logging
 import json
+from datetime import date
 
-
+today = date.today()
 logger = logging.getLogger(__name__)
 ai_bp = Blueprint('ai', __name__)
 
@@ -42,7 +43,7 @@ def ai_filter():
         
         # Process the query with AI
         context_prompt = context_section_prompts.get(table_name).format(context=context)
-        query_prompt = query_prompts.get(table_name).format(context_prompt = context_prompt,query = query)
+        query_prompt = query_prompts.get(table_name).format(context_prompt = context_prompt,query = query, today=today)
         result = ai_service.process_query(query_prompt)
         
         if result['needs_clarification']:

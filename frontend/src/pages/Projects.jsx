@@ -16,6 +16,23 @@ import OverallUtilizationTab from './tabs/OverallUtilizationTab.jsx'
 import CustomerProjectsTab from './tabs/CustomerProjectsTab.jsx'
 import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
 
+
+const TABLE_VIEW_MAPPING = {
+  'customer-projects' : 'customers',
+  'projects' : 'projects',
+  'utilization' : 'project_allocations'
+}
+
+const AI_FILER_ENABLED_VIEW  = Object.keys(TABLE_VIEW_MAPPING); 
+
+const ADDITIONAL_FIELDS_MAPPING = {
+  'utilization' : [
+        "employee_employee_id",
+        "employee_name",
+        "project_name"
+    ]
+}
+
 // CSS for animations
 const animationStyles = `
   @keyframes fade-in {
@@ -826,7 +843,8 @@ const Projects = () => {
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [showFilters, setShowFilters] = useState(false)
-    const [showAIFilter, setShowAIFilter] = useState(false)
+  const [showAIFilter, setShowAIFilter] = useState(false)
+  const [isAIDataFetched, setAIDataFetched] = useState(false);
   const [savedFiltersRefreshTrigger, setSavedFiltersRefreshTrigger] = useState(0)
   
   // State for utilization timeline view
@@ -1272,6 +1290,10 @@ const Projects = () => {
   const handleTabSwitch = useCallback((newView) => {
     if (newView === currentView) return
     setCurrentView(newView)
+    setShowFilters(false)
+    setShowAIFilter(false)
+    setAIDataFetched(false)
+    setAiData([])
   }, [currentView])
 
   // Handler to refresh saved filters across all instances
@@ -1312,6 +1334,7 @@ const Projects = () => {
       // If no filters, clear AI filtered results
       if (!aiFilters || aiFilters.length === 0) {
         setAiData([])
+        setAIDataFetched(false)
         return
       }
   
@@ -1330,7 +1353,11 @@ const Projects = () => {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify({ filters: aiFilters, tableName: currentView === 'customer-projects' ? 'customers' : currentView })
+          body: JSON.stringify({ 
+            filters: aiFilters, 
+            tableName: TABLE_VIEW_MAPPING[currentView] ,
+            additionalFields: ADDITIONAL_FIELDS_MAPPING[currentView] || []
+          })
         })
   
         if (response.ok) {
@@ -1345,16 +1372,26 @@ const Projects = () => {
         console.error('Error fetching filtered employees:', error)
         throw error // Re-throw to let AIFilterChatbot handle the error message
       } finally {
+        setAIDataFetched(true)
       }
     }
+
+  const onChatbotClose = () => {
+    setShowAIFilter(false);
+    setAIDataFetched(false);
+  }
+
+  const showAIData = useMemo(() => {
+    return showAIFilter && isAIDataFetched
+  }, [isAIDataFetched, showAIFilter])
 
   // Memoize common props to prevent unnecessary re-renders
   const commonProps = useMemo(() => ({
     // Data (read-only for child components)
-    projects : (showAIFilter && aiData.length > 0)  ? aiData : projects,
+    projects : showAIData  ? aiData : projects,
     employees,
-    customers: (showAIFilter && aiData.length > 0)  ? aiData : customers,
-    weeklyAllocations,
+    customers: showAIData  ? aiData : customers,
+    weeklyAllocations: showAIData ? aiData : weeklyAllocations,
     
     // UI State
     searchTerm,
@@ -1393,7 +1430,25 @@ const Projects = () => {
     // Functions
     isAuthenticated,
     fetchProjects: fetchAllData, // Use the main data fetcher
-  }), [projects, employees, customers, weeklyAllocations, searchTerm, statusFilter, expandedProjects, showFilters, filters, showCreateModal, editingProject, selectedProject, newProject, projectTeamMembers, loading, error, forecastLoading, forecastError, expandedDepartments, editingAllocation, isAuthenticated, fetchAllData, aiData, showAIFilter])
+  }), [showAIData, aiData, projects, employees, customers, weeklyAllocations, searchTerm, statusFilter, expandedProjects, showFilters, filters, showCreateModal, editingProject, selectedProject, newProject, projectTeamMembers, loading, error, forecastLoading, forecastError, expandedDepartments, editingAllocation, isAuthenticated, fetchAllData])
+
+
+  const filteredEmployees = useMemo(() => {
+    if(showAIData) {
+      const currentEmployeeIds = aiData.map(allocation => allocation.employee_id);
+      return employees.filter(emp => currentEmployeeIds.includes(emp.id));
+    }
+    return employees;
+  }, [employees, showAIData, aiData])
+
+
+    const filteredProjects = useMemo(() => {
+    if(showAIData) {
+    const currentProjectIds = aiData.map(allocation => allocation.project_id);
+      return projects.filter(project => currentProjectIds.includes(project.id));
+    }
+    return projects;
+  }, [projects, showAIData, aiData])
 
   // Render all tabs but only show the active one to prevent flickering
   const renderTabContent = () => {
@@ -1408,6 +1463,8 @@ const Projects = () => {
           <div>
             <OverallUtilizationTab 
               {...commonProps}
+              employees={filteredEmployees}
+              projects={filteredProjects}
               onViewChange={setUtilizationViewState}
             />
           </div>
@@ -1701,7 +1758,7 @@ const Projects = () => {
                   />
                 </div>
                                   {
-                  ((currentView === 'projects' || currentView === 'customer-projects') && !showFilters) ? <button
+                  (AI_FILER_ENABLED_VIEW.includes(currentView) && !showFilters) ? <button
                       onClick={() => {
                         setShowAIFilter(!showAIFilter)
                         if (showAIFilter) {
@@ -2690,10 +2747,10 @@ const Projects = () => {
             {renderTabContent()}
             {showAIFilter ? (
         <AIFilterChatbot
-          onClose={() => setShowAIFilter(false)}
+          onClose={onChatbotClose}
           onApplyFilters={handleAIFilterApply}
-          tableName={currentView === 'customer-projects' ? 'customers' : currentView}
-          defaultMessage={`Hello! How can I help you filter the ${currentView === 'customer-projects' ? 'accounts' : currentView} list today?`}
+          tableName={TABLE_VIEW_MAPPING[currentView]}
+          defaultMessage={`Hello! How can I help you filter the data today?`}
         />
       ) : null}
           </div>

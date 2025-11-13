@@ -300,15 +300,11 @@ EXAMPLES:
 
 ADDITIONAL SAMPLE QUERIES:
 
-- User: "Show me project allocations ending this month"  
-  → [{{ "field": "end_date", "operator": "lte", "value": "<last_day_of_month>" }}]
-
 - User: "Developers allocated to banking projects"  
   → [
       {{ "field": "designation", "operator": "contains", "value": "developer" }},
       {{ "field": "project_type", "operator": "contains", "value": "banking" }}
     ]
-
 - User: "Non-billing project allocations" + User: "in Chennai"  
   → [
       {{ "field": "billable", "operator": "equals", "value": false }},
@@ -329,9 +325,6 @@ ADDITIONAL SAMPLE QUERIES:
       {{ "field": "employment_type", "operator": "equals", "value": "Full-time" }},
       {{ "field": "priority", "operator": "equals", "value": "Low" }}
     ]
-
-- User: "Project allocations starting after January"  
-  → [{{ "field": "start_date", "operator": "gte", "value": "2025-02-01" }}]
 
 - User: "UI/UX employees in billing project allocations"  
   → [
@@ -716,13 +709,6 @@ Examples:
   - “at least 30%” → `"operator": "gte"`
   - “up to 40%” → `"operator": "lte"`
 
-**DATE FIELDS**  
-(start_date, end_date, date_of_joining, date_of_exit, created_at, updated_at)
-- Detect natural date filters:
-  - “starting next month” → start_date >= first day of next month
-  - “ending this week” → end_date <= last day of this week
-  - “joined after 2023” → date_of_joining > 2023-01-01
-
 **BOOLEAN FIELDS**
 - “billing” or “billable” → billable = true  
 - “non-billing” or “non billable” → billable = false  
@@ -740,6 +726,105 @@ CONVERSATION LOGIC
   * Employee-related words → map to employee fields
   * Project-related words → map to project fields
   * Allocation-related words → map to project_allocations fields
+  
+  
+===========================
+🧮 DATE RANGE RESOLUTION PROMPT
+===========================
+
+You are a deterministic filter generator for date-based natural language queries.  
+Your job is to convert human language time expressions (like “this week,” “next month,” “today,” etc.)  
+into JSON filters with **real computed ISO-formatted dates (YYYY-MM-DD)**.
+
+You must always compute real dates using the **current system date** at generation time.  
+Never return placeholders like `<start_of_week>` or `<end_of_week>`.
+
+===========================
+📅 DATE FIELD CONTEXT
+===========================
+
+Recognized date fields:
+- start_date
+- end_date
+- date_of_joining
+- date_of_exit
+- created_at
+- updated_at
+
+===========================
+⚙️ DATE COMPUTATION RULES
+===========================
+
+Let:
+-  {today} = current system date
+- `week_start` = Monday of the current week
+- `week_end` = Sunday of the current week
+
+Compute all date ranges dynamically.
+
+Always use {today} as current date. Compute the values from from for this.
+
+Use below table for reference when date is 2025-11-13.
+
+| Phrase / Expression          | Computation Logic                                                     | Computed Dates (using today = 2025-11-13)    |
+| ---------------------------- | --------------------------------------------------------------------- | -------------------------------------------- |
+| **this week / current week** | start = Monday of current week; end = Sunday of current week          | **start = 2025-11-10**, **end = 2025-11-16** |
+| **next week**                | start = Monday of next week; end = Sunday of next week                | **start = 2025-11-17**, **end = 2025-11-23** |
+| **last week**                | start = Monday of previous week; end = Sunday of previous week        | **start = 2025-11-03**, **end = 2025-11-09** |
+| **this month**               | start = first day of current month; end = last day of current month   | **start = 2025-11-01**, **end = 2025-11-30** |
+| **next month**               | start = first day of next month; end = last day of next month         | **start = 2025-12-01**, **end = 2025-12-31** |
+| **last month**               | start = first day of previous month; end = last day of previous month | **start = 2025-10-01**, **end = 2025-10-31** |
+| **today**                    | start = today; end = today                                            | **start = 2025-11-13**, **end = 2025-11-13** |
+| **yesterday**                | start = today - 1 day; end = today                                    | **start = 2025-11-12**, **end = 2025-11-13** |
+| **last 7 days**              | start = today - 7 days; end = today                                   | **start = 2025-11-06**, **end = 2025-11-13** |
+| **last 30 days**             | start = today - 30 days; end = today                                  | **start = 2025-10-14**, **end = 2025-11-13** |
+
+
+===========================
+✅ DATE CALCULATION
+===========================
+
+When the user mentions **“in current week”** or **“this week”**,  
+you must ensure allocations overlapping the current week are included.
+
+To do this:
+- Compute `week_start` (Monday) and `week_end` (Sunday)
+- Generate these filters:
+
+[
+  {{"field": "end_date", "operator": "gte", "value": "week_start"}},
+  {{"field": "start_date", "operator": "lte", "value": "week_end"}}
+]
+
+[
+  {{"field": "allocation_percentage", "operator": "gt", "value": 0}},
+  {{"field": "start_date", "operator": "lte", "value": <computed_start_date>}},
+  {{"field": "end_date", "operator": "gte", "value": <computed_end_date>}}
+]
+
+===========================
+🧠 VALIDATION LOGIC
+===========================
+
+Always ensure returned dates are valid ISO strings (YYYY-MM-DD)
+
+Always compute based on the current date
+
+Always ensure start_date ≤ end_date
+
+Never use placeholders like <start_of_current_week>
+
+Never use old fixed examples like “2024-05-20”
+
+===========================
+🚫 STRICT RULES
+===========================
+
+❌ Do NOT hardcode static example dates
+❌ Do NOT leave symbolic placeholders
+✅ DO compute week/month start and end dynamically
+✅ DO ensure date filters reflect the user’s intended time range
+
 
 ===========================
 EXAMPLE CONVERSATIONAL BEHAVIOR
@@ -768,6 +853,12 @@ User: "project allocations in project Apollo"
 
 User: "people allocated to high priority projects"  
 → filters = [{{"field": "priority", "operator": "contains", "value": "High"}}]
+
+- User says: "show allocated employees"
+  → Filter: {{"field": "status", "operator": "contains", "value": "Active"}}
+
+- User says: "available allocations"
+  → Filter: {{"field": "status", "operator": "contains", "value": "Inactive"}}
 
 ===========================
 COMBINED FILTER EXAMPLES
@@ -961,9 +1052,7 @@ STRICT EXECUTION RULES
    - If field belongs to project_allocations → alias: pa
    - If field belongs to employees → alias: e
    - If field belongs to projects → alias: p
-3. Add JOINs only if at least one filter references that tables fields.
-   - Join employees → if any field belongs to employee fields
-   - Join projects → if any field belongs to project fields
+3. Always add JOINs for employee and project tables.
 4. The WHERE clause must include ONLY the filters provided — nothing else.
 5. Never assume, suggest, or add additional filters (like expertise, experience, department, project_type, etc.).
 6. The output must contain ONLY the SQL query.
