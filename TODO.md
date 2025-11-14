@@ -1,21 +1,21 @@
-# AI Plan Save Functionality Implementation
+# AI Plan Control Logic Implementation
 
 ## Backend Changes
-- [ ] Update Project model in models.py to include ai_plan and ai_plan_status columns
-- [ ] Modify /api/gantt/ai-generate/<project_id> to accept user_feedback and save ai_plan with status 'inprogress'
-- [ ] Add new endpoint /api/gantt/save-ai-plan/<project_id> to save plan with status 'completed'
-- [ ] Update timeline endpoint to load saved ai_plan when status is 'completed'
+- [ ] Modify ai-generate endpoint to update ai_plan_status = "in_progress" after successful generation
+- [ ] Verify ai_plan_status is included in project fetch (should already be there)
 
 ## Frontend Changes
-- [ ] Add button state management ('generate', 'regenerate_save', 'locked')
-- [ ] Add regenerate feedback modal component
-- [ ] Update handleAIGenerate to handle user feedback
-- [ ] Add handleSave function
-- [ ] Load saved AI plan on component mount
-- [ ] Update UI to show appropriate buttons based on plan status
+- [ ] Add ai_plan_status state to ProjectGantt.jsx
+- [ ] Fetch ai_plan_status on component mount from project data
+- [ ] Update button rendering logic to use ai_plan_status instead of buttonMode
+- [ ] Ensure generate API call updates status to "in_progress"
+- [ ] Ensure save API call updates status to "completed"
+- [ ] Handle reload/navigation behavior correctly (status persists)
 
 ## Testing
-- [ ] Test AI generate flow
-- [ ] Test regenerate with feedback
-- [ ] Test save functionality
-- [ ] Test loading saved plan on reopen
+- [ ] Test button visibility: "not_started" → AI Generate only
+- [ ] Test button visibility: "in_progress" → Regenerate + Save
+- [ ] Test button visibility: "completed" → hide AI buttons, show Edit
+- [ ] Test generate → regenerate/save flow
+- [ ] Test save → locked/edit mode
+- [ ] Test reload behavior maintains correct button state

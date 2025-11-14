@@ -213,22 +213,36 @@ def analyze_project_with_gemini(project_file_contents, overrides: Dict = None) -
             return {"error": "No readable project file contents found"}
 
         prompt = DEFAULT_PROMPT.format(files=files_text)
+        if overrides and isinstance(overrides, dict):
+            fb = overrides.get('user_feedback')
+            if fb and isinstance(fb, str) and fb.strip():
+                prompt += "\n\nUSER FEEDBACK AND MODIFICATIONS:\n" + fb.strip() + "\nApply these constraints and changes when generating the plan. Return JSON only."
         result = call_gemini(prompt)
 
         if "milestones" not in result or not isinstance(result["milestones"], list):
             result = _synthesize_backup_plan(files_text)
 
-        # Ensure at least 9 milestones (if Gemini produces fewer)
         milestones = result.get("milestones", [])
         if not isinstance(milestones, list):
             milestones = []
-        
-        # Validate and enrich milestones
+
         milestones = _validate_and_enrich_milestones(milestones)
-        
-        # Ensure at least 9 milestones
-        if len(milestones) < 9:
-            milestones = _expand_milestones(milestones)
+
+        constraints = _extract_constraints(overrides)
+        target_min = constraints.get("min_count") or 9
+        target_max = constraints.get("max_count") or None
+        exact = constraints.get("exact_count")
+
+        if exact is not None:
+            target_min = exact
+            target_max = exact
+
+        if len(milestones) < target_min:
+            milestones = _expand_milestones(milestones, target_min)
+        if target_max is not None and len(milestones) > target_max:
+            milestones = _trim_milestones(milestones, target_max)
+
+        milestones = _apply_user_constraints(milestones, constraints)
 
         result["milestones"] = milestones
 
@@ -425,7 +439,7 @@ def _validate_and_enrich_milestones(milestones):
     return validated
 
 
-def _expand_milestones(milestones):
+def _expand_milestones(milestones, target=9):
     """
     Expand milestones logically if Gemini produces fewer than 9.
     """
@@ -446,7 +460,7 @@ def _expand_milestones(milestones):
     task_counter = 1
     subtask_counter = 1
     
-    for i in range(existing_count, 9):
+    for i in range(existing_count, target):
         template = phase_templates[i] if i < len(phase_templates) else {"title": f"Phase {i+1}", "priority": "Medium"}
         
         # Create 3 tasks for this milestone
@@ -491,4 +505,308 @@ def _expand_milestones(milestones):
             "tasks": tasks
         })
     
+    return milestones
+
+
+def _trim_milestones(milestones, target):
+    if not isinstance(milestones, list):
+        return []
+    target = max(0, int(target))
+    return milestones[:target]
+
+
+def _extract_constraints(overrides: Dict = None) -> Dict[str, int]:
+    res = {}
+    if not overrides or not isinstance(overrides, dict):
+        return res
+    fb = overrides.get('user_feedback')
+    if not isinstance(fb, str) or not fb.strip():
+        return res
+    text = fb.lower()
+    import re
+    m_exact = re.search(r'(?:only|exactly|have only)\s*(\d+)\s*milestones?', text)
+    if m_exact:
+        try:
+            res['exact_count'] = int(m_exact.group(1))
+        except Exception:
+            pass
+    m_min = re.search(r'(?:at least|minimum|min)\s*(\d+)\s*milestones?', text)
+    if m_min and 'exact_count' not in res:
+        try:
+            res['min_count'] = int(m_min.group(1))
+        except Exception:
+            pass
+    m_max = re.search(r'(?:no more than|at most|max)\s*(\d+)\s*milestones?', text)
+    if m_max and 'exact_count' not in res:
+        try:
+            res['max_count'] = int(m_max.group(1))
+        except Exception:
+            pass
+    if 'more milestones' in text and 'exact_count' not in res and 'min_count' not in res:
+        res['min_count'] = 12
+
+    t_exact = re.search(r'(?:only|exactly|have only)\s*(\d+)\s*tasks?(?:\s*(?:per|each)\s*milestone)?', text)
+    if t_exact:
+        try:
+            res['tasks_exact'] = int(t_exact.group(1))
+        except Exception:
+            pass
+    if 'tasks_exact' not in res:
+        t_range1 = re.search(r'(\d+)\s*[\-–]\s*(\d+)\s*tasks?(?:\s*(?:per|each)\s*milestone)?', text)
+        t_range2 = re.search(r'(?:between|from)\s*(\d+)\s*(?:and|to)\s*(\d+)\s*tasks?(?:\s*(?:per|each)\s*milestone)?', text)
+        tr = t_range1 or t_range2
+        if tr:
+            try:
+                a = int(tr.group(1)); b = int(tr.group(2))
+                lo, hi = (a, b) if a <= b else (b, a)
+                res['tasks_min'] = lo
+                res['tasks_max'] = hi
+            except Exception:
+                pass
+    if 'tasks_exact' not in res and 'tasks_min' not in res:
+        t_min2 = re.search(r'(?:at least|minimum|min)\s*(\d+)\s*tasks?(?:\s*(?:per|each)\s*milestone)?', text)
+        if t_min2:
+            try:
+                res['tasks_min'] = int(t_min2.group(1))
+            except Exception:
+                pass
+    if 'tasks_exact' not in res and 'tasks_max' not in res:
+        t_max2 = re.search(r'(?:no more than|at most|max)\s*(\d+)\s*tasks?(?:\s*(?:per|each)\s*milestone)?', text)
+        if t_max2:
+            try:
+                res['tasks_max'] = int(t_max2.group(1))
+            except Exception:
+                pass
+
+    st_word = r'(?:sub\s*tasks?|sub\-tasks?|steps?)'
+    st_exact = re.search(r'(?:only|exactly|have only)\s*(\d+)\s*' + st_word + r'(?:\s*(?:per|each)\s*task)?', text)
+    if st_exact:
+        try:
+            res['subtasks_exact'] = int(st_exact.group(1))
+        except Exception:
+            pass
+    if 'subtasks_exact' not in res:
+        st_range1 = re.search(r'(\d+)\s*[\-–]\s*(\d+)\s*' + st_word + r'(?:\s*(?:per|each)\s*task)?', text)
+        st_range2 = re.search(r'(?:between|from)\s*(\d+)\s*(?:and|to)\s*(\d+)\s*' + st_word + r'(?:\s*(?:per|each)\s*task)?', text)
+        sr = st_range1 or st_range2
+        if sr:
+            try:
+                a = int(sr.group(1)); b = int(sr.group(2))
+                lo, hi = (a, b) if a <= b else (b, a)
+                res['subtasks_min'] = lo
+                res['subtasks_max'] = hi
+            except Exception:
+                pass
+    if 'subtasks_exact' not in res and 'subtasks_min' not in res:
+        st_min2 = re.search(r'(?:at least|minimum|min)\s*(\d+)\s*' + st_word + r'(?:\s*(?:per|each)\s*task)?', text)
+        if st_min2:
+            try:
+                res['subtasks_min'] = int(st_min2.group(1))
+            except Exception:
+                pass
+    if 'subtasks_exact' not in res and 'subtasks_max' not in res:
+        st_max2 = re.search(r'(?:no more than|at most|max)\s*(\d+)\s*' + st_word + r'(?:\s*(?:per|each)\s*task)?', text)
+        if st_max2:
+            try:
+                res['subtasks_max'] = int(st_max2.group(1))
+            except Exception:
+                pass
+
+    td_range1 = re.search(r'(?:limit\s*tasks?\s*to|tasks?\s*(?:should|must)\s*(?:be|take)|task\s*durations?)\s*(\d+)\s*(?:[\-–]|to|and)\s*(\d+)\s*days', text)
+    td_range2 = re.search(r'(\d+)\s*(?:[\-–]|to|and)\s*(\d+)\s*days\s*(?:per\s*task|for\s*tasks?)', text)
+    trd = td_range1 or td_range2
+    if trd:
+        try:
+            a = int(trd.group(1)); b = int(trd.group(2))
+            lo, hi = (a, b) if a <= b else (b, a)
+            res['task_duration_min'] = lo
+            res['task_duration_max'] = hi
+        except Exception:
+            pass
+    td_exact = re.search(r'(?:exactly)\s*(\d+)\s*days\s*(?:per\s*task|for\s*tasks?)', text)
+    if td_exact:
+        try:
+            v = int(td_exact.group(1))
+            res['task_duration_min'] = v
+            res['task_duration_max'] = v
+        except Exception:
+            pass
+    td_lim1 = re.search(r'limit\s*tasks?\s*to\s*(\d+)\s*days', text)
+    if td_lim1 and 'task_duration_min' not in res and 'task_duration_max' not in res:
+        try:
+            v = int(td_lim1.group(1))
+            res['task_duration_min'] = v
+            res['task_duration_max'] = v
+        except Exception:
+            pass
+    if 'task_duration_min' not in res:
+        td_min = re.search(r'(?:at least|minimum|min)\s*(\d+)\s*days\s*(?:per\s*task|for\s*tasks?)', text)
+        if td_min:
+            try:
+                res['task_duration_min'] = int(td_min.group(1))
+            except Exception:
+                pass
+    if 'task_duration_max' not in res:
+        td_max = re.search(r'(?:no more than|at most|max)\s*(\d+)\s*days\s*(?:per\s*task|for\s*tasks?)', text)
+        if td_max:
+            try:
+                res['task_duration_max'] = int(td_max.group(1))
+            except Exception:
+                pass
+
+    sd_range1 = re.search(r'(?:limit\s*' + st_word + r'\s*to|' + st_word + r'\s*(?:should|must)\s*(?:be|take)|' + st_word + r'\s*durations?)\s*(\d+)\s*(?:[\-–]|to|and)\s*(\d+)\s*days', text)
+    sd_range2 = re.search(r'(\d+)\s*(?:[\-–]|to|and)\s*(\d+)\s*days\s*(?:per\s*' + st_word + r'|for\s*' + st_word + r')', text)
+    srd = sd_range1 or sd_range2
+    if srd:
+        try:
+            a = int(srd.group(1)); b = int(srd.group(2))
+            lo, hi = (a, b) if a <= b else (b, a)
+            res['subtask_duration_min'] = lo
+            res['subtask_duration_max'] = hi
+        except Exception:
+            pass
+    sd_exact = re.search(r'(?:exactly)\s*(\d+)\s*days\s*(?:per\s*' + st_word + r'|for\s*' + st_word + r')', text)
+    if sd_exact:
+        try:
+            v = int(sd_exact.group(1))
+            res['subtask_duration_min'] = v
+            res['subtask_duration_max'] = v
+        except Exception:
+            pass
+    sd_lim1 = re.search(r'limit\s*' + st_word + r'\s*to\s*(\d+)\s*days', text)
+    if sd_lim1 and 'subtask_duration_min' not in res and 'subtask_duration_max' not in res:
+        try:
+            v = int(sd_lim1.group(1))
+            res['subtask_duration_min'] = v
+            res['subtask_duration_max'] = v
+        except Exception:
+            pass
+    if 'subtask_duration_min' not in res:
+        sd_min = re.search(r'(?:at least|minimum|min)\s*(\d+)\s*days\s*(?:per\s*' + st_word + r'|for\s*' + st_word + r')', text)
+        if sd_min:
+            try:
+                res['subtask_duration_min'] = int(sd_min.group(1))
+            except Exception:
+                pass
+    if 'subtask_duration_max' not in res:
+        sd_max = re.search(r'(?:no more than|at most|max)\s*(\d+)\s*days\s*(?:per\s*' + st_word + r'|for\s*' + st_word + r')', text)
+        if sd_max:
+            try:
+                res['subtask_duration_max'] = int(sd_max.group(1))
+            except Exception:
+                pass
+    return res
+
+
+def _apply_user_constraints(milestones, constraints):
+    tasks_exact = constraints.get('tasks_exact')
+    tasks_min = constraints.get('tasks_min')
+    tasks_max = constraints.get('tasks_max')
+    subtasks_exact = constraints.get('subtasks_exact')
+    subtasks_min = constraints.get('subtasks_min')
+    subtasks_max = constraints.get('subtasks_max')
+    t_min = constraints.get('task_duration_min')
+    t_max = constraints.get('task_duration_max')
+    st_min = constraints.get('subtask_duration_min')
+    st_max = constraints.get('subtask_duration_max')
+
+    for ms in milestones:
+        tasks = ms.get('tasks', [])
+        if tasks_exact is not None:
+            target = int(tasks_exact)
+            if len(tasks) < target:
+                add = target - len(tasks)
+                for i in range(add):
+                    tasks.append({
+                        'id': f"t_auto_{len(tasks)+i+1}",
+                        'title': f"{ms.get('title','Milestone')} - Task {len(tasks)+i+1}",
+                        'priority': ms.get('priority','Medium'),
+                        'depends_on': [],
+                        'duration_days': 3,
+                        'start_offset_days': 0,
+                        'estimate_level': 'inferred',
+                        'subtasks': []
+                    })
+            elif len(tasks) > target:
+                ms['tasks'] = tasks[:target]
+                tasks = ms['tasks']
+        else:
+            if tasks_min is not None and len(tasks) < int(tasks_min):
+                add = int(tasks_min) - len(tasks)
+                for i in range(add):
+                    tasks.append({
+                        'id': f"t_auto_{len(tasks)+i+1}",
+                        'title': f"{ms.get('title','Milestone')} - Task {len(tasks)+i+1}",
+                        'priority': ms.get('priority','Medium'),
+                        'depends_on': [],
+                        'duration_days': 3,
+                        'start_offset_days': 0,
+                        'estimate_level': 'inferred',
+                        'subtasks': []
+                    })
+            if tasks_max is not None and len(tasks) > int(tasks_max):
+                ms['tasks'] = tasks[:int(tasks_max)]
+                tasks = ms['tasks']
+
+        for t in tasks:
+            subs = t.get('subtasks', [])
+            if subtasks_exact is not None:
+                target = int(subtasks_exact)
+                if len(subs) < target:
+                    add = target - len(subs)
+                    for j in range(add):
+                        subs.append({
+                            'id': f"st_auto_{len(subs)+j+1}",
+                            'title': f"{t.get('title','Task')} - Step {len(subs)+j+1}",
+                            'description': '',
+                            'duration_days': 1,
+                            'start_offset_days': 0
+                        })
+                elif len(subs) > target:
+                    t['subtasks'] = subs[:target]
+                    subs = t['subtasks']
+            else:
+                if subtasks_min is not None and len(subs) < int(subtasks_min):
+                    add = int(subtasks_min) - len(subs)
+                    for j in range(add):
+                        subs.append({
+                            'id': f"st_auto_{len(subs)+j+1}",
+                            'title': f"{t.get('title','Task')} - Step {len(subs)+j+1}",
+                            'description': '',
+                            'duration_days': 1,
+                            'start_offset_days': 0
+                        })
+                if subtasks_max is not None and len(subs) > int(subtasks_max):
+                    t['subtasks'] = subs[:int(subtasks_max)]
+                    subs = t['subtasks']
+
+            if t_min is not None:
+                d = max(int(t_min), int(t.get('duration_days', 3)))
+                t['duration_days'] = d
+            if t_max is not None:
+                d = min(int(t_max), int(t.get('duration_days', 3)))
+                t['duration_days'] = d
+
+            for s in subs:
+                if st_min is not None:
+                    d = max(int(st_min), int(s.get('duration_days', 1)))
+                    s['duration_days'] = d
+                if st_max is not None:
+                    d = min(int(st_max), int(s.get('duration_days', 1)))
+                    s['duration_days'] = d
+
+        ms['tasks'] = tasks
+
+    for ms in milestones:
+        tasks = ms.get('tasks', [])
+        offset = 0
+        for t in tasks:
+            t['start_offset_days'] = offset
+            duration = int(t.get('duration_days', 3))
+            subs = t.get('subtasks', [])
+            sub_offset = 0
+            for s in subs:
+                s['start_offset_days'] = sub_offset
+                sub_offset += int(s.get('duration_days', 1))
+            offset += duration
     return milestones

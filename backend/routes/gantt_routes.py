@@ -249,8 +249,10 @@ def generate_ai_gantt(project_id):
         elif project_contents:
             logger.warning(f"Project {project_id} - First item is not a dict: {type(project_contents[0])}")
 
-        # --- AI ANALYSIS ---
-        analysis_result = analyze_project_with_gemini(project_contents)
+        data = request.get_json(silent=True) or {}
+        user_feedback = data.get('user_feedback')
+        overrides = {'user_feedback': user_feedback} if user_feedback else None
+        analysis_result = analyze_project_with_gemini(project_contents, overrides)
 
         # --- Validate and sanitize Gemini output ---
         if not analysis_result:
@@ -399,6 +401,14 @@ def generate_ai_gantt(project_id):
 
         # Enforce strict date alignment with project boundaries
         analysis_result = enforce_date_boundaries(analysis_result, project.start_date, project.end_date)
+
+        # Inject absolute dates into analysis_result so it persists with concrete dates
+        analysis_result = inject_absolute_dates(analysis_result, project.start_date, project.end_date)
+
+        # Save the AI plan and update status to in_progress
+        project.ai_plan = analysis_result
+        project.ai_plan_status = 'in_progress'
+        db.session.commit()
 
         gantt_data = convert_gemini_to_gantt(analysis_result, project)
         logger.info(f"Successfully generated AI Gantt chart for project {project_id}")
@@ -797,3 +807,112 @@ def convert_gemini_to_gantt(gemini_output, project):
 
     logger.info(f"Converted {len(gemini_output.get('milestones', []))} milestones to {len(gantt_data)} Gantt items")
     return gantt_data
+
+# ---------------------------------------------------------------------
+# HELPER: Inject Absolute Dates into Analysis Result
+# ---------------------------------------------------------------------
+def inject_absolute_dates(analysis_result, project_start_date, project_end_date):
+    """Add start_date and end_date fields to tasks/subtasks/milestones in analysis_result.
+    Uses project_start_date with each item's start_offset_days and duration_days.
+    Clamps to project boundaries and guarantees end_date >= start_date.
+    """
+    try:
+        if not analysis_result or not isinstance(analysis_result, dict):
+            return analysis_result
+        if not project_start_date:
+            # Without project start, we cannot compute absolute dates reliably
+            return analysis_result
+
+        def clamp(date_obj):
+            if not date_obj:
+                return None
+            if project_end_date and date_obj > project_end_date:
+                return project_end_date
+            if project_start_date and date_obj < project_start_date:
+                return project_start_date
+            return date_obj
+
+        milestones = analysis_result.get('milestones', [])
+        for ms in milestones:
+            ms_start_candidates = []
+            ms_end_candidates = []
+
+            tasks = ms.get('tasks', []) if isinstance(ms, dict) else []
+            for t in tasks:
+                # Compute task dates
+                offset = t.get('start_offset_days')
+                if offset is None:
+                    offset = 0
+                try:
+                    offset = int(offset)
+                except Exception:
+                    offset = 0
+                start = project_start_date + timedelta(days=max(0, offset))
+
+                dur = t.get('duration_days', 1)
+                try:
+                    dur = int(dur)
+                except Exception:
+                    dur = 1
+                dur = max(1, dur)
+                end = start + timedelta(days=dur - 1)
+
+                # Clamp within project bounds
+                start = clamp(start)
+                end = clamp(end)
+                if end and start and end < start:
+                    end = start
+
+                # Persist on task
+                t['start_date'] = start.isoformat() if start else None
+                t['end_date'] = end.isoformat() if end else None
+
+                # Track milestone span
+                if start:
+                    ms_start_candidates.append(start)
+                if end:
+                    ms_end_candidates.append(end)
+
+                # Subtasks relative to task start
+                subs = t.get('subtasks', []) if isinstance(t.get('subtasks', []), list) else []
+                for st in subs:
+                    st_offset = st.get('start_offset_days', 0)
+                    try:
+                        st_offset = int(st_offset)
+                    except Exception:
+                        st_offset = 0
+                    st_start = (start + timedelta(days=max(0, st_offset))) if start else None
+                    st_dur = st.get('duration_days', 1)
+                    try:
+                        st_dur = int(st_dur)
+                    except Exception:
+                        st_dur = 1
+                    st_dur = max(1, st_dur)
+                    st_end = (st_start + timedelta(days=st_dur - 1)) if st_start else None
+
+                    st_start = clamp(st_start) if st_start else None
+                    st_end = clamp(st_end) if st_end else None
+                    if st_end and st_start and st_end < st_start:
+                        st_end = st_start
+
+                    st['start_date'] = st_start.isoformat() if st_start else None
+                    st['end_date'] = st_end.isoformat() if st_end else None
+
+                    if st_start:
+                        ms_start_candidates.append(st_start)
+                    if st_end:
+                        ms_end_candidates.append(st_end)
+
+            # Set milestone dates from children
+            if isinstance(ms, dict):
+                if ms_start_candidates:
+                    ms['start_date'] = min(ms_start_candidates).isoformat()
+                if ms_end_candidates:
+                    ms['end_date'] = max(ms_end_candidates).isoformat()
+                # Ensure milestones have completion default
+                ms['completion'] = ms.get('completion', 0) or 0
+
+        return analysis_result
+    except Exception:
+        # If anything fails, return original to avoid generation failure
+        return analysis_result

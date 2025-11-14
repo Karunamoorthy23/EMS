@@ -11,10 +11,9 @@ const ProjectGantt = ({ projectId, project }) => {
   const [selectedRow, setSelectedRow] = useState(null)
   const [hoveredRow, setHoveredRow] = useState(null)
   const [viewMode, setViewMode] = useState('detailed') // 'detailed' or 'high-level'
-  const [buttonMode, setButtonMode] = useState('generate') // 'generate', 'regenerate_save', 'locked'
+  const [aiPlanStatus, setAiPlanStatus] = useState('not_started') // 'not_started', 'in_progress', 'completed'
   const [showRegenerateModal, setShowRegenerateModal] = useState(false)
   const [regenerateFeedback, setRegenerateFeedback] = useState('')
-  const [projectDetails, setProjectDetails] = useState(null)
   const [isEditMode, setIsEditMode] = useState(false) // Edit mode for making changes without saving to DB
   const [isSaving, setIsSaving] = useState(false) // Loading state for save button
   const [showAddModal, setShowAddModal] = useState(false)
@@ -30,6 +29,7 @@ const ProjectGantt = ({ projectId, project }) => {
   })
   const [headerLabels, setHeaderLabels] = useState({
     milestoneTask: 'Milestone / Task',
+    assignedTo: 'Assigned to',
     priority: 'Priority',
     startDate: 'Start Date',
     endDate: 'End Date',
@@ -37,14 +37,15 @@ const ProjectGantt = ({ projectId, project }) => {
     completion: 'Completion %',
     actions: 'Actions'
   })
+  const [employeeOptions, setEmployeeOptions] = useState([])
+  const [employeesLoading, setEmployeesLoading] = useState(false)
+  const [employeesError, setEmployeesError] = useState(null)
   const svgRef = useRef(null)
   const ganttInstance = useRef(null)
   const tableRef = useRef(null)
   const chartRef = useRef(null)
   const isUpdatingFromChart = useRef(false) // Flag to prevent re-initialization loops
-  const rowHeight = 40// Standard row height for tasks/subtasks (48px for uniform height)
   const milestoneRowHeight = 33 // Same height for all rows now that we have horizontal scrolling
-  const rowHeightsRef = useRef(new Map()) // Track actual row heights for alignment
   const lastGanttDataRef = useRef(null) // Track previous ganttData to detect structural changes
   const lastViewModeRef = useRef(viewMode) // Track previous viewMode to detect changes
   const colorTimeoutRef = useRef(null) // Track color application timeout
@@ -61,6 +62,68 @@ const ProjectGantt = ({ projectId, project }) => {
       return null
     }
   }
+
+  // Helper to calculate duration in days
+  const calculateDuration = (startDate, endDate) => {
+    if (!startDate || !endDate) return null;
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) return null;
+    return Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
+  };
+
+  // Helper to validate and adjust dates within project boundaries
+  const validateAndAdjustDates = (item, projectStartDate, projectEndDate, parentStartDate = null, parentEndDate = null) => {
+    let { start_date, end_date } = item;
+
+    // Convert to Date objects for comparison
+    let currentStart = start_date ? new Date(start_date) : null;
+    let currentEnd = end_date ? new Date(end_date) : null;
+    const projectStart = projectStartDate ? new Date(projectStartDate) : null;
+    const projectEnd = projectEndDate ? new Date(projectEndDate) : null;
+    const parentStart = parentStartDate ? new Date(parentStartDate) : null;
+    const parentEnd = parentEndDate ? new Date(parentEndDate) : null;
+
+    // Rule: subtask.start_date and subtask.end_date must lie within project.start_date and project.end_date
+    // Rule: milestone, task, and subtask end dates must not exceed project.end_date
+    // Automatically adjust invalid dates to fit within project boundaries
+
+    // If missing dates, default to project boundaries so items render
+    if (!currentStart && projectStart) {
+      currentStart = projectStart;
+    }
+    if (!currentEnd && projectEnd) {
+      currentEnd = projectEnd;
+    }
+
+    // Adjust start date if it's before project start or parent start
+    if (projectStart && currentStart && currentStart < projectStart) {
+      currentStart = projectStart;
+    }
+    if (parentStart && currentStart && currentStart < parentStart) {
+      currentStart = parentStart;
+    }
+
+    // Adjust end date if it's after project end or parent end
+    if (projectEnd && currentEnd && currentEnd > projectEnd) {
+      currentEnd = projectEnd;
+    }
+    if (parentEnd && currentEnd && currentEnd > parentEnd) {
+      currentEnd = parentEnd;
+    }
+
+    // Ensure end date is not before start date
+    if (currentStart && currentEnd && currentEnd < currentStart) {
+      currentEnd = currentStart;
+    }
+
+    // Convert back to ISO string
+    item.start_date = currentStart ? currentStart.toISOString().split('T')[0] : null;
+    item.end_date = currentEnd ? currentEnd.toISOString().split('T')[0] : null;
+    item.duration_days = calculateDuration(item.start_date, item.end_date);
+
+    return item;
+  };
 
   // Convert AI Plan to Gantt Data
   const convertAiPlanToGantt = (aiPlan, project) => {
@@ -634,54 +697,44 @@ const ProjectGantt = ({ projectId, project }) => {
 
   // Update parent dates based on children (immutably)
   const updateParentDates = (plan) => {
+    const projectStartDate = project?.start_date;
+    const projectEndDate = project?.end_date;
+
     const updatedMilestones = plan.milestones.map(ms => {
       const updatedTasks = ms.tasks.map(task => {
-        let newStart = task.start_date;
-        let newEnd = task.end_date;
-        let newDuration = task.duration_days;
+        const adjustedSubtasks = (task.subtasks || []).map(st => {
+          let adj = { ...st };
+          adj = validateAndAdjustDates(adj, projectStartDate, projectEndDate);
+          adj.duration_days = calculateDuration(adj.start_date, adj.end_date);
+          return adj;
+        });
 
-        if (task.subtasks && task.subtasks.length > 0) {
-          let minStart = null, maxEnd = null;
-          task.subtasks.forEach(st => {
-            if (st.start_date) {
-              if (!minStart || st.start_date < minStart) minStart = st.start_date;
-            }
-            if (st.end_date) {
-              if (!maxEnd || st.end_date > maxEnd) maxEnd = st.end_date;
-            }
-          });
-          newStart = minStart;
-          newEnd = maxEnd;
-          // Recalculate duration based on new start/end dates
-          if (newStart && newEnd) {
-            const start = new Date(newStart);
-            const end = new Date(newEnd);
-            newDuration = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
-          } else {
-            newDuration = null;
-          }
+        let minStart = null, maxEnd = null;
+        adjustedSubtasks.forEach(st => {
+          if (st.start_date && (!minStart || st.start_date < minStart)) minStart = st.start_date;
+          if (st.end_date && (!maxEnd || st.end_date > maxEnd)) maxEnd = st.end_date;
+        });
+
+        let updatedTask = { ...task, subtasks: adjustedSubtasks };
+        if (adjustedSubtasks.length > 0) {
+          updatedTask.start_date = minStart;
+          updatedTask.end_date = maxEnd;
         }
-        return { ...task, start_date: newStart, end_date: newEnd, duration_days: newDuration };
+        updatedTask = validateAndAdjustDates(updatedTask, projectStartDate, projectEndDate);
+        updatedTask.duration_days = calculateDuration(updatedTask.start_date, updatedTask.end_date);
+        return updatedTask;
       });
 
       let msMinStart = null, msMaxEnd = null;
       updatedTasks.forEach(t => {
-        if (t.start_date) {
-          if (!msMinStart || t.start_date < msMinStart) msMinStart = t.start_date;
-        }
-        if (t.end_date) {
-          if (!msMaxEnd || t.end_date > msMaxEnd) msMaxEnd = t.end_date;
-        }
+        if (t.start_date && (!msMinStart || t.start_date < msMinStart)) msMinStart = t.start_date;
+        if (t.end_date && (!msMaxEnd || t.end_date > msMaxEnd)) msMaxEnd = t.end_date;
       });
-      // Recalculate milestone duration based on new start/end dates
-      let newMsDuration = null;
-      if (msMinStart && msMaxEnd) {
-        const start = new Date(msMinStart);
-        const end = new Date(msMaxEnd);
-        newMsDuration = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
-      }
 
-      return { ...ms, tasks: updatedTasks, start_date: msMinStart, end_date: msMaxEnd, duration_days: newMsDuration };
+      let updatedMilestone = { ...ms, tasks: updatedTasks, start_date: msMinStart, end_date: msMaxEnd };
+      updatedMilestone = validateAndAdjustDates(updatedMilestone, projectStartDate, projectEndDate);
+      updatedMilestone.duration_days = calculateDuration(updatedMilestone.start_date, updatedMilestone.end_date);
+      return updatedMilestone;
     });
     return { ...plan, milestones: updatedMilestones };
   };
@@ -854,25 +907,29 @@ const ProjectGantt = ({ projectId, project }) => {
       end_date: addFormData.end_date,
       priority: addFormData.priority,
       completion: addFormData.completion,
-      duration_days: addFormData.start_date && addFormData.end_date
-        ? Math.ceil((new Date(addFormData.end_date) - new Date(addFormData.start_date)) / (1000 * 60 * 60 * 24)) + 1
-        : null,
+      duration_days: calculateDuration(addFormData.start_date, addFormData.end_date),
     };
 
     const updatedPlan = { ...aiPlan };
+    let validatedItem = { ...newItem };
 
     if (addType === 'Milestone') {
-      updatedPlan.milestones.push({ ...newItem, tasks: [] });
+      validatedItem = validateAndAdjustDates(validatedItem, project?.start_date, project?.end_date);
+      updatedPlan.milestones.push({ ...validatedItem, tasks: [] });
     } else if (addType === 'Task') {
-      if (!updatedPlan.milestones[addParentIdx].tasks) {
-        updatedPlan.milestones[addParentIdx].tasks = [];
+      const parentMilestone = updatedPlan.milestones[addParentIdx];
+      validatedItem = validateAndAdjustDates(validatedItem, project?.start_date, project?.end_date);
+      if (!parentMilestone.tasks) {
+        parentMilestone.tasks = [];
       }
-      updatedPlan.milestones[addParentIdx].tasks.push({ ...newItem, subtasks: [] });
+      parentMilestone.tasks.push({ ...validatedItem, subtasks: [] });
     } else if (addType === 'Subtask') {
-      if (!updatedPlan.milestones[addParentIdx].tasks[addParentTIdx].subtasks) {
-        updatedPlan.milestones[addParentIdx].tasks[addParentTIdx].subtasks = [];
+      const parentTask = updatedPlan.milestones[addParentIdx].tasks[addParentTIdx];
+      validatedItem = validateAndAdjustDates(validatedItem, project?.start_date, project?.end_date);
+      if (!parentTask.subtasks) {
+        parentTask.subtasks = [];
       }
-      updatedPlan.milestones[addParentIdx].tasks[addParentTIdx].subtasks.push(newItem);
+      parentTask.subtasks.push(validatedItem);
     }
 
     let newPlan = updateParentDates(updatedPlan);
@@ -927,7 +984,9 @@ const ProjectGantt = ({ projectId, project }) => {
     });
 
     const updatedPlan = { ...aiPlan, milestones: updatedMilestones };
-    updateAiPlan(updatedPlan);
+    let newPlan = updateParentDates(updatedPlan);
+    newPlan = updateParentCompletions(newPlan);
+    updateAiPlan(newPlan);
   };
 
   const handleDeleteMilestone = (msIdx) => {
@@ -973,35 +1032,14 @@ const ProjectGantt = ({ projectId, project }) => {
                     const normalized = typeof value === 'string' ? (value[0]?.toUpperCase() + value.slice(1).toLowerCase()) : value;
                     updatedSubtask.priority = allowed.includes(normalized) ? normalized : updatedSubtask.priority;
                   } else if (field === 'start_date') {
-                    // Validation: Prevent child task from starting before parent task start
-                    if (updatedTask.start_date && new Date(value) < new Date(updatedTask.start_date)) {
-                      return updatedSubtask; // Invalid - cannot start before parent task
-                    }
                     updatedSubtask.start_date = value;
                     if (updatedSubtask.end_date && new Date(updatedSubtask.end_date) < new Date(value)) {
                       updatedSubtask.end_date = value;
                     }
-                    // Recalculate duration
-                    if (updatedSubtask.start_date && updatedSubtask.end_date) {
-                      const start = new Date(updatedSubtask.start_date);
-                      const end = new Date(updatedSubtask.end_date);
-                      updatedSubtask.duration_days = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
-                    }
                   } else if (field === 'end_date') {
-                    if (updatedSubtask.start_date && new Date(value) < new Date(updatedSubtask.start_date)) {
-                      return updatedSubtask; // Invalid
-                    }
-                    // Validation: Prevent child task from ending after parent task end (unless parent auto-extends)
-                    if (updatedTask.end_date && new Date(value) > new Date(updatedTask.end_date)) {
-                      // Auto-extend parent task end date
-                      updatedTask.end_date = value;
-                    }
                     updatedSubtask.end_date = value;
-                    // Recalculate duration
-                    if (updatedSubtask.start_date && updatedSubtask.end_date) {
-                      const start = new Date(updatedSubtask.start_date);
-                      const end = new Date(updatedSubtask.end_date);
-                      updatedSubtask.duration_days = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
+                    if (updatedSubtask.start_date && new Date(updatedSubtask.end_date) < new Date(updatedSubtask.start_date)) {
+                      updatedSubtask.start_date = updatedSubtask.end_date;
                     }
                   } else if (field === 'completion') {
                     const numValue = Math.max(0, Math.min(100, Number(value) || 0));
@@ -1017,7 +1055,14 @@ const ProjectGantt = ({ projectId, project }) => {
                       updatedSubtask.end_date = endStr;
                     }
                   }
-                  return updatedSubtask;
+                  // Apply validation and recalculate duration
+                  let validatedSubtask = validateAndAdjustDates(
+                    updatedSubtask,
+                    project?.start_date,
+                    project?.end_date
+                  );
+                  validatedSubtask.duration_days = calculateDuration(validatedSubtask.start_date, validatedSubtask.end_date);
+                  return validatedSubtask;
                 }
                 return subtask;
               });
@@ -1029,35 +1074,14 @@ const ProjectGantt = ({ projectId, project }) => {
                 const normalized = typeof value === 'string' ? (value[0]?.toUpperCase() + value.slice(1).toLowerCase()) : value;
                 updatedTask.priority = allowed.includes(normalized) ? normalized : updatedTask.priority;
               } else if (field === 'start_date') {
-                // Validation: Prevent task from starting before milestone start
-                if (updatedMilestone.start_date && new Date(value) < new Date(updatedMilestone.start_date)) {
-                  return updatedTask; // Invalid - cannot start before milestone
-                }
                 updatedTask.start_date = value;
                 if (updatedTask.end_date && new Date(updatedTask.end_date) < new Date(value)) {
                   updatedTask.end_date = value;
                 }
-                // Recalculate duration
-                if (updatedTask.start_date && updatedTask.end_date) {
-                  const start = new Date(updatedTask.start_date);
-                  const end = new Date(updatedTask.end_date);
-                  updatedTask.duration_days = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
-                }
               } else if (field === 'end_date') {
-                if (updatedTask.start_date && new Date(value) < new Date(updatedTask.start_date)) {
-                  return updatedTask; // Invalid
-                }
-                // Validation: Prevent task from ending after milestone end (unless milestone auto-extends)
-                if (updatedMilestone.end_date && new Date(value) > new Date(updatedMilestone.end_date)) {
-                  // Auto-extend milestone end date
-                  updatedMilestone.end_date = value;
-                }
                 updatedTask.end_date = value;
-                // Recalculate duration
-                if (updatedTask.start_date && updatedTask.end_date) {
-                  const start = new Date(updatedTask.start_date);
-                  const end = new Date(updatedTask.end_date);
-                  updatedTask.duration_days = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
+                if (updatedTask.start_date && new Date(updatedTask.end_date) < new Date(updatedTask.start_date)) {
+                  updatedTask.start_date = updatedTask.end_date;
                 }
               } else if (field === 'completion') {
                 const numValue = Math.max(0, Math.min(100, Number(value) || 0));
@@ -1074,7 +1098,14 @@ const ProjectGantt = ({ projectId, project }) => {
                 }
               }
             }
-            return updatedTask;
+            // Apply validation and recalculate duration
+            let validatedTask = validateAndAdjustDates(
+              updatedTask,
+              project?.start_date,
+              project?.end_date
+            );
+            validatedTask.duration_days = calculateDuration(validatedTask.start_date, validatedTask.end_date);
+            return validatedTask;
           }
           return task;
         });
@@ -1124,13 +1155,74 @@ const ProjectGantt = ({ projectId, project }) => {
             updatedMilestone.end_date = endStr;
           }
         }
-        return updatedMilestone;
+        // Apply validation and recalculate duration
+        let validatedMilestone = validateAndAdjustDates(
+          updatedMilestone,
+          project?.start_date,
+          project?.end_date
+        );
+        validatedMilestone.duration_days = calculateDuration(validatedMilestone.start_date, validatedMilestone.end_date);
+        return validatedMilestone;
       }
       return ms;
     });
 
-    const updatedPlan = { ...aiPlan, milestones: updatedMilestones };
-    updateAiPlan(updatedPlan);
+  const updatedPlan = { ...aiPlan, milestones: updatedMilestones };
+  updateAiPlan(updatedPlan);
+  };
+
+  const handleAssignmentUpdate = async (msIdx, tIdx, stIdx, employeeId) => {
+    try {
+      const updatedPlan = { ...aiPlan };
+      let item = null;
+      if (stIdx !== undefined) {
+        item = updatedPlan.milestones[msIdx].tasks[tIdx].subtasks[stIdx];
+      } else if (tIdx !== undefined) {
+        item = updatedPlan.milestones[msIdx].tasks[tIdx];
+      } else {
+        item = updatedPlan.milestones[msIdx];
+      }
+      const selected = employeeOptions.find(e => String(e.id) === String(employeeId));
+      item.assigned_employee_id = employeeId ? Number(employeeId) : null;
+      item.assigned_employee_name = selected ? selected.name : '';
+      const role = (item.title || 'Assignment').slice(0, 100);
+      const startDate = item.start_date || project?.start_date || null;
+      const endDate = item.end_date || project?.end_date || null;
+      const token = getCookie(TOKEN);
+      if (item.allocation_id && employeeId) {
+        const res = await fetch(`${getApiBaseUrl()}/api/allocations/${item.allocation_id}`, {
+          method: 'PUT',
+          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ employee_id: Number(employeeId), role, start_date: startDate, end_date: endDate })
+        });
+        if (!res.ok) throw new Error('UPDATE_ALLOCATION_FAILED');
+      } else if (employeeId) {
+        const res = await fetch(`${getApiBaseUrl()}/api/allocations`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ employee_id: Number(employeeId), project_id: projectId, role, start_date: startDate, end_date: endDate, allocation_percentage: 100, status: 'Active', billable: true })
+        });
+        if (!res.ok) throw new Error('CREATE_ALLOCATION_FAILED');
+        const body = await res.json();
+        const alloc = body.allocation;
+        if (alloc && alloc.id) item.allocation_id = alloc.id;
+      }
+      updateAiPlan(updatedPlan);
+    } catch (e) {
+      const updatedPlan = { ...aiPlan };
+      let item = null;
+      if (stIdx !== undefined) {
+        item = updatedPlan.milestones[msIdx].tasks[tIdx].subtasks[stIdx];
+      } else if (tIdx !== undefined) {
+        item = updatedPlan.milestones[msIdx].tasks[tIdx];
+      } else {
+        item = updatedPlan.milestones[msIdx];
+      }
+      item.assigned_employee_id = employeeId ? Number(employeeId) : null;
+      const selected = employeeOptions.find(e => String(e.id) === String(employeeId));
+      item.assigned_employee_name = selected ? selected.name : '';
+      updateAiPlan(updatedPlan);
+    }
   };
 
   // 🔹 Fetch saved AI plan from DB
@@ -1155,6 +1247,34 @@ const ProjectGantt = ({ projectId, project }) => {
     } finally {
       setLoading(false)
     }
+  }
+
+  const fetchProjectDetails = async () => {
+    try {
+      const token = getCookie(TOKEN)
+      const res = await fetch(`${getApiBaseUrl()}/api/projects/${projectId}`, {
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
+      })
+      if (!res.ok) return
+      const body = await res.json()
+      const p = body.project
+      if (!p) return
+      const raw = p.ai_plan_status
+      let normalized = 'not_started'
+      if (raw) {
+        const s = String(raw).toLowerCase()
+        if (s === 'completed') normalized = 'completed'
+        else if (s === 'in_progress' || s === 'inprogress') normalized = p.ai_plan ? 'in_progress' : 'not_started'
+      }
+      setAiPlanStatus(normalized)
+      if (p.ai_plan && (normalized === 'completed' || normalized === 'in_progress')) {
+        const savedPlan = p.ai_plan
+        setAiPlan(savedPlan)
+        const convertedData = convertAiPlanToGantt(savedPlan, p)
+        lastGanttDataRef.current = convertedData
+        setGanttData(convertedData)
+      }
+    } catch (e) {}
   }
 
   // 🔹 Trigger Gemini AI + persist to DB
@@ -1213,7 +1333,7 @@ const ProjectGantt = ({ projectId, project }) => {
         const newGanttData = convertAiPlanToGantt(updatedAnalysis, project)
         lastGanttDataRef.current = newGanttData // Store for comparison
         setGanttData(newGanttData)
-        setButtonMode('regenerate_save') // Switch to regenerate_save mode after generation
+        setAiPlanStatus('in_progress') // Update status to in_progress after generation
       }
 
       console.log('✅ Gemini Analysis:', {
@@ -1221,6 +1341,7 @@ const ProjectGantt = ({ projectId, project }) => {
         totalTasks: body.analysis?.milestones?.reduce((sum, m) => sum + (m.tasks?.length || 0), 0) || 0,
         ganttItems: body.data?.length || 0
       })
+      await fetchProjectDetails()
     } catch (e) {
       console.error('AI Generation Error:', e)
       setError(e.message || 'Failed to generate AI timeline')
@@ -1249,7 +1370,7 @@ const ProjectGantt = ({ projectId, project }) => {
       if (!res.ok || !body.success) {
         throw new Error(body.error || 'Save failed')
       }
-      setButtonMode('locked') // Lock the plan after saving
+      setAiPlanStatus('completed') // Lock the plan after saving
       setIsEditMode(false) // Exit edit mode after saving
       console.log('✅ AI Plan saved successfully')
 
@@ -1354,33 +1475,33 @@ const ProjectGantt = ({ projectId, project }) => {
       }
     }
 
-    const Gantt = (await import('frappe-gantt')).default
+    const GanttLib = (await import('frappe-gantt')).default
 
     const pidKey = `project_${projectId}`
-    let filteredGanttData = ganttData.filter(i => i.start_date && i.end_date)
+    let filteredGanttData = ganttData.filter(i => i.start_date || i.end_date)
     if (viewMode === 'high-level') {
       // Only show milestones in high-level view
       filteredGanttData = filteredGanttData.filter(i => i.type === 'milestone')
     }
     const tasks = filteredGanttData
       .map(i => {
+        // Fallbacks so items with a single date still render
+        const start = i.start_date || i.end_date || project.start_date || null
+        const end = i.end_date || i.start_date || project.end_date || start
         // Convert progress from percentage (0-100) to decimal (0-1) if needed
         let progress = i.progress || 0
-        // If progress is greater than 1, assume it's a percentage and convert
         if (progress > 1) {
           progress = progress / 100
         }
-        // Also handle completion_percentage if it exists
         if (i.completion_percentage !== undefined && i.completion_percentage !== null) {
           progress = i.completion_percentage / 100
         }
-        
         return {
           id: i.id,
           name: i.text,
-          start: i.start_date,
-          end: i.end_date,
-          progress: Math.max(0, Math.min(1, progress)), // Ensure progress is between 0 and 1
+          start,
+          end,
+          progress: Math.max(0, Math.min(1, progress)),
           dependencies: Array.isArray(i.depends_on) ? i.depends_on.join(',') : ''
         }
       })
@@ -1394,8 +1515,42 @@ const ProjectGantt = ({ projectId, project }) => {
 
     // Calculate the appropriate bar height and padding to match table row heights
     // Use milestoneRowHeight for all bars to ensure alignment with table rows
+    const minStart = tasks.reduce((acc, t) => {
+      if (!t.start) return acc
+      if (!acc) return t.start
+      return t.start < acc ? t.start : acc
+    }, null)
+    const maxEnd = tasks.reduce((acc, t) => {
+      if (!t.end) return acc
+      if (!acc) return t.end
+      return t.end > acc ? t.end : acc
+    }, null)
+
+    let windowStart = minStart || project.start_date
+    let windowEnd = maxEnd || project.end_date
+    if (windowStart) {
+      const d = new Date(windowStart)
+      d.setDate(d.getDate() - 2)
+      windowStart = d.toISOString().split('T')[0]
+    }
+    if (windowEnd) {
+      const d = new Date(windowEnd)
+      windowEnd = d.toISOString().split('T')[0]
+    }
+    // Do not clamp to project start; show earliest task even if before project.start_date
+    // Also avoid clamping right side to project end to keep latest task visible
+
+    const anchorTasks = []
+    if (windowStart) {
+      anchorTasks.push({ id: 'window_start', name: '', start: windowStart, end: windowStart, progress: 0, dependencies: '' })
+    }
+    if (windowEnd) {
+      anchorTasks.push({ id: 'window_end', name: '', start: windowEnd, end: windowEnd, progress: 0, dependencies: '' })
+    }
+    const displayTasks = tasks.concat(anchorTasks)
+
     try {
-      ganttInstance.current = new Gantt(svgRef.current, tasks, {
+      ganttInstance.current = new GanttLib(svgRef.current, displayTasks, {
       header_height: 60,
       column_width: 20,
       view_modes: ['Day', 'Week', 'Month'],
@@ -1405,19 +1560,27 @@ const ProjectGantt = ({ projectId, project }) => {
       date_format: 'YYYY-MM-DD',
       bar_corner_radius: 3,
       arrow_curve: 5,
-      start_date: project.start_date, // Start chart from project start date to remove extra space
-      end_date: project.end_date, // End chart at project end date to remove extra space
-      custom_popup_html: task => `
+        start_date: windowStart,
+        end_date: windowEnd,
+        custom_popup_html: task => `
         <div class="p-2">
           <strong>${task.name}</strong><br/>
           <small>${task.start} → ${task.end}</small><br/>
           <small>Progress: ${(task.progress * 100).toFixed(0)}%</small>
         </div>`
-    })
+      })
     } catch (error) {
       console.error('❌ Error creating Gantt chart:', error)
       return
     }
+
+    // Hide anchor tasks used for range control
+    ;['window_start','window_end'].forEach(anchorId => {
+      try {
+        const el = svgRef.current?.querySelector(`.bar-wrapper[data-id="${anchorId}"]`)
+        if (el) el.style.display = 'none'
+      } catch (e) {}
+    })
 
     // Add event handlers for bidirectional sync
     if (ganttInstance.current) {
@@ -1482,7 +1645,8 @@ const ProjectGantt = ({ projectId, project }) => {
     if (svgRef.current) {
       const bars = svgRef.current.querySelectorAll('.bar')
       bars.forEach((bar, index) => {
-        const taskId = tasks[index]?.id
+        const taskId = displayTasks[index]?.id
+        if (taskId === 'window_start' || taskId === 'window_end') return
         
         // Mouse enter handler
         const handleMouseEnter = () => {
@@ -1543,7 +1707,7 @@ const ProjectGantt = ({ projectId, project }) => {
   }, [aiPlan])
 
   // 🔹 Render editable cell
-  const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix }) => {
+  const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, options }) => {
   const [editing, setEditing] = useState(false);
   const [tempValue, setTempValue] = useState(value);
 
@@ -1580,9 +1744,17 @@ const ProjectGantt = ({ projectId, project }) => {
           className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
           autoFocus
         >
-          <option value="High">High</option>
-          <option value="Medium">Medium</option>
-          <option value="Low">Low</option>
+          {Array.isArray(options) && options.length > 0 ? (
+            options.map(opt => (
+              <option key={String(opt.value)} value={opt.value}>{opt.label}</option>
+            ))
+          ) : (
+            <>
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
+            </>
+          )}
         </select>
       );
     } else if (type === "date") {
@@ -1590,13 +1762,13 @@ const ProjectGantt = ({ projectId, project }) => {
         <input
           type="date"
           value={tempValue || ""}
-          onChange={(e) => setTempValue(e.target.value)}
+          onChange={(e) => { const v = e.target.value; setTempValue(v); onChange(v); setEditing(false); }}
           onBlur={handleSave}
           onKeyDown={(e) => {
             if (e.key === "Enter") handleSave();
             if (e.key === "Escape") handleCancel();
           }}
-          className="w-full px-2 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
           autoFocus
         />
       );
@@ -1615,7 +1787,7 @@ const ProjectGantt = ({ projectId, project }) => {
             if (e.key === "Enter") handleSave();
             if (e.key === "Escape") handleCancel();
           }}
-          className="w-full px-2 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
           min={min}
           max={max}
           autoFocus
@@ -1633,7 +1805,7 @@ const ProjectGantt = ({ projectId, project }) => {
             if (e.key === "Enter") handleSave();
             if (e.key === "Escape") handleCancel();
           }}
-          className="w-full px-2 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
           autoFocus
         />
       );
@@ -1644,14 +1816,18 @@ const ProjectGantt = ({ projectId, project }) => {
   return (
     <div
       onClick={() => isEditMode && setEditing(true)}
-      className={`w-full h-full px-2 py-1 rounded text-[10px] ${
+      className={`w-full h-full px-1 py-1 rounded text-[10px] ${
         isEditMode ? "cursor-pointer hover:bg-gray-100" : "cursor-not-allowed opacity-75"
       }`}
     >
-      {type === "number" ? `${value}${suffix ?? '%'}` : value}
+      {type === "number" ? `${value}${suffix ?? '%'}` : (
+        type === "select" && Array.isArray(options) && options.length > 0
+          ? (options.find(opt => String(opt.value) === String(value))?.label ?? '')
+          : value
+      )}
     </div>
   );
-};
+  };
 
 
   // 🔹 Render table beside chart
@@ -1687,7 +1863,7 @@ const ProjectGantt = ({ projectId, project }) => {
           <div className="flex justify-end mb-2">
             <button
               onClick={handleAddMilestone}
-              className="text-xs bg-green-600 text-white px-2 py-1 rounded hover:bg-green-700"
+              className="text-xs bg-green-600 text-white px-1 py-1 rounded hover:bg-green-700"
             >
               + Add Milestone
             </button>
@@ -1701,6 +1877,14 @@ const ProjectGantt = ({ projectId, project }) => {
                   value={headerLabels.milestoneTask}
                   type="text"
                   onChange={(value) => setHeaderLabels(prev => ({ ...prev, milestoneTask: value }))}
+                  isEditMode={isEditMode}
+                />
+              </th>
+              <th className="px-1 py-2 text-left" style={{ minWidth: '100px', width: '100px' }}>
+                <EditableCell
+                  value={headerLabels.assignedTo}
+                  type="text"
+                  onChange={(value) => setHeaderLabels(prev => ({ ...prev, assignedTo: value }))}
                   isEditMode={isEditMode}
                 />
               </th>
@@ -1772,12 +1956,6 @@ const ProjectGantt = ({ projectId, project }) => {
             return (
               <React.Fragment key={`ms-${idx}`}>
                 <tr
-                  ref={(el) => {
-                    if (el) {
-                      const actualHeight = el.offsetHeight
-                      rowHeightsRef.current.set(msRowId, actualHeight)
-                    }
-                  }}
                   className={`text-[10px] font-semibold cursor-pointer transition-colors ${
                     isMsSelected ? 'bg-blue-100 ring-2 ring-blue-300' :
                     isMsHovered ? 'bg-green-200' : 'bg-green-100'
@@ -1787,7 +1965,7 @@ const ProjectGantt = ({ projectId, project }) => {
                   onMouseEnter={() => setHoveredRow(msRowId)}
                   onMouseLeave={() => setHoveredRow(null)}
                 >
-                  <td className="px-1 py-2 align-middle text-[10px]" style={{ minWidth: '200px', width: '200px' }}>
+                  <td className="px-1 py-1 align-middle text-[10px]" style={{ minWidth: '200px', width: '200px' }}>
                     <EditableCell
                       value={ms.title}
                       type="text"
@@ -1795,7 +1973,18 @@ const ProjectGantt = ({ projectId, project }) => {
                       isEditMode={isEditMode}
                     />
                   </td>
-                  <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '30px' }}>
+                  <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '100px' }}>
+                    <EditableCell
+                      value={ms.assigned_employee_id || ''}
+                      type="select"
+                      options={(employeeOptions && employeeOptions.length > 0)
+                        ? employeeOptions.map(e => ({ value: e.id, label: e.name }))
+                        : [{ value: '', label: employeesLoading ? 'Loading…' : 'Select' }]}
+                      onChange={(value) => handleAssignmentUpdate(idx, undefined, undefined, value)}
+                      isEditMode={isEditMode}
+                    />
+                  </td>
+                  <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '30px' }}>
                     <EditableCell
                       value={ms.priority || 'High'}
                       type="select"
@@ -1803,7 +1992,7 @@ const ProjectGantt = ({ projectId, project }) => {
                       isEditMode={isEditMode}
                     />
                   </td>
-                  <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
+                  <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
                     <EditableCell
                       value={ms.start_date || msStart || ''}
                       type="date"
@@ -1811,7 +2000,7 @@ const ProjectGantt = ({ projectId, project }) => {
                       isEditMode={isEditMode}
                     />
                   </td>
-                  <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
+                  <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
                     <EditableCell
                       value={ms.end_date || msEnd || ''}
                       type="date"
@@ -1819,7 +2008,7 @@ const ProjectGantt = ({ projectId, project }) => {
                       isEditMode={isEditMode}
                     />
                   </td>
-                  <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '20px' }}>
+                  <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '20px' }}>
                     <EditableCell
                       value={ms.duration_days || (msStart && msEnd ? Math.ceil((new Date(msEnd) - new Date(msStart)) / (1000 * 60 * 60 * 24)) + 1 : '')}
                       type="number"
@@ -1830,7 +2019,7 @@ const ProjectGantt = ({ projectId, project }) => {
                       suffix={" days"}
                     />
                   </td>
-                  <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
+                  <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
                     <EditableCell
                       value={ms.completion || 0}
                       type="number"
@@ -1840,7 +2029,7 @@ const ProjectGantt = ({ projectId, project }) => {
                       isEditMode={isEditMode}
                     />
                   </td>
-                  {isEditMode && <td className="px-1 py-2 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
+                  {isEditMode && <td className="px-1 py-1 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
                     <div className="flex gap-1 justify-center">
                       <button
                         onClick={() => handleAddTask(idx)}
@@ -1868,12 +2057,6 @@ const ProjectGantt = ({ projectId, project }) => {
                   return (
                     <React.Fragment key={`task-${idx}-${tIdx}`}>
                       <tr
-                        ref={(el) => {
-                          if (el) {
-                            const actualHeight = el.offsetHeight
-                            rowHeightsRef.current.set(taskRowId, actualHeight)
-                          }
-                        }}
                         className={`text-[10px] cursor-pointer transition-colors ${
                           isTaskSelected ? 'bg-blue-100 ring-2 ring-blue-300' :
                           isTaskHovered ? 'bg-blue-50' : 'bg-white'
@@ -1883,23 +2066,34 @@ const ProjectGantt = ({ projectId, project }) => {
                         onMouseEnter={() => setHoveredRow(taskRowId)}
                         onMouseLeave={() => setHoveredRow(null)}
                       >
-                        <td className="px-1 py-2 align-middle text-[10px] font-medium" style={{ minWidth: '200px', width: '200px' }}>
-                          <EditableCell
-                            value={t.title}
-                            type="text"
-                            onChange={(value) => handleTitleUpdate(idx, tIdx, undefined, value)}
-                            isEditMode={isEditMode}
-                          />
-                        </td>
-                        <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '30px' }}>
-                          <EditableCell
-                            value={t.priority || 'Medium'}
-                            type="select"
-                            onChange={(value) => handleFieldUpdate(idx, tIdx, undefined, 'priority', value)}
-                            isEditMode={isEditMode}
-                          />
-                        </td>
-                        <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
+                        <td className="px-1 py-1 align-middle text-[10px] font-medium" style={{ minWidth: '200px', width: '200px' }}>
+                        <EditableCell
+                          value={t.title}
+                          type="text"
+                          onChange={(value) => handleTitleUpdate(idx, tIdx, undefined, value)}
+                          isEditMode={isEditMode}
+                        />
+                      </td>
+                      <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '100px' }}>
+                        <EditableCell
+                          value={t.assigned_employee_id || ''}
+                          type="select"
+                          options={(employeeOptions && employeeOptions.length > 0)
+                            ? employeeOptions.map(e => ({ value: e.id, label: e.name }))
+                            : [{ value: '', label: employeesLoading ? 'Loading…' : 'Select' }]}
+                          onChange={(value) => handleAssignmentUpdate(idx, tIdx, undefined, value)}
+                          isEditMode={isEditMode}
+                        />
+                      </td>
+                      <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '30px' }}>
+                        <EditableCell
+                          value={t.priority || 'Medium'}
+                          type="select"
+                          onChange={(value) => handleFieldUpdate(idx, tIdx, undefined, 'priority', value)}
+                          isEditMode={isEditMode}
+                        />
+                      </td>
+                        <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
                           <EditableCell
                             value={t.start_date}
                             type="date"
@@ -1907,7 +2101,7 @@ const ProjectGantt = ({ projectId, project }) => {
                             isEditMode={isEditMode}
                           />
                         </td>
-                        <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
+                        <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
                           <EditableCell
                             value={t.end_date}
                             type="date"
@@ -1915,7 +2109,7 @@ const ProjectGantt = ({ projectId, project }) => {
                             isEditMode={isEditMode}
                           />
                         </td>
-                        <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '20px' }}>
+                        <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '20px' }}>
                           <EditableCell
                             value={t.duration_days || ''}
                             type="number"
@@ -1926,7 +2120,7 @@ const ProjectGantt = ({ projectId, project }) => {
                             suffix={" days"}
                           />
                         </td>
-                        <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
+                        <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
                           <EditableCell
                             value={t.completion || 0}
                             type="number"
@@ -1936,7 +2130,7 @@ const ProjectGantt = ({ projectId, project }) => {
                             isEditMode={isEditMode}
                           />
                         </td>
-                        {isEditMode && <td className="px-1 py-2 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
+                        {isEditMode && <td className="px-1 py-1 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
                           <div className="flex gap-1 justify-center">
                             <button
                               onClick={() => handleAddSubtask(idx, tIdx)}
@@ -1964,12 +2158,6 @@ const ProjectGantt = ({ projectId, project }) => {
                         return (
                           <tr
                             key={`sub-${idx}-${tIdx}-${sIdx}`}
-                            ref={(el) => {
-                              if (el) {
-                                const actualHeight = el.offsetHeight
-                                rowHeightsRef.current.set(subtaskRowId, actualHeight)
-                              }
-                            }}
                             className={`text-[10px] cursor-pointer transition-colors ${
                               isSubtaskSelected ? 'bg-blue-100 ring-2 ring-blue-300' :
                               isSubtaskHovered ? 'bg-blue-50' : 'bg-slate-50'
@@ -1979,8 +2167,7 @@ const ProjectGantt = ({ projectId, project }) => {
                             onMouseEnter={() => setHoveredRow(subtaskRowId)}
                             onMouseLeave={() => setHoveredRow(null)}
                           >
-                            <td className="px-1 py-2 align-middle text-[10px] text-slate-700" style={{ minWidth: '200px', width: '200px' }}>
-                             •
+                            <td className="px-1 py-1 align-middle text-[10px] text-slate-700" style={{ minWidth: '200px', width: '200px' }}>
                               <EditableCell
                                 value={st.title}
                                 type="text"
@@ -1988,8 +2175,19 @@ const ProjectGantt = ({ projectId, project }) => {
                                 isEditMode={isEditMode}
                               />
                             </td>
+                            <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '100px' }}>
+                              <EditableCell
+                                value={st.assigned_employee_id || ''}
+                                type="select"
+                                options={(employeeOptions && employeeOptions.length > 0)
+                                  ? employeeOptions.map(e => ({ value: e.id, label: e.name }))
+                                  : [{ value: '', label: employeesLoading ? 'Loading…' : 'Select' }]}
+                                onChange={(value) => handleAssignmentUpdate(idx, tIdx, sIdx, value)}
+                                isEditMode={isEditMode}
+                              />
+                            </td>
 
-                            <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '30px' }}>
+                            <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '30px' }}>
                               <EditableCell
                                 value={st.priority || 'Medium'}
                                 type="select"
@@ -1997,7 +2195,7 @@ const ProjectGantt = ({ projectId, project }) => {
                                 isEditMode={isEditMode}
                               />
                             </td>
-                            <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
+                            <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
                               <EditableCell
                                 value={st.start_date}
                                 type="date"
@@ -2005,7 +2203,7 @@ const ProjectGantt = ({ projectId, project }) => {
                                 isEditMode={isEditMode}
                               />
                             </td>
-                            <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
+                            <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
                               <EditableCell
                                 value={st.end_date}
                                 type="date"
@@ -2013,7 +2211,7 @@ const ProjectGantt = ({ projectId, project }) => {
                                 isEditMode={isEditMode}
                               />
                             </td>
-                            <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '20px' }}>
+                            <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '20px' }}>
                               <EditableCell
                                 value={st.duration_days || ''}
                                 type="number"
@@ -2024,7 +2222,7 @@ const ProjectGantt = ({ projectId, project }) => {
                                 suffix={" days"}
                               />
                             </td>
-                            <td className="px-1 py-2 align-middle text-[10px]" style={{ width: '60px' }}>
+                            <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
                               <EditableCell
                                 value={st.completion || 0}
                                 type="number"
@@ -2034,7 +2232,7 @@ const ProjectGantt = ({ projectId, project }) => {
                                 isEditMode={isEditMode}
                               />
                             </td>
-                            {isEditMode && <td className="px-1 py-2 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
+                            {isEditMode && <td className="px-1 py-1 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
                               <div className="flex gap-1 justify-center">
                                 <button
                                   onClick={() => handleDeleteSubtask(idx, tIdx, sIdx)}
@@ -2062,20 +2260,52 @@ const ProjectGantt = ({ projectId, project }) => {
 
   // Load saved AI plan from project when component mounts or project changes
   useEffect(() => {
-    if (project && project.ai_plan && project.ai_plan_status === 'completed') {
-      // Load saved AI plan
-      const savedPlan = project.ai_plan
-      setAiPlan(savedPlan)
-      const convertedData = convertAiPlanToGantt(savedPlan, project)
-      lastGanttDataRef.current = convertedData // Store for comparison
-      setGanttData(convertedData)
-      setButtonMode('locked') // Set to locked since plan is saved
-    } else {
-      // Fetch timeline data if no saved plan
-      fetchTimeline()
+    if (project) {
+      const raw = project.ai_plan_status
+      let normalized = 'not_started'
+      if (raw) {
+        const s = String(raw).toLowerCase()
+        if (s === 'completed') normalized = 'completed'
+        else if (s === 'in_progress' || s === 'inprogress') normalized = project.ai_plan ? 'in_progress' : 'not_started'
+      }
+      setAiPlanStatus(normalized)
+
+      if (project.ai_plan && (normalized === 'completed' || normalized === 'in_progress')) {
+        const savedPlan = project.ai_plan
+        setAiPlan(savedPlan)
+        const convertedData = convertAiPlanToGantt(savedPlan, project)
+        lastGanttDataRef.current = convertedData
+        setGanttData(convertedData)
+      } else {
+        if (normalized === 'in_progress' && !project.ai_plan) {
+          fetchProjectDetails()
+        } else {
+          fetchTimeline()
+        }
+      }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, project?.ai_plan, project?.ai_plan_status])
+
+  useEffect(() => {
+    const run = async () => {
+      setEmployeesLoading(true);
+      setEmployeesError(null);
+      try {
+        const token = getCookie(TOKEN);
+        const res = await fetch(`${getApiBaseUrl()}/api/allocations/available-employees`, {
+          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
+        });
+        if (!res.ok) throw new Error(`Failed to load employees (${res.status})`);
+        const body = await res.json();
+        setEmployeeOptions(body.employees || []);
+      } catch (e) {
+        setEmployeesError(e.message);
+      } finally {
+        setEmployeesLoading(false);
+      }
+    };
+    run();
+  }, [])
 
   // Initialize Gantt chart when data is ready
   useEffect(() => {
@@ -2190,21 +2420,11 @@ const ProjectGantt = ({ projectId, project }) => {
 
   // Sync chart height with table height for perfect alignment
   useEffect(() => {
-    if (tableRef.current && chartRef.current && aiPlan) {
-      let totalRows = 0
-      if (viewMode === 'high-level') {
-        // Only milestones in high-level view
-        totalRows = aiPlan.milestones.length
-      } else {
-        // Calculate total rows - all use milestoneRowHeight now for consistency
-        aiPlan.milestones.forEach(ms => {
-          totalRows += 1 // Milestone row
-          totalRows += ms.tasks.length // Task rows
-          totalRows += ms.tasks.reduce((sum, t) => sum + (t.subtasks?.length || 0), 0) // Subtask rows
-        })
+    if (tableRef.current && chartRef.current) {
+      const tableHeight = tableRef.current.clientHeight
+      if (tableHeight && tableHeight > 0) {
+        chartRef.current.style.height = `${tableHeight}px`
       }
-      //const totalHeight = totalRows * milestoneRowHeight
-      //chartRef.current.style.height = `${Math.max(384, totalHeight + 50)}px` // Add header height
     }
   }, [aiPlan, viewMode])
 
@@ -2239,17 +2459,23 @@ const ProjectGantt = ({ projectId, project }) => {
             </button>
           </div>
           
-          {buttonMode === 'generate' && (
+          {aiPlanStatus === 'not_started' && (
             <button onClick={() => handleAIGenerate()} disabled={aiGenerating}
               className="px-3 py-1 text-xs bg-green-600 text-white rounded disabled:opacity-50">
               {aiGenerating ? 'Generating…' : 'AI Generate'}
             </button>
           )}
-          {buttonMode === 'regenerate_save' && (
-            <button onClick={handleRegenerate} disabled={aiGenerating}
-              className="px-3 py-1 text-xs bg-yellow-600 text-white rounded disabled:opacity-50">
-              {aiGenerating ? 'Regenerating…' : 'Regenerate'}
-            </button>
+          {aiPlanStatus === 'in_progress' && (
+            <>
+              <button onClick={handleRegenerate} disabled={aiGenerating}
+                className="px-3 py-1 text-xs bg-yellow-600 text-white rounded disabled:opacity-50">
+                {aiGenerating ? 'Regenerating…' : 'Regenerate'}
+              </button>
+              <button onClick={handleSave} disabled={isSaving}
+                className="px-3 py-1 text-xs bg-blue-600 text-white rounded disabled:opacity-50">
+                {isSaving ? 'Saving…' : 'Save'}
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -2460,9 +2686,9 @@ const ProjectGantt = ({ projectId, project }) => {
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 overflow-hidden">
           <div className="flex items-center justify-between mb-3">
             <div className="text-sm font-semibold">AI Task Breakdown</div>
-            {aiPlan && buttonMode === 'locked' && !isEditMode && (
+            {aiPlan && aiPlanStatus === 'completed' && !isEditMode && (
               <button onClick={handleEditMode}
-                className="px-2 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors flex items-center gap-1">
+                className="px-1 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors flex items-center gap-1">
                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                 </svg>
@@ -2472,7 +2698,7 @@ const ProjectGantt = ({ projectId, project }) => {
             {isEditMode && (
               <div className="flex items-center gap-2">
                 <button onClick={handleSave} disabled={isSaving}
-                  className="px-2 py-1 text-xs bg-green-600 text-white rounded hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1">
+                  className="px-1 py-1 text-xs bg-green-600 text-white rounded hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1">
                   {isSaving ? (
                     <>
                       <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -2491,7 +2717,7 @@ const ProjectGantt = ({ projectId, project }) => {
                   )}
                 </button>
                 <button onClick={handleCancelEdit} disabled={isSaving}
-                  className="px-2 py-1 text-xs bg-gray-500 text-white rounded hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1">
+                  className="px-1 py-1 text-xs bg-gray-500 text-white rounded hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1">
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
                   </svg>
@@ -2523,10 +2749,10 @@ const ProjectGantt = ({ projectId, project }) => {
           `}</style>
           <div
             ref={chartRef}
-            className="overflow-x-auto overflow-y-hidden"
-            style={{ pointerEvents: 'auto' , height:'auto'}}
+            className="overflow-x-auto overflow-y-auto"
+            style={{ pointerEvents: 'auto' }}
           >
-            <svg ref={svgRef}></svg>
+            <div ref={svgRef}></div>
           </div>
         </div>
       </div>
