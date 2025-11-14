@@ -1412,7 +1412,7 @@ const EmployeeProfile = () => {
                       options={getYearOptions()}
                       selectedValues={selectedYears}
                       onSelectionChange={setSelectedYears}
-                      placeholder="All Years"
+                      placeholder={selectedYears.length === 0 ? selectedSimpleYear.toString() : "All Years"}
                       searchPlaceholder="Filter years..."
                     />
                   </div>

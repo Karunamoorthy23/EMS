@@ -981,8 +981,8 @@ const OverallKRAAllocationsTab = () => {
 
         {/* Expandable Filters Panel */}
         {showFilters && (
-          <div className="px-6 py-4 border-b border-slate-200 bg-slate-50">
-            <div className="flex items-center justify-between mb-4">
+          <div className="px-4 py-3 border-b border-slate-200 bg-slate-50">
+            <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-slate-900">Filter Options</h3>
               <button
                 onClick={() => setShowFilters(false)}
@@ -993,8 +993,8 @@ const OverallKRAAllocationsTab = () => {
                 </svg>
               </button>
             </div>
-            <div className="p-6">
-              <div className="flex flex-col md:flex-row gap-4">
+            <div className="px-4 py-3">
+              <div className="flex flex-col md:flex-row gap-3">
                 {/* Year Multi-Select */}
                 <div className="flex-1">
                   <MultiSelect
@@ -1002,7 +1002,7 @@ const OverallKRAAllocationsTab = () => {
                     options={getYearOptions}
                     selectedValues={selectedYears}
                     onSelectionChange={setSelectedYears}
-                    placeholder="All Years"
+                    placeholder={selectedYears.length === 0 ? selectedSimpleYear.toString() : "All Years"}
                     searchPlaceholder="Filter years..."
                   />
                 </div>
@@ -1021,7 +1021,7 @@ const OverallKRAAllocationsTab = () => {
               </div>
               
               {/* Clear Filters Button */}
-              <div className="mt-4 flex justify-end">
+              <div className="mt-3 flex justify-end">
                 <button
                   onClick={() => {
                     setSelectedYears([])
