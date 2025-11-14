@@ -86,7 +86,7 @@ def ai_filter_apply():
     """Apply AI filters and return filtered data - LLM generates SQL directly"""
     try:
         from utils.ai_service import GeminiService
-        from utils.ai_utils import column_mapping, db_obj_mapping, filterable_column_mapping, join_query_tables, join_query_prompt
+        from utils.ai_utils import primary_key_mapping, column_mapping, db_obj_mapping, filterable_column_mapping, join_query_tables, join_query_prompt
         
         data = request.get_json()
         if not data or 'filters' not in data:
@@ -113,7 +113,7 @@ def ai_filter_apply():
         list = []
         for row in result:
             data_dict = dict(row._mapping)
-            data = db_obj.query.get(data_dict.get('id'))
+            data = db_obj.query.get(data_dict.get(primary_key_mapping.get(table_name, 'id')))
             if data:
                 base_data = {c.name: getattr(data, c.name) for c in data.__table__.columns}
                 for field in additionalFields:

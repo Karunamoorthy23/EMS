@@ -1516,3 +1516,7 @@ db_obj_mapping = {
 
 join_query_tables = join_query_prompt.keys()
 
+primary_key_mapping = {
+  "skills": "skill_id",
+  "certificate_management": "certificate_id"
+}
