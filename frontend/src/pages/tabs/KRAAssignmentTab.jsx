@@ -526,7 +526,7 @@ const KRAAssignmentTab = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-2">
       {/* Error Display */}
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
@@ -551,7 +551,7 @@ const KRAAssignmentTab = () => {
       )}
 
       {/* Search and Filters Bar */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-2">
         <div className="flex items-center justify-between">
           {/* Search Bar */}
           <div className="relative">
@@ -614,8 +614,8 @@ const KRAAssignmentTab = () => {
 
         {/* Filters Panel */}
         {showFilters && (
-          <div className="px-6 py-4 border-b border-slate-200 bg-slate-50">
-            <div className="flex items-center justify-between mb-4">
+          <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 mt-2">
+            <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-slate-900">Filter Options</h3>
               <button
                 onClick={() => setShowFilters(false)}
@@ -626,8 +626,8 @@ const KRAAssignmentTab = () => {
                 </svg>
               </button>
             </div>
-            <div className="p-6">
-              <div className="flex flex-col md:flex-row gap-4">
+            <div className="px-4 py-3">
+              <div className="flex flex-col md:flex-row gap-3">
                 <div className="flex-1">
                   <MultiSelect
                     label="Department"
@@ -652,7 +652,7 @@ const KRAAssignmentTab = () => {
               </div>
               
               {/* Clear Filters Button */}
-              <div className="mt-4 flex justify-end">
+              <div className="mt-3 flex justify-end">
                 <button
                   onClick={() => setFilters({ department: [], role: [] })}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"

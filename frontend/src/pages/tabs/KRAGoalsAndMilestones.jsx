@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeeContext.jsx'
@@ -6,7 +7,11 @@ import { useKRAAssignments } from '../../hooks/useKRAAssignments.js'
 import { getApiBaseUrl, TOKEN } from '../../utils/constants.js'
 import { getCookie } from '../../utils/helpers.js'
 
-const KRAGoalsAndMilestones = () => {
+const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const isStandalone = location.pathname === '/goals-milestones'
   const { hasPermission, permissions, refreshPermissions } = usePermissions()
   const { user } = useAuth()
   const { getAllEmployees, loading: employeesLoading } = useEmployees()
@@ -101,6 +106,7 @@ const KRAGoalsAndMilestones = () => {
   const [draggedMilestone, setDraggedMilestone] = useState(null)
   
   const employeeDropdownRef = useRef(null)
+  const hasAutoSelectedRef = useRef(false) // Track if we've already auto-selected from URL
 
   // Filter employees for search dropdown
   const searchableEmployees = useMemo(() => {
@@ -121,6 +127,46 @@ const KRAGoalsAndMilestones = () => {
              designation.includes(searchLower)
     }).slice(0, 20)
   }, [employees, employeeSearchTerm, showAllEmployees])
+
+  // Auto-select employee if initialEmployeeId is provided (only once on mount)
+  useEffect(() => {
+    if (initialEmployeeId && employees.length > 0 && !hasAutoSelectedRef.current && !selectedEmployee) {
+      const employee = employees.find(emp => emp.id === parseInt(initialEmployeeId))
+      if (employee) {
+        setSelectedEmployee(employee)
+        setEmployeeSearchTerm(`${employee.first_name} ${employee.last_name}`)
+        setShowEmployeeDropdown(false)
+        hasAutoSelectedRef.current = true // Mark as auto-selected
+      }
+    }
+  }, [initialEmployeeId, employees, selectedEmployee])
+
+  // Sync employee selection with URL parameter changes (for browser back/forward navigation)
+  // This runs after initial auto-selection to handle URL changes
+  useEffect(() => {
+    if (isStandalone && employees.length > 0 && hasAutoSelectedRef.current) {
+      const urlEmployeeId = searchParams.get('employee_id')
+      const currentEmployeeId = selectedEmployee?.id?.toString()
+      
+      // Only update if URL parameter differs from current selection (avoid loops)
+      if (urlEmployeeId && urlEmployeeId !== currentEmployeeId) {
+        const employee = employees.find(emp => emp.id === parseInt(urlEmployeeId))
+        if (employee && employee.id !== selectedEmployee?.id) {
+          setSelectedEmployee(employee)
+          setEmployeeSearchTerm(`${employee.first_name} ${employee.last_name}`)
+          setShowEmployeeDropdown(false)
+        }
+      } else if (!urlEmployeeId && selectedEmployee) {
+        // URL parameter was removed, clear selection
+        setSelectedEmployee(null)
+        setEmployeeSearchTerm('')
+        setEmployeeAssignments([])
+        setGoals([])
+        setMilestones([])
+        setArchivedItems([])
+      }
+    }
+  }, [searchParams, isStandalone, employees, selectedEmployee])
 
   // Load employee assignments when employee is selected
   useEffect(() => {
@@ -256,6 +302,13 @@ const KRAGoalsAndMilestones = () => {
     setSelectedEmployee(employee)
     setEmployeeSearchTerm(`${employee.first_name} ${employee.last_name}`)
     setShowEmployeeDropdown(false)
+    
+    // Update URL parameter in standalone mode
+    if (isStandalone) {
+      const newSearchParams = new URLSearchParams(searchParams)
+      newSearchParams.set('employee_id', employee.id.toString())
+      setSearchParams(newSearchParams, { replace: true })
+    }
   }
 
   const handleEmployeeSearchChange = (value) => {
@@ -268,6 +321,13 @@ const KRAGoalsAndMilestones = () => {
       setGoals([])
       setMilestones([])
       setArchivedItems([])
+      
+      // Remove employee_id from URL in standalone mode
+      if (isStandalone) {
+        const newSearchParams = new URLSearchParams(searchParams)
+        newSearchParams.delete('employee_id')
+        setSearchParams(newSearchParams, { replace: true })
+      }
     }
   }
 
@@ -280,6 +340,13 @@ const KRAGoalsAndMilestones = () => {
     setGoals([])
     setMilestones([])
     setArchivedItems([])
+    
+    // Remove employee_id from URL in standalone mode
+    if (isStandalone) {
+      const newSearchParams = new URLSearchParams(searchParams)
+      newSearchParams.delete('employee_id')
+      setSearchParams(newSearchParams, { replace: true })
+    }
   }
 
   const handleAddGoal = () => {
@@ -306,6 +373,10 @@ const KRAGoalsAndMilestones = () => {
     if (savingGoal) return // Prevent multiple clicks
     
     // Validate required fields
+    if (!goalForm.kra_id) {
+      setError('Please select a KRA')
+      return
+    }
     if (!goalForm.description.trim()) {
       setError('Please enter a goal description')
       return
@@ -316,6 +387,10 @@ const KRAGoalsAndMilestones = () => {
     }
     if (!goalForm.target_date) {
       setError('Please select a target date')
+      return
+    }
+    if (!goalForm.weightage || goalForm.weightage === 0) {
+      setError('Please select a weightage')
       return
     }
     
@@ -1340,7 +1415,7 @@ const KRAGoalsAndMilestones = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-2">
       {/* Error Display */}
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
@@ -1385,75 +1460,93 @@ const KRAGoalsAndMilestones = () => {
       )}
 
       {/* Top Action Bar */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-2">
         <div className="flex items-center justify-between">
-          {/* Employee Selection */}
-          <div className="w-64 relative" ref={employeeDropdownRef}>
-            <div className="relative">
-              <input
-                type="text"
-                value={employeeSearchTerm}
-                onChange={(e) => handleEmployeeSearchChange(e.target.value)}
-                onFocus={() => setShowEmployeeDropdown(true)}
-                placeholder="Search employees..."
-                className="block w-full px-3 py-2 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-800 focus:border-green-800"
-              />
-              {employeeSearchTerm && (
+          <div className="flex items-center gap-2">
+            {/* Employee Selection */}
+            <div className="w-64 relative" ref={employeeDropdownRef}>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={employeeSearchTerm}
+                  onChange={(e) => handleEmployeeSearchChange(e.target.value)}
+                  onFocus={() => setShowEmployeeDropdown(true)}
+                  placeholder="Search employees..."
+                  className="block w-full px-3 py-2 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-800 focus:border-green-800"
+                />
+                {employeeSearchTerm && (
+                  <button
+                    onClick={clearEmployeeSelection}
+                    className="absolute inset-y-0 right-6 flex items-center text-slate-400 hover:text-slate-600"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                  </button>
+                )}
                 <button
-                  onClick={clearEmployeeSelection}
-                  className="absolute inset-y-0 right-6 flex items-center text-slate-400 hover:text-slate-600"
+                  type="button"
+                  onClick={() => setShowEmployeeDropdown(!showEmployeeDropdown)}
+                  className="absolute inset-y-0 right-0 flex items-center px-2 text-slate-400 hover:text-slate-600 focus:outline-none"
                 >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  <svg className={`w-4 h-4 transition-transform duration-200 ${showEmployeeDropdown ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
                   </svg>
                 </button>
+              </div>
+              
+              {/* Dropdown */}
+              {showEmployeeDropdown && (
+                <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-md shadow-lg max-h-60 overflow-auto">
+                  {searchableEmployees.length === 0 ? (
+                    <div className="px-3 py-2 text-sm text-slate-500">
+                      No employees found
+                    </div>
+                  ) : (
+                    <>
+                      {searchableEmployees.map(emp => (
+                        <button
+                          key={emp.id}
+                          onClick={() => handleEmployeeSelect(emp)}
+                          className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
+                        >
+                          <div className="font-medium text-slate-900">
+                            {emp.first_name} {emp.last_name}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {emp.department} • {emp.designation || emp.zoho_role}
+                          </div>
+                        </button>
+                      ))}
+                      
+                      {!employeeSearchTerm.trim() && !showAllEmployees && employees.length > 20 && (
+                        <button
+                          onClick={() => setShowAllEmployees(true)}
+                          className="w-full text-left px-3 py-2 text-sm text-green-700 hover:bg-green-50 focus:bg-green-50 focus:outline-none border-t border-slate-200"
+                        >
+                          Show all {employees.length} employees...
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
               )}
+            </div>
+
+            {/* Open in New Tab Button - Only show when NOT in standalone mode */}
+            {!isStandalone && (
               <button
-                type="button"
-                onClick={() => setShowEmployeeDropdown(!showEmployeeDropdown)}
-                className="absolute inset-y-0 right-0 flex items-center px-2 text-slate-400 hover:text-slate-600 focus:outline-none"
+                onClick={() => {
+                  const url = `${window.location.origin}/goals-milestones${selectedEmployee ? `?employee_id=${selectedEmployee.id}` : ''}`
+                  window.open(url, '_blank', 'noopener,noreferrer')
+                }}
+                className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-all duration-200"
+                title="Open Goals & Milestones in new tab"
               >
-                <svg className={`w-4 h-4 transition-transform duration-200 ${showEmployeeDropdown ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
                 </svg>
               </button>
-            </div>
-            
-            {/* Dropdown */}
-            {showEmployeeDropdown && (
-              <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-md shadow-lg max-h-60 overflow-auto">
-                {searchableEmployees.length === 0 ? (
-                  <div className="px-3 py-2 text-sm text-slate-500">
-                    No employees found
-                  </div>
-                ) : (
-                  <>
-                    {searchableEmployees.map(emp => (
-                      <button
-                        key={emp.id}
-                        onClick={() => handleEmployeeSelect(emp)}
-                        className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
-                      >
-                        <div className="font-medium text-slate-900">
-                          {emp.first_name} {emp.last_name}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {emp.department} • {emp.designation || emp.zoho_role}
-                        </div>
-                      </button>
-                    ))}
-                    
-                    {!employeeSearchTerm.trim() && !showAllEmployees && employees.length > 20 && (
-                      <button
-                        onClick={() => setShowAllEmployees(true)}
-                        className="w-full text-left px-3 py-2 text-sm text-green-700 hover:bg-green-50 focus:bg-green-50 focus:outline-none border-t border-slate-200"
-                      >
-                        Show all {employees.length} employees...
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
             )}
           </div>
 
@@ -1525,7 +1618,7 @@ const KRAGoalsAndMilestones = () => {
       {/* KRA Grid - Only show when Live List is selected */}
       {currentView === 'live' && (
         <div className="bg-white rounded-xl shadow-sm border border-slate-200">
-        <div className="px-6 py-4 border-b border-slate-200">
+        <div className="px-6 py-2 border-b border-slate-200">
           <h3 className="text-base font-semibold text-slate-900">
             Goals & Milestones for {selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '--'}
           </h3>
@@ -1551,7 +1644,7 @@ const KRAGoalsAndMilestones = () => {
                 return (
                   <div key={goal.id} className="border border-slate-200 rounded-lg overflow-hidden">
                     {/* Goal Header */}
-                    <div className="p-4 hover:bg-slate-50 transition-colors cursor-pointer" onClick={() => handleCardClick({...goal, type: 'goal'})}>
+                    <div className="p-2 hover:bg-slate-50 transition-colors cursor-pointer" onClick={() => handleCardClick({...goal, type: 'goal'})}>
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2 flex-1">
                           <button
@@ -1576,6 +1669,12 @@ const KRAGoalsAndMilestones = () => {
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
                             </svg>
                             <h4 className="font-medium text-slate-900">Goal</h4>
+                          </div>
+                          <div className="flex items-center gap-2 ml-2">
+                            <p className="text-sm text-slate-700">{goal.description}</p>
+                            <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
+                              KRA: {kra?.kra_title || 'N/A'}
+                            </span>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1672,15 +1771,7 @@ const KRAGoalsAndMilestones = () => {
                           )}
                         </div>
                       </div>
-                      <div className="ml-6 mb-2">
-                        <div className="flex items-center gap-2 mb-1">
-                        <p className="text-sm text-slate-700">{goal.description}</p>
-                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
-                            KRA: {kra?.kra_title || 'N/A'}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-4 text-xs text-slate-600 ml-6">
+                      <div className="flex items-center gap-4 text-xs text-slate-600 ml-8 mt-1">
                         <span>Weightage: {goal.weightage}%</span>
                         <span>•</span>
                         <span>Start: {goal.start_date}</span>
@@ -1829,7 +1920,7 @@ const KRAGoalsAndMilestones = () => {
       {/* Archived Items Section - Only show when Archived List is selected */}
       {currentView === 'archived' && (getFilteredGoals().length > 0 || getFilteredMilestones().length > 0) && (
         <div className="bg-white rounded-xl shadow-sm border border-slate-200">
-          <div className="px-6 py-4 border-b border-slate-200">
+          <div className="px-6 py-2 border-b border-slate-200">
             <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
               <svg className="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 8l4 4-4 4m5-4h6"/>
@@ -1940,7 +2031,7 @@ const KRAGoalsAndMilestones = () => {
       {showGoalModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" style={{marginTop: '0px'}}>
           <div className="bg-white rounded-xl shadow-xl max-w-md w-full mx-4">
-            <div className="px-6 py-4 border-b border-slate-200">
+            <div className="px-6 py-2 border-b border-slate-200">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-slate-900">Add New Goal</h3>
                 <button
@@ -1968,14 +2059,14 @@ const KRAGoalsAndMilestones = () => {
             )}
             <div className="px-6 py-4 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Select KRA</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Select KRA <span className="text-red-500">*</span></label>
                 <select
                   value={goalForm.kra_id}
                   onChange={(e) => setGoalForm({...goalForm, kra_id: e.target.value})}
                   className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                   required
                 >
-                  <option value="">-- Select KRA --</option>
+                  <option value="">Select KRA</option>
                   {employeeAssignments.map(assignment => (
                     <option key={assignment.kra_id} value={assignment.kra_id}>
                       {assignment.kra?.kra_title}
@@ -2012,17 +2103,18 @@ const KRAGoalsAndMilestones = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Weightage (%)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Weightage (%) <span className="text-red-500">*</span></label>
+                  <select
                     value={goalForm.weightage}
                     onChange={(e) => setGoalForm({...goalForm, weightage: parseInt(e.target.value) || 0})}
                     className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
-                    placeholder="0-100"
                     required
-                  />
+                  >
+                    <option value="0">Select Weightage</option>
+                    {[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(value => (
+                      <option key={value} value={value}>{value}%</option>
+                    ))}
+                  </select>
                 </div>
               </div>
               
@@ -2085,7 +2177,7 @@ const KRAGoalsAndMilestones = () => {
       {showMilestoneModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" style={{marginTop: '0px'}}>
           <div className="bg-white rounded-xl shadow-xl max-w-md w-full mx-4">
-            <div className="px-6 py-4 border-b border-slate-200">
+            <div className="px-6 py-2 border-b border-slate-200">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-slate-900">Add New Milestone/Task</h3>
                 <button
@@ -2120,7 +2212,7 @@ const KRAGoalsAndMilestones = () => {
                   className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                   required
                 >
-                  <option value="">-- Select Goal --</option>
+                  <option value="">Select Goal</option>
                   {goals.filter(goal => goal.live_or_archived === 'live').map(goal => (
                     <option key={goal.id} value={goal.id}>
                       {goal.description}
@@ -2217,7 +2309,7 @@ const KRAGoalsAndMilestones = () => {
           {console.log('Rendering modal for card:', selectedCard)}
           <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
             {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-200 bg-green-700">
+            <div className="px-6 py-2 border-b border-slate-200 bg-green-700">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-white">
                   {selectedCard?.type === 'goal' ? 'GOAL DETAILS' : 'MILESTONE DETAILS'}

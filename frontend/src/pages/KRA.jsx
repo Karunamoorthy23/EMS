@@ -113,7 +113,7 @@ const KRA = () => {
         )}
 
         {/* Tab Navigation */}
-        <div className="mb-6 animate-fade-in">
+        <div className="mb-2 animate-fade-in">
           <div className="border-b border-slate-200">
             <nav className="-mb-px flex space-x-8">
               <button

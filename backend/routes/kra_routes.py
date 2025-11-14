@@ -5,8 +5,9 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 import logging
 import pandas as pd
+from sqlalchemy import func
 from middlewares.permission_middleware import require_permission
-from database.models import db, KRA, Department
+from database.models import db, KRA, Department, Employee
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -330,11 +331,30 @@ def process_kra_excel_data(df):
                 validation_errors.append(f'Row {index + 2}: Description is required')
                 continue
             
-            # Find department ID by name
-            department = Department.query.filter_by(department_name=kra_data['department_name']).first()
-            if not department:
-                validation_errors.append(f'Row {index + 2}: Department "{kra_data["department_name"]}" not found')
+            # Validate department exists in Employee table (check against employee.department string field)
+            # This matches the behavior in KRAForm.jsx which uses employee departments
+            department_name = kra_data['department_name']
+            # Use case-insensitive comparison to find matching department in Employee table
+            employee_with_dept = Employee.query.filter(
+                func.lower(Employee.department) == func.lower(department_name)
+            ).first()
+            
+            if not employee_with_dept:
+                validation_errors.append(f'Row {index + 2}: Department "{department_name}" not found')
                 continue
+            
+            # Use the exact department name from Employee table (to match casing)
+            matching_dept = employee_with_dept.department
+            
+            # Find or create Department record (to get department_id for KRA table)
+            # Use the matching department name from Employee table to ensure consistency
+            # This matches the behavior in create_kra function
+            department = Department.query.filter_by(department_name=matching_dept).first()
+            if not department:
+                # Create new department if it doesn't exist in Department table
+                department = Department(department_name=matching_dept)
+                db.session.add(department)
+                db.session.flush()  # Get the ID without committing
             
             kra_data['department_id'] = department.department_id
             
