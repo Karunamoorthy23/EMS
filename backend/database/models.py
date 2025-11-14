@@ -662,6 +662,7 @@ class KRAAssignment(db.Model):
     employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
     kra_id = db.Column(db.Integer, db.ForeignKey('kras.id'), nullable=False)
     assigned_by = db.Column(db.String(255), nullable=True)
+    display_order = db.Column(db.Integer, nullable=True)  # Order for display purposes
     
     # System fields
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -684,6 +685,7 @@ class KRAAssignment(db.Model):
             'employee': self.employee.to_dict() if self.employee else None,
             'kra': self.kra.to_dict() if self.kra else None,
             'assigned_by': self.assigned_by,
+            'display_order': self.display_order,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }

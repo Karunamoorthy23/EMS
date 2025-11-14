@@ -107,6 +107,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
   
   const employeeDropdownRef = useRef(null)
   const hasAutoSelectedRef = useRef(false) // Track if we've already auto-selected from URL
+  const isDraggingRef = useRef(false) // Track if a drag operation is in progress
   const [hierarchyEmployeeIds, setHierarchyEmployeeIds] = useState(new Set()) // Employee IDs in current user's hierarchy
   const [hierarchyLoading, setHierarchyLoading] = useState(false)
 
@@ -1171,8 +1172,53 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
   }
 
   const handleDragStart = (e, milestone) => {
+    // Check if the drag is starting from an interactive element (button, input, etc.)
+    const target = e.target
+    
+    // If the event was already stopped (by a button's onDragStart), don't proceed
+    if (e.defaultPrevented) {
+      return
+    }
+    
+    // Check if clicking directly on or inside an interactive element
+    const isInteractiveElement = target.tagName === 'BUTTON' || 
+                                 target.tagName === 'INPUT' || 
+                                 target.tagName === 'SELECT' || 
+                                 target.tagName === 'A' ||
+                                 target.closest('button') || 
+                                 target.closest('input') || 
+                                 target.closest('select') || 
+                                 target.closest('a') ||
+                                 target.closest('[role="button"]')
+    
+    // If clicking on an interactive element, don't start drag
+    if (isInteractiveElement) {
+      e.preventDefault()
+      return
+    }
+    
+    isDraggingRef.current = true
     setDraggedMilestone(milestone)
     e.dataTransfer.effectAllowed = 'move'
+    
+    // Set opacity on the card element
+    const card = e.currentTarget
+    if (card) {
+      card.style.opacity = '0.5'
+    }
+  }
+  
+  const handleDragEnd = (e) => {
+    // Restore opacity on the card element
+    const card = e.currentTarget
+    if (card) {
+      card.style.opacity = '1'
+    }
+    // Reset drag flag after a short delay to allow click handler to check it
+    setTimeout(() => {
+      isDraggingRef.current = false
+    }, 100)
+    setDraggedMilestone(null)
   }
 
   const handleDragOver = (e) => {
@@ -1925,14 +1971,24 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                         {getMilestonesByStatus(goal.id, column.key).map(milestone => (
                                           <div
                                             key={milestone.id}
-                                            className="bg-white border border-slate-200 rounded-lg p-2 mb-2 hover:shadow-sm transition-shadow"
+                                            draggable
+                                            onMouseDown={() => {
+                                              // Reset drag flag on mouse down
+                                              isDraggingRef.current = false
+                                            }}
+                                            onDragStart={(e) => handleDragStart(e, milestone)}
+                                            onDragEnd={handleDragEnd}
+                                            className="bg-white border border-slate-200 rounded-lg p-2 mb-2 hover:shadow-sm transition-all cursor-move"
                                           >
                                             <div className="flex items-center justify-between">
                                               <div 
                                                 className="flex-1 cursor-pointer"
                                                 onClick={(e) => {
-                                                  e.stopPropagation()
-                                                  handleCardClick({...milestone, type: 'milestone'})
+                                                  // Only open modal if it wasn't a drag operation
+                                                  if (!isDraggingRef.current) {
+                                                    e.stopPropagation()
+                                                    handleCardClick({...milestone, type: 'milestone'})
+                                                  }
                                                 }}
                                               >
                                                 <p className="text-sm font-medium text-slate-900">{milestone.description}</p>
@@ -1952,6 +2008,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                                       e.stopPropagation()
                                                       handleRestoreItem({...milestone, type: 'milestone'})
                                                     }}
+                                                    onMouseDown={(e) => e.stopPropagation()}
+                                                    onDragStart={(e) => e.stopPropagation()}
                                                     className="p-1 rounded transition-colors flex items-center text-green-500 hover:text-green-700 hover:bg-green-50"
                                                     title="Restore to live status"
                                                   >
@@ -1965,6 +2023,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                                       e.stopPropagation()
                                                       handleDeleteMilestone(milestone.id)
                                                     }}
+                                                    onMouseDown={(e) => e.stopPropagation()}
+                                                    onDragStart={(e) => e.stopPropagation()}
                                                     disabled={deletingMilestone === milestone.id}
                                                     className={`p-1 rounded transition-colors flex items-center ${
                                                       deletingMilestone === milestone.id
@@ -1985,23 +2045,6 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                                     )}
                                                   </button>
                                                 )}
-                                                <div
-                                                  draggable
-                                                  onDragStart={(e) => handleDragStart(e, milestone)}
-                                                  className="cursor-move p-1 hover:bg-slate-100 rounded"
-                                                  title="Drag to move milestone"
-                                                >
-                                                  <svg className="w-4 h-4 text-slate-400" fill="currentColor" viewBox="0 0 24 24">
-                                                    <circle cx="9" cy="5" r="1"/>
-                                                    <circle cx="15" cy="5" r="1"/>
-                                                    <circle cx="9" cy="9" r="1"/>
-                                                    <circle cx="15" cy="9" r="1"/>
-                                                    <circle cx="9" cy="13" r="1"/>
-                                                    <circle cx="15" cy="13" r="1"/>
-                                                    <circle cx="9" cy="17" r="1"/>
-                                                    <circle cx="15" cy="17" r="1"/>
-                                                  </svg>
-                                                </div>
                                               </div>
                                             </div>
                                           </div>

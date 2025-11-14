@@ -54,6 +54,9 @@ const KRAAssignmentTab = () => {
   const [expandedKRAs, setExpandedKRAs] = useState(new Set())
   const [hierarchyEmployeeIds, setHierarchyEmployeeIds] = useState(new Set()) // Employee IDs in current user's hierarchy
   const [hierarchyLoading, setHierarchyLoading] = useState(false)
+  const [assignmentOrder, setAssignmentOrder] = useState([]) // Order of assignment IDs for display
+  const [draggedItem, setDraggedItem] = useState(null) // Currently dragged assignment
+  const [draggedOverIndex, setDraggedOverIndex] = useState(null) // Index where item is being dragged over
 
   // Dynamic filter options
   const departments = [...new Set(employees.map(emp => emp.department).filter(Boolean))].sort()
@@ -215,6 +218,64 @@ const KRAAssignmentTab = () => {
     }
   }, [selectedEmployee])
 
+  // Initialize assignment order when assignments change
+  useEffect(() => {
+    const allAssignments = [...employeeAssignments, ...pendingAssignments]
+    const allAssignmentIds = allAssignments.map(a => a.id)
+    
+    // If we have assignments and no order yet, initialize from display_order
+    if (allAssignments.length > 0 && assignmentOrder.length === 0) {
+      // Sort by display_order (nulls last), then by created_at
+      const sorted = [...allAssignments].sort((a, b) => {
+        // Only consider display_order for non-pending assignments
+        if (!a.isPending && !b.isPending) {
+          const aOrder = a.display_order !== null && a.display_order !== undefined ? a.display_order : 999999
+          const bOrder = b.display_order !== null && b.display_order !== undefined ? b.display_order : 999999
+          if (aOrder !== bOrder) {
+            return aOrder - bOrder
+          }
+          // If display_order is the same or both null, sort by created_at
+          if (a.created_at && b.created_at) {
+            return new Date(a.created_at) - new Date(b.created_at)
+          }
+        }
+        // For pending items, maintain current order
+        return 0
+      })
+      setAssignmentOrder(sorted.map(a => a.id))
+      return
+    }
+    
+    // Keep existing order for assignments that still exist
+    const currentOrder = assignmentOrder.filter(id => allAssignmentIds.includes(id))
+    
+    // Add new assignments that aren't in the order yet
+    const newAssignments = allAssignments.filter(
+      assignment => !assignmentOrder.includes(assignment.id)
+    )
+    
+    // Only update if there are new assignments
+    if (newAssignments.length > 0) {
+      setAssignmentOrder([...currentOrder, ...newAssignments.map(a => a.id)])
+    } else if (currentOrder.length !== allAssignmentIds.length) {
+      // If some assignments were removed, update the order
+      setAssignmentOrder(currentOrder)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [employeeAssignments.length, pendingAssignments.length])
+
+  // Get ordered assignments (combining existing and pending)
+  const getOrderedAssignments = () => {
+    const allAssignments = [...employeeAssignments, ...pendingAssignments]
+    const ordered = assignmentOrder
+      .map(id => allAssignments.find(a => a.id === id))
+      .filter(Boolean)
+    const unordered = allAssignments.filter(
+      a => !assignmentOrder.includes(a.id)
+    )
+    return [...ordered, ...unordered]
+  }
+
   // Load all KRAs on component mount
   useEffect(() => {
     if (kras.length > 0) {
@@ -306,6 +367,138 @@ const KRAAssignmentTab = () => {
     setShowAllEmployees(false)
     setEmployeeAssignments([]) // Clear assigned KRAs when employee is cleared
     setPendingAssignments([]) // Clear pending assignments as well
+    setAssignmentOrder([]) // Clear order as well
+  }
+
+  // Drag and drop handlers
+  const handleDragStart = (e, assignmentId, index) => {
+    // Check if the drag is starting from an interactive element (button, input, etc.)
+    const target = e.target
+    
+    // If the event was already stopped (by a button's onDragStart), don't proceed
+    if (e.defaultPrevented) {
+      return
+    }
+    
+    // Check if clicking directly on or inside an interactive element
+    const isInteractiveElement = target.tagName === 'BUTTON' || 
+                                 target.tagName === 'INPUT' || 
+                                 target.tagName === 'SELECT' || 
+                                 target.tagName === 'A' ||
+                                 target.closest('button') || 
+                                 target.closest('input') || 
+                                 target.closest('select') || 
+                                 target.closest('a') ||
+                                 target.closest('[role="button"]')
+    
+    // If clicking on an interactive element (except drag handle), don't start drag
+    if (isInteractiveElement && !target.closest('[data-drag-handle]')) {
+      e.preventDefault()
+      return
+    }
+    
+    setDraggedItem({ id: assignmentId, index })
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/html', e.target.outerHTML)
+    
+    // Set opacity on the card element
+    const card = e.currentTarget
+    if (card) {
+      card.style.opacity = '0.5'
+    }
+  }
+
+  const handleDragOver = (e, index) => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    setDraggedOverIndex(index)
+  }
+
+  const handleDragLeave = () => {
+    setDraggedOverIndex(null)
+  }
+
+  const saveAssignmentOrder = async (newOrder) => {
+    if (!selectedEmployee) return
+    
+    try {
+      const token = getCookie(TOKEN)
+      const orders = newOrder.map((assignmentId, index) => {
+        const assignment = [...employeeAssignments, ...pendingAssignments].find(a => a.id === assignmentId)
+        // Only save order for non-pending assignments
+        if (assignment && !assignment.isPending) {
+          return {
+            assignment_id: assignmentId,
+            display_order: index + 1
+          }
+        }
+        return null
+      }).filter(Boolean)
+      
+      if (orders.length === 0) return
+      
+      const response = await fetch(`${getApiBaseUrl()}/api/kra-assignments/bulk-order`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          employee_id: selectedEmployee.id,
+          orders: orders
+        })
+      })
+      
+      if (!response.ok) {
+        const errorData = await response.json()
+        console.error('Failed to save assignment order:', errorData.error)
+      } else {
+        const result = await response.json()
+        console.log('Assignment order saved successfully:', result)
+      }
+    } catch (error) {
+      console.error('Error saving assignment order:', error)
+    }
+  }
+
+  const handleDrop = async (e, dropIndex) => {
+    e.preventDefault()
+    setDraggedOverIndex(null)
+    
+    if (!draggedItem) return
+    
+    const orderedAssignments = getOrderedAssignments()
+    const draggedIndex = orderedAssignments.findIndex(a => a.id === draggedItem.id)
+    
+    if (draggedIndex === -1 || draggedIndex === dropIndex) {
+      setDraggedItem(null)
+      return
+    }
+    
+    // Create new order based on the visual order
+    const newOrder = orderedAssignments.map(a => a.id)
+    
+    // Remove dragged item from its current position
+    const draggedId = newOrder.splice(draggedIndex, 1)[0]
+    
+    // Insert at new position
+    newOrder.splice(dropIndex, 0, draggedId)
+    
+    setAssignmentOrder(newOrder)
+    setDraggedItem(null)
+    
+    // Save the new order to the database
+    await saveAssignmentOrder(newOrder)
+  }
+
+  const handleDragEnd = (e) => {
+    // Restore opacity on the card element
+    const card = e.currentTarget
+    if (card) {
+      card.style.opacity = '1'
+    }
+    setDraggedItem(null)
+    setDraggedOverIndex(null)
   }
 
   const handleKRAAdd = (kra) => {
@@ -1027,7 +1220,7 @@ const KRAAssignmentTab = () => {
                 {/* Debug info */}
                 {console.log('Rendering employeeAssignments:', employeeAssignments)}
                 {/* Existing assignments */}
-                {employeeAssignments.map(assignment => {
+                {getOrderedAssignments().map((assignment, index) => {
                   // Safety check for KRA data
                   if (!assignment.kra) {
                     console.warn('Assignment missing KRA data:', assignment)
@@ -1035,14 +1228,41 @@ const KRAAssignmentTab = () => {
                   }
                   
                   const isExpanded = expandedKRAs.has(assignment.kra.id)
+                  const isPending = assignment.isPending || false
+                  const isDragging = draggedItem?.id === assignment.id
+                  const isDragOver = draggedOverIndex === index
                   return (
-                    <div key={assignment.id} className="border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">
+                    <div 
+                      key={assignment.id} 
+                      draggable
+                      onDragStart={(e) => handleDragStart(e, assignment.id, index)}
+                      onDragEnd={handleDragEnd}
+                      onDragOver={(e) => handleDragOver(e, index)}
+                      onDragLeave={handleDragLeave}
+                      onDrop={(e) => handleDrop(e, index)}
+                      className={`border rounded-lg transition-all cursor-move ${
+                        isPending 
+                          ? 'border-green-200 bg-green-50 hover:bg-green-100' 
+                          : 'border-slate-200 hover:bg-slate-50'
+                      } ${
+                        isDragging ? 'opacity-50' : ''
+                      } ${
+                        isDragOver ? 'border-green-500 border-2 shadow-md' : ''
+                      }`}
+                    >
                       <div className="p-3">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-3 flex-1">
+                            {/* Serial Number */}
+                            <div className="flex-shrink-0 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-sm font-semibold text-slate-700">
+                              {index + 1}
+                            </div>
+                            
                             {/* Accordion Toggle Button */}
                             <button
                               onClick={() => toggleKRAExpansion(assignment.kra.id)}
+                              onMouseDown={(e) => e.stopPropagation()}
+                              onDragStart={(e) => e.stopPropagation()}
                               className="flex-shrink-0 w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors"
                               title={isExpanded ? "Collapse details" : "Expand details"}
                             >
@@ -1164,10 +1384,17 @@ const KRAAssignmentTab = () => {
                       <div className="p-3">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-3 flex-1">
+                            {/* Serial Number */}
+                            <div className="flex-shrink-0 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-sm font-semibold text-slate-700">
+                              {index + 1}
+                            </div>
+                            
                             {/* Accordion Toggle Button */}
                             <button
                               onClick={() => toggleKRAExpansion(assignment.kra.id)}
-                              className="flex-shrink-0 w-6 h-6 rounded-full bg-green-100 hover:bg-green-200 flex items-center justify-center transition-colors"
+                              onMouseDown={(e) => e.stopPropagation()}
+                              onDragStart={(e) => e.stopPropagation()}
+                              className="flex-shrink-0 w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors"
                               title={isExpanded ? "Collapse details" : "Expand details"}
                             >
                               <svg 
@@ -1199,6 +1426,8 @@ const KRAAssignmentTab = () => {
                             {hasPermission('kra-assign') ? (
                               <button
                                 onClick={() => handleKRARemove(assignment)}
+                                onMouseDown={(e) => e.stopPropagation()}
+                                onDragStart={(e) => e.stopPropagation()}
                                 disabled={deletingAssignment === assignment.id}
                                 className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${
                                   deletingAssignment === assignment.id

@@ -37,8 +37,11 @@ def get_kra_assignments():
 def get_employee_kra_assignments(employee_id):
     """Get KRA assignments for a specific employee"""
     try:
-        # Get assignments for the employee
-        assignments = db.session.query(KRAAssignment).filter_by(employee_id=employee_id).all()
+        # Get assignments for the employee, ordered by display_order (nulls last) then by created_at
+        assignments = db.session.query(KRAAssignment).filter_by(employee_id=employee_id).order_by(
+            KRAAssignment.display_order.asc().nullslast(),
+            KRAAssignment.created_at.asc()
+        ).all()
         logger.info(f"Found {len(assignments)} assignments for employee {employee_id}")
         
         # Convert to dictionary format
@@ -81,6 +84,7 @@ def get_employee_kra_assignments(employee_id):
                     'employee_id': assignment.employee_id,
                     'kra_id': assignment.kra_id,
                     'assigned_by': assignment.assigned_by,
+                    'display_order': assignment.display_order,
                     'created_at': assignment.created_at.isoformat() if assignment.created_at else None,
                     'updated_at': assignment.updated_at.isoformat() if assignment.updated_at else None,
                     'kra': kra_data,
@@ -98,6 +102,7 @@ def get_employee_kra_assignments(employee_id):
                     'employee_id': assignment.employee_id,
                     'kra_id': assignment.kra_id,
                     'assigned_by': assignment.assigned_by,
+                    'display_order': assignment.display_order,
                     'created_at': assignment.created_at.isoformat() if assignment.created_at else None,
                     'updated_at': assignment.updated_at.isoformat() if assignment.updated_at else None,
                     'kra': None,
@@ -344,6 +349,50 @@ def bulk_create_kra_assignments():
         logger.error(f"Error creating bulk KRA assignments: {e}")
         return jsonify({'success': False, 'error': 'Failed to create bulk KRA assignments'}), 500
 
+@kra_assignment_bp.route('/kra-assignments/bulk-order', methods=['PUT'])
+@jwt_required()
+@require_permission('kra-assign')
+def bulk_update_assignment_order():
+    """Update display order for multiple KRA assignments"""
+    try:
+        data = request.get_json()
+        
+        # Validate required fields
+        if 'orders' not in data or not isinstance(data['orders'], list):
+            return jsonify({'error': 'Missing or invalid "orders" field. Expected a list of {assignment_id, display_order}'}), 400
+        
+        employee_id = data.get('employee_id')
+        if not employee_id:
+            return jsonify({'error': 'Missing required field: employee_id'}), 400
+        
+        # Update each assignment's display_order
+        updated_count = 0
+        for order_item in data['orders']:
+            if 'assignment_id' not in order_item or 'display_order' not in order_item:
+                continue
+            
+            assignment_id = order_item['assignment_id']
+            display_order = order_item['display_order']
+            
+            assignment = KRAAssignment.query.get(assignment_id)
+            if assignment and assignment.employee_id == employee_id:
+                assignment.display_order = display_order
+                assignment.updated_at = datetime.utcnow()
+                updated_count += 1
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Updated display order for {updated_count} assignment(s)',
+            'updated_count': updated_count
+        }), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Error updating bulk assignment order: {e}")
+        return jsonify({'error': 'Failed to update assignment order'}), 500
+
 @kra_assignment_bp.route('/kra-assignments/<int:assignment_id>', methods=['PUT'])
 @jwt_required()
 @require_permission('kra-assign')
@@ -373,6 +422,9 @@ def update_kra_assignment(assignment_id):
             if not kra:
                 return jsonify({'error': 'KRA not found'}), 400
             assignment.kra_id = data['kra_id']
+        
+        if 'display_order' in data:
+            assignment.display_order = data['display_order']
         
         # Update metadata
         assignment.updated_at = datetime.utcnow()

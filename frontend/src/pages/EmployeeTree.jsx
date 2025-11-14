@@ -1346,7 +1346,7 @@ const EmployeeTree = () => {
 
           {/* Root Employee Selector */}
           {showRootSelector && (
-            <div className="mb-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
+            <div className="mb-4 p-4 bg-slate-50 rounded-lg border border-slate-200" style={{ height: 'fit-content' }}>
               <p className="text-sm font-medium text-slate-700 mb-3">Select an employee to view their hierarchy:</p>
               
               {/* Search Bar */}
@@ -1360,7 +1360,7 @@ const EmployeeTree = () => {
                 />
               </div>
               
-              <div className="max-h-48 overflow-y-auto" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+              <div className="max-h-70 overflow-y-auto" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
                 <style>{`
                   div::-webkit-scrollbar {
                     display: none;

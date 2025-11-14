@@ -790,10 +790,10 @@ const EmployeeProfile = () => {
       const remainder = rating - i
       const fillPercent = Math.max(0, Math.min(1, remainder)) * 100
       stars.push(
-        <span key={i} className="relative inline-block w-4 h-4 align-middle">
-          <span className="absolute inset-0 text-gray-300">★</span>
+        <span key={i} className="relative inline-block w-4 h-4 leading-none">
+          <span className="absolute inset-0 text-gray-300 leading-none">★</span>
           <span
-            className="absolute inset-0 overflow-hidden text-yellow-400"
+            className="absolute inset-0 overflow-hidden text-yellow-400 leading-none"
             style={{ width: `${fillPercent}%` }}
           >
             ★
@@ -801,7 +801,7 @@ const EmployeeProfile = () => {
         </span>
       )
     }
-    return <div className="flex items-center gap-1">{stars}</div>
+    return <div className="flex items-center gap-1 leading-none">{stars}</div>
   }
 
   // Format timestamp
