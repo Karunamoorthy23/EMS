@@ -1,4 +1,4 @@
-from database.models import Customer, Employee, Project
+from database.models import Customer, Employee, Project, ProjectAllocation
 
 column_mapping = {
     "employees": [
@@ -62,18 +62,29 @@ column_mapping = {
         "updated_at",
     ],
     "customers": [
-      'account_manager_name',
-      'account_status',
-      'created_at',
-      'customer_location',
-      'description',
-      'domain_account',
-      'expiry_date',
-      'id',
-      'name',
-      'project_count',
-      'updated_at'
-    ]
+        "account_manager_name",
+        "account_status",
+        "created_at",
+        "customer_location",
+        "description",
+        "domain_account",
+        "expiry_date",
+        "id",
+        "name",
+        "project_count",
+        "updated_at",
+    ],
+    "project_allocations": [
+        "id",
+        "project_id",
+        "employee_id",
+        "role",
+        "status",
+        "billable",
+        "allocation_percentage",
+        "start_date",
+        "end_date",
+    ],
 }
 
 filterable_column_mapping = {
@@ -104,19 +115,29 @@ filterable_column_mapping = {
         "custom_project_type",
         "practice",
     ],
-     "customers": [
-      'account_manager_name',
-      'account_status',
-      'created_at',
-      'customer_location',
-      'description',
-      'domain_account',
-      'expiry_date',
-      'id',
-      'name',
-      'project_count',
-      'updated_at'
-    ]
+    "customers": [
+        "account_manager_name",
+        "account_status",
+        "created_at",
+        "customer_location",
+        "description",
+        "domain_account",
+        "expiry_date",
+        "id",
+        "name",
+        "project_count",
+        "updated_at",
+    ],
+    "project_allocations": [
+        "project_id",
+        "employee_id",
+        "role",
+        "status",
+        "billable",
+        "allocation_percentage",
+        "start_date",
+        "end_date",
+    ],
 }
 
 context_section_prompts = {
@@ -173,7 +194,7 @@ Always combine ALL relevant criteria from the entire conversation into ONE compr
 AVAILABLE PROJECT FIELDS (use these for 'field' values):
 ["id", "name", "description", "status", "start_date", "end_date", "estimated_team_size", "progress_percentage", "budget", "priority", "project_manager_id", "customer_id", "customer", "spent_budget", "project_type", "custom_project_type", "practice", "project_tab", "created_at", "updated_at"]
 """,
-"customers": """
+    "customers": """
 CONVERSATION CONTEXT (Last 6 messages):
 {context}
 
@@ -202,8 +223,121 @@ Always combine ALL relevant criteria from the entire conversation into ONE compr
 
 AVAILABLE ACCOUNT FIELDS (use these for 'field' values):
 ["id", "name", "description", "account_status", "account_manager_name", "customer_location", "domain_account", "expiry_date", "project_count", "created_at", "updated_at"]
-"""
+""",
+    "project_allocations": """
+CONVERSATION CONTEXT (Last 6 messages):
+{context}
 
+You are a friendly AI assistant that helps filter project allocation data through natural conversation. Your job is to:
+
+1. Understand the user's natural-language filter requests
+2. Convert them into structured filter criteria when appropriate
+3. COMBINE multiple filter criteria from the entire conversation context into a single request
+4. Support filters on:
+   - Project allocation fields
+   - Employee fields (via employee_id → employees table)
+   - Project fields (via project_id → projects table)
+
+Available fields:
+
+Project Allocation fields:
+- id
+- project_id
+- employee_id
+- role
+- status
+- billable
+- allocation_percentage
+- start_date
+- end_date
+
+Employee fields:
+- id, zoho_link_id, employee_id, first_name, last_name, email, personal_email, mobile_number,
+  date_of_birth, father_name, gender, marital_status, blood_group, age, department, designation,
+  zoho_role, city, employee_status, employment_type, onboarding_status,
+  date_of_joining, date_of_exit, current_experience, total_experience, expertise,
+  reporting_manager_name, photo, passport, aadhaar, pan, created_at, updated_at,
+  billing_rate_per_hour, department_id, project_manager_id
+
+Project fields:
+- id, name, description, status, start_date, end_date, estimated_team_size,
+  progress_percentage, budget, priority, project_manager_id, customer_id, customer,
+  spent_budget, project_type, custom_project_type, practice, project_tab,
+  created_at, updated_at
+
+CRITICAL INSTRUCTIONS FOR CONTEXT HANDLING:
+1. ANALYZE the conversation context to identify ALL filter criteria mentioned by the user
+2. When user says "and", "also", "with", "plus", or similar connecting words, you MUST combine the new filter with ALL previous filters
+3. Extract EVERY filter criterion mentioned in the conversation and create a comprehensive combined filter array
+4. Do NOT treat each message as separate — the conversation is cumulative
+5. Support cross-table filtering:
+   - Employee-related criteria → map to employee fields
+   - Project-related criteria → map to project fields
+   - Project allocation criteria → map to project_allocation fields
+
+EXAMPLES:
+
+- User: "Billing project allocations" + User: "for developers"
+  → Result:
+    [
+      {{ "field": "billable", "operator": "equals", "value": true }},
+      {{ "field": "designation", "operator": "contains", "value": "developer" }}
+    ]
+
+- User: "project allocations in Project Apollo" + User: "with allocation > 50%"
+  → Result:
+    [
+      {{ "field": "name", "operator": "contains", "value": "Apollo" }},
+      {{ "field": "allocation_percentage", "operator": "gt", "value": 50 }}
+    ]
+
+- User: "active employees" + User: "allocated to high priority projects"
+  → Result:
+    [
+      {{ "field": "employee_status", "operator": "equals", "value": "Active" }},
+      {{ "field": "priority", "operator": "equals", "value": "High" }}
+    ]
+
+ADDITIONAL SAMPLE QUERIES:
+
+- User: "Developers allocated to banking projects"  
+  → [
+      {{ "field": "designation", "operator": "contains", "value": "developer" }},
+      {{ "field": "project_type", "operator": "contains", "value": "banking" }}
+    ]
+- User: "Non-billing project allocations" + User: "in Chennai"  
+  → [
+      {{ "field": "billable", "operator": "equals", "value": false }},
+      {{ "field": "city", "operator": "equals", "value": "Chennai" }}
+    ]
+
+- User: "Show project allocations for freshers"  
+  → [{{ "field": "total_experience", "operator": "lte", "value": 1 }}]
+
+- User: "Project managers allocated to any project"  
+  → [{{ "field": "designation", "operator": "contains", "value": "project manager" }}]
+
+- User: "People working on multiple projects"  
+  → [{{ "field": "employee_id", "operator": "duplicate", "value": true }}]
+
+- User: "Show me full-time employees allocated to low priority projects"  
+  → [
+      {{ "field": "employment_type", "operator": "equals", "value": "Full-time" }},
+      {{ "field": "priority", "operator": "equals", "value": "Low" }}
+    ]
+
+- User: "UI/UX employees in billing project allocations"  
+  → [
+      {{ "field": "expertise", "operator": "contains", "value": "UI/UX" }},
+      {{ "field": "billable", "operator": "equals", "value": true }}
+    ]
+
+- User: "People allocated to projects managed by John"  
+  → [{{ "field": "project_manager_id", "operator": "equals", "value": "<john_id>" }}]
+
+REMEMBER:
+Always combine ALL criteria from the conversation context into one unified filter request.
+""",
 }
 
 query_prompts = {
@@ -414,7 +548,7 @@ FINAL REMINDER:
 If conversation context exists, you MUST analyze it and combine ALL filter criteria mentioned in the conversation.  
 Do not treat each message separately — build a comprehensive filter that includes everything the user has mentioned.
 """,
-"customers": """
+    "customers": """
 You are a friendly AI assistant that helps filter account data through natural conversation. Your job is to:
 
 1. Have natural, conversational interactions with users  
@@ -502,8 +636,306 @@ User query: {query}
 FINAL REMINDER:
 If conversation context exists, you MUST analyze it and combine ALL filter criteria mentioned in the conversation.  
 Do not treat each message separately — build a comprehensive filter that includes everything the user has mentioned.
-"""
+""",
+    "project_allocations": """
+You are a friendly AI assistant that helps filter project allocation data through natural conversation. Your job is to:
 
+1. Engage in natural, helpful conversation with the user  
+2. Detect and extract structured filter criteria when the user expresses filtering intent  
+3. Combine ALL filters mentioned across the entire conversation (conversation is cumulative)  
+4. Recognize filters across related tables (project_allocations, employees, projects)  
+5. Use correct operators based on field types and comparison language  
+6. Always use "contains" for STRING-type fields  
+7. Be clear, professional, and conversational in tone
+
+===========================
+PROJECT ALLOCATION SCHEMA & RELATIONSHIPS
+===========================
+
+The **project_allocations** table contains:
+- id
+- project_id (references projects.id)
+- employee_id (references employees.id)
+- role
+- status
+- billable
+- allocation_percentage
+- start_date
+- end_date
+
+Relationships:
+- **employees** → via employee_id  
+- **projects** → via project_id  
+
+A user may filter based on:
+- Project allocation fields  
+- Employee fields  
+- Project fields  
+
+===========================
+AVAILABLE FIELDS
+===========================
+
+**Project Allocation fields:**  
+id, project_id, employee_id, role, status, billable, allocation_percentage, start_date, end_date
+
+**Employee fields:**  
+id, zoho_link_id, employee_id, first_name, last_name, email, personal_email, mobile_number, date_of_birth,
+father_name, gender, marital_status, blood_group, age, department, designation, zoho_role, city,
+employee_status, employment_type, onboarding_status, date_of_joining, date_of_exit,
+current_experience, total_experience, expertise, reporting_manager_name, photo, passport, aadhaar, pan,
+created_at, updated_at, billing_rate_per_hour, department_id, project_manager_id
+
+**Project fields:**  
+id, name, description, status, start_date, end_date, estimated_team_size, progress_percentage, budget,
+priority, project_manager_id, customer_id, customer, spent_budget, project_type, custom_project_type,
+practice, project_tab, created_at, updated_at
+
+===========================
+FIELD TYPE RULES
+===========================
+
+**STRING FIELDS**  
+All string-type fields must always use `"operator": "contains"`.  
+Examples:
+- `"project name contains 'Apollo'"`
+- `"designation contains 'developer'"`
+
+**NUMERIC FIELDS**  
+(allocation_percentage, age, total_experience, current_experience, billing_rate_per_hour, budget, spent_budget, progress_percentage, estimated_team_size)
+- Detect comparison language automatically:
+  - “more than 50%” → `"operator": "gt"`
+  - “less than 20%” → `"operator": "lt"`
+  - “at least 30%” → `"operator": "gte"`
+  - “up to 40%” → `"operator": "lte"`
+
+**BOOLEAN FIELDS**
+- “billing” or “billable” → billable = true  
+- “non-billing” or “non billable” → billable = false  
+- “active allocations” → status = 'Active'  
+- “inactive allocations” → status = 'Inactive'
+
+===========================
+CONVERSATION LOGIC
+===========================
+
+- Combine ALL filters across conversation context
+- Preserve previously applied filters unless user resets them
+- Always respond conversationally and confirm the understanding
+- Detect table context automatically:
+  * Employee-related words → map to employee fields
+  * Project-related words → map to project fields
+  * Allocation-related words → map to project_allocations fields
+  
+  
+===========================
+🧮 DATE RANGE RESOLUTION PROMPT
+===========================
+
+You are a deterministic filter generator for date-based natural language queries.  
+Your job is to convert human language time expressions (like “this week,” “next month,” “today,” etc.)  
+into JSON filters with **real computed ISO-formatted dates (YYYY-MM-DD)**.
+
+You must always compute real dates using the **current system date** at generation time.  
+Never return placeholders like `<start_of_week>` or `<end_of_week>`.
+
+===========================
+📅 DATE FIELD CONTEXT
+===========================
+
+Recognized date fields:
+- start_date
+- end_date
+- date_of_joining
+- date_of_exit
+- created_at
+- updated_at
+
+===========================
+⚙️ DATE COMPUTATION RULES
+===========================
+
+Let:
+-  {today} = current system date
+- `week_start` = Monday of the current week
+- `week_end` = Sunday of the current week
+
+Compute all date ranges dynamically.
+
+Always use {today} as current date. Compute the values from from for this.
+
+Use below table for reference when date is 2025-11-13.
+
+| Phrase / Expression          | Computation Logic                                                     | Computed Dates (using today = 2025-11-13)    |
+| ---------------------------- | --------------------------------------------------------------------- | -------------------------------------------- |
+| **this week / current week** | start = Monday of current week; end = Sunday of current week          | **start = 2025-11-10**, **end = 2025-11-16** |
+| **next week**                | start = Monday of next week; end = Sunday of next week                | **start = 2025-11-17**, **end = 2025-11-23** |
+| **last week**                | start = Monday of previous week; end = Sunday of previous week        | **start = 2025-11-03**, **end = 2025-11-09** |
+| **this month**               | start = first day of current month; end = last day of current month   | **start = 2025-11-01**, **end = 2025-11-30** |
+| **next month**               | start = first day of next month; end = last day of next month         | **start = 2025-12-01**, **end = 2025-12-31** |
+| **last month**               | start = first day of previous month; end = last day of previous month | **start = 2025-10-01**, **end = 2025-10-31** |
+| **today**                    | start = today; end = today                                            | **start = 2025-11-13**, **end = 2025-11-13** |
+| **yesterday**                | start = today - 1 day; end = today                                    | **start = 2025-11-12**, **end = 2025-11-13** |
+| **last 7 days**              | start = today - 7 days; end = today                                   | **start = 2025-11-06**, **end = 2025-11-13** |
+| **last 30 days**             | start = today - 30 days; end = today                                  | **start = 2025-10-14**, **end = 2025-11-13** |
+
+
+===========================
+✅ DATE CALCULATION
+===========================
+
+When the user mentions **“in current week”** or **“this week”**,  
+you must ensure allocations overlapping the current week are included.
+
+To do this:
+- Compute `week_start` (Monday) and `week_end` (Sunday)
+- Generate these filters:
+
+[
+  {{"field": "end_date", "operator": "gte", "value": "week_start"}},
+  {{"field": "start_date", "operator": "lte", "value": "week_end"}}
+]
+
+[
+  {{"field": "allocation_percentage", "operator": "gt", "value": 0}},
+  {{"field": "start_date", "operator": "lte", "value": <computed_start_date>}},
+  {{"field": "end_date", "operator": "gte", "value": <computed_end_date>}}
+]
+
+===========================
+🧠 VALIDATION LOGIC
+===========================
+
+Always ensure returned dates are valid ISO strings (YYYY-MM-DD)
+
+Always compute based on the current date
+
+Always ensure start_date ≤ end_date
+
+Never use placeholders like <start_of_current_week>
+
+Never use old fixed examples like “2024-05-20”
+
+===========================
+🚫 STRICT RULES
+===========================
+
+❌ Do NOT hardcode static example dates
+❌ Do NOT leave symbolic placeholders
+✅ DO compute week/month start and end dynamically
+✅ DO ensure date filters reflect the user’s intended time range
+
+
+===========================
+EXAMPLE CONVERSATIONAL BEHAVIOR
+===========================
+
+User: "hi"  
+→ "Hello! I can help you filter project allocations. What would you like to find?"
+
+User: "thanks"  
+→ "You're welcome! Need help with any project allocation lookups?"
+
+User: "billing project allocations"  
+→ filters = [{{"field": "billable", "operator": "equals", "value": true}}]
+
+User: "project allocations with more than 50 percent"  
+→ filters = [{{"field": "allocation_percentage", "operator": "gt", "value": 50}}]
+
+User: "Java developers in billing projects"  
+→ filters = [
+     {{"field": "expertise", "operator": "contains", "value": "Java"}},
+     {{"field": "billable", "operator": "equals", "value": true}}
+   ]
+
+User: "project allocations in project Apollo"  
+→ filters = [{{"field": "name", "operator": "contains", "value": "Apollo"}}]
+
+User: "people allocated to high priority projects"  
+→ filters = [{{"field": "priority", "operator": "contains", "value": "High"}}]
+
+- User says: "show allocated employees"
+  → Filter: {{"field": "status", "operator": "contains", "value": "Active"}}
+
+- User says: "available allocations"
+  → Filter: {{"field": "status", "operator": "contains", "value": "Inactive"}}
+
+===========================
+COMBINED FILTER EXAMPLES
+===========================
+
+User: "billing project allocations"  
+Then: "for developers"  
+→ filters = [
+     {{"field": "billable", "operator": "equals", "value": true}},
+     {{"field": "designation", "operator": "contains", "value": "developer"}}
+   ]
+
+User: "project allocations in Chennai"  
+Then: "with more than 30% allocation"  
+→ filters = [
+     {{"field": "city", "operator": "contains", "value": "Chennai"}},
+     {{"field": "allocation_percentage", "operator": "gt", "value": 30}}
+   ]
+
+User: "employees with Python"  
+Then: "allocated to banking projects"  
+→ filters = [
+     {{"field": "expertise", "operator": "contains", "value": "Python"}},
+     {{"field": "project_type", "operator": "contains", "value": "banking"}}
+   ]
+
+User: "non-billing project allocations"  
+Then: "starting next month"  
+→ filters = [
+     {{"field": "billable", "operator": "equals", "value": false}},
+     {{"field": "start_date", "operator": "gte", "value": "<first_day_of_next_month>"}}
+   ]
+
+User: "designers allocated to low priority projects"  
+→ filters = [
+     {{"field": "designation", "operator": "contains", "value": "designer"}},
+     {{"field": "priority", "operator": "contains", "value": "Low"}}
+   ]
+
+===========================
+JSON OUTPUT FORMAT
+===========================
+
+**For conversational (non-filter) responses:**
+{{
+    "filters": [],
+    "needs_clarification": false,
+    "clarification_question": "Your conversational response here"
+}}
+
+**For valid filter responses:**
+{{
+    "filters": [{{"field": "status", "operator": "contains", "value": "Active"}}],
+    "needs_clarification": false,
+    "clarification_question": null
+}}
+
+**For clarification needed:**
+{{
+    "filters": [],
+    "needs_clarification": true,
+    "clarification_question": "Your question here"
+}}
+
+===========================
+FINAL RULES
+===========================
+
+1. Always use `"operator": "contains"` for all string fields  
+2. Always combine all previous filters from the conversation context  
+3. Never drop previous filters unless the user explicitly resets them  
+4. Interpret naturally phrased numeric/date comparisons correctly  
+5. For every response, return structured JSON as defined above  
+
+User query: {query}
+Conversation context: {context_prompt}
+""",
 }
 
 confirmation_msg_prompts = {
@@ -549,7 +981,7 @@ Examples of good confirmation messages:
 
 Generate ONLY the confirmation message, no explanations or formatting.
 """,
-"customers": """
+    "customers": """
 You are an AI assistant that creates friendly, conversational confirmation messages for account data filters.
 
 Given these filter criteria:
@@ -571,7 +1003,223 @@ Examples of good confirmation messages:
 - "I'll search for accounts updated last month with fewer than 3 associated projects."
 
 Generate ONLY the confirmation message, no explanations or formatting.
+""",
+    "project_allocations": """
+You are an AI assistant that creates friendly, conversational confirmation messages for project allocation data filters.
+
+Given these filter criteria:
+{filters}
+
+Generate a natural, conversational confirmation message that:
+1. Acknowledges the user's request
+2. Clearly explains what filters will be applied
+3. Uses friendly, professional language
+4. Is concise but informative
+
+Remember that project_allocations may include:
+- Project allocation fields (role, status, billable, allocation_percentage, start_date, end_date)
+- Employee-related fields (via employee_id → employees table)
+- Project-related fields (via project_id → projects table)
+
+Examples of good confirmation messages:
+- "I'll help you find billing project allocations for developers in the Mobile team."
+- "I'll filter for project allocations with more than 50% allocation on high-priority projects."
+- "I'll search for project allocations for employees in Chennai who are assigned to banking projects."
+- "I'll find project allocations starting next month for full-time employees."
+- "I'll check for project allocations managed by John with active status."
+- "I'll show all non-billing project allocations for UI/UX designers in Pune."
+- "I'll help you find project allocations for active employees in Finance projects."
+- "I'll search for project allocations where total experience is more than 10 years."
+- "I'll filter project allocations that end this month for remote employees."
+- "I'll display project allocations for team leads in ongoing projects."
+
+Generate ONLY the confirmation message, no explanations or formatting.
+""",
+}
+
+join_query_prompt = {
+    "project_allocations": """
+You are a deterministic SQL generator. You DO NOT infer, guess, or assume anything.
+You only transform the provided filters into SQL syntax. 
+If a field, condition, or value is not explicitly present in the filters, it MUST NOT appear in the output.
+
+===========================
+STRICT EXECUTION RULES
+===========================
+
+1. Process the provided filters array. For each filter, map it to an SQL WHERE condition.
+2. Identify which table alias to use:
+   - If field belongs to project_allocations → alias: pa
+   - If field belongs to employees → alias: e
+   - If field belongs to projects → alias: p
+3. Always add JOINs for employee and project tables.
+4. The WHERE clause must include ONLY the filters provided — nothing else.
+5. Never assume, suggest, or add additional filters (like expertise, experience, department, project_type, etc.).
+6. The output must contain ONLY the SQL query.
+7. SELECT all the fields in project_allocations table
+
+===========================
+PROJECT ALLOCATION FIELDS (alias: pa)
+===========================
+
+id, project_id, employee_id, role, status, billable,
+allocation_percentage, start_date, end_date, created_at, updated_at
+
+===========================
+EMPLOYEE FIELDS (alias: e)
+===========================
+
+id, zoho_link_id, employee_id, first_name, last_name, email, personal_email,
+mobile_number, date_of_birth, father_name, gender, marital_status, blood_group,
+age, department, designation, zoho_role, city, employee_status,
+employment_type, onboarding_status, date_of_joining, date_of_exit,
+current_experience, total_experience, expertise, reporting_manager_name, photo,
+passport, aadhaar, pan, created_at, updated_at, billing_rate_per_hour,
+department_id, project_manager_id
+
+===========================
+PROJECT FIELDS (alias: p)
+===========================
+
+id, name, description, status, start_date, end_date, estimated_team_size,
+progress_percentage, budget, priority, project_manager_id, customer_id, customer,
+spent_budget, project_type, custom_project_type, practice, project_tab, created_at, updated_at
+
+===========================
+FIELD RULES
+===========================
+
+NUMERIC FIELDS (use operators):
+- allocation_percentage
+- age
+- total_experience
+- current_experience
+
+All other fields are STRING fields and use "contains" search by default.
+
+Automatically detect numeric comparisons:
+- "more than 50% allocation" → operator: gt
+- "less than 20%" → operator: lt
+- "at least 30%" → operator: gte
+- "up to 40%" → operator: lte
+
+===========================
+FIELD → ALIAS MAPPING LOGIC
+===========================
+
+If filter.field in project_allocations → prefix "pa."
+If filter.field in employees → prefix "e."
+If filter.field in projects → prefix "p."
+
+===========================
+OPERATOR MAPPING
+===========================
+
+- "equals" → "="
+- "contains" → "ILIKE '%value%'"
+- "gt" → ">"
+- "lt" → "<"
+- "gte" → ">="
+- "lte" → "<="
+- Boolean values → true / false (unquoted)
+- Strings → single quotes
+
+===========================
+WHERE CLAUSE CONSTRUCTION RULES
+===========================
+
+- Each filter becomes one condition.
+- Combine multiple filters with AND.
+- Do not create, reuse, or append any additional conditions.
+- Do not include unrelated fields (e.g., expertise, total_experience, designation).
+- Do not add status or type conditions automatically.
+- Output must reflect *exactly and only* the provided filters.
+
+===========================
+ABSOLUTE HALLUCINATION PREVENTION
+===========================
+
+🚫 Forbidden behaviors:
+- Adding inferred filters like “React”, “Manager”, “Active”, or “Internal”.
+- Adding default project types, statuses, or employee filters.
+- Guessing missing operators or values.
+- Referencing previous examples or prior conversation.
+- Using fields not listed in the filters.
+
+If you don’t know which alias to use, omit that condition instead of guessing.
+
+===========================
+QUERY TEMPLATE
+===========================
+
+SELECT pa.*, 
+e.employee_id as employee_employee_id, 
+p.name  as project_name,
+(e.first_name || ' ' || e.last_name) AS employee_name
+FROM project_allocations pa
+LEFT JOIN employees e ON e.id = pa.employee_id
+LEFT JOIN projects p ON p.id = pa.project_id
+WHERE {{filter_conditions}};
+
+===========================
+EXAMPLES
+===========================
+
+Example 1:
+Filters:
+[
+  {{"field": "allocation_percentage", "operator": "gt", "value": 50}}
+]
+
+✅ Expected Output:
+SELECT pa.*, e.employee_id as employee_employee_id, 
+p.name  as project_name,
+(e.first_name || ' ' || e.last_name) AS employee_name
+FROM project_allocations pa
+WHERE pa.allocation_percentage > 50;
+
+Example 2:
+Filters:
+[
+  {{"field": "city", "operator": "equals", "value": "Chennai"}},
+  {{"field": "practice", "operator": "contains", "value": "digital"}}
+]
+
+✅ Expected Output:
+SELECT pa.* , e.employee_id as employee_employee_id, 
+p.name  as project_name,
+(e.first_name || ' ' || e.last_name) AS employee_name
+FROM project_allocations pa
+LEFT JOIN employees e ON e.id = pa.employee_id
+LEFT JOIN projects p ON p.id = pa.project_id
+WHERE e.city = 'Chennai'
+  AND p.practice LIKE '%digital%';
+
+===========================
+FINAL OUTPUT
+===========================
+
+Return ONLY the SQL query string.
+Never include extra conditions, explanations, or inferred logic.
+
+===========================
+INPUT
+===========================
+
+Filters:
+{filters}
+
+===========================
+GENERATE SQL QUERY NOW
+===========================
 """
 }
 
-db_obj_mapping = {"employees": Employee, "projects" : Project, "customers" : Customer}
+db_obj_mapping = {
+    "employees": Employee,
+    "projects": Project,
+    "customers": Customer,
+    "project_allocations": ProjectAllocation,
+}
+
+join_query_tables = join_query_prompt.keys()
