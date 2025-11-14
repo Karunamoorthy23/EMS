@@ -860,7 +860,7 @@ const OverallKRAAllocationsTab = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-2">
       {/* Error Display */}
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
@@ -885,9 +885,60 @@ const OverallKRAAllocationsTab = () => {
 
       {/* Filters and Actions */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200">
-        <div className="p-4 border-b border-slate-200">
+        <div className="p-2 border-b border-slate-200">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900">Overall KRA Allocations</h2>
+            <div className="flex items-center gap-3 flex-1">
+              <h2 className="text-base font-semibold text-slate-900">Overall KRA Allocations</h2>
+              
+              {/* Search Input */}
+              <div className="relative flex-1 min-w-[200px] max-w-md">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <svg className="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                  </svg>
+                </div>
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Search Employee..."
+                  className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
+                />
+                {searchTerm && (
+                  <button
+                    onClick={() => setSearchTerm('')}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                  </button>
+                )}
+              </div>
+
+              {/* Generate Button */}
+              {hasPermission('kra-edit') && (
+                <button
+                  onClick={handleGenerateAllocations}
+                  disabled={generating || selectedYears.length === 0}
+                  className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    generating || selectedYears.length === 0
+                      ? 'bg-green-600 cursor-not-allowed text-white'
+                      : 'bg-green-800 text-white hover:bg-green-900'
+                  }`}
+                >
+                  {generating ? (
+                    <div className="flex items-center gap-2">
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                      Generating...
+                    </div>
+                  ) : (
+                    'Generate Allocations'
+                  )}
+                </button>
+              )}
+            </div>
+            
             <div className="flex items-center gap-2">
               {/* Simple Year Navigation Filter */}
               <div className={`inline-flex items-center gap-1 px-2 py-1.5 border rounded-lg transition-all duration-200 ${
@@ -1036,74 +1087,24 @@ const OverallKRAAllocationsTab = () => {
           </div>
         )}
 
-        <div className="p-4">
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Search Input */}
-            <div className="relative flex-1 min-w-[200px]">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <svg className="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                </svg>
-              </div>
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search Employee..."
-                className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
-              />
-              {searchTerm && (
-                <button
-                  onClick={() => setSearchTerm('')}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
-                  </svg>
-                </button>
+        {/* Active Filters Display */}
+        {(selectedYears.length > 0 || selectedQuarters.length > 0) && (
+          <div className="px-4 py-3 border-b border-slate-200">
+            <div className="flex items-center gap-2 text-sm text-slate-600">
+              <span className="font-medium">Active Filters:</span>
+              {selectedYears.length > 0 && (
+                <span className="px-2 py-1 bg-green-100 text-green-800 rounded-md">
+                  {getYearsDisplayText()}
+                </span>
+              )}
+              {selectedQuarters.length > 0 && (
+                <span className="px-2 py-1 bg-purple-100 text-purple-800 rounded-md">
+                  {getQuartersDisplayText()}
+                </span>
               )}
             </div>
-
-            {/* Active Filters Display */}
-            {(selectedYears.length > 0 || selectedQuarters.length > 0) && (
-              <div className="flex items-center gap-2 text-sm text-slate-600">
-                <span className="font-medium">Active Filters:</span>
-                {selectedYears.length > 0 && (
-                  <span className="px-2 py-1 bg-green-100 text-green-800 rounded-md">
-                    {getYearsDisplayText()}
-                  </span>
-                )}
-                {selectedQuarters.length > 0 && (
-                  <span className="px-2 py-1 bg-purple-100 text-purple-800 rounded-md">
-                    {getQuartersDisplayText()}
-                  </span>
-                )}
-              </div>
-            )}
-
-            {/* Generate Button */}
-            {hasPermission('kra-edit') && (
-              <button
-                onClick={handleGenerateAllocations}
-                disabled={generating || selectedYears.length === 0}
-                className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
-                  generating || selectedYears.length === 0
-                    ? 'bg-green-600 cursor-not-allowed text-white'
-                    : 'bg-green-800 text-white hover:bg-green-900'
-                }`}
-              >
-                {generating ? (
-                  <div className="flex items-center gap-2">
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                    Generating...
-                  </div>
-                ) : (
-                  'Generate Allocations'
-                )}
-              </button>
-            )}
           </div>
-        </div>
+        )}
       </div>
 
       {/* Allocations List */}

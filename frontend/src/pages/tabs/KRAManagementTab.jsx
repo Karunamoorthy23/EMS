@@ -176,7 +176,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200">
       {/* Search and Filters Bar */}
-      <div className="p-6 border-b border-slate-200">
+      <div className="p-2 border-b border-slate-200">
         <div className="flex items-center justify-between">
           {/* Search Bar */}
           <div className="relative">

@@ -526,7 +526,7 @@ const KRAAssignmentTab = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-2">
       {/* Error Display */}
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
@@ -551,7 +551,7 @@ const KRAAssignmentTab = () => {
       )}
 
       {/* Search and Filters Bar */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-2">
         <div className="flex items-center justify-between">
           {/* Search Bar */}
           <div className="relative">
