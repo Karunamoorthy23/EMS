@@ -522,7 +522,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                             <div className="flex items-center gap-2 mb-3">
                               <div className="w-2 h-2 bg-green-500 rounded-full"></div>
                               <h4 className="font-semibold text-slate-900 text-sm">
-                                Expectations / KPIs / Goals
+                                Expectations / Outcomes
                               </h4>
                             </div>
                             {kra.expectations && kra.expectations.length > 0 ? (

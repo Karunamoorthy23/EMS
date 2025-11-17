@@ -126,14 +126,28 @@ const SearchableDropdown = ({
               </svg>
             </button>
           )}
-          <svg 
-            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''} pointer-events-none`} 
-            fill="none" 
-            stroke="currentColor" 
-            viewBox="0 0 24 24"
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              setIsOpen(!isOpen)
+              if (!isOpen && inputRef.current) {
+                inputRef.current.focus()
+              }
+            }}
+            className="p-1 text-slate-400 hover:text-slate-600 transition-colors"
+            title={isOpen ? "Close dropdown" : "Open dropdown"}
+            disabled={disabled}
           >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
-          </svg>
+            <svg 
+              className={`w-4 h-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
+              fill="none" 
+              stroke="currentColor" 
+              viewBox="0 0 24 24"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+            </svg>
+          </button>
         </div>
       </div>
 

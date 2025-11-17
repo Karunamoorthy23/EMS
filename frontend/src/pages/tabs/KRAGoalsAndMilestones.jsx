@@ -1487,7 +1487,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                 <button
                   type="button"
                   onClick={() => setShowEmployeeDropdown(!showEmployeeDropdown)}
-                  className="absolute inset-y-0 right-0 flex items-center px-2 text-slate-400 hover:text-slate-600 focus:outline-none"
+                  className="absolute inset-y-0 right-0 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none"
+                  style={{ paddingRight: '4px' }}
                 >
                   <svg className={`w-4 h-4 transition-transform duration-200 ${showEmployeeDropdown ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>

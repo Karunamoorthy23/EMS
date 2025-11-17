@@ -1285,7 +1285,7 @@ const EmployeeProfile = () => {
                           certificate.status === 'In-Progress' ? 'bg-yellow-100 text-yellow-800' :
                           'bg-gray-100 text-gray-800'
                         }`}>
-                          {certificate.status || 'Not Started'}
+                          {certificate.status === 'In-Progress' ? 'In Progress' : (certificate.status || 'Not Started')}
                         </span>
                       </div>
                     ))}

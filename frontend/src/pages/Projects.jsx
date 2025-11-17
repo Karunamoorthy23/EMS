@@ -1745,11 +1745,11 @@ const Projects = () => {
                   <input
                     type="text"
                     placeholder={
-                      currentView === 'projects' ? "Search projects, clients, owners..." :
-                      currentView === 'forecast' ? "Search employees, projects..." :
+                      currentView === 'projects' ? "Search projects..." :
+                      currentView === 'forecast' ? "Search employees..." :
                       currentView === 'matrix' ? "Search resources..." :
-                      currentView === 'utilization' ? "Search employees, departments..." :
-                      currentView === 'customer-projects' ? "Search customers, projects..." :
+                      currentView === 'utilization' ? "Search employees..." :
+                      currentView === 'customer-projects' ? "Search customers..." :
                       "Search allocations..."
                     }
                     value={searchTerm}

@@ -4685,7 +4685,7 @@ const Skills = () => {
                   <MultiSelect
                     label="Certificate Status"
                     options={[
-                      { value: 'In-Progress', label: 'In-Progress' },
+                      { value: 'In-Progress', label: 'In Progress' },
                       { value: 'Completed', label: 'Completed' }
                     ]}
                     selectedValues={certificateMatrixCertificateStatusFilter}
@@ -4986,7 +4986,7 @@ const Skills = () => {
                                 'bg-gray-100 text-gray-800'
                               }`}>
                                 {certificateStatus.status === 'Completed' ? 'Completed' :
-                                 certificateStatus.status === 'In-Progress' ? 'In-Progress' : '-'}
+                                 certificateStatus.status === 'In-Progress' ? 'In Progress' : '-'}
                               </div>
                               {certificateStatus.status === 'In-Progress' && certificateStatus.start_date && certificateStatus.expiry_date && (
                                 <div 
@@ -5608,7 +5608,7 @@ const Skills = () => {
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                     required
                   >
-                    <option value="In-Progress">In-Progress</option>
+                    <option value="In-Progress">In Progress</option>
                     <option value="Completed">Completed</option>
                   </select>
                 </div>
@@ -6464,7 +6464,7 @@ const Skills = () => {
                     }`}
                     required
                   >
-                    <option value="In-Progress">In-Progress</option>
+                    <option value="In-Progress">In Progress</option>
                     <option value="Completed">Completed</option>
                   </select>
                   {multiAllocCertificateErrors.status && (

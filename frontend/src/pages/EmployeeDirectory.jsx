@@ -822,6 +822,13 @@ const EmployeeDirectory = ({
     }
   }
 
+  // Handle chatbot close - clear AI filter state
+  const onChatbotClose = () => {
+    setShowAIFilter(false)
+    setAiFilteredEmployees(null)
+    setAiFilterLoading(false)
+  }
+
   console.log("filteredAndSortedEmployees", filteredAndSortedEmployees)
 
   const removeFilter = (filterKey) => {
@@ -2126,7 +2133,7 @@ const EmployeeDirectory = ({
       {/* AI Filter Chatbot */}
       {showAIFilter ? (
         <AIFilterChatbot
-          onClose={() => setShowAIFilter(false)}
+          onClose={onChatbotClose}
           onApplyFilters={handleAIFilterApply}
           tableName="employees"
           defaultMessage={ "Hello! How can I help you filter the employee list today?"}
