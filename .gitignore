@@ -152,7 +152,7 @@ Release Guide
 backend/config/flask.env
 
 tests/
-Release-Guide/
+Release_Guides/
 backend/uploads
 backend/database/add_performance_indexes.sql
 backend/setup_gcs.py

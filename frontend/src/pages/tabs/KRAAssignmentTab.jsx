@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react'
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useKRAAssignments } from '../../hooks/useKRAAssignments.js'
 import { useKRAs } from '../../hooks/useKRAs.js'
 import { useEmployees } from '../../context/EmployeeContext.jsx'
 import { getCookie } from '../../utils/helpers.js'
-import { TOKEN } from '../../utils/constants.js'
+import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
 import MultiSelect from '../../components/MultiSelect.jsx'
 
 const KRAAssignmentTab = () => {
@@ -52,31 +52,114 @@ const KRAAssignmentTab = () => {
   const [showAllEmployees, setShowAllEmployees] = useState(false)
   const employeeDropdownRef = useRef(null)
   const [expandedKRAs, setExpandedKRAs] = useState(new Set())
+  const [hierarchyEmployeeIds, setHierarchyEmployeeIds] = useState(new Set()) // Employee IDs in current user's hierarchy
+  const [hierarchyLoading, setHierarchyLoading] = useState(false)
 
   // Dynamic filter options
   const departments = [...new Set(employees.map(emp => emp.department).filter(Boolean))].sort()
   const roles = [...new Set(employees.map(emp => emp.designation || emp.zoho_role).filter(Boolean))].sort()
 
-  // Filter employees based on filters
+  // Get current user's employee ID from email
+  const getCurrentUserEmployeeId = useMemo(() => {
+    if (!user?.email) return null
+    const employee = employees.find(emp => emp.email === user.email)
+    return employee?.id || null
+  }, [user?.email, employees])
+
+  // Extract all employee IDs from hierarchy tree recursively
+  const extractEmployeeIdsFromTree = (node) => {
+    if (!node) return []
+    const ids = [node.id]
+    if (node.children && node.children.length > 0) {
+      node.children.forEach(child => {
+        ids.push(...extractEmployeeIdsFromTree(child))
+      })
+    }
+    return ids
+  }
+
+  // Fetch current user's hierarchy to get all employees under them
+  const fetchUserHierarchy = useCallback(async (employeeId) => {
+    if (!employeeId) return
+    
+    setHierarchyLoading(true)
+    try {
+      const token = getCookie(TOKEN)
+      const baseUrl = getApiBaseUrl()
+      
+      const response = await fetch(`${baseUrl}/api/employee-tree/employee/${employeeId}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        console.log('data from KRA assignment', data)
+        if (data.success && data.tree) {
+          // Extract all employee IDs from the tree (including the root employee)
+          const employeeIds = extractEmployeeIdsFromTree(data.tree)
+          setHierarchyEmployeeIds(new Set(employeeIds))
+        }
+      } else {
+        console.warn('Failed to fetch user hierarchy, will show all employees if permission allows')
+        // If hierarchy fetch fails, set empty set (will rely on permission check)
+        setHierarchyEmployeeIds(new Set())
+      }
+    } catch (err) {
+      console.error('Error fetching user hierarchy:', err)
+      // If hierarchy fetch fails, set empty set (will rely on permission check)
+      setHierarchyEmployeeIds(new Set())
+    } finally {
+      setHierarchyLoading(false)
+    }
+  }, [])
+
+  // Filter employees based on filters and hierarchy permission
   const filteredEmployees = useMemo(() => {
-    return employees.filter(emp => {
+    let filtered = employees
+    
+    // Filter by hierarchy permission first (before other filters)
+    // If user has 'view-all-kra-list' permission, show all employees
+    // Otherwise, show only employees in their hierarchy
+    if (!hasPermission('view-all-kra-list')) {
+      // Filter to show only employees in current user's hierarchy
+      if (hierarchyEmployeeIds.size > 0) {
+        filtered = filtered.filter(emp => {
+          return hierarchyEmployeeIds.has(emp.id)
+        })
+      } else {
+        // If hierarchy is not loaded yet and user doesn't have view-all permission,
+        // show empty list (will show loading state)
+        filtered = []
+      }
+    }
+    
+    // Apply department and role filters
+    return filtered.filter(emp => {
       const matchesDepartment = filters.department.length === 0 || filters.department.includes(emp.department)
       const matchesRole = filters.role.length === 0 || 
         filters.role.includes(emp.designation) || 
         filters.role.includes(emp.zoho_role)
       return matchesDepartment && matchesRole
     })
-  }, [employees, filters])
+  }, [employees, filters, hasPermission, hierarchyEmployeeIds])
 
   // Filter employees for search dropdown
   const searchableEmployees = useMemo(() => {
+    const hasViewAllPermission = hasPermission('view-all-kra-list')
+    
     if (!employeeSearchTerm.trim()) {
-      // Show first 20 employees when no search term, or all if showAllEmployees is true
+      // Show all employees if user has permission, otherwise show first 20 or all if showAllEmployees is true
+      if (hasViewAllPermission) {
+        return filteredEmployees
+      }
       return showAllEmployees ? filteredEmployees : filteredEmployees.slice(0, 20)
     }
     
-    // When searching, filter through all employees and show up to 20 results
-    return filteredEmployees.filter(emp => {
+    // When searching, filter through all employees
+    const filtered = filteredEmployees.filter(emp => {
       const fullName = `${emp.first_name} ${emp.last_name}`.toLowerCase()
       const email = emp.email?.toLowerCase() || ''
       const department = emp.department?.toLowerCase() || ''
@@ -87,8 +170,11 @@ const KRAAssignmentTab = () => {
              email.includes(searchLower) || 
              department.includes(searchLower) || 
              designation.includes(searchLower)
-    }).slice(0, 20) // Show up to 20 results
-  }, [filteredEmployees, employeeSearchTerm, showAllEmployees])
+    })
+    
+    // Show all results if user has permission, otherwise limit to 20
+    return hasViewAllPermission ? filtered : filtered.slice(0, 20)
+  }, [filteredEmployees, employeeSearchTerm, showAllEmployees, hasPermission])
 
   // Filter available KRAs based on search, assignment status, and other filters
   const filteredAvailableKRAs = useMemo(() => {
@@ -135,6 +221,20 @@ const KRAAssignmentTab = () => {
       setAvailableKRAs(kras)
     }
   }, [kras]) // Depend on kras from useKRAs hook
+
+  // Fetch user hierarchy when component mounts or when employee ID changes
+  useEffect(() => {
+    const employeeId = getCurrentUserEmployeeId
+    const canViewAll = hasPermission('view-all-kra-list')
+    
+    // Fetch hierarchy if employee ID is available and user doesn't have view-all permission
+    if (employeeId && !canViewAll) {
+      fetchUserHierarchy(employeeId)
+    } else {
+      // If user has view-all permission, clear hierarchy filter (show all)
+      setHierarchyEmployeeIds(new Set())
+    }
+  }, [getCurrentUserEmployeeId, fetchUserHierarchy, hasPermission, user?.email])
 
   // Handle click outside to close employee dropdown
   useEffect(() => {
@@ -868,9 +968,16 @@ const KRAAssignmentTab = () => {
                               {/* Dropdown */}
                               {showEmployeeDropdown && (
                                 <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-md shadow-lg max-h-60 overflow-auto">
-                                  {searchableEmployees.length === 0 ? (
+                                  {hierarchyLoading ? (
+                                    <div className="px-3 py-4 text-sm text-slate-500 flex items-center gap-2">
+                                      <div className="w-4 h-4 border-2 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
+                                      Loading employees...
+                                    </div>
+                                  ) : searchableEmployees.length === 0 ? (
                                     <div className="px-3 py-2 text-sm text-slate-500">
-                                      No employees found
+                                      {!hasPermission('view-all-kra-list') && hierarchyEmployeeIds.size === 0 && getCurrentUserEmployeeId
+                                        ? 'No employees found in your hierarchy. You can only view KRA assignments for employees who report to you.'
+                                        : 'No employees found'}
                                     </div>
                                   ) : (
                                     <>
@@ -889,8 +996,8 @@ const KRAAssignmentTab = () => {
                                         </button>
                                       ))}
                                       
-                                      {/* Show more button when not searching and there are more employees */}
-                                      {!employeeSearchTerm.trim() && !showAllEmployees && filteredEmployees.length > 20 && (
+                                      {/* Show more button when not searching and there are more employees (only if user doesn't have view-all permission) */}
+                                      {!employeeSearchTerm.trim() && !showAllEmployees && filteredEmployees.length > 20 && !hasPermission('view-all-kra-list') && (
                                         <button
                                           onClick={() => setShowAllEmployees(true)}
                                           className="w-full text-left px-3 py-2 text-sm text-green-700 hover:bg-green-50 focus:bg-green-50 focus:outline-none border-t border-slate-200"
