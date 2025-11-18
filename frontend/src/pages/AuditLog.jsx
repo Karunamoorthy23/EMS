@@ -362,6 +362,26 @@ const AuditLog = () => {
     return new Date(timestamp).toLocaleString()
   }
 
+  // Format action type for display
+  const formatActionType = (action) => {
+    switch (action) {
+      case 'CREATE':
+        return 'Create'
+      case 'EDIT':
+        return 'Edit'
+      case 'DELETE':
+        return 'Delete'
+      case 'BULK_IMPORT':
+        return 'BULK IMPORT'
+      case 'ASSIGN_HIERARCHY':
+        return 'ASSIGN HIERARCHY'
+      case 'UNASSIGN_HIERARCHY':
+        return 'UNASSIGN HIERARCHY'
+      default:
+        return action
+    }
+  }
+
   // Get action color
   const getActionColor = (action) => {
     switch (action) {
@@ -373,6 +393,10 @@ const AuditLog = () => {
         return 'text-red-600 bg-red-100'
       case 'BULK_IMPORT':
         return 'text-purple-600 bg-purple-100'
+      case 'ASSIGN_HIERARCHY':
+        return 'text-blue-600 bg-blue-100'
+      case 'UNASSIGN_HIERARCHY':
+        return 'text-orange-600 bg-orange-100'
       default:
         return 'text-gray-600 bg-gray-100'
     }
@@ -683,7 +707,7 @@ const AuditLog = () => {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getActionColor(log.action_performed)}`}>
-                        {log.action_performed}
+                        {formatActionType(log.action_performed)}
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">

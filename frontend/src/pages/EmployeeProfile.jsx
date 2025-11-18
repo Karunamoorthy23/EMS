@@ -548,6 +548,15 @@ const EmployeeProfile = () => {
     }
   }
 
+  // Format status display text
+  const formatStatusDisplay = (status) => {
+    if (!status) return 'N/A'
+    if (status.toLowerCase() === 'in_progress') {
+      return 'In progress'
+    }
+    return status
+  }
+
   // Get skill level color helper
   const getSkillLevelColor = (level) => {
     switch (level?.toLowerCase()) {
@@ -1591,7 +1600,7 @@ const EmployeeProfile = () => {
                                                     <td className="px-2 py-1.5 text-xs text-slate-600">{goal.target_date ? formatDate(goal.target_date) : 'N/A'}</td>
                                                     <td className="px-2 py-1.5">
                                                       <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold ${getStatusColor(goal.status)}`}>
-                                                        {goal.status || 'N/A'}
+                                                        {formatStatusDisplay(goal.status)}
                                                       </span>
                                                     </td>
                                                     <td className="px-2 py-1.5 text-xs text-slate-600">{getGoalWeightDisplay(goal)}</td>

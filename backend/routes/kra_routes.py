@@ -2,13 +2,14 @@
 KRA (Key Result Areas) management routes
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 import pandas as pd
 from sqlalchemy import func
 from middlewares.permission_middleware import require_permission
 from database.models import db, KRA, Department, Employee
 from datetime import datetime
+from utils.audit_utils import log_audit_action
 
 logger = logging.getLogger(__name__)
 kra_bp = Blueprint('kras', __name__)
@@ -91,6 +92,34 @@ def create_kra():
         db.session.add(new_kra)
         db.session.commit()
         
+        logger.info(f'KRA {new_kra.kra_title} created successfully')
+        
+        # Log KRA creation
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for KRA CREATE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for KRA CREATE: {jwt_payload}")
+        logger.info(f"Logging KRA creation for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="KRA Management",
+                action_performed="CREATE",
+                entity_id=new_kra.id,
+                entity_name=new_kra.kra_title,
+                new_values=new_kra.to_dict(),
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
         return jsonify(new_kra.to_dict()), 201
         
     except Exception as e:
@@ -110,6 +139,9 @@ def update_kra(kra_id):
         kra = KRA.query.get(kra_id)
         if not kra:
             return jsonify({'error': 'KRA not found'}), 404
+        
+        # Store old values for audit logging
+        old_values = kra.to_dict()
         
         # Validate impact value if provided
         if 'impact' in data and data['impact'] not in ['Low', 'Medium', 'High']:
@@ -160,6 +192,34 @@ def update_kra(kra_id):
         kra.updated_by = get_jwt_identity()
         
         db.session.commit()
+        logger.info(f'KRA {kra_id} updated successfully')
+        
+        # Log KRA update
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for KRA EDIT: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for KRA EDIT: {jwt_payload}")
+        logger.info(f"Logging KRA edit for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="KRA Management",
+                action_performed="EDIT",
+                entity_id=kra.id,
+                entity_name=kra.kra_title,
+                old_values=old_values,
+                new_values=data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         return jsonify(kra.to_dict()), 200
         
@@ -179,9 +239,41 @@ def delete_kra(kra_id):
         if not kra:
             return jsonify({'error': 'KRA not found'}), 404
         
+        # Store KRA info for logging
+        kra_title = kra.kra_title
+        kra_data = kra.to_dict()  # Capture data before deletion
+        
         # Delete the KRA
         db.session.delete(kra)
         db.session.commit()
+        
+        logger.info(f'KRA {kra_id} ({kra_title}) deleted successfully')
+        
+        # Log KRA deletion
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for KRA DELETE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for KRA DELETE: {jwt_payload}")
+        logger.info(f"Logging KRA deletion for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="KRA Management",
+                action_performed="DELETE",
+                entity_id=kra_id,
+                entity_name=kra_title,
+                old_values=kra_data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         return jsonify({'message': 'KRA deleted successfully'}), 200
         
@@ -278,6 +370,29 @@ def import_kras():
                     db.session.rollback()
                     logger.error(f'Error importing KRA: {e}')
                     validation_errors.append(f'Failed to import KRA: {kra_data.get("kra_title", "Unknown")}')
+            
+            # Log audit action for bulk import
+            if imported_count > 0:
+                current_user_identity = get_jwt_identity()
+                jwt_payload = get_jwt()
+                user_name = jwt_payload.get('name', current_user_identity)
+                user_email = jwt_payload.get('email', current_user_identity)
+                
+                try:
+                    log_audit_action(
+                        action_page="KRA Management",
+                        action_performed="BULK_IMPORT",
+                        entity_id=None,
+                        entity_name=f"{imported_count} KRAs",
+                        new_values={'kras_imported': imported_count},
+                        user_name=user_name,
+                        user_email=user_email
+                    )
+                except Exception as audit_error:
+                    logger.error(f"Error logging audit action: {str(audit_error)}")
+                    # Don't fail the main operation if audit logging fails
+            
+            logger.info(f'KRA bulk import completed: {imported_count} KRAs imported')
             
             return jsonify({
                 'imported_count': imported_count,

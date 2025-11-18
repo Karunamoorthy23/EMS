@@ -795,6 +795,15 @@ const OverallKRAAllocationsTab = () => {
     }
   }
 
+  // Format status display text
+  const formatStatusDisplay = (status) => {
+    if (!status) return 'N/A'
+    if (status.toLowerCase() === 'in_progress' || status.toLowerCase() === 'in-progress') {
+      return 'In Progress'
+    }
+    return status
+  }
+
   // Render fractional star rating (supports halves) e.g., 3.5, 2.08
   const renderFractionalStarRating = (rating) => {
     if (!rating || rating === 0) return null
@@ -1295,7 +1304,7 @@ const OverallKRAAllocationsTab = () => {
                                                     <td className="px-2 py-2 text-slate-600 text-xs">{formatDate(goal.end_date)}</td>
                                                     <td className="px-2 py-2">
                                                       <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold ${getStatusColor(goal.status)}`}>
-                                                        {goal.status || 'N/A'}
+                                                        {formatStatusDisplay(goal.status)}
                                                       </span>
                                                     </td>
                                                     <td className="px-2 py-2 text-slate-600 text-xs">{goal.weightage ? `${goal.weightage}%` : '0%'}</td>
