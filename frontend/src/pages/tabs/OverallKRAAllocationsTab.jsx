@@ -897,7 +897,7 @@ const OverallKRAAllocationsTab = () => {
         <div className="p-2 border-b border-slate-200">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3 flex-1">
-              <h2 className="text-base font-semibold text-slate-900">Overall KRA Allocations</h2>
+              {/* <h2 className="text-base font-semibold text-slate-900">Overall KRA ratings</h2> */}
               
               {/* Search Input */}
               <div className="relative flex-1 min-w-[200px] max-w-md">
@@ -926,7 +926,7 @@ const OverallKRAAllocationsTab = () => {
               </div>
 
               {/* Generate Button */}
-              {hasPermission('kra-edit') && (
+              {/* {hasPermission('kra-edit') && (
                 <button
                   onClick={handleGenerateAllocations}
                   disabled={generating || selectedYears.length === 0}
@@ -945,7 +945,7 @@ const OverallKRAAllocationsTab = () => {
                     'Generate Allocations'
                   )}
                 </button>
-              )}
+              )} */}
             </div>
             
             <div className="flex items-center gap-2">

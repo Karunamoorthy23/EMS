@@ -3134,14 +3134,25 @@ const Skills = () => {
               <div className="mb-6 space-y-4">
                 <div className="flex flex-row gap-4">
                   {/* Search Box */}
-                  <div className="flex-1">
+                  <div className="flex-1 relative">
                     <input
                       type="text"
                       placeholder="Search skills..."
                       value={skillSearchTerm}
                       onChange={(e) => setSkillSearchTerm(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
+                      className="w-full px-3 py-2 pr-10 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                     />
+                    {skillSearchTerm && (
+                      <button
+                        onClick={() => setSkillSearchTerm('')}
+                        className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 transition-colors"
+                        type="button"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                      </button>
+                    )}
                   </div>
                   <AIFilterButton />
                   
@@ -3434,14 +3445,25 @@ const Skills = () => {
               <div className="mb-6 space-y-4">
                 <div className="flex flex-row gap-4">
                   {/* Search Box */}
-                  <div className="flex-1">
+                  <div className="flex-1 relative">
                     <input
                       type="text"
                       placeholder="Search certificates..."
                       value={certificateSearchTerm}
                       onChange={(e) => setCertificateSearchTerm(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
+                      className="w-full px-3 py-2 pr-10 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                     />
+                    {certificateSearchTerm && (
+                      <button
+                        onClick={() => setCertificateSearchTerm('')}
+                        className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 transition-colors"
+                        type="button"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                      </button>
+                    )}
                   </div>
                   <AIFilterButton />
                   {/* Filter Button */}
@@ -3782,8 +3804,19 @@ const Skills = () => {
                   placeholder="Search employees..."
                   value={skillsMatrixSearchTerm}
                   onChange={(e) => setSkillsMatrixSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
+                  className="w-full pl-10 pr-10 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                 />
+                {skillsMatrixSearchTerm && (
+                  <button
+                    onClick={() => setSkillsMatrixSearchTerm('')}
+                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 transition-colors"
+                    type="button"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                  </button>
+                )}
               </div>
               </div>
 
@@ -3800,8 +3833,19 @@ const Skills = () => {
                   placeholder="Search skills..."
                   value={skillsMatrixSkillsSearchTerm}
                   onChange={(e) => setSkillsMatrixSkillsSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
+                  className="w-full pl-10 pr-10 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                 />
+                {skillsMatrixSkillsSearchTerm && (
+                  <button
+                    onClick={() => setSkillsMatrixSkillsSearchTerm('')}
+                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 transition-colors"
+                    type="button"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                  </button>
+                )}
               </div>
               </div>
 
@@ -4526,8 +4570,19 @@ const Skills = () => {
                   placeholder="Search employees..."
                   value={certificateMatrixSearchTerm}
                   onChange={(e) => setCertificateMatrixSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
+                  className="w-full pl-10 pr-10 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                 />
+                {certificateMatrixSearchTerm && (
+                  <button
+                    onClick={() => setCertificateMatrixSearchTerm('')}
+                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 transition-colors"
+                    type="button"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                  </button>
+                )}
               </div>
               </div>
 
@@ -4544,8 +4599,19 @@ const Skills = () => {
                   placeholder="Search certificates..."
                   value={certificateMatrixCertificatesSearchTerm}
                   onChange={(e) => setCertificateMatrixCertificatesSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
+                  className="w-full pl-10 pr-10 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                 />
+                {certificateMatrixCertificatesSearchTerm && (
+                  <button
+                    onClick={() => setCertificateMatrixCertificatesSearchTerm('')}
+                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 transition-colors"
+                    type="button"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                  </button>
+                )}
               </div>
               </div>
 
