@@ -663,13 +663,20 @@ const EmployeeProfile = () => {
   const renderStarRating = (rating) => {
     const stars = []
     for (let i = 0; i < 5; i++) {
+      const isFilled = i < rating
       stars.push(
-        <span key={i} className={i < rating ? 'text-yellow-400' : 'text-gray-300'}>
-          ★
-        </span>
+        <svg
+          key={i}
+          className={`w-4 h-4 ${isFilled ? 'text-yellow-400' : 'text-gray-300'}`}
+          fill="currentColor"
+          viewBox="0 0 20 20"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+        </svg>
       )
     }
-    return <div className="flex gap-0.5">{stars}</div>
+    return <div className="flex items-center gap-0.5">{stars}</div>
   }
 
   // Extract numeric weight from a goal, supporting multiple possible field names
@@ -786,22 +793,36 @@ const EmployeeProfile = () => {
   // Render fractional star rating (supports halves) e.g., 3.5
   const renderFractionalStarRating = (rating) => {
     const stars = []
+    const starPath = "M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"
+    
     for (let i = 0; i < 5; i++) {
       const remainder = rating - i
       const fillPercent = Math.max(0, Math.min(1, remainder)) * 100
       stars.push(
-        <span key={i} className="relative inline-block w-4 h-4 align-middle">
-          <span className="absolute inset-0 text-gray-300">★</span>
-          <span
-            className="absolute inset-0 overflow-hidden text-yellow-400"
-            style={{ width: `${fillPercent}%` }}
+        <span key={i} className="relative inline-block w-4 h-4" style={{ lineHeight: 0 }}>
+          {/* Background star (unfilled) */}
+          <svg
+            className="absolute inset-0 w-4 h-4 text-gray-300"
+            fill="currentColor"
+            viewBox="0 0 20 20"
+            xmlns="http://www.w3.org/2000/svg"
           >
-            ★
-          </span>
+            <path d={starPath} />
+          </svg>
+          {/* Foreground star (filled portion) */}
+          <svg
+            className="absolute inset-0 w-4 h-4 text-yellow-400"
+            fill="currentColor"
+            viewBox="0 0 20 20"
+            xmlns="http://www.w3.org/2000/svg"
+            style={{ clipPath: `inset(0 ${100 - fillPercent}% 0 0)` }}
+          >
+            <path d={starPath} />
+          </svg>
         </span>
       )
     }
-    return <div className="flex items-center gap-1">{stars}</div>
+    return <div className="flex items-center gap-0.5">{stars}</div>
   }
 
   // Format timestamp
@@ -1694,12 +1715,15 @@ const EmployeeProfile = () => {
                   <div className="flex-1">
                     <div className="flex items-center gap-1 mb-2">
                       {[1, 2, 3, 4, 5].map((star) => (
-                        <span 
+                        <svg
                           key={star}
-                          className={`text-2xl ${star <= selectedGoal.rating ? 'text-yellow-400' : 'text-gray-300'}`}
+                          className={`w-5 h-5 ${star <= selectedGoal.rating ? 'text-yellow-400' : 'text-gray-300'}`}
+                          fill="currentColor"
+                          viewBox="0 0 20 20"
+                          xmlns="http://www.w3.org/2000/svg"
                         >
-                          ★
-                        </span>
+                          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                        </svg>
                       ))}
                       <span className="ml-2 text-sm text-slate-600">
                         {selectedGoal.rating} star{selectedGoal.rating !== 1 ? 's' : ''}
