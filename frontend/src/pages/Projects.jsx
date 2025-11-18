@@ -193,7 +193,7 @@ const MultiSelect = ({
       if (getEmployeeCount && getUtilizationCount) {
         const empCount = getEmployeeCount(option.value)
         const utilCount = getUtilizationCount(option.value)
-        return `${option.label} (emp_count: ${empCount}) (utilization: ${utilCount})`
+        return `${option.label} (emp count: ${empCount}) (utilization: ${utilCount})`
       }
       // If we only have employee count function, show count
       else if (getEmployeeCount) {
@@ -246,7 +246,7 @@ const MultiSelect = ({
             
             let displayText = option.label
             if (employeeCount !== null && utilizationCount !== null) {
-              displayText = `${option.label} (emp_count: ${employeeCount}) (utilization: ${utilizationCount})`
+              displayText = `${option.label} (emp count: ${employeeCount}) (utilization: ${utilizationCount})`
             } else if (employeeCount !== null) {
               displayText = `${option.label} (${employeeCount})`
             }
@@ -350,7 +350,7 @@ const MultiSelect = ({
                       const utilizationCount = getUtilizationCount ? getUtilizationCount(option.value) : null
                       
                       if (employeeCount !== null && utilizationCount !== null) {
-                        return `${option.label} (emp_count: ${employeeCount}) (utilization: ${utilizationCount})`
+                        return `${option.label} (emp count: ${employeeCount}) (utilization: ${utilizationCount})`
                       } else if (employeeCount !== null) {
                         return `${option.label} (${employeeCount})`
                       }

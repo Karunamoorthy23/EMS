@@ -2,12 +2,13 @@
 KRA Assignment management routes
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 from middlewares.permission_middleware import require_permission
 from database.models import db, KRAAssignment, KRA, Employee
 from datetime import datetime
 from routes.overall_kra_allocation_routes import sync_employee_allocation
+from utils.audit_utils import log_audit_action
 
 logger = logging.getLogger(__name__)
 kra_assignment_bp = Blueprint('kra_assignments', __name__)
@@ -159,6 +160,34 @@ def create_kra_assignment():
         db.session.add(new_assignment)
         db.session.commit()
         
+        logger.info(f'KRA assignment created successfully: Employee {data["employee_id"]} -> KRA {data["kra_id"]}')
+        
+        # Log KRA assignment creation
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for KRA ASSIGNMENT CREATE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for KRA ASSIGNMENT CREATE: {jwt_payload}")
+        logger.info(f"Logging KRA assignment creation for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="KRA Assignment",
+                action_performed="CREATE",
+                entity_id=new_assignment.id,
+                entity_name=f"{employee.first_name} {employee.last_name} -> {kra.kra_title}",
+                new_values=new_assignment.to_dict(),
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
         # Auto-sync overall allocation - use KRA's year if available
         try:
             years_to_sync = [kra.year] if kra.year else None
@@ -243,6 +272,36 @@ def bulk_create_kra_assignments():
         # Commit all assignments
         db.session.commit()
         
+        logger.info(f'Bulk KRA assignment completed: {len(created_assignments)} assignments created')
+        
+        # Log audit action for each assignment individually (not as BULK_IMPORT since there's no file import)
+        if len(created_assignments) > 0:
+            current_user_identity = get_jwt_identity()
+            jwt_payload = get_jwt()
+            user_name = jwt_payload.get('name', current_user_identity)
+            user_email = jwt_payload.get('email', current_user_identity)
+            
+            # Log each assignment creation individually
+            for assignment in created_assignments:
+                try:
+                    # Get employee and KRA for entity_name
+                    employee = Employee.query.get(assignment.employee_id)
+                    kra = KRA.query.get(assignment.kra_id)
+                    entity_name = f"{employee.first_name} {employee.last_name} -> {kra.kra_title}" if employee and kra else f"Assignment {assignment.id}"
+                    
+                    log_audit_action(
+                        action_page="KRA Assignment",
+                        action_performed="CREATE",
+                        entity_id=assignment.id,
+                        entity_name=entity_name,
+                        new_values=assignment.to_dict(),
+                        user_name=user_name,
+                        user_email=user_email
+                    )
+                except Exception as audit_error:
+                    logger.error(f"Error logging audit action for assignment {assignment.id}: {str(audit_error)}")
+                    # Don't fail the main operation if audit logging fails
+        
         # Auto-sync overall allocations for affected employees
         try:
             # Get unique employee IDs and their KRA years
@@ -297,6 +356,9 @@ def update_kra_assignment(assignment_id):
         if not assignment:
             return jsonify({'error': 'KRA assignment not found'}), 404
         
+        # Store old values for audit logging
+        old_values = assignment.to_dict()
+        
         # Update fields if provided
         if 'employee_id' in data:
             # Validate employee exists
@@ -316,6 +378,39 @@ def update_kra_assignment(assignment_id):
         assignment.updated_at = datetime.utcnow()
         
         db.session.commit()
+        logger.info(f'KRA assignment {assignment_id} updated successfully')
+        
+        # Log KRA assignment update
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for KRA ASSIGNMENT EDIT: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for KRA ASSIGNMENT EDIT: {jwt_payload}")
+        logger.info(f"Logging KRA assignment edit for user: {user_name} ({user_email})")
+        
+        try:
+            # Get employee and KRA names for entity_name
+            employee = Employee.query.get(assignment.employee_id)
+            kra = KRA.query.get(assignment.kra_id)
+            entity_name = f"{employee.first_name} {employee.last_name} -> {kra.kra_title}" if employee and kra else f"Assignment {assignment_id}"
+            
+            log_audit_action(
+                action_page="KRA Assignment",
+                action_performed="EDIT",
+                entity_id=assignment.id,
+                entity_name=entity_name,
+                old_values=old_values,
+                new_values=data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         # Auto-sync overall allocation - determine affected years
         try:
@@ -352,14 +447,50 @@ def delete_kra_assignment(assignment_id):
         if not assignment:
             return jsonify({'error': 'KRA assignment not found'}), 404
         
-        # Store employee_id and year before deletion for sync
+        # Store assignment info for logging
         employee_id = assignment.employee_id
+        assignment_data = assignment.to_dict()  # Capture data before deletion
+        
+        # Get employee and KRA names for entity_name
+        employee = Employee.query.get(employee_id)
+        kra = KRA.query.get(assignment.kra_id) if assignment.kra_id else None
+        entity_name = f"{employee.first_name} {employee.last_name} -> {kra.kra_title}" if employee and kra else f"Assignment {assignment_id}"
+        
+        # Store year before deletion for sync
         year_to_sync = None
         if assignment.kra and assignment.kra.year:
             year_to_sync = [assignment.kra.year]
         
         db.session.delete(assignment)
         db.session.commit()
+        
+        logger.info(f'KRA assignment {assignment_id} deleted successfully')
+        
+        # Log KRA assignment deletion
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for KRA ASSIGNMENT DELETE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for KRA ASSIGNMENT DELETE: {jwt_payload}")
+        logger.info(f"Logging KRA assignment deletion for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="KRA Assignment",
+                action_performed="DELETE",
+                entity_id=assignment_id,
+                entity_name=entity_name,
+                old_values=assignment_data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         # Auto-sync overall allocation after deletion
         try:
