@@ -25,31 +25,22 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
   const [formLoading, setFormLoading] = useState(false)
   const [showImport, setShowImport] = useState(false)
 
-  // Get all departments from active employees (dynamic filter options)
+  // Get all departments from employees (dynamic filter options)
   const getFilteredDepartments = useMemo(() => {
-    const activeEmployees = allEmployees.filter(emp => {
-      const status = emp.employee_status || emp.status || 'Active'
-      return status === 'Active'
-    })
-    return [...new Set(activeEmployees.map(emp => emp.department).filter(Boolean))].sort()
+    return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort()
   }, [allEmployees])
   
-  // Get designations/roles based on selected departments (cascading filter) - only from active employees
+  // Get designations/roles based on selected departments (cascading filter)
   const getFilteredRoles = useMemo(() => {
-    const activeEmployees = allEmployees.filter(emp => {
-      const status = emp.employee_status || emp.status || 'Active'
-      return status === 'Active'
-    })
-    
     if (filters.department.length === 0) {
-      // If no department selected, show all designations from active employees
-      return [...new Set(activeEmployees
+      // If no department selected, show all designations from employees
+      return [...new Set(allEmployees
         .map(emp => emp.designation || emp.title)
         .filter(Boolean)
       )].sort()
     } else {
-      // Only show designations that belong to selected departments (from active employees)
-      return [...new Set(activeEmployees
+      // Only show designations that belong to selected departments
+      return [...new Set(allEmployees
         .filter(emp => 
           emp.department && 
           filters.department.includes(emp.department) &&

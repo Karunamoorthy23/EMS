@@ -613,13 +613,7 @@ const OverallKRAAllocationsTab = () => {
 
   // Filter allocations by year, quarter, search term, and hierarchy permission (frontend filtering)
   const filteredAllocations = useMemo(() => {
-    // First, filter to show only active employees
-    let filtered = allocations.filter(alloc => {
-      const employee = alloc.employee
-      if (!employee) return false
-      const status = employee.employee_status || employee.status || 'Active'
-      return status === 'Active'
-    })
+    let filtered = allocations
 
     // Filter by hierarchy permission first (before other filters)
     // If user has 'view-all-kra-list' permission, show all employees

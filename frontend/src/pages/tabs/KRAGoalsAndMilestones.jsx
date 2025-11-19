@@ -192,11 +192,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
 
   // Filter employees based on hierarchy permission
   const filteredEmployees = useMemo(() => {
-    // First, filter to show only active employees
-    let filtered = employees.filter(emp => {
-      const status = emp.employee_status || emp.status || 'Active'
-      return status === 'Active'
-    })
+    let filtered = employees
     
     // Filter by hierarchy permission first (before other filters)
     // If user has 'view-all-kra-list' permission, show all employees
@@ -227,16 +223,15 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
   const searchableEmployees = useMemo(() => {
     const hasViewAllPermission = hasPermission('view-all-kra-list')
     
-    // filteredEmployees already filters for active employees, so we can use it directly
     if (!employeeSearchTerm.trim()) {
-      // Show all active employees if user has permission, otherwise show first 20 or all if showAllEmployees is true
+      // Show all employees if user has permission, otherwise show first 20 or all if showAllEmployees is true
       if (hasViewAllPermission) {
         return filteredEmployees
       }
       return showAllEmployees ? filteredEmployees : filteredEmployees.slice(0, 20)
     }
     
-    // When searching, filter through active employees
+    // When searching, filter through all employees
     const filtered = filteredEmployees.filter(emp => {
       const fullName = `${emp.first_name} ${emp.last_name}`.toLowerCase()
       const email = emp.email?.toLowerCase() || ''
