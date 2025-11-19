@@ -6,7 +6,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 from collections import defaultdict
 
-from database.models import db, Employee
+from database.models import db, Employee, Project, ProjectAllocation
 from middlewares.permission_middleware import require_permission
 from utils.audit_utils import log_employee_tree_action
 
@@ -569,6 +569,57 @@ def get_all_employees():
         return jsonify({
             'success': False,
             'error': 'Failed to fetch employees',
+            'details': str(e)
+        }), 500
+
+
+@employee_tree_bp.route('/employee-tree/project-team-employees/<int:employee_id>', methods=['GET'])
+@jwt_required()
+def get_project_team_employees(employee_id):
+    """Get employee IDs from all projects where the given employee is the Project Manager"""
+    try:
+        # Verify employee exists
+        employee = Employee.query.get(employee_id)
+        if not employee:
+            return jsonify({
+                'success': False,
+                'error': 'Employee not found'
+            }), 404
+        
+        # Find all projects where this employee is the project manager
+        projects = Project.query.filter_by(project_manager_id=employee_id).all()
+        
+        if not projects:
+            return jsonify({
+                'success': True,
+                'employee_ids': []
+            }), 200
+        
+        # Get all project IDs
+        project_ids = [project.id for project in projects]
+        
+        # Get all employees from project_allocations for these projects
+        # Only get active allocations
+        allocations = ProjectAllocation.query.filter(
+            ProjectAllocation.project_id.in_(project_ids),
+            ProjectAllocation.status == 'Active'
+        ).all()
+        
+        # Extract unique employee IDs
+        employee_ids = list(set([allocation.employee_id for allocation in allocations if allocation.employee_id]))
+        
+        return jsonify({
+            'success': True,
+            'employee_ids': employee_ids,
+            'project_count': len(project_ids),
+            'employee_count': len(employee_ids)
+        }), 200
+        
+    except Exception as e:
+        logger.error(f'Error fetching project team employees for employee {employee_id}: {str(e)}')
+        return jsonify({
+            'success': False,
+            'error': 'Failed to fetch project team employees',
             'details': str(e)
         }), 500
 
