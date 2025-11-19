@@ -53,6 +53,7 @@ const KRAAssignmentTab = () => {
   const employeeDropdownRef = useRef(null)
   const [expandedKRAs, setExpandedKRAs] = useState(new Set())
   const [hierarchyEmployeeIds, setHierarchyEmployeeIds] = useState(new Set()) // Employee IDs in current user's hierarchy
+  const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set()) // Employee IDs from projects where user is PM
   const [hierarchyLoading, setHierarchyLoading] = useState(false)
   const [assignmentOrder, setAssignmentOrder] = useState([]) // Order of assignment IDs for display
   const [draggedItem, setDraggedItem] = useState(null) // Currently dragged assignment
@@ -90,30 +91,52 @@ const KRAAssignmentTab = () => {
       const token = getCookie(TOKEN)
       const baseUrl = getApiBaseUrl()
       
-      const response = await fetch(`${baseUrl}/api/employee-tree/employee/${employeeId}`, {
+      // Fetch hierarchy employees
+      const hierarchyResponse = await fetch(`${baseUrl}/api/employee-tree/employee/${employeeId}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         }
       })
       
-      if (response.ok) {
-        const data = await response.json()
+      let hierarchyIds = new Set()
+      if (hierarchyResponse.ok) {
+        const data = await hierarchyResponse.json()
         console.log('data from KRA assignment', data)
         if (data.success && data.tree) {
           // Extract all employee IDs from the tree (including the root employee)
           const employeeIds = extractEmployeeIdsFromTree(data.tree)
-          setHierarchyEmployeeIds(new Set(employeeIds))
+          hierarchyIds = new Set(employeeIds)
+          setHierarchyEmployeeIds(hierarchyIds)
         }
       } else {
         console.warn('Failed to fetch user hierarchy, will show all employees if permission allows')
-        // If hierarchy fetch fails, set empty set (will rely on permission check)
-        setHierarchyEmployeeIds(new Set())
       }
+      
+      // Fetch project team employees (employees from projects where user is PM)
+      const projectTeamResponse = await fetch(`${baseUrl}/api/employee-tree/project-team-employees/${employeeId}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      let projectTeamIds = new Set()
+      if (projectTeamResponse.ok) {
+        const projectData = await projectTeamResponse.json()
+        if (projectData.success && projectData.employee_ids) {
+          projectTeamIds = new Set(projectData.employee_ids)
+          setProjectTeamEmployeeIds(projectTeamIds)
+        }
+      } else {
+        console.warn('Failed to fetch project team employees')
+      }
+      
     } catch (err) {
-      console.error('Error fetching user hierarchy:', err)
-      // If hierarchy fetch fails, set empty set (will rely on permission check)
+      console.error('Error fetching user hierarchy or project team:', err)
+      // If fetch fails, set empty sets (will rely on permission check)
       setHierarchyEmployeeIds(new Set())
+      setProjectTeamEmployeeIds(new Set())
     } finally {
       setHierarchyLoading(false)
     }
@@ -125,15 +148,21 @@ const KRAAssignmentTab = () => {
     
     // Filter by hierarchy permission first (before other filters)
     // If user has 'view-all-kra-list' permission, show all employees
-    // Otherwise, show only employees in their hierarchy
+    // Otherwise, show only employees in their hierarchy OR from projects where they are PM
     if (!hasPermission('view-all-kra-list')) {
-      // Filter to show only employees in current user's hierarchy
-      if (hierarchyEmployeeIds.size > 0) {
+      // Combine hierarchy and project team employee IDs
+      const allowedEmployeeIds = new Set([
+        ...hierarchyEmployeeIds,
+        ...projectTeamEmployeeIds
+      ])
+      
+      // Filter to show only employees in current user's hierarchy or project teams
+      if (allowedEmployeeIds.size > 0) {
         filtered = filtered.filter(emp => {
-          return hierarchyEmployeeIds.has(emp.id)
+          return allowedEmployeeIds.has(emp.id)
         })
       } else {
-        // If hierarchy is not loaded yet and user doesn't have view-all permission,
+        // If neither hierarchy nor project teams are loaded yet and user doesn't have view-all permission,
         // show empty list (will show loading state)
         filtered = []
       }
@@ -147,7 +176,7 @@ const KRAAssignmentTab = () => {
         filters.role.includes(emp.zoho_role)
       return matchesDepartment && matchesRole
     })
-  }, [employees, filters, hasPermission, hierarchyEmployeeIds])
+  }, [employees, filters, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds])
 
   // Filter employees for search dropdown
   const searchableEmployees = useMemo(() => {
@@ -283,17 +312,18 @@ const KRAAssignmentTab = () => {
     }
   }, [kras]) // Depend on kras from useKRAs hook
 
-  // Fetch user hierarchy when component mounts or when employee ID changes
+  // Fetch user hierarchy and project team when component mounts or when employee ID changes
   useEffect(() => {
     const employeeId = getCurrentUserEmployeeId
     const canViewAll = hasPermission('view-all-kra-list')
     
-    // Fetch hierarchy if employee ID is available and user doesn't have view-all permission
+    // Fetch hierarchy and project team if employee ID is available and user doesn't have view-all permission
     if (employeeId && !canViewAll) {
       fetchUserHierarchy(employeeId)
     } else {
-      // If user has view-all permission, clear hierarchy filter (show all)
+      // If user has view-all permission, clear filters (show all)
       setHierarchyEmployeeIds(new Set())
+      setProjectTeamEmployeeIds(new Set())
     }
   }, [getCurrentUserEmployeeId, fetchUserHierarchy, hasPermission, user?.email])
 
@@ -368,6 +398,7 @@ const KRAAssignmentTab = () => {
     setEmployeeAssignments([]) // Clear assigned KRAs when employee is cleared
     setPendingAssignments([]) // Clear pending assignments as well
     setAssignmentOrder([]) // Clear order as well
+    // Note: Don't clear hierarchyEmployeeIds or projectTeamEmployeeIds here as they're needed for filtering
   }
 
   // Drag and drop handlers
@@ -1169,8 +1200,8 @@ const KRAAssignmentTab = () => {
                                     </div>
                                   ) : searchableEmployees.length === 0 ? (
                                     <div className="px-3 py-2 text-sm text-slate-500">
-                                      {!hasPermission('view-all-kra-list') && hierarchyEmployeeIds.size === 0 && getCurrentUserEmployeeId
-                                        ? 'No employees found in your hierarchy. You can only view KRA assignments for employees who report to you.'
+                                      {!hasPermission('view-all-kra-list') && hierarchyEmployeeIds.size === 0 && projectTeamEmployeeIds.size === 0 && getCurrentUserEmployeeId
+                                        ? 'No employees found in your hierarchy or project teams. You can only view KRA assignments for employees who report to you or are in your project teams.'
                                         : 'No employees found'}
                                     </div>
                                   ) : (

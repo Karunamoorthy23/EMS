@@ -227,6 +227,7 @@ const OverallKRAAllocationsTab = () => {
   const [selectedSimpleYear, setSelectedSimpleYear] = useState(new Date().getFullYear()) // Simple year filter (defaults to current year)
   const [sortOrder, setSortOrder] = useState(null) // null, 'asc', or 'desc'
   const [hierarchyEmployeeIds, setHierarchyEmployeeIds] = useState(new Set()) // Employee IDs in current user's hierarchy
+  const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set()) // Employee IDs from projects where user is PM
   const [currentUserEmployeeId, setCurrentUserEmployeeId] = useState(null) // Current logged-in user's employee ID
   const [hierarchyLoading, setHierarchyLoading] = useState(false)
 
@@ -298,29 +299,51 @@ const OverallKRAAllocationsTab = () => {
       const token = getCookie(TOKEN)
       const baseUrl = getApiBaseUrl()
       
-      const response = await fetch(`${baseUrl}/api/employee-tree/employee/${employeeId}`, {
+      // Fetch hierarchy employees
+      const hierarchyResponse = await fetch(`${baseUrl}/api/employee-tree/employee/${employeeId}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         }
       })
       
-      if (response.ok) {
-        const data = await response.json()
+      let hierarchyIds = new Set()
+      if (hierarchyResponse.ok) {
+        const data = await hierarchyResponse.json()
         if (data.success && data.tree) {
           // Extract all employee IDs from the tree (including the root employee)
           const employeeIds = extractEmployeeIdsFromTree(data.tree)
-          setHierarchyEmployeeIds(new Set(employeeIds))
+          hierarchyIds = new Set(employeeIds)
+          setHierarchyEmployeeIds(hierarchyIds)
         }
       } else {
         console.warn('Failed to fetch user hierarchy, will show all employees if permission allows')
-        // If hierarchy fetch fails, set empty set (will rely on permission check)
-        setHierarchyEmployeeIds(new Set())
       }
+      
+      // Fetch project team employees (employees from projects where user is PM)
+      const projectTeamResponse = await fetch(`${baseUrl}/api/employee-tree/project-team-employees/${employeeId}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      let projectTeamIds = new Set()
+      if (projectTeamResponse.ok) {
+        const projectData = await projectTeamResponse.json()
+        if (projectData.success && projectData.employee_ids) {
+          projectTeamIds = new Set(projectData.employee_ids)
+          setProjectTeamEmployeeIds(projectTeamIds)
+        }
+      } else {
+        console.warn('Failed to fetch project team employees')
+      }
+      
     } catch (err) {
-      console.error('Error fetching user hierarchy:', err)
-      // If hierarchy fetch fails, set empty set (will rely on permission check)
+      console.error('Error fetching user hierarchy or project team:', err)
+      // If fetch fails, set empty sets (will rely on permission check)
       setHierarchyEmployeeIds(new Set())
+      setProjectTeamEmployeeIds(new Set())
     } finally {
       setHierarchyLoading(false)
     }
@@ -422,12 +445,13 @@ const OverallKRAAllocationsTab = () => {
     // Check permission once
     const canViewAll = hasPermission('view-all-kra-list')
     
-    // Fetch hierarchy if employee ID is available and user doesn't have view-all permission
+    // Fetch hierarchy and project team if employee ID is available and user doesn't have view-all permission
     if (employeeId && !canViewAll) {
       fetchUserHierarchy(employeeId)
     } else if (canViewAll) {
-      // If user has view-all permission, clear hierarchy filter (show all)
+      // If user has view-all permission, clear filters (show all)
       setHierarchyEmployeeIds(new Set())
+      setProjectTeamEmployeeIds(new Set())
     }
   }, [getCurrentUserEmployeeId, fetchUserHierarchy, hasPermission, user?.email])
 
@@ -593,17 +617,23 @@ const OverallKRAAllocationsTab = () => {
 
     // Filter by hierarchy permission first (before other filters)
     // If user has 'view-all-kra-list' permission, show all employees
-    // Otherwise, show only employees in their hierarchy
+    // Otherwise, show only employees in their hierarchy OR from projects where they are PM
     if (!hasPermission('view-all-kra-list')) {
-      // Filter to show only employees in current user's hierarchy
-      if (hierarchyEmployeeIds.size > 0) {
+      // Combine hierarchy and project team employee IDs
+      const allowedEmployeeIds = new Set([
+        ...hierarchyEmployeeIds,
+        ...projectTeamEmployeeIds
+      ])
+      
+      // Filter to show only employees in current user's hierarchy or project teams
+      if (allowedEmployeeIds.size > 0) {
         filtered = filtered.filter(alloc => {
           const employee = alloc.employee
           if (!employee) return false
-          return hierarchyEmployeeIds.has(employee.id)
+          return allowedEmployeeIds.has(employee.id)
         })
       } else {
-        // If hierarchy is not loaded yet and user doesn't have view-all permission,
+        // If neither hierarchy nor project teams are loaded yet and user doesn't have view-all permission,
         // show empty list (or show only current user)
         if (currentUserEmployeeId) {
           filtered = filtered.filter(alloc => {
@@ -722,7 +752,7 @@ const OverallKRAAllocationsTab = () => {
     }
 
     return filtered
-  }, [allocations, selectedYears, selectedQuarters, searchTerm, selectedSimpleYear, sortOrder, hasPermission, hierarchyEmployeeIds, currentUserEmployeeId])
+  }, [allocations, selectedYears, selectedQuarters, searchTerm, selectedSimpleYear, sortOrder, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds, currentUserEmployeeId])
 
   // Get display years text
   const getYearsDisplayText = () => {
@@ -809,22 +839,36 @@ const OverallKRAAllocationsTab = () => {
     if (!rating || rating === 0) return null
     
     const stars = []
+    const starPath = "M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"
+    
     for (let i = 0; i < 5; i++) {
       const remainder = rating - i
       const fillPercent = Math.max(0, Math.min(1, remainder)) * 100
       stars.push(
-        <span key={i} className="relative inline-block w-4 h-4 align-middle">
-          <span className="absolute inset-0 text-gray-300">★</span>
-          <span
-            className="absolute inset-0 overflow-hidden text-yellow-400"
-            style={{ width: `${fillPercent}%` }}
+        <span key={i} className="relative inline-block w-4 h-4" style={{ lineHeight: 0 }}>
+          {/* Background star (unfilled) */}
+          <svg
+            className="absolute inset-0 w-4 h-4 text-gray-300"
+            fill="currentColor"
+            viewBox="0 0 20 20"
+            xmlns="http://www.w3.org/2000/svg"
           >
-            ★
-          </span>
+            <path d={starPath} />
+          </svg>
+          {/* Foreground star (filled portion) */}
+          <svg
+            className="absolute inset-0 w-4 h-4 text-yellow-400"
+            fill="currentColor"
+            viewBox="0 0 20 20"
+            xmlns="http://www.w3.org/2000/svg"
+            style={{ clipPath: `inset(0 ${100 - fillPercent}% 0 0)` }}
+          >
+            <path d={starPath} />
+          </svg>
         </span>
       )
     }
-    return <div className="flex items-center gap-1">{stars}</div>
+    return <div className="flex items-center gap-0.5">{stars}</div>
   }
 
   // Render star rating (for goals - simple version)
@@ -836,23 +880,22 @@ const OverallKRAAllocationsTab = () => {
     const hasHalfStar = rating % 1 >= 0.5
     
     for (let i = 0; i < 5; i++) {
-      if (i < fullStars) {
-        stars.push(
-          <span key={i} className="text-yellow-400">★</span>
-        )
-      } else if (i === fullStars && hasHalfStar) {
-        stars.push(
-          <span key={i} className="text-yellow-400">★</span>
-        )
-      } else {
-        stars.push(
-          <span key={i} className="text-gray-300">★</span>
-        )
-      }
+      const isFilled = i < fullStars || (i === fullStars && hasHalfStar)
+      stars.push(
+        <svg
+          key={i}
+          className={`w-4 h-4 ${isFilled ? 'text-yellow-400' : 'text-gray-300'}`}
+          fill="currentColor"
+          viewBox="0 0 20 20"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+        </svg>
+      )
     }
     
     return (
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-0.5">
         {stars}
         <span className="text-sm text-slate-600 ml-1">({rating}/5)</span>
       </div>
@@ -1133,8 +1176,8 @@ const OverallKRAAllocationsTab = () => {
               <p className="text-slate-600 mb-4">
                 {searchTerm
                   ? 'No employees match your search criteria'
-                  : !hasPermission('view-all-kra-list') && hierarchyEmployeeIds.size === 0 && currentUserEmployeeId
-                    ? 'No employees found in your hierarchy. You can only view KRA allocations for employees who report to you.'
+                  : !hasPermission('view-all-kra-list') && hierarchyEmployeeIds.size === 0 && projectTeamEmployeeIds.size === 0 && currentUserEmployeeId
+                    ? 'No employees found in your hierarchy or project teams. You can only view KRA allocations for employees who report to you or are in your project teams.'
                     : selectedYears.length === 0 && selectedQuarters.length === 0
                       ? 'Please select at least one filter (Year or Quarter) to view allocations, or click "Generate Allocations" to create them.'
                       : 'No allocations found matching the selected filters. Click "Generate Allocations" to create them.'
@@ -1196,7 +1239,14 @@ const OverallKRAAllocationsTab = () => {
                       <div className="flex items-center gap-2">
                         {overallRating > 0 && (
                           <div className="flex items-center gap-1">
-                            <span className="text-yellow-500 text-base">⭐</span>
+                            <svg
+                              className="w-4 h-4 text-yellow-400"
+                              fill="currentColor"
+                              viewBox="0 0 20 20"
+                              xmlns="http://www.w3.org/2000/svg"
+                            >
+                              <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                            </svg>
                             <span className="text-sm font-semibold text-slate-900">({overallRating}/5)</span>
                           </div>
                         )}
