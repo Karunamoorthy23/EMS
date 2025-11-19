@@ -6662,9 +6662,6 @@ const Skills = () => {
       <CertificateBulkImport
         onClose={() => {
           setShowCertificateBulkImport(false)
-          // Refresh data after import
-          fetchData()
-          fetchParentCategories()
         }}
         onImportComplete={(result) => {
           // Refresh data after successful import
@@ -6679,9 +6676,6 @@ const Skills = () => {
       <SkillsBulkImport
         onClose={() => {
           setShowSkillsBulkImport(false)
-          // Refresh data after import
-          fetchData()
-          fetchParentCategories()
         }}
         onImportComplete={(result) => {
           // Refresh data after successful import
