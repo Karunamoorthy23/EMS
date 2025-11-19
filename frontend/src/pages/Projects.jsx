@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import { useLocation } from 'react-router-dom'
 import Header from '../components/Header.jsx'
 import ResourceAllocationMatrix from '../components/ResourceAllocationMatrix.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
@@ -837,6 +838,7 @@ const WeekFilter = ({ selectedWeeks, onWeekChange, currentDate, viewType = 'mont
 }
 
 const Projects = () => {
+  const location = useLocation()
   const { isAuthenticated } = useAuth()
   const { hasPermission, loading: permissionsLoading } = usePermissions()
   const [currentView, setCurrentView] = useState('projects') // 'projects', 'utilization', 'matrix', 'forecast', 'analytics', 'customer-projects'
@@ -1242,8 +1244,15 @@ const Projects = () => {
     }
   }, [isAuthenticated, fetchAllData])
 
-  // Set default tab based on permissions
+  // Set default tab based on location state (from navigation) or permissions
   useEffect(() => {
+    // First, check if there's a specific tab requested via location state
+    if (location.state && location.state.activeTab) {
+      setCurrentView(location.state.activeTab)
+      return
+    }
+    
+    // Otherwise, set default tab based on permissions
     if (hasPermission) {
       if (hasPermission('view-account-dashboard')) {
         setCurrentView('customer-projects')
@@ -1259,7 +1268,7 @@ const Projects = () => {
         setCurrentView('analytics')
       }
     }
-  }, [hasPermission])
+  }, [hasPermission, location.state])
 
   // Memoize budget calculations to prevent unnecessary recalculations
   const budgetStats = useMemo(() => {
@@ -2205,7 +2214,7 @@ const Projects = () => {
                         }
                         setFilters(newFilters)
                       }}
-                      placeholder={filters.selected_parent_departments_forecast.length > 0 ? "Filtered by Parent Department" : "All Departments"}
+                      placeholder={filters.selected_parent_departments_forecast.length > 0 ? "All Departments" : "All Departments"}
                       searchPlaceholder="Filter departments..."
                     />
 
@@ -2228,7 +2237,7 @@ const Projects = () => {
                         .map(role => ({ value: role, label: role }))}
                       selectedValues={filters.selected_roles_forecast}
                       onSelectionChange={(values) => setFilters({...filters, selected_roles_forecast: values})}
-                      placeholder={filters.selected_departments_forecast.length > 0 ? "Filtered by Department" : "All Roles"}
+                      placeholder={filters.selected_departments_forecast.length > 0 ? "All Roles" : "All Roles"}
                       searchPlaceholder="Filter roles..."
                     />
 
@@ -2441,7 +2450,7 @@ const Projects = () => {
                         }
                         setFilters(newFilters)
                       }}
-                      placeholder={filters.selected_parent_departments.length > 0 ? "Filtered by Parent Department" : "All Departments"}
+                      placeholder={filters.selected_parent_departments.length > 0 ? "All Departments" : "All Departments"}
                       searchPlaceholder="Filter departments..."
                     />
 
@@ -2464,7 +2473,7 @@ const Projects = () => {
                         .map(role => ({ value: role, label: role }))}
                       selectedValues={filters.selected_roles}
                       onSelectionChange={(values) => setFilters({...filters, selected_roles: values})}
-                      placeholder={filters.selected_departments.length > 0 ? "Filtered by Department" : "All Roles"}
+                      placeholder={filters.selected_departments.length > 0 ? "All Roles" : "All Roles"}
                       searchPlaceholder="Filter roles..."
                     />
 

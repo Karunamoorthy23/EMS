@@ -398,7 +398,7 @@ const ProjectDetails = () => {
       <div className="bg-red-50 border border-red-200 rounded-lg p-4 m-6">
         <div className="text-red-800">Error: {error || 'Project not found'}</div>
         <button 
-          onClick={() => navigate('/projects')}
+          onClick={() => navigate('/projects', { state: { activeTab: 'projects' } })}
           className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
         >
           Back to Projects
@@ -420,7 +420,7 @@ const ProjectDetails = () => {
         {/* Back Button */}
         <div className="mb-6">
           <button
-            onClick={() => navigate('/projects')}
+            onClick={() => navigate('/projects', { state: { activeTab: 'projects' } })}
             className="text-slate-600 hover:text-slate-800 flex items-center gap-2"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

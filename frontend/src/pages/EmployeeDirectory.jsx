@@ -1403,7 +1403,7 @@ const EmployeeDirectory = ({
                           }
                           setFilters(newFilters)
                         }}
-                        placeholder={filters.parentDepartment.length > 0 ? "Filtered by Parent Department" : "All Departments"}
+                        placeholder={filters.parentDepartment.length > 0 ? "All Departments" : "All Departments"}
                         searchPlaceholder="Filter departments..."
                       />
 
@@ -1413,7 +1413,7 @@ const EmployeeDirectory = ({
                         options={getFilteredRoles.map(role => ({ value: role, label: role }))}
                         selectedValues={filters.role}
                         onSelectionChange={(values) => setFilters({ ...filters, role: values })}
-                        placeholder={filters.department.length > 0 ? "Filtered by Department" : "All Roles"}
+                        placeholder={filters.department.length > 0 ? "All Roles" : "All Roles"}
                         searchPlaceholder="Filter roles/designations..."
                       />
 
