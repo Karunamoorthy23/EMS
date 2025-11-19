@@ -182,54 +182,21 @@ const KRAAssignmentTab = () => {
     })
   }, [employees, filters, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds])
 
-  // Get employees for search dropdown - independent of department/role filters
-  // This searches through all active employees (respecting hierarchy permissions)
-  const employeesForSearch = useMemo(() => {
-    // First, filter to show only active employees
-    let searchable = employees.filter(emp => {
-      const status = emp.employee_status || emp.status || 'Active'
-      return status === 'Active'
-    })
-    
-    // Filter by hierarchy permission (but NOT by department/role filters)
-    // If user has 'view-all-kra-list' permission, show all employees
-    // Otherwise, show only employees in their hierarchy OR from projects where they are PM
-    if (!hasPermission('view-all-kra-list')) {
-      // Combine hierarchy and project team employee IDs
-      const allowedEmployeeIds = new Set([
-        ...hierarchyEmployeeIds,
-        ...projectTeamEmployeeIds
-      ])
-      
-      // Filter to show only employees in current user's hierarchy or project teams
-      if (allowedEmployeeIds.size > 0) {
-        searchable = searchable.filter(emp => {
-          return allowedEmployeeIds.has(emp.id)
-        })
-      } else {
-        // If neither hierarchy nor project teams are loaded yet and user doesn't have view-all permission,
-        // show empty list (will show loading state)
-        searchable = []
-      }
-    }
-    
-    return searchable
-  }, [employees, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds])
-
-  // Filter employees for search dropdown - search is independent of department/role filters
+  // Filter employees for search dropdown
   const searchableEmployees = useMemo(() => {
     const hasViewAllPermission = hasPermission('view-all-kra-list')
     
+    // filteredEmployees already filters for active employees, so we can use it directly
     if (!employeeSearchTerm.trim()) {
       // Show all active employees if user has permission, otherwise show first 20 or all if showAllEmployees is true
       if (hasViewAllPermission) {
-        return employeesForSearch
+        return filteredEmployees
       }
-      return showAllEmployees ? employeesForSearch : employeesForSearch.slice(0, 20)
+      return showAllEmployees ? filteredEmployees : filteredEmployees.slice(0, 20)
     }
     
-    // When searching, filter through all active employees (independent of department/role filters)
-    const filtered = employeesForSearch.filter(emp => {
+    // When searching, filter through active employees
+    const filtered = filteredEmployees.filter(emp => {
       const fullName = `${emp.first_name} ${emp.last_name}`.toLowerCase()
       const email = emp.email?.toLowerCase() || ''
       const department = emp.department?.toLowerCase() || ''
@@ -244,29 +211,27 @@ const KRAAssignmentTab = () => {
     
     // Show all results if user has permission, otherwise limit to 20
     return hasViewAllPermission ? filtered : filtered.slice(0, 20)
-  }, [employeesForSearch, employeeSearchTerm, showAllEmployees, hasPermission])
+  }, [filteredEmployees, employeeSearchTerm, showAllEmployees, hasPermission])
 
   // Filter available KRAs based on search, assignment status, and other filters
-  // Search is independent - it searches through all KRAs, then filters are applied
   const filteredAvailableKRAs = useMemo(() => {
     let filtered = availableKRAs
 
-    // Apply search filter independently - searches through all available KRAs
+    // Apply search filter
     if (searchTerm) {
-      const searchLower = searchTerm.toLowerCase()
       filtered = filtered.filter(kra => 
-        kra.kra_title.toLowerCase().includes(searchLower) ||
-        kra.department?.toLowerCase().includes(searchLower) ||
-        kra.role?.toLowerCase().includes(searchLower)
+        kra.kra_title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        kra.department?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        kra.role?.toLowerCase().includes(searchTerm.toLowerCase())
       )
     }
 
-    // Apply department filter (independent of search)
+    // Apply department filter
     if (filters.department.length > 0) {
       filtered = filtered.filter(kra => filters.department.includes(kra.department))
     }
 
-    // Apply role filter (independent of search)
+    // Apply role filter
     if (filters.role.length > 0) {
       filtered = filtered.filter(kra => filters.role.includes(kra.role))
     }
@@ -1261,15 +1226,15 @@ const KRAAssignmentTab = () => {
                                         </button>
                                       ))}
                                       
-                      {/* Show more button when not searching and there are more employees (only if user doesn't have view-all permission) */}
-                      {!employeeSearchTerm.trim() && !showAllEmployees && employeesForSearch.length > 20 && !hasPermission('view-all-kra-list') && (
-                        <button
-                          onClick={() => setShowAllEmployees(true)}
-                          className="w-full text-left px-3 py-2 text-sm text-green-700 hover:bg-green-50 focus:bg-green-50 focus:outline-none border-t border-slate-200"
-                        >
-                          Show all {employeesForSearch.length} employees...
-                        </button>
-                      )}
+                                      {/* Show more button when not searching and there are more employees (only if user doesn't have view-all permission) */}
+                                      {!employeeSearchTerm.trim() && !showAllEmployees && filteredEmployees.length > 20 && !hasPermission('view-all-kra-list') && (
+                                        <button
+                                          onClick={() => setShowAllEmployees(true)}
+                                          className="w-full text-left px-3 py-2 text-sm text-green-700 hover:bg-green-50 focus:bg-green-50 focus:outline-none border-t border-slate-200"
+                                        >
+                                          Show all {filteredEmployees.length} employees...
+                                        </button>
+                                      )}
                                     </>
                                   )}
                                 </div>
