@@ -267,6 +267,7 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
               kra_title: String(rowData['KRA Title'] || '').trim(),
               department_name: String(rowData['Department'] || '').trim(),
               role: String(rowData['Role'] || '').trim(),
+              year: rowData['Year'] ? String(rowData['Year']).trim() : '',
               description: String(rowData['Description'] || '').trim(),
               impact: String(rowData['Impact'] || 'Low').trim() || 'Low',
               expectations: rowData['Expectations'] ? String(rowData['Expectations']).split(';').map(e => e.trim()).filter(e => e) : []
@@ -444,10 +445,10 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
   const downloadTemplate = () => {
     // Create a sample Excel template
     const templateData = [
-      ['KRA Title', 'Department', 'Role', 'Impact', 'Description', 'Expectations'],
-      ['Improve Sales Performance', 'Sales', 'Manager', 'High', 'Increase quarterly sales by 20%', 'Achieve 20% growth; Maintain customer satisfaction >90%; Reduce churn rate'],
-      ['Enhance Team Skills', 'HR', 'Director', 'Medium', 'Develop team capabilities through training', 'Conduct monthly training; Implement mentorship program; Track skill development'],
-      ['Optimize Operations', 'Operations', 'Analyst', 'Low', 'Streamline operational processes', 'Reduce processing time by 15%; Implement automation; Improve efficiency metrics']
+      ['KRA Title', 'Department', 'Role', 'Year', 'Impact', 'Description', 'Expectations'],
+      ['Improve Sales Performance', 'Sales', 'Manager', '2024', 'High', 'Increase quarterly sales by 20%', 'Achieve 20% growth; Maintain customer satisfaction >90%; Reduce churn rate'],
+      ['Enhance Team Skills', 'HR', 'Director', '2024', 'Medium', 'Develop team capabilities through training', 'Conduct monthly training; Implement mentorship program; Track skill development'],
+      ['Optimize Operations', 'Operations', 'Analyst', '2024', 'Low', 'Streamline operational processes', 'Reduce processing time by 15%; Implement automation; Improve efficiency metrics']
     ]
 
     // Convert to CSV format with proper escaping
@@ -580,6 +581,11 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
+                    <span className="font-medium">Year</span>
+                    <span className="text-slate-500">(Optional)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
                     <span className="font-medium">Impact</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
@@ -595,7 +601,7 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
                   </div>
                 </div>
                 <div className="mt-3 p-3 bg-blue-100 rounded text-sm text-blue-800">
-                  <strong>Note:</strong> Impact should be one of: Low, Medium, High. Expectations can be separated by semicolons (;).
+                  <strong>Note:</strong> Impact should be one of: Low, Medium, High. Year should be a 4-digit year (e.g., 2024). Expectations can be separated by semicolons (;).
                 </div>
               </div>
 

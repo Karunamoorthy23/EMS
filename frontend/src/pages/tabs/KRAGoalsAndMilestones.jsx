@@ -1031,105 +1031,6 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     }
   }
 
-  const handleExportData = () => {
-    if (!hasPermission('kra-export')) {
-      alert('You do not have permission to export data.')
-      return
-    }
-
-    const exportData = []
-    
-    // Helper function to format dates properly for CSV
-    const formatDateForCSV = (dateString) => {
-      if (!dateString) return ''
-      // Convert to MM/DD/YYYY format for better Excel compatibility
-      const date = new Date(dateString)
-      if (isNaN(date.getTime())) return dateString // Return original if invalid date
-      return `${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')}/${date.getFullYear()}`
-    }
-
-    // Helper function to format datetime for CSV
-    const formatDateTimeForCSV = (dateTimeString) => {
-      if (!dateTimeString) return ''
-      const date = new Date(dateTimeString)
-      if (isNaN(date.getTime())) return dateTimeString
-      return date.toLocaleString('en-US', {
-        month: '2-digit',
-        day: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true
-      })
-    }
-    
-    // Add goals data
-    goals.forEach(goal => {
-      const kra = employeeAssignments.find(a => a.kra_id === goal.kra_id)?.kra
-      exportData.push({
-        'Type': 'Goal',
-        'Employee': selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '',
-        'KRA': kra?.kra_title || '',
-        'Description': goal.description,
-        'Priority': goal.priority,
-        'Start Date': formatDateForCSV(goal.start_date),
-        'Target Date': formatDateForCSV(goal.target_date),
-        'Actual End Date': formatDateForCSV(goal.actual_end_date),
-        'Status': goal.status,
-        'Rating': goal.rating || '',
-        'Rating Given By': goal.rating_given_by || '',
-        'Created At': formatDateTimeForCSV(goal.created_at)
-      })
-    })
-
-    // Add milestones data
-    milestones.forEach(milestone => {
-      const goal = goals.find(g => g.id === milestone.goal_id)
-      const kra = goal ? employeeAssignments.find(a => a.kra_id === goal.kra_id)?.kra : null
-      exportData.push({
-        'Type': 'Milestone',
-        'Employee': selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '',
-        'Goal': goal?.description || '',
-        'KRA': kra?.kra_title || '',
-        'Description': milestone.description,
-        'Priority': milestone.priority,
-        'Start Date': formatDateForCSV(milestone.start_date),
-        'Target Date': formatDateForCSV(milestone.target_date),
-        'Actual End Date': formatDateForCSV(milestone.actual_end_date),
-        'Status': milestone.status,
-        'Created At': formatDateTimeForCSV(milestone.created_at)
-      })
-    })
-
-    if (exportData.length === 0) {
-      alert('No data to export.')
-      return
-    }
-
-    // Convert to CSV
-    const headers = Object.keys(exportData[0])
-    const csvContent = [
-      headers.join(','),
-      ...exportData.map(row => 
-        headers.map(header => {
-          const value = row[header] || ''
-          return `"${value.toString().replace(/"/g, '""')}"`
-        }).join(',')
-      )
-    ].join('\n')
-
-    // Download CSV file
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-    const link = document.createElement('a')
-    const url = URL.createObjectURL(blob)
-    link.setAttribute('href', url)
-    link.setAttribute('download', `kra-goals-milestones-${new Date().toISOString().split('T')[0]}.csv`)
-    link.style.visibility = 'hidden'
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-  }
-
   const getPriorityColor = (priority) => {
     switch (priority) {
       case 'critical': return 'bg-red-100 text-red-800 border-red-200'
@@ -1787,18 +1688,6 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
                 </svg>
                 Add Milestone
-              </button>
-            )}
-            
-            {hasPermission('kra-export') && (
-              <button
-                onClick={handleExportData}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-all duration-200"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                </svg>
-                Export Data
               </button>
             )}
           </div>

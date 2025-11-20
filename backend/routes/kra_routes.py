@@ -412,7 +412,7 @@ def process_kra_excel_data(df):
     
     # Required columns
     required_columns = ['KRA Title', 'Department', 'Role', 'Description']
-    optional_columns = ['Impact', 'Expectations']
+    optional_columns = ['Year', 'Impact', 'Expectations']
     
     # Check for required columns
     missing_columns = [col for col in required_columns if col not in df.columns]
@@ -474,6 +474,23 @@ def process_kra_excel_data(df):
             kra_data['department_id'] = department.department_id
             
             # Handle optional fields
+            # Handle Year field
+            if 'Year' in df.columns:
+                if pd.notna(row['Year']):
+                    try:
+                        year_value = str(row['Year']).strip()
+                        if year_value and year_value.lower() not in ['n/a', 'na', '']:
+                            # Try to convert to integer
+                            year_int = int(float(year_value))  # Handle cases where year might be stored as float
+                            # Validate year is reasonable (e.g., between 2000 and 2100)
+                            if 2000 <= year_int <= 2100:
+                                kra_data['year'] = year_int
+                            else:
+                                validation_errors.append(f'Row {index + 2}: Year "{year_value}" is out of valid range (2000-2100)')
+                    except (ValueError, TypeError):
+                        validation_errors.append(f'Row {index + 2}: Invalid year value "{row["Year"]}". Year must be a number')
+                # If Year column exists but is empty/NaN, year will be None (not added to kra_data)
+            
             if 'Impact' in df.columns and pd.notna(row['Impact']):
                 impact = str(row['Impact']).strip().title()
                 if impact in ['Low', 'Medium', 'High']:
