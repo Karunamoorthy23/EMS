@@ -671,6 +671,10 @@ def create_employee():
             data['department'] = None
             data['department_id'] = None
 
+        # Set employee_status to 'Active' if not provided
+        if not data.get('employee_status'):
+            data['employee_status'] = 'Active'
+
         # Create new employee
         try:
             # Log the data being sent to help with debugging
