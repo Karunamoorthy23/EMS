@@ -12,6 +12,7 @@ from database.models import db, Employee
 from utils.excel_utils import process_excel_data, normalize_value
 from middlewares.permission_middleware import require_permission
 from utils.audit_utils import log_employee_action, log_bulk_import_action
+from sqlalchemy import or_
 
 logger = logging.getLogger(__name__)
 employee_bp = Blueprint('employees', __name__)
@@ -937,24 +938,144 @@ def delete_employee(employee_id):
         employee_data = employee.to_dict()
         
         # Import related models
-        from database.models import ProjectAllocation, EmployeeSkill, Project
+        from database.models import (
+            ProjectAllocation, EmployeeSkill, Project, 
+            KRAAssignment, EmployeeHierarchy, Certificate, EmployeeCertificate,
+            OverallKRAAllocation, Goal
+        )
         
         # Delete related records first to avoid foreign key constraint violations
+        # Use savepoints to handle errors gracefully without losing previous work
+        
+        def safe_delete_operation(operation_func, operation_name):
+            """Execute a delete operation with savepoint for error handling"""
+            savepoint = db.session.begin_nested()  # Create a savepoint
+            try:
+                operation_func()
+                savepoint.commit()  # Commit the savepoint
+            except Exception as e:
+                savepoint.rollback()  # Rollback only this operation
+                error_str = str(e)
+                # Check if it's a "table doesn't exist" error
+                if '42P01' in error_str or 'does not exist' in error_str.lower():
+                    logger.warning(f'Table not found during {operation_name}, skipping...')
+                else:
+                    logger.warning(f'Error during {operation_name}: {str(e)}')
+        
         # Delete project allocations
-        ProjectAllocation.query.filter_by(employee_id=employee_id).delete()
+        safe_delete_operation(
+            lambda: [db.session.delete(a) for a in ProjectAllocation.query.filter_by(employee_id=employee_id).all()],
+            'project allocations deletion'
+        )
         
         # Delete employee skills
-        EmployeeSkill.query.filter_by(emp_id=employee_id).delete()
+        safe_delete_operation(
+            lambda: [db.session.delete(s) for s in EmployeeSkill.query.filter_by(emp_id=employee_id).all()],
+            'employee skills deletion'
+        )
+        
+        # Delete KRA assignments
+        safe_delete_operation(
+            lambda: [db.session.delete(a) for a in KRAAssignment.query.filter_by(employee_id=employee_id).all()],
+            'KRA assignments deletion'
+        )
+        
+        # Delete overall KRA allocations
+        safe_delete_operation(
+            lambda: [db.session.delete(a) for a in OverallKRAAllocation.query.filter_by(employee_id=employee_id).all()],
+            'overall KRA allocations deletion'
+        )
+        
+        # Delete goals
+        safe_delete_operation(
+            lambda: [db.session.delete(g) for g in Goal.query.filter_by(employee_id=employee_id).all()],
+            'goals deletion'
+        )
+        
+        # Delete employee hierarchy records (both as manager and as employee)
+        # This preserves hierarchy integrity by removing the relationships
+        safe_delete_operation(
+            lambda: [db.session.delete(h) for h in EmployeeHierarchy.query.filter(
+                or_(EmployeeHierarchy.manager_id == employee_id, EmployeeHierarchy.employee_id == employee_id)
+            ).all()],
+            'employee hierarchy deletion'
+        )
+        
+        # Delete employee certificates
+        safe_delete_operation(
+            lambda: [db.session.delete(c) for c in EmployeeCertificate.query.filter_by(emp_id=employee_id).all()],
+            'employee certificates deletion'
+        )
+        
+        # Delete certificates
+        safe_delete_operation(
+            lambda: [db.session.delete(c) for c in Certificate.query.filter_by(emp_id=employee_id).all()],
+            'certificates deletion'
+        )
         
         # Update projects where this employee is the project manager
-        Project.query.filter_by(project_manager_id=employee_id).update({'project_manager_id': None})
+        safe_delete_operation(
+            lambda: [setattr(p, 'project_manager_id', None) for p in Project.query.filter_by(project_manager_id=employee_id).all()],
+            'projects update'
+        )
         
         # Update other employees who have this employee as their project manager
-        Employee.query.filter_by(project_manager_id=employee_id).update({'project_manager_id': None})
+        safe_delete_operation(
+            lambda: [setattr(e, 'project_manager_id', None) for e in Employee.query.filter_by(project_manager_id=employee_id).all()],
+            'employee project managers update'
+        )
         
-        # Now delete the employee
-        db.session.delete(employee)
-        db.session.commit()
+        # Update employees who have this employee as their reporting manager (hierarchy root)
+        # Set their reporting_manager_name to None before deleting the manager
+        employee_full_name = f"{employee.first_name} {employee.last_name}".strip()
+        try:
+            subordinates = Employee.query.filter(
+                Employee.reporting_manager_name == employee_full_name
+            ).all()
+            for subordinate in subordinates:
+                subordinate.reporting_manager_name = None
+            if subordinates:
+                logger.info(f'Updated {len(subordinates)} subordinates to remove reporting manager relationship')
+        except Exception as e:
+            logger.warning(f'Error updating subordinates reporting manager: {str(e)}')
+        
+        # Commit all changes before deleting the employee to avoid relationship loading issues
+        try:
+            db.session.commit()
+        except Exception as e:
+            logger.warning(f'Error committing before employee deletion: {str(e)}')
+            db.session.rollback()
+        
+        # Re-fetch the employee to get a fresh instance without loaded relationships
+        # This prevents SQLAlchemy from trying to lazy-load the employee_hierarchy relationship
+        employee = Employee.query.get(employee_id)
+        if not employee:
+            return jsonify({
+                'error': 'Employee not found',
+                'code': 'NOT_FOUND'
+            }), 404
+        
+        # Delete the employee using raw SQL to avoid relationship loading issues
+        # This bypasses SQLAlchemy's relationship checking
+        try:
+            from sqlalchemy import text
+            db.session.execute(text('DELETE FROM employees WHERE id = :id'), {'id': employee_id})
+            db.session.commit()
+        except Exception as e:
+            # Fallback to ORM delete if raw SQL fails
+            logger.warning(f'Raw SQL delete failed, trying ORM delete: {str(e)}')
+            db.session.rollback()
+            # Expire all to clear any cached relationships
+            db.session.expire_all()
+            employee = Employee.query.get(employee_id)
+            if employee:
+                db.session.delete(employee)
+                db.session.commit()
+            else:
+                return jsonify({
+                    'error': 'Employee not found',
+                    'code': 'NOT_FOUND'
+                }), 404
         
         logger.info(f'Employee {employee_id} ({employee_name}) deleted successfully')
         
@@ -979,9 +1100,15 @@ def delete_employee(employee_id):
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error deleting employee {employee_id}: {str(e)}')
+        import traceback
+        error_trace = traceback.format_exc()
+        error_message = str(e)
+        logger.error(f'Error deleting employee {employee_id}: {error_message}')
+        logger.error(f'Traceback: {error_trace}')
+        # Always return error details for debugging
         return jsonify({
             'error': 'Error deleting employee',
             'code': 'DELETE_ERROR',
-            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+            'details': error_message,
+            'traceback': error_trace
         }), 500

@@ -1240,7 +1240,7 @@ const KRAAssignmentTab = () => {
                     </div>
                   )
                 })}
-              </div>
+                            </div>
             )}
           </div>
           

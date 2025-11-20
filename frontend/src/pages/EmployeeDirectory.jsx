@@ -288,6 +288,8 @@ const EmployeeDirectory = ({
   const [editFormData, setEditFormData] = useState({})
   const [successMessage, setSuccessMessage] = useState('')
   const [expandedRows, setExpandedRows] = useState(new Set())
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  const [employeeToDelete, setEmployeeToDelete] = useState(null)
 
   // Context menu state
   const [showContextMenu, setShowContextMenu] = useState(false)
@@ -975,31 +977,46 @@ const EmployeeDirectory = ({
     }
   }
 
-  // Handle delete employee
-  const handleDeleteEmployee = async (employeeId, employeeName) => {
-    if (window.confirm(`Are you sure you want to delete ${employeeName}? This action cannot be undone.`)) {
-      setDeletingEmployee(employeeId)
-      try {
-        // Ensure we have the correct employee ID format
-        const idToDelete = employeeId || selectedEmployee?.id || selectedEmployee?.employee_id || selectedEmployee?.employeeId
-        console.log('Deleting employee with ID:', idToDelete)
+  // Handle delete employee - show confirmation modal
+  const handleDeleteEmployee = (employeeId, employeeName) => {
+    setEmployeeToDelete({ id: employeeId, name: employeeName })
+    setShowDeleteConfirm(true)
+  }
 
-        const result = await deleteEmployee(idToDelete)
-        if (result.success) {
-          setShowEmployeeModal(false)
-          setSelectedEmployee(null)
-          console.log('Employee deleted successfully')
-          // Employee list will be automatically updated by the context
-        } else {
-          alert('Error deleting employee: ' + result.error)
-        }
-      } catch (error) {
-        console.error('Error in handleDeleteEmployee:', error)
-        alert('Error deleting employee: ' + error.message)
-      } finally {
-        setDeletingEmployee(null)
+  // Confirm and perform deletion
+  const confirmDeleteEmployee = async () => {
+    if (!employeeToDelete) return
+
+    setShowDeleteConfirm(false)
+    setDeletingEmployee(employeeToDelete.id)
+    
+    try {
+      // Ensure we have the correct employee ID format
+      const idToDelete = employeeToDelete.id || selectedEmployee?.id || selectedEmployee?.employee_id || selectedEmployee?.employeeId
+      console.log('Deleting employee with ID:', idToDelete)
+
+      const result = await deleteEmployee(idToDelete)
+      if (result.success) {
+        setShowEmployeeModal(false)
+        setSelectedEmployee(null)
+        console.log('Employee deleted successfully')
+        // Employee list will be automatically updated by the context
+      } else {
+        alert('Error deleting employee: ' + result.error)
       }
+    } catch (error) {
+      console.error('Error in handleDeleteEmployee:', error)
+      alert('Error deleting employee: ' + error.message)
+    } finally {
+      setDeletingEmployee(null)
+      setEmployeeToDelete(null)
     }
+  }
+
+  // Cancel deletion
+  const cancelDeleteEmployee = () => {
+    setShowDeleteConfirm(false)
+    setEmployeeToDelete(null)
   }
 
   // Close modal
@@ -2158,6 +2175,86 @@ const EmployeeDirectory = ({
             </svg>
             View Profile
           </button>
+        </div>
+      )}
+
+      {/* Custom Delete Confirmation Modal */}
+      {showDeleteConfirm && employeeToDelete && (
+        <div 
+          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+          onClick={cancelDeleteEmployee}
+        >
+          <div 
+            className="bg-white rounded-xl shadow-2xl max-w-md w-full"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="p-6 border-b border-slate-200">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
+                  <svg className="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                  </svg>
+                </div>
+                <div className="flex-1">
+                  <h3 className="text-lg font-semibold text-slate-900">Delete Employee</h3>
+                  <p className="text-sm text-slate-600 mt-1">This action cannot be undone</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6">
+              <div className="mb-4">
+                <p className="text-slate-900 font-medium mb-2">
+                  Are you sure you want to delete <span className="text-red-600 font-semibold">{employeeToDelete.name}</span>?
+                </p>
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 mt-4">
+                  <div className="flex items-start gap-3">
+                    <svg className="w-5 h-5 text-amber-600 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <div className="flex-1">
+                      <p className="text-sm font-semibold text-amber-900 mb-2">The following will be deleted:</p>
+                      <ul className="text-sm text-amber-800 space-y-1 list-disc list-inside">
+                        <li>All project allocations</li>
+                        <li>All KRA assignments and allocations</li>
+                        <li>All goals and milestones</li>
+                        <li>All employee skills</li>
+                        <li>All certificates</li>
+                        <li>Hierarchy relationships</li>
+                      </ul>
+                      <p className="text-sm font-semibold text-amber-900 mt-3">Subordinates will have their reporting manager set to None.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex items-center justify-end gap-3 p-6 border-t border-slate-200 bg-slate-50 rounded-b-xl">
+              <button
+                onClick={cancelDeleteEmployee}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmDeleteEmployee}
+                disabled={deletingEmployee === employeeToDelete.id}
+                className="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              >
+                {deletingEmployee === employeeToDelete.id ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    Deleting...
+                  </>
+                ) : (
+                  'Delete Employee'
+                )}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
