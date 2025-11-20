@@ -548,13 +548,13 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
           {currentStep === 'upload' && (
             <div>
               {/* Required Columns Info */}
-              <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+              <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg">
                 <div className="flex items-center justify-between mb-2">
-                  <h4 className="font-semibold text-blue-900">Required Columns</h4>
+                  <h4 className="font-semibold text-green-900">Required Columns</h4>
                   <button
                     type="button"
                     onClick={downloadTemplate}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-blue-700 bg-blue-100 rounded-lg hover:bg-blue-200 transition-colors"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-green-700 bg-green-100 rounded-lg hover:bg-green-200 transition-colors"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
@@ -562,45 +562,45 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
                     Download Template
                   </button>
                 </div>
-                <p className="text-blue-800 text-sm mb-3">Your Excel file must contain the following columns:</p>
+                <p className="text-green-800 text-sm mb-3">Your Excel file must contain the following columns:</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
                     <span className="font-medium">KRA Title</span>
-                    <span className="text-blue-600">(Required)</span>
+                    <span className="text-green-600">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
                     <span className="font-medium">Department</span>
-                    <span className="text-blue-600">(Required)</span>
+                    <span className="text-green-600">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
                     <span className="font-medium">Role</span>
-                    <span className="text-blue-600">(Required)</span>
+                    <span className="text-green-600">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
                     <span className="font-medium">Year</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
                     <span className="font-medium">Impact</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
                     <span className="font-medium">Description</span>
-                    <span className="text-blue-600">(Required)</span>
+                    <span className="text-green-600">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
                     <span className="font-medium">Expectations</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                 </div>
-                <div className="mt-3 p-3 bg-blue-100 rounded text-sm text-blue-800">
+                <div className="mt-3 p-3 bg-green-100 rounded text-sm text-green-800">
                   <strong>Note:</strong> Impact should be one of: Low, Medium, High. Year should be a 4-digit year (e.g., 2024). Expectations can be separated by semicolons (;).
                 </div>
               </div>
@@ -609,7 +609,7 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
               <div
                 className={`border-2 border-dashed rounded-xl p-12 text-center transition-all ${
                   dragActive
-                    ? 'border-blue-400 bg-blue-50'
+                    ? 'border-green-400 bg-green-50'
                     : 'border-slate-300 hover:border-slate-400'
                 }`}
                 onDragEnter={handleDrag}
@@ -618,8 +618,8 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
                 onDrop={handleDrop}
               >
                 <div className="space-y-4">
-                  <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto">
-                    <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
+                    <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
                     </svg>
                   </div>
@@ -668,7 +668,7 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
 
           {currentStep === 'analyzing' && (
             <div className="text-center py-12">
-              <div className="w-16 h-16 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mx-auto mb-4"></div>
+              <div className="w-16 h-16 border-4 border-green-200 border-t-green-600 rounded-full animate-spin mx-auto mb-4"></div>
               <h3 className="text-lg font-semibold text-slate-900 mb-2">Analyzing File</h3>
               <p className="text-slate-600">Please wait while we analyze your Excel file...</p>
             </div>
@@ -727,24 +727,24 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
                     </div>
                   </div>
                   
-                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                  <div className="bg-green-50 border border-green-200 rounded-lg p-4">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center">
-                        <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center mr-3">
-                          <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center mr-3">
+                          <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
                           </svg>
                         </div>
                         <div>
-                          <div className="text-2xl font-bold text-blue-900">{analysisResult.perfect_match_count || 0}</div>
-                          <div className="text-sm text-blue-700">Perfect Matches</div>
+                          <div className="text-2xl font-bold text-green-900">{analysisResult.perfect_match_count || 0}</div>
+                          <div className="text-sm text-green-700">Perfect Matches</div>
                         </div>
                       </div>
                       {analysisResult.perfect_match_count > 0 && (
                         <button
                           type="button"
                           onClick={() => handleBulkAction('perfect_matches', 'skip')}
-                          className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded-md hover:bg-blue-200 transition-colors"
+                          className="px-2 py-1 text-xs bg-green-100 text-green-700 rounded-md hover:bg-green-200 transition-colors"
                           title="Skip all perfect matches (no changes needed)"
                         >
                           Skip All
@@ -772,7 +772,7 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
                         <button
                           type="button"
                           onClick={() => handleBulkAction('potential_duplicates', 'update')}
-                          className="px-3 py-1 text-xs bg-blue-100 text-blue-700 rounded-md hover:bg-blue-200 transition-colors"
+                          className="px-3 py-1 text-xs bg-green-100 text-green-700 rounded-md hover:bg-green-200 transition-colors"
                           title="Accept all updates"
                         >
                           Accept All Updates
@@ -887,7 +887,7 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
 
           {currentStep === 'importing' && (
             <div className="text-center py-12">
-              <div className="w-16 h-16 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mx-auto mb-4"></div>
+              <div className="w-16 h-16 border-4 border-green-200 border-t-green-600 rounded-full animate-spin mx-auto mb-4"></div>
               <h3 className="text-lg font-semibold text-slate-900 mb-2">Importing KRAs</h3>
               <p className="text-slate-600">Please wait while we import your KRAs...</p>
             </div>
@@ -972,7 +972,7 @@ const KRADuplicateComparison = ({ duplicate, index, userDecision, onDecisionChan
         {/* Existing KRA */}
         <div className="bg-slate-50 rounded-lg p-4">
           <h5 className="font-medium text-slate-900 mb-3 flex items-center">
-            <span className="w-2 h-2 bg-blue-500 rounded-full mr-2"></span>
+            <span className="w-2 h-2 bg-green-500 rounded-full mr-2"></span>
             Existing KRA ({existing_kra.kra_title})
           </h5>
           <div className="space-y-2">
@@ -1038,8 +1038,8 @@ const KRADuplicateComparison = ({ duplicate, index, userDecision, onDecisionChan
             onClick={() => onDecisionChange('update')}
             className={`px-4 py-2 rounded-lg font-medium transition-colors ${
               userDecision === 'update'
-                ? 'bg-blue-600 text-white'
-                : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+                ? 'bg-green-600 text-white'
+                : 'bg-green-50 text-green-700 hover:bg-green-100'
             }`}
           >
             Update Existing

@@ -7,7 +7,7 @@ import logging
 import pandas as pd
 from sqlalchemy import func
 from middlewares.permission_middleware import require_permission
-from database.models import db, KRA, Department, Employee
+from database.models import db, KRA, Department, Employee, KRAAssignment, Goal
 from datetime import datetime
 from utils.audit_utils import log_audit_action
 
@@ -234,8 +234,14 @@ def update_kra(kra_id):
 def delete_kra(kra_id):
     """Delete a KRA"""
     try:
+        # Convert kra_id to integer (comes from URL as string)
+        try:
+            kra_id_int = int(kra_id)
+        except (ValueError, TypeError):
+            return jsonify({'error': 'Invalid KRA ID'}), 400
+        
         # Find the KRA
-        kra = KRA.query.get(kra_id)
+        kra = KRA.query.get(kra_id_int)
         if not kra:
             return jsonify({'error': 'KRA not found'}), 404
         
@@ -243,11 +249,24 @@ def delete_kra(kra_id):
         kra_title = kra.kra_title
         kra_data = kra.to_dict()  # Capture data before deletion
         
-        # Delete the KRA
+        # Delete all related records first
+        # 1. Delete all KRA assignments
+        assignments_count = KRAAssignment.query.filter_by(kra_id=kra_id_int).count()
+        if assignments_count > 0:
+            KRAAssignment.query.filter_by(kra_id=kra_id_int).delete()
+            logger.info(f'Deleted {assignments_count} KRA assignment(s) for KRA {kra_id_int}')
+        
+        # 2. Delete all goals associated with this KRA
+        goals_count = Goal.query.filter_by(kra_id=kra_id_int).count()
+        if goals_count > 0:
+            Goal.query.filter_by(kra_id=kra_id_int).delete()
+            logger.info(f'Deleted {goals_count} goal(s) for KRA {kra_id_int}')
+        
+        # Now delete the KRA itself
         db.session.delete(kra)
         db.session.commit()
         
-        logger.info(f'KRA {kra_id} ({kra_title}) deleted successfully')
+        logger.info(f'KRA {kra_id_int} ({kra_title}) deleted successfully')
         
         # Log KRA deletion
         current_user_identity = get_jwt_identity()
@@ -265,7 +284,7 @@ def delete_kra(kra_id):
             log_audit_action(
                 action_page="KRA Management",
                 action_performed="DELETE",
-                entity_id=kra_id,
+                entity_id=kra_id_int,
                 entity_name=kra_title,
                 old_values=kra_data,
                 user_name=user_name,
@@ -275,12 +294,18 @@ def delete_kra(kra_id):
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
-        return jsonify({'message': 'KRA deleted successfully'}), 200
+        return jsonify({
+            'message': 'KRA deleted successfully',
+            'deleted_assignments': assignments_count,
+            'deleted_goals': goals_count
+        }), 200
         
     except Exception as e:
         db.session.rollback()
         logger.error(f"Error deleting KRA: {e}")
-        return jsonify({'error': 'Failed to delete KRA'}), 500
+        import traceback
+        logger.error(f"Traceback: {traceback.format_exc()}")
+        return jsonify({'error': f'Failed to delete KRA: {str(e)}'}), 500
 
 @kra_bp.route('/kras/import', methods=['POST'])
 @jwt_required()
