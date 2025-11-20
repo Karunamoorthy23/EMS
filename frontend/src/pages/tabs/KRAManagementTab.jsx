@@ -156,6 +156,63 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     }
   }
 
+  const handleExport = () => {
+    if (!hasPermission('kra-export')) {
+      alert('You do not have permission to export KRA data.')
+      return
+    }
+
+    if (filteredKRAs.length === 0) {
+      alert('No KRAs to export.')
+      return
+    }
+
+    // Prepare export data in the same format as import template
+    const exportData = filteredKRAs.map(kra => ({
+      'KRA Title': kra.kra_title || '',
+      'Department': kra.department || '',
+      'Role': kra.role || '',
+      'Year': kra.year || '',
+      'Impact': kra.impact || 'Low',
+      'Description': kra.description || '',
+      'Expectations': kra.expectations && kra.expectations.length > 0 
+        ? kra.expectations.join(';') 
+        : ''
+    }))
+
+    // Convert to CSV format (same as import template)
+    const headers = ['KRA Title', 'Department', 'Role', 'Year', 'Impact', 'Description', 'Expectations']
+    const csvContent = [
+      headers.join(','),
+      ...exportData.map(row => 
+        headers.map(header => {
+          const value = row[header] || ''
+          // Escape quotes and wrap in quotes if contains comma, quote, or newline
+          const escaped = value.toString().replace(/"/g, '""')
+          return /[",\n]/.test(escaped) ? `"${escaped}"` : escaped
+        }).join(',')
+      )
+    ].join('\n')
+
+    // Add BOM for proper UTF-8 encoding (same as import template)
+    const BOM = '\uFEFF'
+    const csvWithBOM = BOM + csvContent
+
+    // Create and download file
+    const blob = new Blob([csvWithBOM], { type: 'text/csv;charset=utf-8;' })
+    const link = document.createElement('a')
+    const url = URL.createObjectURL(blob)
+    link.setAttribute('href', url)
+    link.setAttribute('download', `KRA_Export_${new Date().toISOString().split('T')[0]}.csv`)
+    link.style.visibility = 'hidden'
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    
+    // Clean up the URL object
+    setTimeout(() => URL.revokeObjectURL(url), 100)
+  }
+
   // Function to get impact level styling based on permission and impact value
   const getImpactStyling = (hasEditPermission, impact) => {
     if (!hasEditPermission) {
@@ -240,6 +297,17 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                 Import
               </button>
             
+            {hasPermission('kra-export') && (
+              <button 
+                onClick={handleExport}
+                className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                </svg>
+                Export
+              </button>
+            )}
             
              
               <button 

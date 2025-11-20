@@ -631,161 +631,6 @@ const KRAAssignmentTab = () => {
     }
   }
 
-  const handleExport = () => {
-    if (!hasPermission('kra-export')) {
-      alert('You do not have permission to export KRA assignment data.')
-      return
-    }
-
-    // Helper function to format assigned by field (handles Google user IDs from JWT)
-    const formatAssignedBy = (assignedByValue) => {
-      console.log('formatAssignedBy called with:', assignedByValue, 'Type:', typeof assignedByValue)
-      
-      if (!assignedByValue) return ''
-      
-      // If it's already a readable string (not just numbers), return as is
-      if (typeof assignedByValue === 'string' && !assignedByValue.match(/^\d+$/)) {
-        console.log('Returning readable string:', assignedByValue)
-        return assignedByValue
-      }
-      
-      // Handle Google user IDs (large numbers)
-      const userId = assignedByValue.toString()
-      console.log('Processing userId:', userId)
-      
-      // Check if it's the current user from JWT payload
-      if (user) {
-        console.log('Current user from JWT:', user)
-        
-        // Check various possible ID fields from JWT
-        if (user.sub === userId || user.id === userId || user.google_id === userId) {
-          const result = user.name || user.displayName || user.email?.split('@')[0] || 'Current User'
-          console.log('Returning current user from JWT:', result)
-          return result
-        }
-      }
-      
-      // Try to find in employees list by various ID fields
-      const assignedByEmployee = employees.find(emp => 
-        emp.id?.toString() === userId || 
-        emp.employee_id?.toString() === userId ||
-        emp.google_id?.toString() === userId
-      )
-      
-      if (assignedByEmployee) {
-        const result = `${assignedByEmployee.first_name} ${assignedByEmployee.last_name}`
-        console.log('Returning employee name:', result)
-        return result
-      }
-      
-      // If it's a Google ID format (very large number), try to extract username from JWT
-      if (userId.length > 15) { // Google IDs are typically very long
-        console.log('Detected Google ID format, checking JWT payload')
-        
-        // Try to get username from JWT token payload
-        try {
-          const token = getCookie(TOKEN)
-          if (token) {
-            // Decode JWT payload (basic decode without verification for display purposes)
-            const payload = JSON.parse(atob(token.split('.')[1]))
-            console.log('JWT payload:', payload)
-            
-            // Check if this Google ID matches the JWT user
-            if (payload.sub === userId || payload.google_id === userId) {
-              const result = payload.name || payload.email?.split('@')[0] || 'Google User'
-              console.log('Returning Google user from JWT:', result)
-              return result
-            }
-          }
-        } catch (error) {
-          console.log('Error decoding JWT:', error)
-        }
-      }
-      
-      // Fallback: return a more user-friendly format
-      const result = `Google User (${userId.slice(-4)})` // Show last 4 digits
-      console.log('Returning fallback format:', result)
-      return result
-    }
-
-    // Helper function to format dates properly for CSV
-    const formatDateForCSV = (dateString) => {
-      if (!dateString) return ''
-      const date = new Date(dateString)
-      if (isNaN(date.getTime())) return dateString
-      return `${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')}/${date.getFullYear()}`
-    }
-
-    // Prepare export data
-    const exportData = []
-    
-    // Add all employee assignments
-    employeeAssignments.forEach(assignment => {
-      // Debug logging to understand the data structure
-      console.log('Assignment data for export:', assignment)
-      console.log('Assigned by value:', assignment.assigned_by, 'Type:', typeof assignment.assigned_by)
-      console.log('Created at value:', assignment.created_at, 'Type:', typeof assignment.created_at)
-      
-      exportData.push({
-        'Employee Name': `${assignment.employee?.first_name || ''} ${assignment.employee?.last_name || ''}`.trim(),
-        'Employee Email': assignment.employee?.email || '',
-        'Employee Department': assignment.employee?.department || '',
-        'KRA Title': assignment.kra?.kra_title || '',
-        'KRA Department': assignment.kra?.department || '',
-        'KRA Role': assignment.kra?.role || '',
-        'Impact': assignment.kra?.impact || '',
-        'Assigned By': formatAssignedBy(assignment.assigned_by),
-        'Assigned At': assignment.created_at ? formatDateForCSV(assignment.created_at) : '',
-        'Status': 'Assigned'
-      })
-    })
-
-    // Add pending assignments
-    pendingAssignments.forEach(assignment => {
-      exportData.push({
-        'Employee Name': selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '',
-        'Employee Email': selectedEmployee?.email || '',
-        'Employee Department': selectedEmployee?.department || '',
-        'KRA Title': assignment.kra?.kra_title || '',
-        'KRA Department': assignment.kra?.department || '',
-        'KRA Role': assignment.kra?.role || '',
-        'Impact': assignment.kra?.impact || '',
-        'Assigned By': '',
-        'Assigned At': '',
-        'Status': 'Pending'
-      })
-    })
-
-    if (exportData.length === 0) {
-      alert('No KRA assignment data to export.')
-      return
-    }
-
-    // Convert to CSV
-    const headers = Object.keys(exportData[0])
-    const csvContent = [
-      headers.join(','),
-      ...exportData.map(row => 
-        headers.map(header => {
-          const value = row[header] || ''
-          // Escape commas and quotes in CSV
-          return `"${value.toString().replace(/"/g, '""')}"`
-        }).join(',')
-      )
-    ].join('\n')
-
-    // Download CSV file
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-    const link = document.createElement('a')
-    const url = URL.createObjectURL(blob)
-    link.setAttribute('href', url)
-    link.setAttribute('download', `kra-assignments-${new Date().toISOString().split('T')[0]}.csv`)
-    link.style.visibility = 'hidden'
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-  }
-
   const handleBulkAssign = async () => {
     if (!selectedEmployee || selectedKRAs.length === 0) return
 
@@ -921,18 +766,6 @@ const KRAAssignmentTab = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
               </svg>
             </button>
-            
-            {hasPermission('kra-export') && (
-              <button
-                onClick={handleExport}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-transparent bg-green-700 text-white hover:bg-green-800 transition-all duration-200"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                </svg>
-                Export
-              </button>
-            )}
           </div>
         </div>
 
@@ -1266,13 +1099,15 @@ const KRAAssignmentTab = () => {
                   return (
                     <div 
                       key={assignment.id} 
-                      draggable
-                      onDragStart={(e) => handleDragStart(e, assignment.id, index)}
-                      onDragEnd={handleDragEnd}
-                      onDragOver={(e) => handleDragOver(e, index)}
-                      onDragLeave={handleDragLeave}
-                      onDrop={(e) => handleDrop(e, index)}
-                      className={`border rounded-lg transition-all cursor-move ${
+                      draggable={!isPending}
+                      onDragStart={!isPending ? (e) => handleDragStart(e, assignment.id, index) : undefined}
+                      onDragEnd={!isPending ? handleDragEnd : undefined}
+                      onDragOver={!isPending ? (e) => handleDragOver(e, index) : undefined}
+                      onDragLeave={!isPending ? handleDragLeave : undefined}
+                      onDrop={!isPending ? (e) => handleDrop(e, index) : undefined}
+                      className={`border rounded-lg transition-all ${
+                        isPending ? 'cursor-default' : 'cursor-move'
+                      } ${
                         isPending 
                           ? 'border-green-200 bg-green-50 hover:bg-green-100' 
                           : 'border-slate-200 hover:bg-slate-50'
@@ -1356,140 +1191,11 @@ const KRAAssignmentTab = () => {
                       
                       {/* Accordion Content */}
                       {isExpanded && (
-                        <div className="border-t border-slate-200 bg-slate-50 p-4 space-y-4">
-                          {/* Description Card */}
-                          {assignment.kra.description && (
-                            <div className="bg-white rounded-lg border border-slate-200 p-4">
-                              <h5 className="font-semibold text-sm text-slate-900 mb-2 flex items-center gap-2">
-                                <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                                </svg>
-                                Description
-                              </h5>
-                              <p className="text-sm text-slate-700 leading-relaxed">{assignment.kra.description}</p>
-                            </div>
-                          )}
-                          
-                          {/* Expectations/KPI Card */}
-                          {assignment.kra.expectations && assignment.kra.expectations.length > 0 && (
-                            <div className="bg-white rounded-lg border border-slate-200 p-4">
-                              <h5 className="font-semibold text-sm text-slate-900 mb-3 flex items-center gap-2">
-                                <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
-                                </svg>
-                                Expectations / Outcomes
-                              </h5>
-                              <ul className="space-y-2">
-                                {assignment.kra.expectations.map((expectation, index) => (
-                                  <li key={index} className="flex items-start gap-2 text-sm text-slate-700">
-                                    <span className="flex-shrink-0 w-1.5 h-1.5 bg-green-800 rounded-full mt-2"></span>
-                                    <span className="leading-relaxed">{expectation}</span>
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                          
-                          {/* Show message if no details available */}
-                          {!assignment.kra.description && (!assignment.kra.expectations || assignment.kra.expectations.length === 0) && (
-                            <div className="bg-white rounded-lg border border-slate-200 p-4 text-center">
-                              <p className="text-sm text-slate-500">No additional details available for this KRA</p>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-                
-                {/* Pending assignments */}
-                {pendingAssignments.map(assignment => {
-                  // Safety check for KRA data
-                  if (!assignment.kra) {
-                    console.warn('Pending assignment missing KRA data:', assignment)
-                    return null
-                  }
-                  
-                  const isExpanded = expandedKRAs.has(assignment.kra.id)
-                  return (
-                    <div key={assignment.id} className="border border-green-200 bg-green-50 rounded-lg hover:bg-green-100 transition-colors">
-                      <div className="p-3">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-3 flex-1">
-                            {/* Serial Number */}
-                            <div className="flex-shrink-0 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-sm font-semibold text-slate-700">
-                              {index + 1}
-                            </div>
-                            
-                            {/* Accordion Toggle Button */}
-                            <button
-                              onClick={() => toggleKRAExpansion(assignment.kra.id)}
-                              onMouseDown={(e) => e.stopPropagation()}
-                              onDragStart={(e) => e.stopPropagation()}
-                              className="flex-shrink-0 w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors"
-                              title={isExpanded ? "Collapse details" : "Expand details"}
-                            >
-                              <svg 
-                                className={`w-4 h-4 text-green-700 transition-transform duration-200 ${
-                                  isExpanded ? 'rotate-180' : ''
-                                }`} 
-                                fill="none" 
-                                stroke="currentColor" 
-                                viewBox="0 0 24 24"
-                              >
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
-                              </svg>
-                            </button>
-                            
-                            <div className="flex-1">
-                              <h4 className="font-medium text-slate-900 text-sm mb-1">{assignment.kra.kra_title}</h4>
-                              <div className="flex items-center gap-4 text-xs text-slate-600">
-                                <span>{assignment.kra.department}</span>
-                                <span>•</span>
-                                <span>{assignment.kra.role}</span>
-                              </div>
-                            </div>
-                          </div>
-                          
-                          <div className="flex items-center gap-2">
-                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${getImpactColor(assignment.kra.impact)}`}>
-                              {assignment.kra.impact}
-                            </span>
-                            {hasPermission('kra-assign') ? (
-                              <button
-                                onClick={() => handleKRARemove(assignment)}
-                                onMouseDown={(e) => e.stopPropagation()}
-                                onDragStart={(e) => e.stopPropagation()}
-                                disabled={deletingAssignment === assignment.id}
-                                className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${
-                                  deletingAssignment === assignment.id
-                                    ? 'bg-red-400 cursor-not-allowed'
-                                    : 'bg-red-600 hover:bg-red-700'
-                                }`}
-                                title={deletingAssignment === assignment.id ? "Removing..." : "Remove KRA"}
-                              >
-                                {deletingAssignment === assignment.id ? (
-                                  <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                                ) : (
-                                  <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
-                                  </svg>
-                                )}
-                              </button>
-                            ) : (
-                              <div className="w-7 h-7 rounded-md bg-slate-200 flex items-center justify-center" title="No permission to remove KRAs">
-                                <svg className="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
-                                </svg>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                      
-                      {/* Accordion Content */}
-                      {isExpanded && (
-                        <div className="border-t border-green-200 bg-green-100 p-4 space-y-4">
+                        <div className={`border-t p-4 space-y-4 ${
+                          isPending 
+                            ? 'border-green-200 bg-green-100' 
+                            : 'border-slate-200 bg-slate-50'
+                        }`}>
                           {/* Description Card */}
                           {assignment.kra.description && (
                             <div className="bg-white rounded-lg border border-slate-200 p-4">

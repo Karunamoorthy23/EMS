@@ -15,7 +15,7 @@ const KRAForm = ({
     department_id: '',
     role: '',
     impact: 'Low',
-    year: '',
+    year: new Date().getFullYear().toString(), // Set current year as default
     description: '',
     expectations: ['']
   })
@@ -99,7 +99,7 @@ const KRAForm = ({
         department_id: editingKRA.department_id || '',
         role: editingKRA.role || '',
         impact: editingKRA.impact || 'Low',
-        year: editingKRA.year || '',
+        year: editingKRA.year || new Date().getFullYear().toString(), // Default to current year if empty
         description: editingKRA.description || '',
         expectations: editingKRA.expectations && editingKRA.expectations.length > 0 
           ? editingKRA.expectations 
@@ -117,7 +117,7 @@ const KRAForm = ({
         department_id: '',
         role: '',
         impact: 'Low',
-        year: '',
+        year: new Date().getFullYear().toString(), // Set current year as default
         description: '',
         expectations: ['']
       })
@@ -161,11 +161,121 @@ const KRAForm = ({
 
   const impacts = ['Low', 'Medium', 'High']
 
-  // Generate year options (current year and 10 years before/after)
-  const currentYear = new Date().getFullYear()
-  const yearOptions = []
-  for (let i = currentYear - 10; i <= currentYear + 10; i++) {
-    yearOptions.push(i)
+  // YearPicker Component
+  const YearPicker = ({ value, onChange }) => {
+    const [isOpen, setIsOpen] = useState(false)
+    const [decadeStart, setDecadeStart] = useState(() => {
+      const currentYear = new Date().getFullYear()
+      return Math.floor(currentYear / 12) * 12
+    })
+    const dropdownRef = useRef(null)
+
+    useEffect(() => {
+      const handleClickOutside = (event) => {
+        if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+          setIsOpen(false)
+        }
+      }
+      document.addEventListener('mousedown', handleClickOutside)
+      return () => document.removeEventListener('mousedown', handleClickOutside)
+    }, [])
+
+    // When opening, navigate to the decade containing the selected year
+    useEffect(() => {
+      if (isOpen && value) {
+        const selectedYear = parseInt(value)
+        const yearDecadeStart = Math.floor(selectedYear / 12) * 12
+        setDecadeStart(yearDecadeStart)
+      }
+    }, [isOpen, value])
+
+    // Generate years for current decade (12 years: decade start to decade start + 11)
+    const getDecadeYears = () => {
+      const years = []
+      for (let i = 0; i < 12; i++) {
+        years.push(decadeStart + i)
+      }
+      return years
+    }
+
+    const navigateDecade = (direction) => {
+      setDecadeStart(prev => prev + (direction === 'next' ? 12 : -12))
+    }
+
+    return (
+      <div ref={dropdownRef} className="relative">
+        <button
+          type="button"
+          onClick={() => setIsOpen(!isOpen)}
+          className={`w-full px-3 py-2 text-left border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 bg-white flex items-center justify-between text-sm ${
+            errors.year ? 'border-red-300' : 'border-slate-300'
+          }`}
+          disabled={loading}
+        >
+          <span className={value ? 'text-slate-900' : 'text-slate-500'}>
+            {value || 'Select Year'}
+          </span>
+          <svg 
+            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
+            fill="none" 
+            stroke="currentColor" 
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </button>
+
+        {isOpen && (
+          <div className="absolute z-50 mt-1 bg-white border border-slate-300 rounded-lg shadow-lg p-3 w-[280px]">
+            {/* Decade Navigation */}
+            <div className="flex items-center justify-between mb-3">
+              <button
+                type="button"
+                onClick={() => navigateDecade('prev')}
+                className="p-1 hover:bg-slate-100 rounded transition-colors"
+              >
+                <svg className="w-5 h-5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+                </svg>
+              </button>
+              <span className="text-sm font-medium text-slate-700">
+                {decadeStart} - {decadeStart + 11}
+              </span>
+              <button
+                type="button"
+                onClick={() => navigateDecade('next')}
+                className="p-1 hover:bg-slate-100 rounded transition-colors"
+              >
+                <svg className="w-5 h-5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                </svg>
+              </button>
+            </div>
+
+            {/* Years Grid */}
+            <div className="grid grid-cols-3 gap-2">
+              {getDecadeYears().map(year => (
+                <button
+                  key={year}
+                  type="button"
+                  onClick={() => {
+                    onChange(year.toString())
+                    setIsOpen(false)
+                  }}
+                  className={`px-3 py-2 text-sm rounded-lg transition-colors ${
+                    value === year.toString()
+                      ? 'bg-green-700 text-white font-medium'
+                      : 'bg-slate-50 text-slate-700 hover:bg-green-50 hover:text-green-700'
+                  }`}
+                >
+                  {year}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    )
   }
 
   // Filtered options based on search - using employee departments
@@ -551,21 +661,10 @@ const KRAForm = ({
               <label className="block text-sm font-medium text-slate-700 mb-2">
                 Year
               </label>
-              <select
+              <YearPicker
                 value={formData.year || ''}
-                onChange={(e) => handleInputChange('year', e.target.value ? parseInt(e.target.value) : '')}
-                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 ${
-                  errors.year ? 'border-red-300' : 'border-slate-300'
-                }`}
-                disabled={loading}
-              >
-                <option value="">Select Year</option>
-                {yearOptions.map(year => (
-                  <option key={year} value={year}>
-                    {year}
-                  </option>
-                ))}
-              </select>
+                onChange={(value) => handleInputChange('year', value ? parseInt(value) : '')}
+              />
               {errors.year && (
                 <p className="mt-1 text-sm text-red-600">{errors.year}</p>
               )}
