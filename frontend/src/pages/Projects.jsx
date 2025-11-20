@@ -1738,7 +1738,7 @@ const Projects = () => {
             <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-4">
               {/* Search Bar and Filter - Flex Start */}
               <div className="flex items-center gap-3">
-                <div className="flex items-center bg-white border border-slate-300 rounded-lg px-3 py-2 min-w-[300px]">
+                <div className="relative flex items-center bg-white border border-slate-300 rounded-lg px-3 py-2 min-w-[300px]">
                   <svg className="w-4 h-4 text-slate-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                   </svg>
@@ -1754,8 +1754,20 @@ const Projects = () => {
                     }
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="flex-1 outline-none text-sm"
+                    className="flex-1 outline-none text-sm pr-6"
                   />
+                  {searchTerm && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchTerm('')}
+                      className="absolute right-2 text-slate-400 hover:text-slate-600 transition-colors"
+                      title="Clear search"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                      </svg>
+                    </button>
+                  )}
                 </div>
                                   {
                   (AI_FILER_ENABLED_VIEW.includes(currentView) && !showFilters) ? <button
