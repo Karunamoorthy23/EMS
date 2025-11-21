@@ -944,6 +944,11 @@ const Projects = () => {
   const [weeklyAllocations, setWeeklyAllocations] = useState([])
   const [aiData, setAiData] = useState([]);
 
+  // Callback function to update allocations optimistically (without refetching)
+  const updateAllocations = useCallback((updater) => {
+    setWeeklyAllocations(updater)
+  }, [])
+
   // Helper function to check if allocation overlaps with selected weeks
   const isAllocationInSelectedWeeks = (allocation, selectedWeeks) => {
     if (!selectedWeeks || selectedWeeks.length === 0) {
@@ -1439,7 +1444,8 @@ const Projects = () => {
     // Functions
     isAuthenticated,
     fetchProjects: fetchAllData, // Use the main data fetcher
-  }), [showAIData, aiData, projects, employees, customers, weeklyAllocations, searchTerm, statusFilter, expandedProjects, showFilters, filters, showCreateModal, editingProject, selectedProject, newProject, projectTeamMembers, loading, error, forecastLoading, forecastError, expandedDepartments, editingAllocation, isAuthenticated, fetchAllData])
+    updateAllocations, // Callback to update allocations optimistically
+  }), [showAIData, aiData, projects, employees, customers, weeklyAllocations, searchTerm, statusFilter, expandedProjects, showFilters, filters, showCreateModal, editingProject, selectedProject, newProject, projectTeamMembers, loading, error, forecastLoading, forecastError, expandedDepartments, editingAllocation, isAuthenticated, fetchAllData, updateAllocations])
 
 
   const filteredEmployees = useMemo(() => {
