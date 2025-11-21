@@ -16,6 +16,8 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
   const [analysisResult, setAnalysisResult] = useState(null)
   const [userDecisions, setUserDecisions] = useState({}) // Store user decisions for duplicates
   const [existingKRAs, setExistingKRAs] = useState([]) // Store existing KRAs for duplicate detection
+  const [importCounts, setImportCounts] = useState({ totalCount: 0, invalidCount: 0, readyCount: 0, skippedCount: 0 }) // Import counts for display
+  const [analysisComplete, setAnalysisComplete] = useState(false) // Track if backend analysis is complete
   
   const { isAuthenticated } = useAuth()
 
@@ -27,6 +29,8 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
     setImportResult(null)
     setUserDecisions({})
     setExistingKRAs([])
+    setImportCounts({ totalCount: 0, invalidCount: 0, readyCount: 0, skippedCount: 0 })
+    setAnalysisComplete(false)
   }
 
   // Reset state when modal opens
@@ -35,6 +39,45 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
       resetImport()
     }
   }, [isOpen])
+
+  // Recalculate counts when user decisions change
+  useEffect(() => {
+    if (!analysisResult || importCounts.totalCount === 0) return
+
+    // Count skipped items
+    let skippedCount = 0
+    // Count potential duplicates without decisions (pending decisions - not ready for import)
+    let pendingDecisionsCount = 0
+
+    // Count perfect matches that are explicitly skipped
+    if (analysisResult.perfect_matches) {
+      skippedCount += analysisResult.perfect_matches.filter(match => 
+        userDecisions[match.key] === 'skip'
+      ).length
+    }
+
+    // Count potential duplicates that are explicitly skipped
+    if (analysisResult.potential_duplicates) {
+      skippedCount += analysisResult.potential_duplicates.filter(dup => 
+        userDecisions[dup.key] === 'skip'
+      ).length
+      
+      // Count potential duplicates without decisions (they need decisions before import)
+      pendingDecisionsCount = analysisResult.potential_duplicates.filter(dup => 
+        !userDecisions[dup.key]
+      ).length
+    }
+
+    // Recalculate ready count: Total - Invalid - Skipped - Pending Decisions
+    setImportCounts(prev => {
+      const readyCount = Math.max(0, prev.totalCount - prev.invalidCount - skippedCount - pendingDecisionsCount)
+      return {
+        ...prev,
+        skippedCount,
+        readyCount
+      }
+    })
+  }, [userDecisions, analysisResult, importCounts.totalCount, importCounts.invalidCount])
 
   // Don't render if not open
   if (!isOpen) return null
@@ -65,7 +108,7 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
     }
   }
 
-  const handleFileSelection = (selectedFile) => {
+  const handleFileSelection = async (selectedFile) => {
     const fileType = selectedFile.name.split('.').pop().toLowerCase()
     
     if (!['xlsx', 'xls'].includes(fileType)) {
@@ -76,6 +119,17 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
     setFile(selectedFile)
     setErrors([])
     setCurrentStep('analyzing')
+    
+    // Parse file immediately and calculate counts
+    try {
+      const parseResult = await parseAndCountRows(selectedFile)
+      setImportCounts(parseResult.counts)
+    } catch (error) {
+      console.error('Error parsing file for counts:', error)
+      // Continue with analysis even if count calculation fails
+    }
+    
+    // Continue with full analysis
     analyzeFile(selectedFile)
   }
 
@@ -231,6 +285,117 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
     }
   }
 
+  // Validate a row of KRA data (client-side validation matching backend logic)
+  const validateKRARow = (kraData, rowIndex) => {
+    const validationErrors = []
+    
+    // Required fields validation
+    if (!kraData.kra_title || !kraData.kra_title.trim()) {
+      validationErrors.push(`Row ${rowIndex + 1}: KRA Title is required`)
+    }
+    if (!kraData.department_name || !kraData.department_name.trim()) {
+      validationErrors.push(`Row ${rowIndex + 1}: Department is required`)
+    }
+    if (!kraData.role || !kraData.role.trim()) {
+      validationErrors.push(`Row ${rowIndex + 1}: Role is required`)
+    }
+    if (!kraData.description || !kraData.description.trim()) {
+      validationErrors.push(`Row ${rowIndex + 1}: Description is required`)
+    }
+    
+    // Impact validation (should be Low, Medium, or High)
+    if (kraData.impact && !['Low', 'Medium', 'High'].includes(kraData.impact)) {
+      validationErrors.push(`Row ${rowIndex + 1}: Impact must be one of: Low, Medium, High`)
+    }
+    
+    // Year validation (if provided, should be a valid year)
+    if (kraData.year && kraData.year.trim()) {
+      const yearNum = parseInt(kraData.year)
+      if (isNaN(yearNum) || yearNum < 1900 || yearNum > 2100) {
+        validationErrors.push(`Row ${rowIndex + 1}: Year must be a valid 4-digit year`)
+      }
+    }
+    
+    return validationErrors
+  }
+
+  // Parse Excel file and calculate counts immediately
+  const parseAndCountRows = async (file) => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = (e) => {
+        try {
+          const data = new Uint8Array(e.target.result)
+          const workbook = XLSX.read(data, { type: 'array' })
+          const firstSheetName = workbook.SheetNames[0]
+          const worksheet = workbook.Sheets[firstSheetName]
+          const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 })
+          
+          if (jsonData.length < 2) {
+            reject(new Error('Excel file must have at least a header row and one data row'))
+            return
+          }
+          
+          // Get headers (first row)
+          const headers = jsonData[0].map(h => String(h || '').trim())
+          
+          // Process all data rows (including invalid ones for counting)
+          const allRows = []
+          const processedData = []
+          let totalCount = 0
+          let invalidCount = 0
+          
+          for (let i = 1; i < jsonData.length; i++) {
+            const row = jsonData[i]
+            if (!row || row.every(cell => !cell)) continue // Skip empty rows
+            
+            totalCount++
+            
+            const rowData = {}
+            headers.forEach((header, index) => {
+              rowData[header] = row[index] || ''
+            })
+            
+            // Map to expected format
+            const kraData = {
+              kra_title: String(rowData['KRA Title'] || '').trim(),
+              department_name: String(rowData['Department'] || '').trim(),
+              role: String(rowData['Role'] || '').trim(),
+              year: rowData['Year'] ? String(rowData['Year']).trim() : '',
+              description: String(rowData['Description'] || '').trim(),
+              impact: String(rowData['Impact'] || 'Low').trim() || 'Low',
+              expectations: rowData['Expectations'] ? String(rowData['Expectations']).split(';').map(e => e.trim()).filter(e => e) : []
+            }
+            
+            // Validate the row
+            const validationErrors = validateKRARow(kraData, i - 1)
+            
+            if (validationErrors.length > 0) {
+              invalidCount++
+            } else {
+              // Only add valid rows to processedData
+              processedData.push(kraData)
+            }
+            
+            allRows.push({ kraData, validationErrors, rowIndex: i - 1 })
+          }
+          
+          const readyCount = totalCount - invalidCount
+          
+          resolve({
+            processedData,
+            allRows,
+            counts: { totalCount, invalidCount, readyCount, skippedCount: 0 }
+          })
+        } catch (error) {
+          reject(error)
+        }
+      }
+      reader.onerror = () => reject(new Error('Failed to read file'))
+      reader.readAsArrayBuffer(file)
+    })
+  }
+
   // Parse Excel file client-side to get data for duplicate detection
   const parseExcelFile = async (file) => {
     return new Promise((resolve, reject) => {
@@ -340,6 +505,43 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
         // Perform duplicate detection on processed data
         const duplicateAnalysis = await analyzeKRAsForDuplicates(processedData)
         
+        // Count unique rows with backend validation errors
+        // Backend errors are like "Row 11: Department 'HR Team' not found"
+        // Extract unique row numbers from error messages to avoid double-counting
+        let backendInvalidCount = 0
+        if (result.errors && result.errors.length > 0) {
+          const uniqueRows = new Set()
+          result.errors.forEach(error => {
+            // Extract row number from error message (format: "Row X: ...")
+            const rowMatch = error.match(/Row\s+(\d+):/i)
+            if (rowMatch) {
+              uniqueRows.add(parseInt(rowMatch[1]))
+            } else {
+              // If error doesn't have row number, count it as one error
+              // (assuming backend provides one error per row in this case)
+              uniqueRows.add(`error_${uniqueRows.size}`)
+            }
+          })
+          backendInvalidCount = uniqueRows.size
+        }
+        
+        const backendTotalCount = result.total_processed || importCounts.totalCount || processedData.length
+        
+        // Update counts - combine client-side invalid count with backend validation errors
+        // Ready count should only include rows that will actually be imported
+        setImportCounts(prev => {
+          // Total invalid = client-side invalid + backend validation errors (unique rows)
+          const totalInvalidCount = prev.invalidCount + backendInvalidCount
+          // Ready count = Total - All Invalid (client-side + backend) - Skipped
+          const readyCount = Math.max(0, backendTotalCount - totalInvalidCount - (prev.skippedCount || 0))
+          return {
+            totalCount: backendTotalCount,
+            invalidCount: totalInvalidCount, // Client-side + backend validation errors
+            readyCount: readyCount,
+            skippedCount: prev.skippedCount || 0
+          }
+        })
+        
         // Merge backend analysis with duplicate detection
         setAnalysisResult({
           ...result,
@@ -347,6 +549,7 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
           valid_count: result.valid_count || duplicateAnalysis.total_processed,
           processed_data: processedData // Store for import
         })
+        setAnalysisComplete(true) // Mark analysis as complete to show ready and invalid counts
         setCurrentStep('analysis')
       } else {
         setErrors([result.error || `Server error: ${response.status}`])
@@ -523,9 +726,37 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
       >
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-slate-200">
-          <div>
-            <h3 className="text-xl font-bold text-slate-900">Import KRAs</h3>
-            <p className="text-slate-600 mt-1">Upload an Excel file to import KRAs</p>
+          <div className="flex-1">
+            <div className="flex items-center gap-4">
+              <div>
+                <h3 className="text-xl font-bold text-slate-900">Import KRAs</h3>
+                <p className="text-slate-600 mt-1">Upload an Excel file to import KRAs</p>
+              </div>
+              {/* Import Counts Badges - Show when file is selected */}
+              {file && importCounts.totalCount > 0 && (
+                <div className="flex items-center gap-2 ml-4">
+                  <span className="text-sm font-medium text-slate-600">Total:</span>
+                  <span className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full text-sm font-semibold">
+                    {importCounts.totalCount}
+                  </span>
+                  {/* Show Ready and Invalid counts only after backend analysis is complete */}
+                  {analysisComplete && (
+                    <>
+                      <span className="text-slate-400 mx-1">•</span>
+                      <span className="text-sm font-medium text-slate-600">Ready:</span>
+                      <span className="px-2.5 py-1 bg-green-100 text-green-700 rounded-full text-sm font-semibold">
+                        {importCounts.readyCount}
+                      </span>
+                      <span className="text-slate-400 mx-1">•</span>
+                      <span className="text-sm font-medium text-slate-600">Invalid:</span>
+                      <span className="px-2.5 py-1 bg-red-100 text-red-700 rounded-full text-sm font-semibold">
+                        {importCounts.invalidCount}
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
           <button
             type="button"
@@ -867,7 +1098,16 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
               <div className="flex items-center justify-between pt-6 border-t border-slate-200">
                 <button
                   type="button"
-                  onClick={() => setCurrentStep('upload')}
+                  onClick={() => {
+                    setCurrentStep('upload')
+                    // Reset counts, file, and analysis state when canceling
+                    setFile(null)
+                    setImportCounts({ totalCount: 0, invalidCount: 0, readyCount: 0, skippedCount: 0 })
+                    setAnalysisComplete(false)
+                    setAnalysisResult(null)
+                    setUserDecisions({})
+                    setErrors([])
+                  }}
                   className="px-6 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
                 >
                   Cancel
