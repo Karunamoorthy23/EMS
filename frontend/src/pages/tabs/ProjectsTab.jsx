@@ -1254,13 +1254,19 @@ const ProjectsTab = memo(({
     return customer ? customer.name : 'Unknown Customer'
   }
 
-  // Filter employees based on search term
+  // Filter employees based on search term and active status
   const getFilteredEmployees = () => {
+    // First filter to show only active employees
+    const activeEmployees = employees.filter(employee => {
+      // Filter to show only active employees
+      return (employee.employee_status || 'Active') === 'Active'
+    })
+    
     if (!projectManagerSearchTerm || !projectManagerSearchTerm.trim()) {
-      return employees
+      return activeEmployees
     }
     const searchLower = projectManagerSearchTerm.toLowerCase()
-    return employees.filter(employee => {
+    return activeEmployees.filter(employee => {
       const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim().toLowerCase()
       const designation = (employee.designation || '').toLowerCase()
       return fullName.includes(searchLower) || designation.includes(searchLower)
@@ -2531,10 +2537,15 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
             <SearchableDropdown
               options={[
                 { value: '', label: 'Select Project Manager' },
-                ...(Array.isArray(employees) ? employees.map(employee => ({
-                  value: employee.id,
-                  label: `${employee.first_name || ''} ${employee.last_name || ''} - ${employee.designation || 'N/A'}`
-                })) : [])
+                ...(Array.isArray(employees) ? employees
+                  .filter(employee => {
+                    // Filter to show only active employees
+                    return (employee.employee_status || 'Active') === 'Active'
+                  })
+                  .map(employee => ({
+                    value: employee.id,
+                    label: `${employee.first_name || ''} ${employee.last_name || ''} - ${employee.designation || 'N/A'}`
+                  })) : [])
               ]}
               value={editData.project_manager_id || ''}
               onChange={(value) => setEditData({...editData, project_manager_id: value ? parseInt(value) : null})}

@@ -43,6 +43,10 @@ const SixWeekForecastTab = memo(({
     // Add safety checks for employee data
     if (!employee || (!employee.first_name && !employee.last_name)) return false
     
+    // Filter to show only active employees
+    const isActive = (employee.employee_status || 'Active') === 'Active'
+    if (!isActive) return false
+    
     // Create full name from first_name and last_name
     const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
     
@@ -499,9 +503,14 @@ const SixWeekForecastTab = memo(({
       }
     }, [showCustomSelection])
 
-    // Filter employees based on search term
+    // Filter employees based on search term and active status
     const filteredEmployeesForSelection = employees.filter(employee => {
       if (!employee || (!employee.first_name && !employee.last_name)) return false
+      
+      // Filter to show only active employees
+      const isActive = (employee.employee_status || 'Active') === 'Active'
+      if (!isActive) return false
+      
       const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
       return !employeeSearchTerm || fullName.toLowerCase().includes(employeeSearchTerm.toLowerCase())
     })

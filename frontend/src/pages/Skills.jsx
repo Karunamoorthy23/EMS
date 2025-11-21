@@ -1673,6 +1673,10 @@ const Skills = () => {
 
   // Multi-select employee helper functions
   const filteredEmployeesForMultiSelect = employees.filter(emp => {
+    // Filter to show only active employees
+    const isActive = (emp.employee_status || 'Active') === 'Active'
+    if (!isActive) return false
+    
     const fullName = `${emp.first_name} ${emp.last_name}`.toLowerCase()
     const designation = emp.designation.toLowerCase()
     const searchTerm = employeeSearchTerm.toLowerCase()
@@ -1768,6 +1772,10 @@ const Skills = () => {
 
   // Multi-allocate certificate helper functions
   const filteredEmployeesForMultiAllocCert = employees.filter(emp => {
+    // Filter to show only active employees
+    const isActive = (emp.employee_status || 'Active') === 'Active'
+    if (!isActive) return false
+    
     const fullName = `${emp.first_name} ${emp.last_name}`.toLowerCase()
     const designation = emp.designation.toLowerCase()
     const searchTerm = multiAllocEmployeeSearchTerm.toLowerCase()

@@ -216,6 +216,11 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
       }
     }
     
+    // Filter to show only active employees
+    filtered = filtered.filter(emp => {
+      return (emp.employee_status || 'Active') === 'Active'
+    })
+    
     return filtered
   }, [employees, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds])
 

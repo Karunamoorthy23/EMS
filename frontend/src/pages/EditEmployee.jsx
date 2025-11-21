@@ -47,6 +47,10 @@ const EditEmployee = () => {
   )
   const managers = useMemo(() => 
     allEmployees.filter(emp => {
+      // Filter to show only active employees
+      const isActive = (emp.employee_status || 'Active') === 'Active'
+      if (!isActive) return false
+      
       const title = emp.title || emp.designation || ''
       return title.includes('Manager') || title.includes('Director') || title.includes('VP')
     }),

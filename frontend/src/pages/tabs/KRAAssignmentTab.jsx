@@ -33,7 +33,8 @@ const KRAAssignmentTab = () => {
   const [selectedEmployee, setSelectedEmployee] = useState(null)
   const [filters, setFilters] = useState({
     department: [],
-    role: []
+    role: [],
+    status: ['Active']
   })
   const [availableKRAs, setAvailableKRAs] = useState([])
   const [employeeAssignments, setEmployeeAssignments] = useState([])
@@ -168,13 +169,15 @@ const KRAAssignmentTab = () => {
       }
     }
     
-    // Apply department and role filters
+    // Apply department, role, and status filters
     return filtered.filter(emp => {
       const matchesDepartment = filters.department.length === 0 || filters.department.includes(emp.department)
       const matchesRole = filters.role.length === 0 || 
         filters.role.includes(emp.designation) || 
         filters.role.includes(emp.zoho_role)
-      return matchesDepartment && matchesRole
+      const matchesStatus = filters.status.length === 0 || 
+        filters.status.includes(emp.employee_status || 'Active')
+      return matchesDepartment && matchesRole && matchesStatus
     })
   }, [employees, filters, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds])
 
@@ -806,14 +809,30 @@ const KRAAssignmentTab = () => {
                     searchPlaceholder="Filter roles..."
                   />
                 </div>
+
+                <div className="flex-1">
+                  <MultiSelect
+                    label="Status"
+                    options={[
+                      { value: 'Active', label: 'Active' },
+                      { value: 'Inactive', label: 'Inactive' },
+                      { value: 'Resigned', label: 'Resigned' },
+                      { value: 'Terminated', label: 'Terminated' }
+                    ]}
+                    selectedValues={filters.status}
+                    onSelectionChange={(values) => setFilters(prev => ({ ...prev, status: values }))}
+                    placeholder="All Status"
+                    searchPlaceholder="Filter status..."
+                  />
+                </div>
               </div>
               
               {/* Clear Filters Button */}
               <div className="mt-3 flex justify-end">
                 <button
-                  onClick={() => setFilters({ department: [], role: [] })}
+                  onClick={() => setFilters({ department: [], role: [], status: ['Active'] })}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
-                  disabled={filters.department.length === 0 && filters.role.length === 0}
+                  disabled={filters.department.length === 0 && filters.role.length === 0 && (filters.status.length === 0 || (filters.status.length === 1 && filters.status.includes('Active')))}
                 >
                   Clear all filters
                 </button>

@@ -138,9 +138,13 @@ const getManagerOptions = (employees) => {
     return []
   }
 
-  // Filter employees who have manager roles
+  // Filter employees who have manager roles and are active
   const managers = employees.filter(employee => {
     if (!employee) return false
+    
+    // Filter to show only active employees
+    const isActive = (employee.employee_status || 'Active') === 'Active'
+    if (!isActive) return false
     
     // Check designation field for manager-related roles
     const designation = employee.designation?.toLowerCase() || ''

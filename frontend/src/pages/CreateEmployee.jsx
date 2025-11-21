@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import Header from '../components/Header.jsx'
@@ -34,7 +34,6 @@ const CreateEmployee = () => {
 
   const [errors, setErrors] = useState({})
   const [locations, setLocations] = useState([])
-  const [managers, setManagers] = useState([])
   
   // Skills and Certifications state
   const [newSkill, setNewSkill] = useState('')
@@ -53,26 +52,29 @@ const CreateEmployee = () => {
     'Sales', 'Customer Service', 'Finance', 'Accounting', 'HR Management'
   ]
 
-  // Load locations and managers on component mount
+  // Load locations on component mount
   useEffect(() => {
     const loadData = async () => {
       try {
-        const [locationsData, managersData] = await Promise.all([
-          getWorkLocations(),
-          Promise.resolve(getAllEmployeesForManager())
-        ])
+        const locationsData = await getWorkLocations()
         setLocations(locationsData)
-        setManagers(managersData)
       } catch (error) {
         console.error('Error loading dropdown data:', error)
       }
     }
     
     loadData()
-  }, [getWorkLocations, getAllEmployeesForManager])
+  }, [getWorkLocations])
 
   // Get unique values for dropdowns from existing employees
   const allEmployees = getAllEmployees()
+  
+  // Managers list - reactive to employees array, updates automatically when employees load
+  // Using allEmployees.length as dependency to avoid unnecessary recalculations
+  const managers = useMemo(() => {
+    // This will automatically update when employees are loaded
+    return getAllEmployeesForManager()
+  }, [getAllEmployeesForManager, allEmployees.length])
   const parentDepartments = [...new Set(allEmployees.map(emp => emp.parent_department).filter(Boolean))].sort((a, b) => a.localeCompare(b))
   const departments = [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort((a, b) => a.localeCompare(b))
 

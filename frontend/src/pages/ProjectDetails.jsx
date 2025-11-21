@@ -1130,11 +1130,16 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Select Project Manager</option>
-                {employees.map(employee => (
-                  <option key={employee.id} value={employee.id}>
-                    {employee.first_name} {employee.last_name} - {employee.designation}
-                  </option>
-                ))}
+                {employees
+                  .filter(employee => {
+                    // Filter to show only active employees
+                    return (employee.employee_status || 'Active') === 'Active'
+                  })
+                  .map(employee => (
+                    <option key={employee.id} value={employee.id}>
+                      {employee.first_name} {employee.last_name} - {employee.designation}
+                    </option>
+                  ))}
               </select>
             </div>
             
