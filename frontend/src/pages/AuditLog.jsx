@@ -203,7 +203,16 @@ const AuditLog = () => {
       
       if (response.ok) {
         const data = await response.json()
-        setStats(data)
+        // Process stats to group action types
+        const processedStats = {
+          ...data,
+          actions_by_type: {
+            CREATE: (data.actions_by_type?.CREATE || 0) + (data.actions_by_type?.BULK_IMPORT || 0),
+            EDIT: (data.actions_by_type?.EDIT || 0) + (data.actions_by_type?.ASSIGN_HIERARCHY || 0) + (data.actions_by_type?.UNASSIGN_HIERARCHY || 0),
+            DELETE: data.actions_by_type?.DELETE || 0
+          }
+        }
+        setStats(processedStats)
       } else {
         const errorData = await response.json()
         if (errorData.code === 'TABLE_NOT_FOUND') {
@@ -600,6 +609,8 @@ const AuditLog = () => {
                       <option value="EDIT">Edit</option>
                       <option value="DELETE">Delete</option>
                       <option value="BULK_IMPORT">Bulk Import</option>
+                      <option value="ASSIGN_HIERARCHY">Assign Hierarchy</option>
+                      <option value="UNASSIGN_HIERARCHY">Unassign Hierarchy</option>
                     </select>
                   </div>
 

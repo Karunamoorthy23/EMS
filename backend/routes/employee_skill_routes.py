@@ -433,7 +433,7 @@ def create_employee_skill():
                     user_email = f"google_{current_user_email}@squareshift.co"
             
             log_audit_action(
-                action_page="Skills Matrix",
+                action_page="Skills",
                 action_performed="CREATE",
                 entity_id=employee_skill.employee_skill_id,
                 entity_name=f"{employee_skill.employee.first_name} {employee_skill.employee.last_name} -> {employee_skill.skill.skill_name}",
@@ -571,7 +571,7 @@ def update_employee_skill(employee_skill_id):
             user_email = jwt_payload.get('email', current_user.email)
             
             log_audit_action(
-                action_page="Skills Matrix",
+                action_page="Skills",
                 action_performed="EDIT",
                 entity_id=employee_skill.employee_skill_id,
                 entity_name=f"{employee_skill.employee.first_name} {employee_skill.employee.last_name} -> {employee_skill.skill.skill_name}",
@@ -665,7 +665,7 @@ def delete_employee_skill(employee_skill_id):
             user_email = jwt_payload.get('email', current_user.email)
             
             log_audit_action(
-                action_page="Skills Matrix",
+                action_page="Skills",
                 action_performed="DELETE",
                 entity_id=employee_skill_id,
                 entity_name=f"{employee_name} -> {skill_name}",
@@ -880,7 +880,7 @@ def bulk_create_employee_skills():
 @employee_skill_bp.route('/matrix', methods=['GET'])
 @jwt_required()
 def get_skills_matrix():
-    """Get skills matrix data for all employees and skills"""
+    """Get Skills data for all employees and skills"""
     try:
         # Get all employees with limit to prevent timeout
         employees = Employee.query.limit(100).all()
@@ -930,9 +930,9 @@ def get_skills_matrix():
         })
         
     except Exception as e:
-        logger.error(f'Error fetching skills matrix: {str(e)}')
+        logger.error(f'Error fetching Skills: {str(e)}')
         return jsonify({
-            'error': 'Error fetching skills matrix',
+            'error': 'Error fetching Skills',
             'code': 'MATRIX_FETCH_ERROR',
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500

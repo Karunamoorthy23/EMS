@@ -765,19 +765,19 @@ def assign_employee_certificate():
         
         # Log audit action
         current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for CERTIFICATE MATRIX CREATE: {current_user_identity}")
+        logger.info(f"Current user identity for Certificates CREATE: {current_user_identity}")
         
         # Get user info from JWT payload
         jwt_payload = get_jwt()
         user_name = jwt_payload.get('name', current_user_identity)
         user_email = jwt_payload.get('email', current_user_identity)
         
-        logger.info(f"JWT payload for CERTIFICATE MATRIX CREATE: {jwt_payload}")
-        logger.info(f"Logging certificate matrix creation for user: {user_name} ({user_email})")
+        logger.info(f"JWT payload for Certificates CREATE: {jwt_payload}")
+        logger.info(f"Logging Certificates creation for user: {user_name} ({user_email})")
         
         try:
             log_audit_action(
-                action_page="Certificate Matrix",
+                action_page="Certificates",
                 action_performed="CREATE",
                 entity_id=employee_certificate.id,
                 entity_name=f"Employee {data['emp_id']} -> Certificate {data['certificate_id']}",
@@ -861,19 +861,19 @@ def update_employee_certificate_status(assignment_id):
         
         # Log audit action
         current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for CERTIFICATE MATRIX EDIT: {current_user_identity}")
+        logger.info(f"Current user identity for Certificates EDIT: {current_user_identity}")
         
         # Get user info from JWT payload
         jwt_payload = get_jwt()
         user_name = jwt_payload.get('name', current_user_identity)
         user_email = jwt_payload.get('email', current_user_identity)
         
-        logger.info(f"JWT payload for CERTIFICATE MATRIX EDIT: {jwt_payload}")
-        logger.info(f"Logging certificate matrix edit for user: {user_name} ({user_email})")
+        logger.info(f"JWT payload for Certificates EDIT: {jwt_payload}")
+        logger.info(f"Logging Certificates edit for user: {user_name} ({user_email})")
         
         try:
             log_audit_action(
-                action_page="Certificate Matrix",
+                action_page="Certificates",
                 action_performed="EDIT",
                 entity_id=assignment_id,
                 entity_name=f"Employee {employee_certificate.emp_id} -> Certificate {employee_certificate.certificate_id}",
@@ -917,19 +917,19 @@ def delete_employee_certificate_status(assignment_id):
         
         # Log audit action
         current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for CERTIFICATE MATRIX DELETE: {current_user_identity}")
+        logger.info(f"Current user identity for Certificates DELETE: {current_user_identity}")
         
         # Get user info from JWT payload
         jwt_payload = get_jwt()
         user_name = jwt_payload.get('name', current_user_identity)
         user_email = jwt_payload.get('email', current_user_identity)
         
-        logger.info(f"JWT payload for CERTIFICATE MATRIX DELETE: {jwt_payload}")
-        logger.info(f"Logging certificate matrix deletion for user: {user_name} ({user_email})")
+        logger.info(f"JWT payload for Certificates DELETE: {jwt_payload}")
+        logger.info(f"Logging Certificates deletion for user: {user_name} ({user_email})")
         
         try:
             log_audit_action(
-                action_page="Certificate Matrix",
+                action_page="Certificates",
                 action_performed="DELETE",
                 entity_id=assignment_id,
                 entity_name=f"Employee {employee_certificate.emp_id} -> Certificate {employee_certificate.certificate_id}",

@@ -247,7 +247,7 @@ def log_bulk_import_action(action_page, total_count, imported_count, updated_cou
     """Log bulk import actions"""
     return log_audit_action(
         action_page=action_page,
-        action_performed="BULK IMPORT",
+        action_performed="BULK_IMPORT",
         entity_name=f"Bulk Import: {imported_count} imported, {updated_count} updated, {skipped_count} skipped",
         new_values={
             "total_processed": total_count,
