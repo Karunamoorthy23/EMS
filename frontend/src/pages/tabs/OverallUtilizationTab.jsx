@@ -64,6 +64,7 @@ const OverallUtilizationTab = memo(({
   setExpandedDepartments, 
   isAuthenticated,
   fetchProjects,
+  updateAllocations, // Callback to update allocations optimistically
   editingAllocation,
   setEditingAllocation,
   onViewChange // Callback to notify parent of view changes
@@ -992,17 +993,70 @@ const OverallUtilizationTab = memo(({
       }
 
       // Wait for all operations to complete
-      await Promise.all(promises)
+      const results = await Promise.all(promises)
       
-      // Refresh the data after saving
-      if (fetchProjects) {
-        await fetchProjects()
-      }
+      // Update state optimistically using API responses
+      updateAllocations(prev => {
+        let updated = [...prev]
+        
+        // Track IDs that need to be removed (split operations and deletions)
+        const idsToRemove = new Set()
+        
+        // Process results in order: added, updated (including splits), removed
+        let resultIndex = 0
+        
+        // Process added allocations
+        if (allocationData.added && allocationData.added.length > 0) {
+          allocationData.added.forEach(() => {
+            const result = results[resultIndex++]
+            if (result && result.allocation) {
+              updated.push(result.allocation)
+            }
+          })
+        }
+        
+        // Process updated allocations
+        if (allocationData.updated && allocationData.updated.length > 0) {
+          allocationData.updated.forEach(allocation => {
+            const result = results[resultIndex++]
+            
+            if (Array.isArray(result)) {
+              // Split operation: remove original, add new allocations
+              idsToRemove.add(allocation.id)
+              result.forEach(allocResult => {
+                if (allocResult && allocResult.allocation) {
+                  updated.push(allocResult.allocation)
+                }
+              })
+            } else if (result && result.allocation) {
+              // Regular update: replace existing
+              updated = updated.map(a => 
+                a.id === result.allocation.id ? result.allocation : a
+              )
+            }
+          })
+        }
+        
+        // Process removed allocations
+        if (allocationData.removed && allocationData.removed.length > 0) {
+          allocationData.removed.forEach(allocation => {
+            if (allocation.id && allocation.id < 1000000000000) {
+              idsToRemove.add(allocation.id)
+            }
+          })
+        }
+        
+        // Remove all deleted/split allocations
+        updated = updated.filter(a => !idsToRemove.has(a.id))
+        
+        return updated
+      })
       
       console.log('Allocations saved successfully')
       
       // Show success notification
       showNotification('success', 'Allocations saved successfully!')
+      // Note: Removed fetchProjects() call - using optimistic updates instead
       
     } catch (error) {
       console.error('Error saving allocations:', error)
@@ -1455,6 +1509,7 @@ const OverallUtilizationTab = memo(({
            employees={employees}
            weeklyAllocations={weeklyAllocations}
            fetchProjects={fetchProjects}
+           updateAllocations={updateAllocations}
            showNotification={showNotification}
            isSaving={isSaving}
            setIsSaving={setIsSaving}
@@ -1883,6 +1938,7 @@ const AllocationEditModal = ({
   employees, 
   weeklyAllocations, 
   fetchProjects,
+  updateAllocations, // Callback to update allocations optimistically
   showNotification,
   isSaving,
   setIsSaving,
@@ -2416,7 +2472,35 @@ const AllocationEditModal = ({
 
         const createdAllocation = await response.json()
         console.log('Allocation created successfully:', createdAllocation)
-        showNotification('success', 'Allocation created successfully!')
+        
+        // Update state optimistically
+        if (createdAllocation.allocation) {
+          updateAllocations(prev => {
+            let updated = [...prev]
+            
+            // Remove split allocations that were replaced
+            if (splitResults.length > 0) {
+              splitResults.forEach(result => {
+                if (result.deleted && result.deleted.id) {
+                  updated = updated.filter(a => a.id !== result.deleted.id)
+                }
+                // Add newly created split allocations
+                if (result.created && Array.isArray(result.created)) {
+                  result.created.forEach(alloc => {
+                    if (alloc.allocation) {
+                      updated.push(alloc.allocation)
+                    }
+                  })
+                }
+              })
+            }
+            
+            // Add the new allocation
+            updated.push(createdAllocation.allocation)
+            
+            return updated
+          })
+        }
         
         // Reset form
         setNewAllocation({
@@ -2446,10 +2530,7 @@ const AllocationEditModal = ({
           showNotification('success', `Allocation for ${projectName} created successfully!`)
         }
         
-        // Refresh the data
-        if (fetchProjects) {
-          await fetchProjects()
-        }
+        // Note: Removed fetchProjects() call - using optimistic updates instead
         
         // Auto-expand the employee's department and the employee itself
         if (editingAllocation?.employee) {
@@ -2574,16 +2655,20 @@ const AllocationEditModal = ({
             throw new Error('Failed to delete allocation')
           }
 
-          showNotification('success', 'Allocation removed for this week!')
+          const deleteResult = await deleteResponse.json()
           
-          // Refresh the data
-          if (fetchProjects) {
-            await fetchProjects()
+          // Update state optimistically
+          if (deleteResult.deleted_allocation_id) {
+            updateAllocations(prev => prev.filter(a => a.id !== deleteResult.deleted_allocation_id))
           }
+          
+          showNotification('success', 'Allocation removed for this week!')
           
           // Remove from local state
           setAllocations(prev => prev.filter(alloc => alloc.id !== allocationId))
           setDeletedAllocationIds(prev => new Set([...prev, allocationId]))
+          
+          // Note: Removed fetchProjects() call - using optimistic updates instead
           
           // Close the modal after successful deletion
           onClose()
@@ -2604,7 +2689,8 @@ const AllocationEditModal = ({
           throw new Error('Failed to delete allocation')
         }
 
-        // Create new allocations for the remaining periods
+        // Create new allocations for the remaining periods and collect responses
+        const createdAllocations = []
         for (const newAlloc of newAllocations) {
           // Validate the allocation data before sending
           if (!newAlloc.employee_id || !newAlloc.project_id || !newAlloc.start_date) {
@@ -2655,18 +2741,26 @@ const AllocationEditModal = ({
           
           const createdAllocation = await createResponse.json()
           console.log('New allocation created successfully:', createdAllocation)
+          if (createdAllocation.allocation) {
+            createdAllocations.push(createdAllocation.allocation)
+          }
         }
 
+        // Update state optimistically
+        updateAllocations(prev => {
+          // Remove the original allocation
+          let updated = prev.filter(a => a.id !== allocation.id)
+          // Add all newly created allocations from split
+          return [...updated, ...createdAllocations]
+        })
+
         showNotification('success', 'Allocation removed for this week only!')
-        
-        // Refresh the data
-        if (fetchProjects) {
-          await fetchProjects()
-        }
         
         // Remove from local state
         setAllocations(prev => prev.filter(alloc => alloc.id !== allocationId))
         setDeletedAllocationIds(prev => new Set([...prev, allocationId]))
+        
+        // Note: Removed fetchProjects() call - using optimistic updates instead
         
         // Close the modal after successful deletion
         onClose()
@@ -2701,16 +2795,20 @@ const AllocationEditModal = ({
               throw new Error('Failed to delete allocation')
             }
 
-            showNotification('success', 'Allocation deleted successfully!')
-            
-            // Refresh the data
-            if (fetchProjects) {
-              await fetchProjects()
+            const deleteResult = await deleteResponse.json()
+
+            // Update state optimistically
+            if (deleteResult.deleted_allocation_id) {
+              updateAllocations(prev => prev.filter(a => a.id !== deleteResult.deleted_allocation_id))
             }
+
+            showNotification('success', 'Allocation deleted successfully!')
             
             // Remove from local state
             setAllocations(prev => prev.filter(alloc => alloc.id !== allocationId))
             setDeletedAllocationIds(prev => new Set([...prev, allocationId]))
+            
+            // Note: Removed fetchProjects() call - using optimistic updates instead
             
             // Close the modal after successful deletion
             onClose()
@@ -3059,7 +3157,8 @@ const AllocationEditModal = ({
         throw new Error('Failed to delete original allocation')
       }
 
-      // Create new allocations for all periods
+      // Create new allocations for all periods and collect responses
+      const createdAllocations = []
       for (const newAlloc of newAllocations) {
         const createResponse = await fetch(`${getApiBaseUrl()}/api/allocations`, {
           method: 'POST',
@@ -3074,14 +3173,24 @@ const AllocationEditModal = ({
           const errorData = await createResponse.json()
           throw new Error(`Failed to create new allocation: ${errorData.error || 'Unknown error'}`)
         }
+        
+        const result = await createResponse.json()
+        if (result.allocation) {
+          createdAllocations.push(result.allocation)
+        }
       }
 
+      // Update state optimistically
+      updateAllocations(prev => {
+        // Remove the original allocation
+        let updated = prev.filter(a => a.id !== allocation.id)
+        // Add all newly created allocations from split
+        return [...updated, ...createdAllocations]
+      })
+
       showNotification('success', 'Allocation updated successfully for this week only!')
-      
-      // Refresh the data
-      if (fetchProjects) {
-        await fetchProjects()
-      }
+      debugger
+      // Note: Removed fetchProjects() call - using optimistic updates instead
       onClose()
     } catch (error) {
       console.error('Error updating allocation:', error)
