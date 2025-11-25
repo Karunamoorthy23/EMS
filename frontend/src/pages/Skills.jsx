@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import Header from '../components/Header.jsx'
@@ -2586,6 +2586,42 @@ const Skills = () => {
     return matchesSearch && matchesDepartment && matchesSkillLevel && matchesSelectedSkill && matchesSelectedCertificate && matchesCertificateStatus && matchesSkillsParentCategory && matchesCertificateParentCategory
   })
 
+  // Get filtered skills based on selected parent categories (cascading filter)
+  const getFilteredSkillsForMatrix = useMemo(() => {
+    if (skillsMatrixSkillsParentCategoryFilter.length === 0) {
+      // If no parent category selected, show all skills
+      return skills
+    } else {
+      // Filter skills based on selected parent categories
+      return skills.filter(skill => {
+        // Handle "Others" category - skills without parent_skill or with empty parent_skill
+        if (skillsMatrixSkillsParentCategoryFilter.includes('Others')) {
+          return !skill.parent_skill || skill.parent_skill.trim() === ''
+        }
+        // Show skills that belong to selected parent categories
+        return skill.parent_skill && skillsMatrixSkillsParentCategoryFilter.includes(skill.parent_skill)
+      })
+    }
+  }, [skills, skillsMatrixSkillsParentCategoryFilter])
+
+  // Get filtered certificates based on selected parent categories (cascading filter)
+  const getFilteredCertificatesForMatrix = useMemo(() => {
+    if (certificateMatrixCertificateParentCategoryFilter.length === 0) {
+      // If no parent category selected, show all certificates
+      return certificates
+    } else {
+      // Filter certificates based on selected parent categories
+      return certificates.filter(certificate => {
+        // Handle "Others" category - certificates without certificate_category or with empty certificate_category
+        if (certificateMatrixCertificateParentCategoryFilter.includes('Others')) {
+          return !certificate.certificate_category || certificate.certificate_category.trim() === ''
+        }
+        // Show certificates that belong to selected parent categories
+        return certificate.certificate_category && certificateMatrixCertificateParentCategoryFilter.includes(certificate.certificate_category)
+      })
+    }
+  }, [certificates, certificateMatrixCertificateParentCategoryFilter])
+
   // Filter employees for Skills Matrix tab
   const filteredEmployeesForSkillsMatrix = employees.filter(employee => {
     const fullName = `${employee.first_name} ${employee.last_name}`.toLowerCase()
@@ -3980,14 +4016,31 @@ const Skills = () => {
                       { value: 'Others', label: 'Others' }
                     ]}
                     selectedValues={skillsMatrixSkillsParentCategoryFilter}
-                    onSelectionChange={setSkillsMatrixSkillsParentCategoryFilter}
+                    onSelectionChange={(values) => {
+                      setSkillsMatrixSkillsParentCategoryFilter(values)
+                      // Filter skills filter to only include skills from selected parent categories
+                      if (values.length > 0) {
+                        // Compute filtered skills based on new parent category selection
+                        const filteredSkills = skills.filter(skill => {
+                          if (values.includes('Others')) {
+                            return !skill.parent_skill || skill.parent_skill.trim() === ''
+                          }
+                          return skill.parent_skill && values.includes(skill.parent_skill)
+                        }).map(skill => skill.skill_name)
+                        
+                        // Remove invalid skill selections
+                        setSkillsMatrixSkillsFilter(prev => 
+                          prev.filter(skillName => filteredSkills.includes(skillName))
+                        )
+                      }
+                    }}
                     placeholder="All Categories"
                     searchPlaceholder="Filter categories..."
                   />
 
                 <MultiSelect
                     label="Skills"
-                    options={skills.map(skill => ({ value: skill.skill_name, label: skill.skill_name }))}
+                    options={getFilteredSkillsForMatrix.map(skill => ({ value: skill.skill_name, label: skill.skill_name }))}
                     selectedValues={skillsMatrixSkillsFilter}
                     onSelectionChange={setSkillsMatrixSkillsFilter}
                     placeholder="All Skills"
@@ -4739,14 +4792,31 @@ const Skills = () => {
                       { value: 'Others', label: 'Others' }
                     ]}
                     selectedValues={certificateMatrixCertificateParentCategoryFilter}
-                    onSelectionChange={setCertificateMatrixCertificateParentCategoryFilter}
+                    onSelectionChange={(values) => {
+                      setCertificateMatrixCertificateParentCategoryFilter(values)
+                      // Filter certificates filter to only include certificates from selected parent categories
+                      if (values.length > 0) {
+                        // Compute filtered certificates based on new parent category selection
+                        const filteredCertificates = certificates.filter(certificate => {
+                          if (values.includes('Others')) {
+                            return !certificate.certificate_category || certificate.certificate_category.trim() === ''
+                          }
+                          return certificate.certificate_category && values.includes(certificate.certificate_category)
+                        }).map(certificate => certificate.certificate_name)
+                        
+                        // Remove invalid certificate selections
+                        setCertificateMatrixCertificatesFilter(prev => 
+                          prev.filter(certName => filteredCertificates.includes(certName))
+                        )
+                      }
+                    }}
                     placeholder="All Categories"
                     searchPlaceholder="Filter categories..."
                   />
 
                   <MultiSelect
                     label="Certificates"
-                    options={certificates.map(certificate => ({ 
+                    options={getFilteredCertificatesForMatrix.map(certificate => ({ 
                       value: certificate.certificate_name, 
                       label: certificate.certificate_name 
                     }))}
