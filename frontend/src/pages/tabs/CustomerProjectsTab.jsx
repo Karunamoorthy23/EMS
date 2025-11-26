@@ -916,7 +916,8 @@ const CustomerProjectsTab = ({
   searchTerm,
   setSearchTerm,
   projectTeamMembers,
-  setProjectTeamMembers
+  setProjectTeamMembers,
+  updateCustomers
 }) => {
   const navigate = useNavigate()
   const { hasPermission } = usePermissions()
@@ -1181,11 +1182,14 @@ const CustomerProjectsTab = ({
       // Main customer project is just the customer record - no additional project needed
       // Child projects will be created separately in the Project Tab
 
-      // Refresh projects list
-      if (fetchProjects) {
-        await fetchProjects()
+      // Update state optimistically
+      if (customerData.customer && updateCustomers) {
+        updateCustomers(prev => [...prev, customerData.customer])
       }
+
       setShowCreateModal(false)
+      
+      // Note: Removed fetchProjects() call - using optimistic updates instead
     } catch (err) {
       console.error('Error creating customer project:', err)
       setApiError(err.message)
@@ -1265,12 +1269,18 @@ const CustomerProjectsTab = ({
       }
 
       const responseData = await response.json()
-      // Refresh projects list
-      if (fetchProjects) {
-        await fetchProjects()
+      
+      // Update state optimistically
+      if (responseData.customer && updateCustomers) {
+        updateCustomers(prev => prev.map(customer => 
+          customer.id === editingCustomer.id ? responseData.customer : customer
+        ))
       }
+      
       setShowEditModal(false)
       setEditingCustomer(null)
+      
+      // Note: Removed fetchProjects() call - using optimistic updates instead
     } catch (err) {
       console.error('Error updating customer:', err)
       setApiError(err.message)
@@ -1312,10 +1322,12 @@ const CustomerProjectsTab = ({
         return
       }
 
-      // Refresh projects list
-      if (fetchProjects) {
-        await fetchProjects()
+      // Update state optimistically - remove the deleted customer
+      if (updateCustomers) {
+        updateCustomers(prev => prev.filter(customer => customer.id !== customerId))
       }
+      
+      // Note: Removed fetchProjects() call - using optimistic updates instead
     } catch (err) {
       console.error('Error deleting customer:', err)
     } finally {
