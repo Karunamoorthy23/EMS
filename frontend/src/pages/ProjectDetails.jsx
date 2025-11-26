@@ -371,9 +371,16 @@ const ProjectDetails = () => {
       }
 
       const data = await response.json()
-      setProject(data.project)
+      
+      // Update state optimistically - no refetch needed
+      if (data.project) {
+        setProject(data.project)
+      }
+      
       setShowEditModal(false)
       setEditingProject(null)
+      
+      // Note: Using optimistic updates - no fetchProject() call needed
     } catch (err) {
       console.error('Error updating project:', err)
       setError('Failed to update project')
@@ -552,7 +559,7 @@ const ProjectDetails = () => {
                     <div className="flex">
                       <div className="w-32 text-sm font-medium text-slate-600">Team Size</div>
                       <div className="text-sm text-slate-900">
-                        {getCurrentWeekTeamMembers().length} members
+                        {getAllTeamMembers().length} members
                       </div>
                     </div>
                     <div className="flex">
