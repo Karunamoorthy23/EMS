@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react'
 
-const SearchableDropdown = ({ 
-  options, 
-  value, 
-  onChange, 
-  placeholder = "Search...", 
+const SearchableDropdown = ({
+  options,
+  value,
+  onChange,
+  placeholder = "Search...",
   className = "",
   disabled = false
 }) => {
@@ -27,7 +27,7 @@ const SearchableDropdown = ({
         const label = option.label || ''
         const valStr = option.value !== undefined ? String(option.value) : ''
         return label.toLowerCase().includes(searchTerm.toLowerCase()) ||
-               valStr.toLowerCase().includes(searchTerm.toLowerCase())
+          valStr.toLowerCase().includes(searchTerm.toLowerCase())
       })
       setFilteredOptions(filtered)
     }
@@ -68,9 +68,6 @@ const SearchableDropdown = ({
   const handleInputChange = (e) => {
     const newSearchTerm = e.target.value
     setSearchTerm(newSearchTerm)
-    if (newSearchTerm.trim() !== '') {
-      onChange('')
-    }
     if (!isOpen) {
       setIsOpen(true)
     }
@@ -88,7 +85,8 @@ const SearchableDropdown = ({
       return searchTerm
     }
     if (value && Array.isArray(options)) {
-      const selectedOption = options.find(option => option && option.value === value)
+      // Use string comparison to handle type mismatches (e.g. number vs string IDs)
+      const selectedOption = options.find(option => option && String(option.value) === String(value))
       return selectedOption ? selectedOption.label || '' : ''
     }
     return ''
@@ -106,9 +104,8 @@ const SearchableDropdown = ({
           onFocus={handleInputFocus}
           placeholder={placeholder}
           disabled={disabled}
-          className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
-            disabled ? 'bg-slate-100 cursor-not-allowed' : ''
-          }`}
+          className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${disabled ? 'bg-slate-100 cursor-not-allowed' : ''
+            }`}
         />
         <div className="absolute inset-y-0 right-0 flex items-center pr-3">
           {value && (
@@ -122,17 +119,17 @@ const SearchableDropdown = ({
               title="Clear selection"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
           )}
-          <svg 
-            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''} pointer-events-none`} 
-            fill="none" 
-            stroke="currentColor" 
+          <svg
+            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''} pointer-events-none`}
+            fill="none"
+            stroke="currentColor"
             viewBox="0 0 24 24"
           >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
           </svg>
         </div>
       </div>
@@ -147,7 +144,7 @@ const SearchableDropdown = ({
               >
                 <span className="flex items-center gap-2">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                   Clear selection
                 </span>
@@ -162,9 +159,8 @@ const SearchableDropdown = ({
                   <button
                     key={option.value !== undefined ? `${option.value}-${index}` : `opt-${index}`}
                     onClick={() => handleOptionSelect(option)}
-                    className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-100 transition-colors ${
-                      value === option.value ? 'bg-blue-50 text-blue-600' : 'text-slate-900'
-                    }`}
+                    className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-100 transition-colors ${String(value) === String(option.value) ? 'bg-blue-50 text-blue-600' : 'text-slate-900'
+                      }`}
                   >
                     {option.label || 'Unknown'}
                   </button>

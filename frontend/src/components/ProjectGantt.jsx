@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+import SearchableDropdown from './SearchableDropdown.jsx'
+import EditableCell from './EditableCell.jsx'
+import ResourceAssignmentModal from './ResourceAssignmentModal.jsx'
+import { useEmployees } from '../context/EmployeeContext.jsx'
 
 const ProjectGantt = ({ projectId, project }) => {
   const [ganttData, setGanttData] = useState([])
@@ -25,8 +29,11 @@ const ProjectGantt = ({ projectId, project }) => {
     start_date: '',
     end_date: '',
     priority: 'Medium',
-    completion: 0
+    completion: 0,
+    assigned_employee_id: ''
   })
+  const [showResourceModal, setShowResourceModal] = useState(false)
+  const [detectedRoles, setDetectedRoles] = useState([])
   const [headerLabels, setHeaderLabels] = useState({
     milestoneTask: 'Milestone / Task',
     assignedTo: 'Assigned to',
@@ -37,9 +44,11 @@ const ProjectGantt = ({ projectId, project }) => {
     completion: 'Completion %',
     actions: 'Actions'
   })
-  const [employeeOptions, setEmployeeOptions] = useState([])
-  const [employeesLoading, setEmployeesLoading] = useState(false)
-  const [employeesError, setEmployeesError] = useState(null)
+  const { getAllEmployees, loading: employeesLoading } = useEmployees()
+  const employeeOptions = getAllEmployees().map(emp => ({
+    id: emp.id,
+    name: `${emp.first_name || emp.firstName} ${emp.last_name || emp.lastName}`
+  }))
   const svgRef = useRef(null)
   const ganttInstance = useRef(null)
   const tableRef = useRef(null)
@@ -123,6 +132,101 @@ const ProjectGantt = ({ projectId, project }) => {
     item.duration_days = calculateDuration(item.start_date, item.end_date);
 
     return item;
+    return item;
+  };
+
+  // Analyze plan for roles and trigger modal if needed
+  const analyzeResources = (plan) => {
+    if (!plan || !plan.milestones) return;
+
+    const roles = new Set();
+
+    plan.milestones.forEach(ms => {
+      ms.tasks.forEach(task => {
+        if (task.assigned_role && !task.assigned_to) {
+          roles.add(task.assigned_role);
+        }
+        if (task.subtasks) {
+          task.subtasks.forEach(st => {
+            if (st.assigned_role && !st.assigned_to) {
+              roles.add(st.assigned_role);
+            }
+          });
+        }
+      });
+    });
+
+    if (roles.size > 0) {
+      setDetectedRoles(Array.from(roles));
+      setShowResourceModal(true);
+    }
+  };
+
+  const handleResourceAssignment = (assignments) => {
+    if (!aiPlan) return;
+
+    const updatedPlan = { ...aiPlan };
+
+    updatedPlan.milestones = updatedPlan.milestones.map(ms => ({
+      ...ms,
+      tasks: ms.tasks.map(task => {
+        const updatedTask = { ...task };
+
+        // Update task assignment if role matches
+        if (updatedTask.assigned_role && assignments[updatedTask.assigned_role]) {
+          const rawId = assignments[updatedTask.assigned_role];
+          // Find employee using string comparison to handle HTML select stringification
+          const emp = employeeOptions.find(e => String(e.id) === String(rawId));
+
+          if (emp) {
+            updatedTask.assigned_employee_id = emp.id; // Use the correct type from source
+            updatedTask.assigned_to = emp.name;
+          }
+        }
+
+        // Update subtasks
+        if (updatedTask.subtasks) {
+          updatedTask.subtasks = updatedTask.subtasks.map(st => {
+            const updatedSt = { ...st };
+            if (updatedSt.assigned_role && assignments[updatedSt.assigned_role]) {
+              const rawId = assignments[updatedSt.assigned_role];
+              // Find employee using string comparison
+              const emp = employeeOptions.find(e => String(e.id) === String(rawId));
+
+              if (emp) {
+                updatedSt.assigned_employee_id = emp.id; // Use the correct type from source
+                updatedSt.assigned_to = emp.name;
+              }
+            }
+            return updatedSt;
+          });
+        }
+
+        return updatedTask;
+      })
+    }));
+
+    setAiPlan(updatedPlan);
+    setGanttData(convertAiPlanToGantt(updatedPlan, project));
+
+    try {
+      const token = getCookie(TOKEN);
+      fetch(`${getApiBaseUrl()}/api/gantt/save-ai-plan/${projectId}`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ai_plan: updatedPlan })
+      }).then(res => res.json()).then(data => {
+        if (data.success) {
+          console.log('✅ Assignments saved successfully');
+        } else {
+          console.error('❌ Failed to save assignments:', data.error);
+        }
+      });
+    } catch (e) {
+      console.error('❌ Error saving assignments:', e);
+    }
+
+    setShowResourceModal(false);
   };
 
   // Convert AI Plan to Gantt Data
@@ -167,7 +271,8 @@ const ProjectGantt = ({ projectId, project }) => {
           progress: (t.completion || 0) / 100,
           completion_percentage: t.completion || 0,
           type: 'task',
-          parent: msId
+          parent: msId,
+          assigned_to: t.assigned_to || ''
         })
         t.subtasks.forEach(st => {
           const stId = `ai_subtask_${itemCounter++}`
@@ -179,7 +284,8 @@ const ProjectGantt = ({ projectId, project }) => {
             progress: (st.completion || 0) / 100,
             completion_percentage: st.completion || 0,
             type: 'task',
-            parent: tId
+            parent: tId,
+            assigned_to: st.assigned_to || ''
           })
         })
       })
@@ -194,17 +300,17 @@ const ProjectGantt = ({ projectId, project }) => {
   // Optimized to reduce DOM queries and improve performance
   const applyGoldenBrownColors = (resetColors = false, tasksArray = null) => {
     if (!svgRef.current || colorApplicationInProgress.current) return
-    
+
     // Batch DOM reads and writes for better performance
     const bars = svgRef.current.querySelectorAll('.bar')
     if (bars.length === 0) return
-    
+
     const goldenBrown = 'rgb(212, 175, 55)' // Golden brown color for main bar (#D4AF37)
     const goldenBrownHex = '#D4AF37' // Hex version for attributes
     const goldenBrownDark = '#B8941F' // Darker shade for stroke
     const greenProgress = 'rgb(22, 101, 52)' // Green for completed portion (#166534)
     const greenProgressHex = '#166534' // Hex version for attributes
-    
+
     // Create maps for faster lookup - by ID, by name, and by index
     const progressMapById = new Map()
     const progressMapByName = new Map()
@@ -221,7 +327,7 @@ const ProjectGantt = ({ projectId, project }) => {
             progress = progress * 100
           }
         }
-        
+
         // Map by ID for most reliable matching
         if (item.id) {
           progressMapById.set(item.id, progress)
@@ -232,7 +338,7 @@ const ProjectGantt = ({ projectId, project }) => {
         }
       })
     }
-    
+
     // Also create a map from tasks array if provided (for index-based matching)
     const progressMapByIndex = new Map()
     if (tasksArray && tasksArray.length > 0) {
@@ -256,14 +362,14 @@ const ProjectGantt = ({ projectId, project }) => {
         }
       })
     }
-    
+
     // Batch DOM updates using DocumentFragment for better performance
     const updates = []
-    
+
     // Apply colors to all bars (works for both detailed and high-level view)
     bars.forEach(bar => {
       if (!bar) return
-      
+
       // Reset to default golden brown color (rgb(212, 175, 55))
       updates.push(() => {
         bar.style.fill = goldenBrown
@@ -277,16 +383,15 @@ const ProjectGantt = ({ projectId, project }) => {
           bar.classList.remove('custom-colored')
         }
       })
-      
+
       // Find progress bar more efficiently
       const barWrapper = bar.closest('.bar-wrapper') || bar.parentElement
       if (!barWrapper) return
-      
+
       // Get progress value using multiple matching strategies
       let progressValue = 0
       const barIndex = Array.from(bars).indexOf(bar)
-      
-      // Strategy 1: Try to match by bar index (if tasksArray provided)
+
       if (tasksArray && barIndex >= 0 && barIndex < tasksArray.length) {
         if (progressMapByIndex.has(barIndex)) {
           progressValue = progressMapByIndex.get(barIndex)
@@ -298,18 +403,16 @@ const ProjectGantt = ({ projectId, project }) => {
           }
         }
       }
-      
-      // Strategy 2: Try to match by task ID from bar data attribute or wrapper
+
       if (progressValue === 0) {
-        const barId = barWrapper.getAttribute('data-task-id') || 
-                     bar.getAttribute('data-id') ||
-                     barWrapper.querySelector('[data-task-id]')?.getAttribute('data-task-id')
+        const barId = barWrapper.getAttribute('data-task-id') ||
+          bar.getAttribute('data-id') ||
+          barWrapper.querySelector('[data-task-id]')?.getAttribute('data-task-id')
         if (barId && progressMapById.has(barId)) {
           progressValue = progressMapById.get(barId)
         }
       }
-      
-      // Strategy 3: Try to match by label text (name)
+
       if (progressValue === 0) {
         const label = barWrapper.querySelector('.bar-label')
         if (label) {
@@ -328,12 +431,12 @@ const ProjectGantt = ({ projectId, project }) => {
           }
         }
       }
-      
+
       // Convert progress to decimal if it's a percentage
       if (progressValue > 1) {
         progressValue = progressValue / 100
       }
-      
+
       // Try to find progress bar with minimal queries
       let barProgress = barWrapper.querySelector('.bar-progress')
       if (!barProgress) {
@@ -352,7 +455,7 @@ const ProjectGantt = ({ projectId, project }) => {
           }
         }
       }
-      
+
       // If still no progress bar found and we have progress, create one
       if (!barProgress && progressValue > 0) {
         try {
@@ -361,10 +464,10 @@ const ProjectGantt = ({ projectId, project }) => {
           const barY = parseFloat(bar.getAttribute('y') || barRect.y)
           const barWidth = parseFloat(bar.getAttribute('width') || barRect.width)
           const barHeight = parseFloat(bar.getAttribute('height') || barRect.height)
-          
+
           // Calculate progress width
           const progressWidth = Math.max(0, Math.min(barWidth, barWidth * progressValue))
-          
+
           // Create progress bar element
           barProgress = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
           barProgress.setAttribute('class', 'bar-progress')
@@ -378,7 +481,7 @@ const ProjectGantt = ({ projectId, project }) => {
           barProgress.style.fill = greenProgress
           barProgress.style.setProperty('fill', greenProgress, 'important')
           barProgress.style.pointerEvents = 'none'
-          
+
           // Insert before the bar so it appears behind it
           if (bar.parentNode) {
             bar.parentNode.insertBefore(barProgress, bar)
@@ -389,9 +492,9 @@ const ProjectGantt = ({ projectId, project }) => {
           console.warn('Could not create progress bar:', e)
         }
       }
-      
+
       if (barProgress && barProgress !== bar) {
-        
+
         // Batch progress bar updates
         updates.push(() => {
           try {
@@ -399,14 +502,14 @@ const ProjectGantt = ({ projectId, project }) => {
             const barWidth = barRect.width
             // progressValue is already in decimal format (0-1), so multiply by barWidth
             const progressWidth = Math.max(0, Math.min(barWidth, barWidth * progressValue))
-            
+
             // Only update if progress is greater than 0
             if (progressValue > 0 && progressWidth > 0) {
               barProgress.setAttribute('width', progressWidth.toString())
               barProgress.setAttribute('x', barRect.x.toString())
               barProgress.setAttribute('y', barRect.y.toString())
               barProgress.setAttribute('height', barRect.height.toString())
-              
+
               // Ensure progress bar is visible
               barProgress.style.display = 'block'
               barProgress.style.visibility = 'visible'
@@ -438,7 +541,7 @@ const ProjectGantt = ({ projectId, project }) => {
               // Ignore errors
             }
           }
-          
+
           // Set progress bar color to green (rgb(22, 101, 52))
           if (progressValue > 0) {
             barProgress.style.fill = greenProgress
@@ -446,7 +549,7 @@ const ProjectGantt = ({ projectId, project }) => {
             // Force override any inline styles
             barProgress.style.setProperty('fill', greenProgress, 'important')
           }
-          
+
           if (resetColors) {
             barProgress.removeAttribute('data-custom-color')
             barProgress.classList.remove('custom-colored')
@@ -454,7 +557,7 @@ const ProjectGantt = ({ projectId, project }) => {
         })
       }
     })
-    
+
     // Execute all updates in a single batch
     updates.forEach(update => {
       try {
@@ -469,24 +572,27 @@ const ProjectGantt = ({ projectId, project }) => {
   const updateAiPlan = (updatedPlan) => {
     setAiPlan(updatedPlan)
     const newGanttData = convertAiPlanToGantt(updatedPlan, project)
-    
+
     // Check if this is just a completion update (no structural changes)
     const lastData = lastGanttDataRef.current
-    const isCompletionOnlyUpdate = lastData && 
+    const isCompletionOnlyUpdate = lastData &&
       lastData.length === newGanttData.length &&
       newGanttData.every((item, idx) => {
         const lastItem = lastData[idx]
-        return lastItem && 
-               lastItem.id === item.id &&
-               lastItem.start_date === item.start_date &&
-               lastItem.end_date === item.end_date &&
-               lastItem.text === item.text
+        return lastItem &&
+          lastItem.id === item.id &&
+          lastItem.start_date === item.start_date &&
+          lastItem.end_date === item.end_date &&
+          lastItem.text === item.text
       })
-    
-    // Update progress bars in the chart directly if chart is already initialized
-    // Do this BEFORE setting ganttData to avoid triggering re-initialization
-    if (ganttInstance.current && svgRef.current && !isUpdatingFromChart.current) {
-      // Use requestAnimationFrame for better performance
+
+    // For completion-only updates, update progress bars immediately without re-initializing
+    if (isCompletionOnlyUpdate && ganttInstance.current && svgRef.current && !isUpdatingFromChart.current) {
+      // Immediate update for completion changes
+      updateProgressBarsInChart(newGanttData)
+      applyGoldenBrownColors(false, newGanttData)
+    } else if (ganttInstance.current && svgRef.current && !isUpdatingFromChart.current) {
+      // For structural changes, use requestAnimationFrame for better performance
       requestAnimationFrame(() => {
         updateProgressBarsInChart(newGanttData)
         // Also reapply colors after updating progress
@@ -495,10 +601,10 @@ const ProjectGantt = ({ projectId, project }) => {
         }, 50)
       })
     }
-    
+
     // Store current data for next comparison
     lastGanttDataRef.current = newGanttData
-    
+
     // Set ganttData after updating progress bars to minimize re-renders
     setGanttData(newGanttData)
   }
@@ -512,7 +618,7 @@ const ProjectGantt = ({ projectId, project }) => {
       // Get all bar wrappers once (more efficient)
       const barWrappers = svgRef.current.querySelectorAll('.bar-wrapper')
       if (barWrappers.length === 0) return
-      
+
       // Create a map for faster lookup (O(1) instead of O(n) for each lookup)
       const dataMap = new Map()
       ganttDataArray.forEach(item => {
@@ -531,28 +637,28 @@ const ProjectGantt = ({ projectId, project }) => {
           dataMap.set(item.text, progress) // Store as decimal (0-1)
         }
       })
-      
+
       if (dataMap.size === 0) return
-      
+
       const greenProgress = 'rgb(22, 101, 52)' // Green for completed portion
       const greenProgressHex = '#166534' // Hex version
-      
+
       // Batch DOM updates
       const updates = []
-      
+
       // Update progress bars
       barWrappers.forEach(barWrapper => {
         const bar = barWrapper.querySelector('.bar')
         if (!bar) return
-        
+
         let barProgress = barWrapper.querySelector('.bar-progress')
-        
+
         // Get task name from label
         const label = barWrapper.querySelector('.bar-label')
         const labelText = label?.textContent?.trim() || ''
-        
+
         if (!labelText) return
-        
+
         // Find matching item (try exact match first, then partial)
         let progress = 0
         if (dataMap.has(labelText)) {
@@ -566,7 +672,7 @@ const ProjectGantt = ({ projectId, project }) => {
             }
           }
         }
-        
+
         // Create progress bar if it doesn't exist and we have progress
         if (!barProgress && progress > 0) {
           try {
@@ -576,7 +682,7 @@ const ProjectGantt = ({ projectId, project }) => {
             const barWidth = parseFloat(bar.getAttribute('width') || barRect.width)
             const barHeight = parseFloat(bar.getAttribute('height') || barRect.height)
             const progressWidth = Math.max(0, Math.min(barWidth, barWidth * progress))
-            
+
             barProgress = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
             barProgress.setAttribute('class', 'bar-progress')
             barProgress.setAttribute('x', barX.toString())
@@ -589,7 +695,7 @@ const ProjectGantt = ({ projectId, project }) => {
             barProgress.style.fill = greenProgress
             barProgress.style.setProperty('fill', greenProgress, 'important')
             barProgress.style.pointerEvents = 'none'
-            
+
             if (bar.parentNode) {
               bar.parentNode.insertBefore(barProgress, bar)
             } else if (barWrapper) {
@@ -600,9 +706,9 @@ const ProjectGantt = ({ projectId, project }) => {
             return
           }
         }
-        
+
         if (!barProgress) return
-        
+
         // Batch the update
         updates.push(() => {
           try {
@@ -611,7 +717,7 @@ const ProjectGantt = ({ projectId, project }) => {
             const barWidth = barRect.width
             // progress is in decimal format (0-1)
             const progressWidth = Math.max(0, Math.min(barWidth, barWidth * progress))
-            
+
             // Only update if progress is greater than 0
             if (progress > 0 && progressWidth > 0) {
               // Update progress bar attributes with green color
@@ -657,7 +763,7 @@ const ProjectGantt = ({ projectId, project }) => {
           }
         })
       })
-      
+
       // Execute all updates in a batch
       updates.forEach(update => {
         try {
@@ -814,19 +920,19 @@ const ProjectGantt = ({ projectId, project }) => {
     // Update parent dates and completions
     let newPlan = updateParentDates(updatedPlan)
     newPlan = updateParentCompletions(newPlan)
-    
+
     // Update state
     setAiPlan(newPlan)
     const newGanttData = convertAiPlanToGantt(newPlan, project)
     setGanttData(newGanttData)
-    
+
     // Update the chart directly without re-initializing
     if (ganttInstance.current && svgRef.current) {
       try {
         // Find the task in the current chart and update it
-        const taskElement = svgRef.current.querySelector(`[data-task-id="${taskId}"]`) || 
-                           svgRef.current.querySelector(`.bar-wrapper[data-id="${taskId}"]`)
-        
+        const taskElement = svgRef.current.querySelector(`[data-task-id="${taskId}"]`) ||
+          svgRef.current.querySelector(`.bar-wrapper[data-id="${taskId}"]`)
+
         if (taskElement) {
           // Update progress bar if progress changed
           if (progress !== undefined) {
@@ -863,7 +969,8 @@ const ProjectGantt = ({ projectId, project }) => {
       start_date: '',
       end_date: '',
       priority: 'Medium',
-      completion: 0
+      completion: 0,
+      assigned_employee_id: ''
     });
     setShowAddModal(true);
   };
@@ -877,7 +984,8 @@ const ProjectGantt = ({ projectId, project }) => {
       start_date: aiPlan.milestones[msIdx].start_date || '',
       end_date: aiPlan.milestones[msIdx].end_date || '',
       priority: 'Medium',
-      completion: 0
+      completion: 0,
+      assigned_employee_id: ''
     });
     setShowAddModal(true);
   };
@@ -891,7 +999,8 @@ const ProjectGantt = ({ projectId, project }) => {
       start_date: aiPlan.milestones[msIdx].tasks[tIdx].start_date || '',
       end_date: aiPlan.milestones[msIdx].tasks[tIdx].end_date || '',
       priority: 'Low',
-      completion: 0
+      completion: 0,
+      assigned_employee_id: ''
     });
     setShowAddModal(true);
   };
@@ -900,6 +1009,7 @@ const ProjectGantt = ({ projectId, project }) => {
   const handleAddSubmit = (e) => {
     e.preventDefault();
     const newId = Date.now(); // Unique ID for new items
+    const assignedEmployee = employeeOptions.find(e => String(e.id) === String(addFormData.assigned_employee_id));
     const newItem = {
       id: `${addType.toLowerCase()}_${newId}`,
       title: addFormData.title,
@@ -908,6 +1018,8 @@ const ProjectGantt = ({ projectId, project }) => {
       priority: addFormData.priority,
       completion: addFormData.completion,
       duration_days: calculateDuration(addFormData.start_date, addFormData.end_date),
+      assigned_employee_id: assignedEmployee ? assignedEmployee.id : null,
+      assigned_to: assignedEmployee ? assignedEmployee.name : '',
     };
 
     const updatedPlan = { ...aiPlan };
@@ -1167,8 +1279,8 @@ const ProjectGantt = ({ projectId, project }) => {
       return ms;
     });
 
-  const updatedPlan = { ...aiPlan, milestones: updatedMilestones };
-  updateAiPlan(updatedPlan);
+    const updatedPlan = { ...aiPlan, milestones: updatedMilestones };
+    updateAiPlan(updatedPlan);
   };
 
   const handleAssignmentUpdate = async (msIdx, tIdx, stIdx, employeeId) => {
@@ -1189,26 +1301,9 @@ const ProjectGantt = ({ projectId, project }) => {
       const startDate = item.start_date || project?.start_date || null;
       const endDate = item.end_date || project?.end_date || null;
       const token = getCookie(TOKEN);
-      if (item.allocation_id && employeeId) {
-        const res = await fetch(`${getApiBaseUrl()}/api/allocations/${item.allocation_id}`, {
-          method: 'PUT',
-          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ employee_id: Number(employeeId), role, start_date: startDate, end_date: endDate })
-        });
-        if (!res.ok) throw new Error('UPDATE_ALLOCATION_FAILED');
-      } else if (employeeId) {
-        const res = await fetch(`${getApiBaseUrl()}/api/allocations`, {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ employee_id: Number(employeeId), project_id: projectId, role, start_date: startDate, end_date: endDate, allocation_percentage: 100, status: 'Active', billable: true })
-        });
-        if (!res.ok) throw new Error('CREATE_ALLOCATION_FAILED');
-        const body = await res.json();
-        const alloc = body.allocation;
-        if (alloc && alloc.id) item.allocation_id = alloc.id;
-      }
       updateAiPlan(updatedPlan);
     } catch (e) {
+      console.error('Assignment update error:', e);
       const updatedPlan = { ...aiPlan };
       let item = null;
       if (stIdx !== undefined) {
@@ -1274,7 +1369,7 @@ const ProjectGantt = ({ projectId, project }) => {
         lastGanttDataRef.current = convertedData
         setGanttData(convertedData)
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   // 🔹 Trigger Gemini AI + persist to DB
@@ -1334,6 +1429,9 @@ const ProjectGantt = ({ projectId, project }) => {
         lastGanttDataRef.current = newGanttData // Store for comparison
         setGanttData(newGanttData)
         setAiPlanStatus('in_progress') // Update status to in_progress after generation
+
+        // Analyze resources and trigger assignment modal
+        analyzeResources(updatedAnalysis)
       }
 
       console.log('✅ Gemini Analysis:', {
@@ -1398,8 +1496,16 @@ const ProjectGantt = ({ projectId, project }) => {
       const savedPlan = project.ai_plan
       setAiPlan(savedPlan)
       const convertedData = convertAiPlanToGantt(savedPlan, project)
-      lastGanttDataRef.current = convertedData
+      // Reset last data ref to force re-initialization
+      lastGanttDataRef.current = null
       setGanttData(convertedData)
+
+      // Force re-initialize the chart to ensure it reflects the saved data
+      if (svgRef.current) {
+        setTimeout(() => {
+          initialize(false)
+        }, 100)
+      }
     }
     setIsEditMode(false)
   }
@@ -1427,7 +1533,7 @@ const ProjectGantt = ({ projectId, project }) => {
       console.log('⚠️ Update from chart, skipping initialization')
       return // Skip if update is from chart itself
     }
-    
+
     console.log('✅ Initializing Gantt chart with', ganttData.length, 'items')
 
     // Properly destroy previous instance before clearing
@@ -1449,7 +1555,7 @@ const ProjectGantt = ({ projectId, project }) => {
       }
       ganttInstance.current = null
     }
-    
+
     // Clean up previous event listeners
     barEventListenersRef.current.forEach(({ element, event, handler }) => {
       try {
@@ -1551,19 +1657,19 @@ const ProjectGantt = ({ projectId, project }) => {
 
     try {
       ganttInstance.current = new GanttLib(svgRef.current, displayTasks, {
-      header_height: 60,
-      column_width: 20,
-      view_modes: ['Day', 'Week', 'Month'],
-      bar_height: milestoneRowHeight, // Use milestone height for all bars (now 50px)
-      padding: 11,
-      view_mode: 'Week',
-      date_format: 'YYYY-MM-DD',
-      bar_corner_radius: 3,
-      arrow_curve: 5,
+        header_height: 60,
+        column_width: 20,
+        view_modes: ['Day', 'Week', 'Month'],
+        bar_height: milestoneRowHeight, // Use milestone height for all bars (now 50px)
+        padding: 11,
+        view_mode: 'Week',
+        date_format: 'YYYY-MM-DD',
+        bar_corner_radius: 3,
+        arrow_curve: 5,
         start_date: windowStart,
         end_date: windowEnd,
         custom_popup_html: task => `
-        <div class="p-2">
+        <div class="p-">
           <strong>${task.name}</strong><br/>
           <small>${task.start} → ${task.end}</small><br/>
           <small>Progress: ${(task.progress * 100).toFixed(0)}%</small>
@@ -1575,11 +1681,11 @@ const ProjectGantt = ({ projectId, project }) => {
     }
 
     // Hide anchor tasks used for range control
-    ;['window_start','window_end'].forEach(anchorId => {
+    ;['window_start', 'window_end'].forEach(anchorId => {
       try {
         const el = svgRef.current?.querySelector(`.bar-wrapper[data-id="${anchorId}"]`)
         if (el) el.style.display = 'none'
-      } catch (e) {}
+      } catch (e) { }
     })
 
     // Add event handlers for bidirectional sync
@@ -1624,7 +1730,7 @@ const ProjectGantt = ({ projectId, project }) => {
         })
       }
     }
-    
+
     // Apply after a delay to ensure SVG is fully rendered by frappe-gantt
     // Frappe-gantt needs time to create all the DOM elements
     if (colorTimeoutRef.current) {
@@ -1633,7 +1739,7 @@ const ProjectGantt = ({ projectId, project }) => {
     colorTimeoutRef.current = setTimeout(() => {
       applyColorsAndProgress()
     }, 300) // Delay to ensure SVG is fully rendered
-    
+
     // Also apply after a longer delay as a fallback
     setTimeout(() => {
       if (!colorApplicationInProgress.current) {
@@ -1647,29 +1753,29 @@ const ProjectGantt = ({ projectId, project }) => {
       bars.forEach((bar, index) => {
         const taskId = displayTasks[index]?.id
         if (taskId === 'window_start' || taskId === 'window_end') return
-        
+
         // Mouse enter handler
         const handleMouseEnter = () => {
           setHoveredRow(taskId)
           bar.style.fill = 'rgb(229, 193, 88)' // Lighter golden brown on hover (#E5C158)
         }
-        
+
         // Mouse leave handler
         const handleMouseLeave = () => {
           setHoveredRow(null)
           bar.style.fill = 'rgb(212, 175, 55)' // Restore original golden brown color
         }
-        
+
         // Click handler
         const handleClick = () => {
           setSelectedRow(taskId)
         }
-        
+
         // Add listeners and track them for cleanup
         bar.addEventListener('mouseenter', handleMouseEnter)
         bar.addEventListener('mouseleave', handleMouseLeave)
         bar.addEventListener('click', handleClick)
-        
+
         barEventListenersRef.current.push(
           { element: bar, event: 'mouseenter', handler: handleMouseEnter },
           { element: bar, event: 'mouseleave', handler: handleMouseLeave },
@@ -1706,128 +1812,7 @@ const ProjectGantt = ({ projectId, project }) => {
     }
   }, [aiPlan])
 
-  // 🔹 Render editable cell
-  const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, options }) => {
-  const [editing, setEditing] = useState(false);
-  const [tempValue, setTempValue] = useState(value);
 
-  // Update tempValue when the external 'value' prop changes, but only if not actively editing
-  // This ensures that if the parent state updates (e.g., due to another field's change),
-  // the non-editing cells reflect the latest data.
-  useEffect(() => {
-    setTempValue(value);
-  }, [value]);
-
-  const handleSave = () => {
-    onChange(tempValue); // Call parent's onChange first
-    setEditing(false);    // Then exit editing mode
-  };
-
-  const handleCancel = () => {
-    setTempValue(value); // Revert to original value
-    setEditing(false);
-  };
-
-
-  // ✏️ Active editing mode
-  if (editing) {
-    if (type === "select") {
-      return (
-        <select
-          value={tempValue}
-          onChange={(e) => setTempValue(e.target.value)}
-          onBlur={handleSave}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") handleSave();
-            if (e.key === "Escape") handleCancel();
-          }}
-          className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-          autoFocus
-        >
-          {Array.isArray(options) && options.length > 0 ? (
-            options.map(opt => (
-              <option key={String(opt.value)} value={opt.value}>{opt.label}</option>
-            ))
-          ) : (
-            <>
-              <option value="High">High</option>
-              <option value="Medium">Medium</option>
-              <option value="Low">Low</option>
-            </>
-          )}
-        </select>
-      );
-    } else if (type === "date") {
-      return (
-        <input
-          type="date"
-          value={tempValue || ""}
-          onChange={(e) => { const v = e.target.value; setTempValue(v); onChange(v); setEditing(false); }}
-          onBlur={handleSave}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") handleSave();
-            if (e.key === "Escape") handleCancel();
-          }}
-          className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-          autoFocus
-        />
-      );
-    } else if (type === "number") {
-      return (
-        <input
-          type="number"
-          value={tempValue}
-          onChange={(e) =>
-            setTempValue(
-              Math.max(min ?? 0, Math.min(max ?? 100, Number(e.target.value) || 0))
-            )
-          }
-          onBlur={handleSave}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") handleSave();
-            if (e.key === "Escape") handleCancel();
-          }}
-          className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-          min={min}
-          max={max}
-          autoFocus
-        />
-      );
-    } else {
-      // default text input (title editing, etc.)
-      return (
-        <input
-          type="text"
-          value={tempValue}
-          onChange={(e) => setTempValue(e.target.value)}
-          onBlur={handleSave}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") handleSave();
-            if (e.key === "Escape") handleCancel();
-          }}
-          className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-          autoFocus
-        />
-      );
-    }
-  }
-
-  // 🧱 Default display mode (click to enter edit mode)
-  return (
-    <div
-      onClick={() => isEditMode && setEditing(true)}
-      className={`w-full h-full px-1 py-1 rounded text-[10px] ${
-        isEditMode ? "cursor-pointer hover:bg-gray-100" : "cursor-not-allowed opacity-75"
-      }`}
-    >
-      {type === "number" ? `${value}${suffix ?? '%'}` : (
-        type === "select" && Array.isArray(options) && options.length > 0
-          ? (options.find(opt => String(opt.value) === String(value))?.label ?? '')
-          : value
-      )}
-    </div>
-  );
-  };
 
 
   // 🔹 Render table beside chart
@@ -1880,14 +1865,16 @@ const ProjectGantt = ({ projectId, project }) => {
                   isEditMode={isEditMode}
                 />
               </th>
-              <th className="px-1 py-2 text-left" style={{ minWidth: '100px', width: '100px' }}>
-                <EditableCell
-                  value={headerLabels.assignedTo}
-                  type="text"
-                  onChange={(value) => setHeaderLabels(prev => ({ ...prev, assignedTo: value }))}
-                  isEditMode={isEditMode}
-                />
-              </th>
+              {viewMode !== 'high-level' && (
+                <th className="px-1 py-2 text-left" style={{ minWidth: '100px', width: '100px' }}>
+                  <EditableCell
+                    value={headerLabels.assignedTo}
+                    type="text"
+                    onChange={(value) => setHeaderLabels(prev => ({ ...prev, assignedTo: value }))}
+                    isEditMode={isEditMode}
+                  />
+                </th>
+              )}
               <th className="px-1 py-2 text-left" style={{ minWidth: '30px', width: '30px' }}>
                 <EditableCell
                   value={headerLabels.priority}
@@ -1941,317 +1928,300 @@ const ProjectGantt = ({ projectId, project }) => {
             </tr>
           </thead>
           <tbody className="divide-y">
-          {(aiPlan.milestones || []).map((ms, idx) => {
-            // Calculate milestone dates from tasks
-            let msStart = null, msEnd = null
-            ms.tasks.forEach(t => {
-              if (t.start_date && (!msStart || t.start_date < msStart)) msStart = t.start_date
-              if (t.end_date && (!msEnd || t.end_date > msEnd)) msEnd = t.end_date
-            })
+            {(aiPlan.milestones || []).map((ms, idx) => {
+              // Calculate milestone dates from tasks
+              let msStart = null, msEnd = null
+              ms.tasks.forEach(t => {
+                if (t.start_date && (!msStart || t.start_date < msStart)) msStart = t.start_date
+                if (t.end_date && (!msEnd || t.end_date > msEnd)) msEnd = t.end_date
+              })
 
-            const msRowId = `milestone_${ms.id || idx + 1}`
-            const isMsSelected = selectedRow === msRowId
-            const isMsHovered = hoveredRow === msRowId
+              const msRowId = `milestone_${ms.id || idx + 1}`
+              const isMsSelected = selectedRow === msRowId
+              const isMsHovered = hoveredRow === msRowId
 
-            return (
-              <React.Fragment key={`ms-${idx}`}>
-                <tr
-                  className={`text-[10px] font-semibold cursor-pointer transition-colors ${
-                    isMsSelected ? 'bg-blue-100 ring-2 ring-blue-300' :
-                    isMsHovered ? 'bg-green-200' : 'bg-green-100'
-                  }`}
-                  style={{ height: `${milestoneRowHeight}px` }}
-                  onClick={() => setSelectedRow(msRowId)}
-                  onMouseEnter={() => setHoveredRow(msRowId)}
-                  onMouseLeave={() => setHoveredRow(null)}
-                >
-                  <td className="px-1 py-1 align-middle text-[10px]" style={{ minWidth: '200px', width: '200px' }}>
-                    <EditableCell
-                      value={ms.title}
-                      type="text"
-                      onChange={(value) => handleTitleUpdate(idx, undefined, undefined, value)}
-                      isEditMode={isEditMode}
-                    />
-                  </td>
-                  <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '100px' }}>
-                    <EditableCell
-                      value={ms.assigned_employee_id || ''}
-                      type="select"
-                      options={(employeeOptions && employeeOptions.length > 0)
-                        ? employeeOptions.map(e => ({ value: e.id, label: e.name }))
-                        : [{ value: '', label: employeesLoading ? 'Loading…' : 'Select' }]}
-                      onChange={(value) => handleAssignmentUpdate(idx, undefined, undefined, value)}
-                      isEditMode={isEditMode}
-                    />
-                  </td>
-                  <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '30px' }}>
-                    <EditableCell
-                      value={ms.priority || 'High'}
-                      type="select"
-                      onChange={(value) => handleMilestoneFieldUpdate(idx, 'priority', value)}
-                      isEditMode={isEditMode}
-                    />
-                  </td>
-                  <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
-                    <EditableCell
-                      value={ms.start_date || msStart || ''}
-                      type="date"
-                      onChange={(value) => handleMilestoneFieldUpdate(idx, 'start_date', value)}
-                      isEditMode={isEditMode}
-                    />
-                  </td>
-                  <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
-                    <EditableCell
-                      value={ms.end_date || msEnd || ''}
-                      type="date"
-                      onChange={(value) => handleMilestoneFieldUpdate(idx, 'end_date', value)}
-                      isEditMode={isEditMode}
-                    />
-                  </td>
-                  <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '20px' }}>
-                    <EditableCell
-                      value={ms.duration_days || (msStart && msEnd ? Math.ceil((new Date(msEnd) - new Date(msStart)) / (1000 * 60 * 60 * 24)) + 1 : '')}
-                      type="number"
-                      min={1}
-                      max={3650}
-                      onChange={(value) => handleMilestoneFieldUpdate(idx, 'duration_days', value)}
-                      isEditMode={isEditMode}
-                      suffix={" days"}
-                    />
-                  </td>
-                  <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
-                    <EditableCell
-                      value={ms.completion || 0}
-                      type="number"
-                      min={0}
-                      max={100}
-                      onChange={(value) => handleMilestoneFieldUpdate(idx, 'completion', value)}
-                      isEditMode={isEditMode}
-                    />
-                  </td>
-                  {isEditMode && <td className="px-1 py-1 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
-                    <div className="flex gap-1 justify-center">
-                      <button
-                        onClick={() => handleAddTask(idx)}
-                        className="text-[9px] text-blue-600 hover:underline"
-                        title="Add Task"
-                      >
-                        + Task
-                      </button>
-                      <button
-                        onClick={() => handleDeleteMilestone(idx)}
-                        className="text-[9px] text-red-600 hover:underline"
-                        title="Delete Milestone"
-                      >
-                        🗑
-                      </button>
-                    </div>
-                  </td>}
-                </tr>
-                {viewMode === 'detailed' && (ms.tasks || []).map((t, tIdx) => {
-                  rowIndex++
-                  const taskRowId = `ai_task_${rowIndex}`
-                  const isTaskSelected = selectedRow === taskRowId
-                  const isTaskHovered = hoveredRow === taskRowId
-
-                  return (
-                    <React.Fragment key={`task-${idx}-${tIdx}`}>
-                      <tr
-                        className={`text-[10px] cursor-pointer transition-colors ${
-                          isTaskSelected ? 'bg-blue-100 ring-2 ring-blue-300' :
-                          isTaskHovered ? 'bg-blue-50' : 'bg-white'
-                        }`}
-                        style={{ height: `${milestoneRowHeight}px` }}
-                        onClick={() => setSelectedRow(taskRowId)}
-                        onMouseEnter={() => setHoveredRow(taskRowId)}
-                        onMouseLeave={() => setHoveredRow(null)}
-                      >
-                        <td className="px-1 py-1 align-middle text-[10px] font-medium" style={{ minWidth: '200px', width: '200px' }}>
-                        <EditableCell
-                          value={t.title}
-                          type="text"
-                          onChange={(value) => handleTitleUpdate(idx, tIdx, undefined, value)}
-                          isEditMode={isEditMode}
-                        />
-                      </td>
+              return (
+                <React.Fragment key={`ms-${idx}`}>
+                  <tr
+                    className={`text-[10px] font-semibold cursor-pointer transition-colors ${isMsSelected ? 'bg-blue-100 ring-2 ring-blue-300' :
+                      isMsHovered ? 'bg-green-200' : 'bg-green-100'
+                      }`}
+                    style={{ height: `${milestoneRowHeight}px` }}
+                    onClick={() => setSelectedRow(msRowId)}
+                    onMouseEnter={() => setHoveredRow(msRowId)}
+                    onMouseLeave={() => setHoveredRow(null)}
+                  >
+                    <td className="px-1 py-1 align-middle text-[10px]" style={{ minWidth: '200px', width: '200px' }}>
+                      <EditableCell
+                        value={ms.title}
+                        type="text"
+                        onChange={(value) => handleTitleUpdate(idx, undefined, undefined, value)}
+                        isEditMode={isEditMode}
+                      />
+                    </td>
+                    {viewMode !== 'high-level' && (
                       <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '100px' }}>
-                        <EditableCell
-                          value={t.assigned_employee_id || ''}
-                          type="select"
-                          options={(employeeOptions && employeeOptions.length > 0)
-                            ? employeeOptions.map(e => ({ value: e.id, label: e.name }))
-                            : [{ value: '', label: employeesLoading ? 'Loading…' : 'Select' }]}
-                          onChange={(value) => handleAssignmentUpdate(idx, tIdx, undefined, value)}
-                          isEditMode={isEditMode}
-                        />
-                      </td>
-                      <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '30px' }}>
-                        <EditableCell
-                          value={t.priority || 'Medium'}
-                          type="select"
-                          onChange={(value) => handleFieldUpdate(idx, tIdx, undefined, 'priority', value)}
-                          isEditMode={isEditMode}
-                        />
-                      </td>
-                        <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
-                          <EditableCell
-                            value={t.start_date}
-                            type="date"
-                            onChange={(value) => handleFieldUpdate(idx, tIdx, undefined, 'start_date', value)}
-                            isEditMode={isEditMode}
-                          />
-                        </td>
-                        <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
-                          <EditableCell
-                            value={t.end_date}
-                            type="date"
-                            onChange={(value) => handleFieldUpdate(idx, tIdx, undefined, 'end_date', value)}
-                            isEditMode={isEditMode}
-                          />
-                        </td>
-                        <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '20px' }}>
-                          <EditableCell
-                            value={t.duration_days || ''}
-                            type="number"
-                            min={1}
-                            max={3650}
-                            onChange={(value) => handleFieldUpdate(idx, tIdx, undefined, 'duration_days', value)}
-                            isEditMode={isEditMode}
-                            suffix={" days"}
-                          />
-                        </td>
-                        <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
-                          <EditableCell
-                            value={t.completion || 0}
-                            type="number"
-                            min={0}
-                            max={100}
-                            onChange={(value) => handleFieldUpdate(idx, tIdx, undefined, 'completion', value)}
-                            isEditMode={isEditMode}
-                          />
-                        </td>
-                        {isEditMode && <td className="px-1 py-1 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
-                          <div className="flex gap-1 justify-center">
-                            <button
-                              onClick={() => handleAddSubtask(idx, tIdx)}
-                              className="text-[9px] text-blue-600 hover:underline"
-                              title="Add Subtask"
-                            >
-                              + Subtask
-                            </button>
-                            <button
-                              onClick={() => handleDeleteTask(idx, tIdx)}
-                              className="text-[9px] text-red-600 hover:underline"
-                              title="Delete Task"
-                            >
-                              🗑
-                            </button>
-                          </div>
-                        </td>}
-                      </tr>
-                      {(t.subtasks || []).map((st, sIdx) => {
-                        rowIndex++
-                        const subtaskRowId = `ai_subtask_${rowIndex}`
-                        const isSubtaskSelected = selectedRow === subtaskRowId
-                        const isSubtaskHovered = hoveredRow === subtaskRowId
 
-                        return (
-                          <tr
-                            key={`sub-${idx}-${tIdx}-${sIdx}`}
-                            className={`text-[10px] cursor-pointer transition-colors ${
-                              isSubtaskSelected ? 'bg-blue-100 ring-2 ring-blue-300' :
-                              isSubtaskHovered ? 'bg-blue-50' : 'bg-slate-50'
+                      </td>
+                    )}
+                    <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '30px' }}>
+                      <EditableCell
+                        value={ms.priority || 'High'}
+                        type="select"
+                        onChange={(value) => handleMilestoneFieldUpdate(idx, 'priority', value)}
+                        isEditMode={isEditMode}
+                      />
+                    </td>
+                    <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                      <EditableCell
+                        value={ms.start_date || msStart || ''}
+                        type="date"
+                        onChange={(value) => handleMilestoneFieldUpdate(idx, 'start_date', value)}
+                        isEditMode={isEditMode}
+                      />
+                    </td>
+                    <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                      <EditableCell
+                        value={ms.end_date || msEnd || ''}
+                        type="date"
+                        onChange={(value) => handleMilestoneFieldUpdate(idx, 'end_date', value)}
+                        isEditMode={isEditMode}
+                      />
+                    </td>
+                    <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '20px' }}>
+                      <EditableCell
+                        value={ms.duration_days || (msStart && msEnd ? Math.ceil((new Date(msEnd) - new Date(msStart)) / (1000 * 60 * 60 * 24)) + 1 : '')}
+                        type="number"
+                        min={1}
+                        max={3650}
+                        onChange={(value) => handleMilestoneFieldUpdate(idx, 'duration_days', value)}
+                        isEditMode={isEditMode}
+                        suffix={" days"}
+                      />
+                    </td>
+                    <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                      <span className="text-slate-700">{ms.completion || 0}%</span>
+                    </td>
+                    {isEditMode && <td className="px-1 py-1 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
+                      <div className="flex gap-1 justify-center">
+                        <button
+                          onClick={() => handleAddTask(idx)}
+                          className="text-[9px] text-blue-600 hover:underline"
+                          title="Add Task"
+                        >
+                          + Task
+                        </button>
+                        <button
+                          onClick={() => handleDeleteMilestone(idx)}
+                          className="text-[9px] text-red-600 hover:underline"
+                          title="Delete Milestone"
+                        >
+                          🗑
+                        </button>
+                      </div>
+                    </td>}
+                  </tr>
+                  {viewMode === 'detailed' && (ms.tasks || []).map((t, tIdx) => {
+                    rowIndex++
+                    const taskRowId = `ai_task_${rowIndex}`
+                    const isTaskSelected = selectedRow === taskRowId
+                    const isTaskHovered = hoveredRow === taskRowId
+
+                    return (
+                      <React.Fragment key={`task-${idx}-${tIdx}`}>
+                        <tr
+                          className={`text-[10px] cursor-pointer transition-colors ${isTaskSelected ? 'bg-blue-100 ring-2 ring-blue-300' :
+                            isTaskHovered ? 'bg-blue-50' : 'bg-white'
                             }`}
-                            style={{ height: `${milestoneRowHeight}px` }}
-                            onClick={() => setSelectedRow(subtaskRowId)}
-                            onMouseEnter={() => setHoveredRow(subtaskRowId)}
-                            onMouseLeave={() => setHoveredRow(null)}
-                          >
-                            <td className="px-1 py-1 align-middle text-[10px] text-slate-700" style={{ minWidth: '200px', width: '200px' }}>
-                              <EditableCell
-                                value={st.title}
-                                type="text"
-                                onChange={(value) => handleTitleUpdate(idx, tIdx, sIdx, value)}
-                                isEditMode={isEditMode}
-                              />
-                            </td>
+                          style={{ height: `${milestoneRowHeight}px` }}
+                          onClick={() => setSelectedRow(taskRowId)}
+                          onMouseEnter={() => setHoveredRow(taskRowId)}
+                          onMouseLeave={() => setHoveredRow(null)}
+                        >
+                          <td className="px-1 py-1 align-middle text-[10px] font-medium" style={{ minWidth: '200px', width: '200px' }}>
+                            <EditableCell
+                              value={t.title}
+                              type="text"
+                              onChange={(value) => handleTitleUpdate(idx, tIdx, undefined, value)}
+                              isEditMode={isEditMode}
+                            />
+                          </td>
+                          {viewMode !== 'high-level' && (
                             <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '100px' }}>
-                              <EditableCell
-                                value={st.assigned_employee_id || ''}
-                                type="select"
+                              <SearchableDropdown
+                                value={t.assigned_employee_id || ''}
                                 options={(employeeOptions && employeeOptions.length > 0)
                                   ? employeeOptions.map(e => ({ value: e.id, label: e.name }))
                                   : [{ value: '', label: employeesLoading ? 'Loading…' : 'Select' }]}
-                                onChange={(value) => handleAssignmentUpdate(idx, tIdx, sIdx, value)}
-                                isEditMode={isEditMode}
+                                onChange={(value) => handleAssignmentUpdate(idx, tIdx, undefined, value)}
+                                placeholder={employeesLoading ? 'Loading…' : 'Select employee'}
+                                disabled={!isEditMode}
+                                className="text-[10px]"
                               />
                             </td>
+                          )}
+                          <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '30px' }}>
+                            <EditableCell
+                              value={t.priority || 'Medium'}
+                              type="select"
+                              onChange={(value) => handleFieldUpdate(idx, tIdx, undefined, 'priority', value)}
+                              isEditMode={isEditMode}
+                            />
+                          </td>
+                          <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                            <EditableCell
+                              value={t.start_date}
+                              type="date"
+                              onChange={(value) => handleFieldUpdate(idx, tIdx, undefined, 'start_date', value)}
+                              isEditMode={isEditMode}
+                            />
+                          </td>
+                          <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                            <EditableCell
+                              value={t.end_date}
+                              type="date"
+                              onChange={(value) => handleFieldUpdate(idx, tIdx, undefined, 'end_date', value)}
+                              isEditMode={isEditMode}
+                            />
+                          </td>
+                          <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '20px' }}>
+                            <EditableCell
+                              value={t.duration_days || (t.start_date && t.end_date ? Math.ceil((new Date(t.end_date) - new Date(t.start_date)) / (1000 * 60 * 60 * 24)) + 1 : '')}
+                              type="number"
+                              min={1}
+                              max={3650}
+                              onChange={(value) => handleFieldUpdate(idx, tIdx, undefined, 'duration_days', value)}
+                              isEditMode={isEditMode}
+                              suffix={" days"}
+                            />
+                          </td>
+                          <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                            <span className="text-slate-700">{t.completion || 0}%</span>
+                          </td>
+                          {isEditMode && <td className="px-1 py-1 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
+                            <div className="flex gap-1 justify-center">
+                              <button
+                                onClick={() => handleAddSubtask(idx, tIdx)}
+                                className="text-[9px] text-blue-600 hover:underline"
+                                title="Add Subtask"
+                              >
+                                + Subtask
+                              </button>
+                              <button
+                                onClick={() => handleDeleteTask(idx, tIdx)}
+                                className="text-[9px] text-red-600 hover:underline"
+                                title="Delete Task"
+                              >
+                                🗑
+                              </button>
+                            </div>
+                          </td>}
+                        </tr>
+                        {(t.subtasks || []).map((st, sIdx) => {
+                          rowIndex++
+                          const subtaskRowId = `ai_subtask_${rowIndex}`
+                          const isSubtaskSelected = selectedRow === subtaskRowId
+                          const isSubtaskHovered = hoveredRow === subtaskRowId
 
-                            <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '30px' }}>
-                              <EditableCell
-                                value={st.priority || 'Medium'}
-                                type="select"
-                                onChange={(value) => handleFieldUpdate(idx, tIdx, sIdx, 'priority', value)}
-                                isEditMode={isEditMode}
-                              />
-                            </td>
-                            <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
-                              <EditableCell
-                                value={st.start_date}
-                                type="date"
-                                onChange={(value) => handleFieldUpdate(idx, tIdx, sIdx, 'start_date', value)}
-                                isEditMode={isEditMode}
-                              />
-                            </td>
-                            <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
-                              <EditableCell
-                                value={st.end_date}
-                                type="date"
-                                onChange={(value) => handleFieldUpdate(idx, tIdx, sIdx, 'end_date', value)}
-                                isEditMode={isEditMode}
-                              />
-                            </td>
-                            <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '20px' }}>
-                              <EditableCell
-                                value={st.duration_days || ''}
-                                type="number"
-                                min={1}
-                                max={3650}
-                                onChange={(value) => handleFieldUpdate(idx, tIdx, sIdx, 'duration_days', value)}
-                                isEditMode={isEditMode}
-                                suffix={" days"}
-                              />
-                            </td>
-                            <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
-                              <EditableCell
-                                value={st.completion || 0}
-                                type="number"
-                                min={0}
-                                max={100}
-                                onChange={(value) => handleFieldUpdate(idx, tIdx, sIdx, 'completion', value)}
-                                isEditMode={isEditMode}
-                              />
-                            </td>
-                            {isEditMode && <td className="px-1 py-1 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
-                              <div className="flex gap-1 justify-center">
-                                <button
-                                  onClick={() => handleDeleteSubtask(idx, tIdx, sIdx)}
-                                  className="text-[9px] text-red-600 hover:underline"
-                                  title="Delete Subtask"
-                                >
-                                  🗑
-                                </button>
-                              </div>
-                            </td>}
-                          </tr>
-                        )
-                      })}
-                    </React.Fragment>
-                  )
-                })}
-              </React.Fragment>
-            )
-          })}
+                          return (
+                            <tr
+                              key={`sub-${idx}-${tIdx}-${sIdx}`}
+                              className={`text-[10px] cursor-pointer transition-colors ${isSubtaskSelected ? 'bg-blue-100 ring-2 ring-blue-300' :
+                                isSubtaskHovered ? 'bg-blue-50' : 'bg-slate-50'
+                                }`}
+                              style={{ height: `${milestoneRowHeight}px` }}
+                              onClick={() => setSelectedRow(subtaskRowId)}
+                              onMouseEnter={() => setHoveredRow(subtaskRowId)}
+                              onMouseLeave={() => setHoveredRow(null)}
+                            >
+                              <td className="px-1 py-1 align-middle text-[10px] text-slate-700" style={{ minWidth: '200px', width: '200px' }}>
+                                <EditableCell
+                                  value={st.title}
+                                  type="text"
+                                  onChange={(value) => handleTitleUpdate(idx, tIdx, sIdx, value)}
+                                  isEditMode={isEditMode}
+                                />
+                              </td>
+                              {viewMode !== 'high-level' && (
+                                <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '100px' }}>
+                                  <SearchableDropdown
+                                    value={st.assigned_employee_id || ''}
+                                    options={(employeeOptions && employeeOptions.length > 0)
+                                      ? employeeOptions.map(e => ({ value: e.id, label: e.name }))
+                                      : [{ value: '', label: employeesLoading ? 'Loading…' : 'Select' }]}
+                                    onChange={(value) => handleAssignmentUpdate(idx, tIdx, sIdx, value)}
+                                    placeholder={employeesLoading ? 'Loading…' : 'Select employee'}
+                                    disabled={!isEditMode}
+                                    className="text-[10px]"
+                                  />
+                                </td>
+                              )}
+
+                              <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '30px' }}>
+                                <EditableCell
+                                  value={st.priority || 'Medium'}
+                                  type="select"
+                                  onChange={(value) => handleFieldUpdate(idx, tIdx, sIdx, 'priority', value)}
+                                  isEditMode={isEditMode}
+                                />
+                              </td>
+                              <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                                <EditableCell
+                                  value={st.start_date}
+                                  type="date"
+                                  onChange={(value) => handleFieldUpdate(idx, tIdx, sIdx, 'start_date', value)}
+                                  isEditMode={isEditMode}
+                                />
+                              </td>
+                              <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                                <EditableCell
+                                  value={st.end_date}
+                                  type="date"
+                                  onChange={(value) => handleFieldUpdate(idx, tIdx, sIdx, 'end_date', value)}
+                                  isEditMode={isEditMode}
+                                />
+                              </td>
+                              <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '20px' }}>
+                                <EditableCell
+                                  value={st.duration_days || (st.start_date && st.end_date ? Math.ceil((new Date(st.end_date) - new Date(st.start_date)) / (1000 * 60 * 60 * 24)) + 1 : '')}
+                                  type="number"
+                                  min={1}
+                                  max={3650}
+                                  onChange={(value) => handleFieldUpdate(idx, tIdx, sIdx, 'duration_days', value)}
+                                  isEditMode={isEditMode}
+                                  suffix={" days"}
+                                />
+                              </td>
+                              <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                                <EditableCell
+                                  value={st.completion || 0}
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  onChange={(value) => handleFieldUpdate(idx, tIdx, sIdx, 'completion', value)}
+                                  isEditMode={isEditMode}
+                                />
+                              </td>
+                              {isEditMode && <td className="px-1 py-1 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
+                                <div className="flex gap-1 justify-center">
+                                  <button
+                                    onClick={() => handleDeleteSubtask(idx, tIdx, sIdx)}
+                                    className="text-[9px] text-red-600 hover:underline"
+                                    title="Delete Subtask"
+                                  >
+                                    🗑
+                                  </button>
+                                </div>
+                              </td>}
+                            </tr>
+                          )
+                        })}
+                      </React.Fragment>
+                    )
+                  })}
+                </React.Fragment>
+              )
+            })}
           </tbody>
         </table>
       </div>
@@ -2286,26 +2256,7 @@ const ProjectGantt = ({ projectId, project }) => {
     }
   }, [projectId, project?.ai_plan, project?.ai_plan_status])
 
-  useEffect(() => {
-    const run = async () => {
-      setEmployeesLoading(true);
-      setEmployeesError(null);
-      try {
-        const token = getCookie(TOKEN);
-        const res = await fetch(`${getApiBaseUrl()}/api/allocations/available-employees`, {
-          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
-        });
-        if (!res.ok) throw new Error(`Failed to load employees (${res.status})`);
-        const body = await res.json();
-        setEmployeeOptions(body.employees || []);
-      } catch (e) {
-        setEmployeesError(e.message);
-      } finally {
-        setEmployeesLoading(false);
-      }
-    };
-    run();
-  }, [])
+
 
   // Initialize Gantt chart when data is ready
   useEffect(() => {
@@ -2321,10 +2272,10 @@ const ProjectGantt = ({ projectId, project }) => {
           ganttData.every((item, idx) => {
             const lastItem = lastData[idx]
             return lastItem &&
-                   lastItem.id === item.id &&
-                   lastItem.start_date === item.start_date &&
-                   lastItem.end_date === item.end_date &&
-                   lastItem.text === item.text
+              lastItem.id === item.id &&
+              lastItem.start_date === item.start_date &&
+              lastItem.end_date === item.end_date &&
+              lastItem.text === item.text
           })
 
         // Check if view mode changed
@@ -2367,12 +2318,12 @@ const ProjectGantt = ({ projectId, project }) => {
       // Check if view mode changed to reset colors
       const viewModeChanged = lastViewModeRef.current !== viewMode
       const shouldResetColors = viewModeChanged
-      
+
       // Clear any pending color application
       if (colorTimeoutRef.current) {
         clearTimeout(colorTimeoutRef.current)
       }
-      
+
       // Debounce color application to prevent excessive calls
       // Only apply once after a short delay
       colorTimeoutRef.current = setTimeout(() => {
@@ -2390,15 +2341,15 @@ const ProjectGantt = ({ projectId, project }) => {
           })
         }
       }, 150)
-      
+
       return () => {
         if (colorTimeoutRef.current) {
           clearTimeout(colorTimeoutRef.current)
         }
       }
     }
-  }, [ganttData, viewMode, aiPlan])
-  
+  }, [ganttData, viewMode])
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {
@@ -2439,26 +2390,24 @@ const ProjectGantt = ({ projectId, project }) => {
           <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
             <button
               onClick={() => setViewMode('detailed')}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200 ${
-                viewMode === 'detailed'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200 ${viewMode === 'detailed'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+                }`}
             >
               Detailed View
             </button>
             <button
               onClick={() => setViewMode('high-level')}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200 ${
-                viewMode === 'high-level'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200 ${viewMode === 'high-level'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+                }`}
             >
               Executive View
             </button>
           </div>
-          
+
           {aiPlanStatus === 'not_started' && (
             <button onClick={() => handleAIGenerate()} disabled={aiGenerating}
               className="px-3 py-1 text-xs bg-green-600 text-white rounded disabled:opacity-50">
@@ -2655,7 +2604,7 @@ const ProjectGantt = ({ projectId, project }) => {
 
                   {/* Today indicator line */}
                   <div
-                    className="absolute top-0 bottom-0 w-0.5 bg-red-500 z-10"
+                    className="absolute top-0 bottom-0 w-0.5 bg-black z-10"
                     style={{ left: `${todayPosition}%` }}
                   ></div>
 
@@ -2690,7 +2639,7 @@ const ProjectGantt = ({ projectId, project }) => {
               <button onClick={handleEditMode}
                 className="px-1 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors flex items-center gap-1">
                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                 </svg>
                 Edit
               </button>
@@ -2710,7 +2659,7 @@ const ProjectGantt = ({ projectId, project }) => {
                   ) : (
                     <>
                       <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
                       </svg>
                       Save
                     </>
@@ -2719,7 +2668,7 @@ const ProjectGantt = ({ projectId, project }) => {
                 <button onClick={handleCancelEdit} disabled={isSaving}
                   className="px-1 py-1 text-xs bg-gray-500 text-white rounded hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1">
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                   Cancel
                 </button>
@@ -2727,7 +2676,7 @@ const ProjectGantt = ({ projectId, project }) => {
             )}
           </div>
           {aiPlan ? renderPlanTable() : (
-            <div className="text-sm text-slate-500 text-center py-8">
+            <div className="text-sm text-slate-500 text-center py-12">
               {ganttData.length > 0 ? 'Timeline data loaded. Use AI Generate to create a plan.' : 'No timeline data. Click Refresh to load.'}
             </div>
           )}
@@ -2742,6 +2691,7 @@ const ProjectGantt = ({ projectId, project }) => {
             }
             svg .bar-progress {
               fill: rgb(22, 101, 52) !important;
+             
             }
             svg rect.bar {
               fill: rgb(212, 175, 55) !important;
@@ -2749,7 +2699,7 @@ const ProjectGantt = ({ projectId, project }) => {
           `}</style>
           <div
             ref={chartRef}
-            className="overflow-x-auto overflow-y-auto"
+            className="overflow-x-auto overflow-y-auto mt-[37px]"
             style={{ pointerEvents: 'auto' }}
           >
             <div ref={svgRef}></div>
@@ -2814,6 +2764,15 @@ const ProjectGantt = ({ projectId, project }) => {
                   className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Assigned To</label>
+                <SearchableDropdown
+                  value={addFormData.assigned_employee_id}
+                  options={employeeOptions.map(e => ({ value: e.id, label: e.name }))}
+                  onChange={(value) => setAddFormData({ ...addFormData, assigned_employee_id: value })}
+                  placeholder="Select employee"
+                />
+              </div>
               <div className="flex gap-2 justify-end">
                 <button
                   type="button"
@@ -2867,6 +2826,15 @@ const ProjectGantt = ({ projectId, project }) => {
           </div>
         </div>
       )}
+
+      {/* Resource Assignment Modal */}
+      <ResourceAssignmentModal
+        isOpen={showResourceModal}
+        onClose={() => setShowResourceModal(false)}
+        roles={detectedRoles}
+        employees={employeeOptions}
+        onAssign={handleResourceAssignment}
+      />
     </div>
   )
 }

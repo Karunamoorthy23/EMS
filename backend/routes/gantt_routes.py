@@ -170,7 +170,15 @@ def generate_ai_gantt(project_id):
         logger.info(f"User {current_user} requesting AI Gantt generation for project {project_id}")
 
         project = Project.query.get_or_404(project_id)
-        
+
+        # Check if project is archived - prevent AI generation on archived projects
+        if project.status == 'Archived':
+            logger.warning(f"Attempted AI generation on archived project {project_id}")
+            return jsonify({
+                'success': False,
+                'error': 'Cannot generate AI plan for archived projects.'
+            }), 400
+
         # Check if project_file_contents exists
         if not project.project_file_contents:
             logger.warning(f"Project {project_id} has no project_file_contents")
@@ -251,6 +259,7 @@ def generate_ai_gantt(project_id):
 
         data = request.get_json(silent=True) or {}
         user_feedback = data.get('user_feedback')
+        logger.info(f"Received user_feedback for AI generate: {user_feedback}")
         overrides = {'user_feedback': user_feedback} if user_feedback else None
         analysis_result = analyze_project_with_gemini(project_contents, overrides)
 
@@ -405,10 +414,18 @@ def generate_ai_gantt(project_id):
         # Inject absolute dates into analysis_result so it persists with concrete dates
         analysis_result = inject_absolute_dates(analysis_result, project.start_date, project.end_date)
 
-        # Save the AI plan and update status to in_progress
+        # Save the AI plan and update status to inprogress
         project.ai_plan = analysis_result
-        project.ai_plan_status = 'in_progress'
-        db.session.commit()
+        project.ai_plan_status = 'inprogress'
+        try:
+            db.session.commit()
+        except Exception as e:
+            if 'StaleDataError' in str(type(e)) or 'stale' in str(e).lower():
+                logger.warning(f"StaleDataError during commit for project {project_id}, refreshing and retrying")
+                db.session.refresh(project)
+                db.session.commit()
+            else:
+                raise
 
         gantt_data = convert_gemini_to_gantt(analysis_result, project)
         logger.info(f"Successfully generated AI Gantt chart for project {project_id}")
@@ -620,26 +637,52 @@ def enforce_date_boundaries(analysis_result, project_start_date, project_end_dat
                         if 'start_offset_days' in task:
                             task['start_offset_days'] = max(0, task['start_offset_days'] - offset_adjustment)
 
-    # Ensure last subtask ends exactly on project end date
+    # Distribute extra days proportionally based on task complexity (duration as proxy)
     if total_required_days < project_duration_days:
-        # Extend the last subtask to fill the gap
-        last_milestone = milestones[-1]
-        last_tasks = last_milestone.get('tasks', [])
-        if last_tasks:
-            last_task = last_tasks[-1]
-            last_subtasks = last_task.get('subtasks', [])
-            if last_subtasks:
-                last_subtask = last_subtasks[-1]
-                current_end_offset = last_task.get('start_offset_days', 0) + last_subtask.get('start_offset_days', 0) + last_subtask.get('duration_days', 1)
-                if current_end_offset < project_duration_days:
-                    extension_needed = project_duration_days - current_end_offset
-                    last_subtask['duration_days'] = last_subtask.get('duration_days', 1) + extension_needed
-            else:
-                # No subtasks, extend the task itself
-                current_end_offset = last_task.get('start_offset_days', 0) + last_task.get('duration_days', 1)
-                if current_end_offset < project_duration_days:
-                    extension_needed = project_duration_days - current_end_offset
-                    last_task['duration_days'] = last_task.get('duration_days', 1) + extension_needed
+        extra_days = project_duration_days - total_required_days
+        logger.info(f"Distributing {extra_days} extra days proportionally across tasks and subtasks")
+
+        # Collect all tasks and subtasks with their current durations
+        all_items = []
+        total_weight = 0
+
+        for milestone in milestones:
+            tasks = milestone.get('tasks', [])
+            for task in tasks:
+                task_duration = task.get('duration_days', 1)
+                all_items.append(task)
+                total_weight += task_duration
+
+                subtasks = task.get('subtasks', [])
+                for sub in subtasks:
+                    sub_duration = sub.get('duration_days', 1)
+                    all_items.append(sub)
+                    total_weight += sub_duration
+
+        # Distribute extra days proportionally
+        if total_weight > 0 and all_items:
+            for item in all_items:
+                item_duration = item.get('duration_days', 1)
+                # Calculate proportional share of extra days
+                proportional_extra = int((item_duration / total_weight) * extra_days)
+                item['duration_days'] = item_duration + proportional_extra
+
+            # Handle any remaining days due to rounding (add to last item)
+            new_total_required = 0
+            for milestone in milestones:
+                tasks = milestone.get('tasks', [])
+                for task in tasks:
+                    task_end_offset = task.get('start_offset_days', 0) + task.get('duration_days', 1)
+                    subtasks = task.get('subtasks', [])
+                    for sub in subtasks:
+                        sub_end_offset = task.get('start_offset_days', 0) + sub.get('start_offset_days', 0) + sub.get('duration_days', 1)
+                        task_end_offset = max(task_end_offset, sub_end_offset)
+                    new_total_required = max(new_total_required, task_end_offset)
+
+            if new_total_required < project_duration_days:
+                remaining_days = project_duration_days - new_total_required
+                if all_items:
+                    all_items[-1]['duration_days'] += remaining_days
 
     logger.info(f"Enforced date boundaries: project spans {project_duration_days} days, timeline fits within bounds")
     return analysis_result
