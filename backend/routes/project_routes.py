@@ -1,13 +1,18 @@
 """
 Project management routes
 """
+from flask import Blueprint, request, jsonify, send_file
+from flask_jwt_extended import jwt_required, get_jwt_identity
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
+import os
+from werkzeug.utils import secure_filename
 from database.models import db, Project, Employee, ProjectAllocation, Customer
 from datetime import datetime, date
 from utils.audit_utils import log_audit_action
 from middlewares.permission_middleware import require_permission
+from utils.document_parser import parse_document
 
 logger = logging.getLogger(__name__)
 project_bp = Blueprint('projects', __name__)
@@ -64,14 +69,66 @@ def get_project(project_id):
 def create_project():
     """Create a new project"""
     try:
-        data = request.get_json()
-        
+        # Handle file upload if present
+        project_file_path = None
+        parsed_contents = None
+        if 'project_file' in request.files:
+            file = request.files['project_file']
+            if file.filename != '':
+                # Secure the filename
+                filename = secure_filename(file.filename)
+                # Create unique filename with timestamp
+                timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+                unique_filename = f"{timestamp}_{filename}"
+                
+                # Get absolute path to backend/project directory
+                # Get the directory where app.py is located (backend/)
+                backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                project_dir = os.path.join(backend_dir, 'project')
+                
+                # Ensure the directory exists
+                os.makedirs(project_dir, exist_ok=True)
+                
+                # Full path to save the file
+                file_path = os.path.join(project_dir, unique_filename)
+                file.save(file_path)
+                
+                # Store relative path in database for portability
+                project_file_path = os.path.join('backend', 'project', unique_filename)
+                logger.info(f'File uploaded successfully: {file_path}')
+                
+                # Parse file and extract contents for AI analysis
+                try:
+                    logger.info(f'Attempting to parse file: {file_path}')
+                    parsed_contents = parse_document(file_path)
+                    logger.info(f'Parse result type: {type(parsed_contents)}, length: {len(parsed_contents) if parsed_contents else 0}')
+                    if parsed_contents:
+                        logger.info(f'Successfully parsed file contents: {len(parsed_contents)} items extracted')
+                        # Log first item structure for debugging
+                        if len(parsed_contents) > 0:
+                            logger.info(f'First item keys: {list(parsed_contents[0].keys()) if isinstance(parsed_contents[0], dict) else "not a dict"}')
+                    else:
+                        logger.warning(f'No content extracted from file: {filename} (returned empty list)')
+                        # Store empty list to indicate parsing was attempted
+                        parsed_contents = []
+                except Exception as parse_error:
+                    logger.error(f'Error parsing file contents: {str(parse_error)}', exc_info=True)
+                    import traceback
+                    logger.error(f'Traceback: {traceback.format_exc()}')
+                    parsed_contents = None
+
+        # Get form data or JSON data
+        if request.content_type.startswith('multipart/form-data'):
+            data = request.form.to_dict()
+        else:
+            data = request.get_json()
+
         if not data:
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
             }), 400
-        
+
         # Validate required fields
         required_fields = ['name']
         for field in required_fields:
@@ -80,7 +137,7 @@ def create_project():
                     'error': f'{field} is required',
                     'code': 'MISSING_REQUIRED_FIELD'
                 }), 400
-        
+
         # Check if project manager exists (if provided)
         if data.get('project_manager_id'):
             project_manager = Employee.query.get(data['project_manager_id'])
@@ -89,7 +146,7 @@ def create_project():
                     'error': 'Project manager not found',
                     'code': 'PROJECT_MANAGER_NOT_FOUND'
                 }), 404
-        
+
         # Check if customer exists (if provided)
         if data.get('customer_id'):
             customer = Customer.query.get(data['customer_id'])
@@ -98,7 +155,7 @@ def create_project():
                     'error': 'Customer not found',
                     'code': 'CUSTOMER_NOT_FOUND'
                 }), 404
-        
+
         # Parse start_date - handle 'N/A' or empty values
         start_date = None
         if data.get('start_date') and data['start_date'].strip() and data['start_date'] != 'N/A':
@@ -109,7 +166,7 @@ def create_project():
                     'error': 'Invalid start_date format. Expected YYYY-MM-DD or N/A',
                     'code': 'INVALID_START_DATE_FORMAT'
                 }), 400
-        
+
         # Parse end_date - handle 'N/A' or empty values
         end_date = None
         if data.get('end_date') and data['end_date'].strip() and data['end_date'] != 'N/A':
@@ -138,13 +195,16 @@ def create_project():
             project_type=data.get('project_type'),
             custom_project_type=data.get('custom_project_type'),
             practice=data.get('practice'),
-            project_tab=data.get('project_tab', 'active')
+            project_tab=data.get('project_tab', 'active'),
+            project_files=project_file_path,
+            project_file_contents=parsed_contents
         )
-        
+
         db.session.add(project)
         db.session.commit()
-        
+
         logger.info(f'Project {project.id} created successfully')
+
         
         # Log project creation
         current_user_identity = get_jwt_identity()
@@ -176,7 +236,7 @@ def create_project():
             'message': 'Project created successfully',
             'project': project.to_dict()
         }), 201
-        
+
     except Exception as e:
         db.session.rollback()
         logger.error(f'Error creating project: {str(e)}')
@@ -192,13 +252,96 @@ def update_project(project_id):
     """Update a project"""
     try:
         project = Project.query.get_or_404(project_id)
-        data = request.get_json()
+        # Support both JSON and multipart form when updating files
+        data = None
+        project_file_path = None
+
+        # Gather fields first to check for delete flag
+        if request.content_type and request.content_type.startswith('multipart/form-data'):
+            data = request.form.to_dict()
+        else:
+            data = request.get_json() or {}
+        
+        # Handle file deletion
+        delete_file = data.get('delete_project_file', 'false').lower() == 'true'
+        if delete_file and project.project_files:
+            # Delete the old file from filesystem
+            try:
+                old_file_path = project.project_files
+                # Convert relative path to absolute if needed
+                if not os.path.isabs(old_file_path):
+                    backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                    old_file_path = os.path.join(backend_dir, old_file_path)
+                
+                if os.path.exists(old_file_path):
+                    os.remove(old_file_path)
+                    logger.info(f'Deleted old project file: {old_file_path}')
+                project.project_files = None
+                project.project_file_contents = None  # Also clear parsed contents
+            except Exception as e:
+                logger.warning(f'Could not delete old project file: {str(e)}')
+                # Continue even if deletion fails
+
+        # Handle optional file upload (only if not deleting)
+        project_file_path = None
+        parsed_contents = None
+        if not delete_file and 'project_file' in request.files:
+            file = request.files['project_file']
+            if getattr(file, 'filename', ''):
+                from werkzeug.utils import secure_filename
+                filename = secure_filename(file.filename)
+                timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+                unique_filename = f"{timestamp}_{filename}"
+
+                backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                project_dir = os.path.join(backend_dir, 'project')
+                os.makedirs(project_dir, exist_ok=True)
+                file_path = os.path.join(project_dir, unique_filename)
+                file.save(file_path)
+                project_file_path = os.path.join('backend', 'project', unique_filename)
+                logger.info(f'File uploaded for project {project_id}: {file_path}')
+                
+                # Parse file and extract contents for AI analysis
+                try:
+                    logger.info(f'Attempting to parse file: {file_path}')
+                    parsed_contents = parse_document(file_path)
+                    logger.info(f'Parse result type: {type(parsed_contents)}, length: {len(parsed_contents) if parsed_contents else 0}')
+                    if parsed_contents:
+                        logger.info(f'Successfully parsed file contents: {len(parsed_contents)} items extracted')
+                        # Log first item structure for debugging
+                        if len(parsed_contents) > 0:
+                            logger.info(f'First item keys: {list(parsed_contents[0].keys()) if isinstance(parsed_contents[0], dict) else "not a dict"}')
+                    else:
+                        logger.warning(f'No content extracted from file: {filename} (returned empty list)')
+                        # Store empty list to indicate parsing was attempted
+                        parsed_contents = []
+                except Exception as parse_error:
+                    logger.error(f'Error parsing file contents: {str(parse_error)}', exc_info=True)
+                    import traceback
+                    logger.error(f'Traceback: {traceback.format_exc()}')
+                    parsed_contents = None
+                
+                # Delete old file if exists
+                if project.project_files:
+                    try:
+                        old_file_path = project.project_files
+                        if not os.path.isabs(old_file_path):
+                            old_file_path = os.path.join(backend_dir, old_file_path)
+                        if os.path.exists(old_file_path):
+                            os.remove(old_file_path)
+                            logger.info(f'Deleted old project file: {old_file_path}')
+                    except Exception as e:
+                        logger.warning(f'Could not delete old project file: {str(e)}')
         
         if not data:
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
             }), 400
+        
+        # Remove delete_project_file from data as it's already handled
+        if 'delete_project_file' in data:
+            del data['delete_project_file']
         
         # Debug logging
         logger.info(f'Updating project {project_id} with data: {data}')
@@ -230,6 +373,24 @@ def update_project(project_id):
                     setattr(project, field, None)
                 else:
                     setattr(project, field, value)
+
+        # If a new file was uploaded, update project_files and project_file_contents
+        if project_file_path:
+            project.project_files = project_file_path
+            logger.info(f'Setting project_files to: {project_file_path}')
+            # Always update project_file_contents if we attempted parsing
+            # parsed_contents could be a list (empty or with items) or None (if parsing failed)
+            if parsed_contents is not None:
+                project.project_file_contents = parsed_contents
+                item_count = len(parsed_contents) if isinstance(parsed_contents, list) else 1
+                logger.info(f'Updated project_file_contents for project {project_id} with {item_count} items')
+            elif parsed_contents is None:
+                # If parsing failed, set to None to clear old contents
+                project.project_file_contents = None
+                logger.warning(f'Parsing failed for project {project_id}, clearing project_file_contents')
+        
+        # Log what will be saved
+        logger.info(f'About to commit - project_file_contents type: {type(project.project_file_contents)}, is None: {project.project_file_contents is None}')
         
         db.session.commit()
         logger.info(f'Project {project_id} updated successfully')
@@ -532,16 +693,16 @@ def get_project_stats():
         planning_projects = Project.query.filter(Project.status == 'Planning').count()
         completed_projects = Project.query.filter(Project.status == 'Completed').count()
         on_hold_projects = Project.query.filter(Project.status == 'On Hold').count()
-        
+
         # Get projects by priority
         high_priority = Project.query.filter(Project.priority == 'High').count()
         medium_priority = Project.query.filter(Project.priority == 'Medium').count()
         low_priority = Project.query.filter(Project.priority == 'Low').count()
-        
+
         # Get projects by tab
         active_tab_projects = Project.query.filter(Project.project_tab == 'active').count()
         archived_tab_projects = Project.query.filter(Project.project_tab == 'archive').count()
-        
+
         return jsonify({
             'total_projects': total_projects,
             'active_projects': active_projects,
@@ -559,4 +720,50 @@ def get_project_stats():
         return jsonify({
             'error': 'Error fetching project statistics',
             'code': 'FETCH_ERROR'
+        }), 500
+
+@project_bp.route('/<int:project_id>/download', methods=['GET'])
+@jwt_required()
+def download_project_file(project_id):
+    """Download project file"""
+    try:
+        project = Project.query.get_or_404(project_id)
+
+        if not project.project_files:
+            return jsonify({
+                'error': 'No file associated with this project',
+                'code': 'NO_FILE'
+            }), 404
+
+        # Convert relative path to absolute path
+        file_path = project.project_files
+        if not os.path.isabs(file_path):
+            # If it's a relative path, construct absolute path from project root
+            # Assuming the path is relative to project root (e.g., 'backend/project/file.pdf')
+            project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            file_path = os.path.join(project_root, file_path)
+        
+        if not os.path.exists(file_path):
+            logger.error(f'File not found: {file_path} (stored path: {project.project_files})')
+            return jsonify({
+                'error': 'File not found on server',
+                'code': 'FILE_NOT_FOUND'
+            }), 404
+
+        # Extract filename from path
+        filename = os.path.basename(project.project_files)
+
+        logger.info(f'Downloading file {filename} for project {project_id} from {file_path}')
+
+        return send_file(
+            file_path,
+            as_attachment=True,
+            download_name=filename
+        )
+
+    except Exception as e:
+        logger.error(f'Error downloading file for project {project_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error downloading file',
+            'code': 'DOWNLOAD_ERROR'
         }), 500

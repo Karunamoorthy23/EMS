@@ -332,6 +332,10 @@ const ProjectsTab = memo(({
   const [projectManagerSearchTerm, setProjectManagerSearchTerm] = useState(null)
   const [showProjectManagerDropdown, setShowProjectManagerDropdown] = useState(false)
   
+  // State for file management in create modal
+  const [createModalSelectedFile, setCreateModalSelectedFile] = useState(null)
+  const createModalFileInputRef = useRef(null)
+  
   // State for available practices
   const [availablePractices, setAvailablePractices] = useState([
     'Digital', 'Elastic', 'Data Engineering', 'ML', 'Agents', 
@@ -874,16 +878,43 @@ const ProjectsTab = memo(({
 
       console.log('Sending project data:', projectData)
       console.log('Customer ID type and value:', typeof projectData.customer_id, projectData.customer_id)
-      
-      const response = await fetch(`${getApiBaseUrl()}/api/projects`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(projectData)
-      })
-      
+
+      let response;
+      // Check if there's a file to upload
+      if (newProject.project_file) {
+        // Use FormData for file upload
+        const formData = new FormData()
+
+        // Append all project data
+        Object.keys(projectData).forEach(key => {
+          if (projectData[key] !== null && projectData[key] !== undefined) {
+            formData.append(key, projectData[key])
+          }
+        })
+
+        // Append the file
+        formData.append('project_file', newProject.project_file)
+
+        response = await fetch(`${getApiBaseUrl()}/api/projects`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`
+            // Don't set Content-Type for FormData - browser will set it with boundary
+          },
+          body: formData
+        })
+      } else {
+        // Use JSON for projects without files
+        response = await fetch(`${getApiBaseUrl()}/api/projects`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(projectData)
+        })
+      }
+
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}))
         console.error('Project creation failed:', {
@@ -923,12 +954,17 @@ const ProjectsTab = memo(({
         customer_id: null,
         practice: '',
         practice_other: '',
-        priority: ''
+        priority: '',
+        project_file: null
       })
       setProjectManagerSearchTerm(null)
       setShowProjectManagerDropdown(false)
       setCustomerSearchTerm('')
       setShowCustomerDropdown(false)
+      setCreateModalSelectedFile(null)
+      if (createModalFileInputRef.current) {
+        createModalFileInputRef.current.value = ''
+      }
       setShowCreateModal(false)
       
       // Note: Removed fetchProjects() call - using optimistic updates instead
@@ -999,16 +1035,43 @@ const ProjectsTab = memo(({
       // Remove practice_other field as it's not needed in the backend
       delete processedData.practice_other
       
-      console.log('Sending project update data:', processedData)
-      
-      const response = await fetch(`${getApiBaseUrl()}/api/projects/${id}`, {
-        method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(processedData)
-      })
+      // Handle file upload or deletion
+      let response
+      if (processedData.project_file || processedData.delete_project_file) {
+        // Use FormData for file uploads
+        const formData = new FormData()
+        Object.entries(processedData).forEach(([key, value]) => {
+          if (key === 'project_file' && value instanceof File) {
+            formData.append(key, value)
+          } else if (key === 'delete_project_file' && value === true) {
+            formData.append(key, 'true')
+          } else if (value !== undefined && value !== null && key !== 'project_file' && key !== 'delete_project_file') {
+            // Convert to string for FormData
+            formData.append(key, typeof value === 'object' ? JSON.stringify(value) : value)
+          }
+        })
+        
+        response = await fetch(`${getApiBaseUrl()}/api/projects/${id}`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${token}`
+            // Don't set Content-Type - browser will set it with boundary
+          },
+          body: formData
+        })
+      } else {
+        // Use JSON for regular updates without files
+        console.log('Sending project update data:', processedData)
+        
+        response = await fetch(`${getApiBaseUrl()}/api/projects/${id}`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(processedData)
+        })
+      }
       
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}))
@@ -1359,6 +1422,24 @@ const ProjectsTab = memo(({
     }
   }
 
+  // Handle file selection in create modal
+  const handleCreateModalFileSelect = (e) => {
+    const file = e.target.files && e.target.files[0]
+    if (file) {
+      setCreateModalSelectedFile(file)
+      setNewProject({...newProject, project_file: file})
+    }
+  }
+
+  // Handle file deletion in create modal
+  const handleCreateModalFileDelete = () => {
+    setCreateModalSelectedFile(null)
+    setNewProject({...newProject, project_file: null})
+    if (createModalFileInputRef.current) {
+      createModalFileInputRef.current.value = ''
+    }
+  }
+
   // Handle click outside for project manager dropdown
   const handleProjectManagerClickOutside = (e) => {
     if (showProjectManagerDropdown && !e.target.closest('.project-manager-dropdown-container')) {
@@ -1552,6 +1633,10 @@ const ProjectsTab = memo(({
                 setShowProjectManagerDropdown(false)
                 setCustomerSearchTerm('')
                 setShowCustomerDropdown(false)
+                setCreateModalSelectedFile(null)
+                if (createModalFileInputRef.current) {
+                  createModalFileInputRef.current.value = ''
+                }
               }}
               disabled={creatingProject || updatingProject || deletingProject || movingProject}
               className="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition-colors font-medium flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1880,6 +1965,10 @@ const ProjectsTab = memo(({
                   setShowProjectManagerDropdown(false)
                   setCustomerSearchTerm('')
                   setShowCustomerDropdown(false)
+                  setCreateModalSelectedFile(null)
+                  if (createModalFileInputRef.current) {
+                    createModalFileInputRef.current.value = ''
+                  }
                 }}
                 className="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition-colors"
               >
@@ -1923,6 +2012,51 @@ const ProjectsTab = memo(({
                     rows="3"
                     placeholder="Enter project description (optional)"
                   />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Project File</label>
+                  <input
+                    ref={createModalFileInputRef}
+                    type="file"
+                    accept=".zip,.pdf,.doc,.docx,.txt,.md,.json,.yml,.yaml,.csv,.xls,.xlsx,.ppt,.pptx"
+                    onChange={handleCreateModalFileSelect}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-3"
+                  />
+                  <p className="text-xs text-slate-500 mb-3">
+                    Supported formats: PDF, DOC, DOCX, TXT, XLSX, XLS, PPT, PPTX
+                  </p>
+                  
+                  {/* File List - Shows newly selected file */}
+                  <div className="space-y-2">
+                    {/* Newly selected file */}
+                    {createModalSelectedFile && (
+                      <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2 flex-1 min-w-0">
+                            <svg className="w-5 h-5 text-blue-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                            <span className="text-sm text-blue-700 truncate" title={createModalSelectedFile.name}>
+                              {createModalSelectedFile.name}
+                            </span>
+                            <span className="text-xs text-blue-500">(New)</span>
+                          </div>
+                          <div className="flex items-center gap-2 flex-shrink-0">
+                            <button
+                              type="button"
+                              onClick={handleCreateModalFileDelete}
+                              className="text-red-600 hover:text-red-800 transition-colors"
+                              title="Remove selected file"
+                            >
+                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                              </svg>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
@@ -2197,6 +2331,10 @@ const ProjectsTab = memo(({
                   setShowProjectManagerDropdown(false)
                   setCustomerSearchTerm('')
                   setShowCustomerDropdown(false)
+                  setCreateModalSelectedFile(null)
+                  if (createModalFileInputRef.current) {
+                    createModalFileInputRef.current.value = ''
+                  }
                 }}
                   disabled={creatingProject}
                   className="px-4 py-2 text-slate-600 hover:text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -2446,9 +2584,43 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
   // State for customer search in edit modal
   const [customerSearchTerm, setCustomerSearchTerm] = useState('')
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false)
+  
+  // Track files to delete temporarily (only delete when Save is clicked)
+  const [filesToDelete, setFilesToDelete] = useState(false)
+  // Track newly selected file
+  const [selectedFile, setSelectedFile] = useState(null)
+  // File input ref to clear it
+  const fileInputRef = useRef(null)
 
   const handleSave = () => {
-    onUpdate(project.id, editData)
+    // Include file deletion and new file in editData when saving
+    const dataToSave = {
+      ...editData,
+      delete_project_file: filesToDelete,
+      project_file: selectedFile
+    }
+    onUpdate(project.id, dataToSave)
+  }
+  
+  const handleFileSelect = (e) => {
+    const file = e.target.files && e.target.files[0]
+    if (file) {
+      setSelectedFile(file)
+      setFilesToDelete(false) // If new file selected, don't delete existing
+    }
+  }
+  
+  const handleDeleteExistingFile = () => {
+    // Mark existing file for deletion, but keep any newly selected file intact
+    // Users may want to delete old file and upload a new one in the same action
+    setFilesToDelete(true)
+  }
+  
+  const handleDeleteSelectedFile = () => {
+    setSelectedFile(null)
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
   }
 
   // Helper function to get customer name
@@ -2752,6 +2924,86 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                 placeholder="Enter spent amount"
               />
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Project File</label>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".zip,.pdf,.doc,.docx,.txt,.md,.json,.yml,.yaml,.csv,.xls,.xlsx,.ppt,.pptx"
+              onChange={handleFileSelect}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-3"
+            />
+            <p className="text-xs text-slate-500 mb-3">
+              Supported formats: PDF, DOC, DOCX, TXT, XLSX, XLS, PPT, PPTX
+            </p>
+            
+            {/* File List - Shows existing file (if not deleted) and newly selected file */}
+            <div className="space-y-2">
+              {/* Existing file from DB (if exists and not marked for deletion) */}
+              {project.project_files && !filesToDelete && (
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                      <svg className="w-5 h-5 text-slate-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                      </svg>
+                      <span className="text-sm text-slate-700 truncate" title={project.project_files}>
+                        {project.project_files.split('/').pop() || project.project_files}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleDeleteExistingFile}
+                        className="text-red-600 hover:text-red-800 transition-colors"
+                        title="Delete file (will be saved when you click Save Changes)"
+                      >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+              
+              {/* Newly selected file */}
+              {selectedFile && (
+                <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                      <svg className="w-5 h-5 text-blue-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                      </svg>
+                      <span className="text-sm text-blue-700 truncate" title={selectedFile.name}>
+                        {selectedFile.name}
+                      </span>
+                      <span className="text-xs text-blue-500">(New)</span>
+                    </div>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleDeleteSelectedFile}
+                        className="text-red-600 hover:text-red-800 transition-colors"
+                        title="Remove selected file"
+                      >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+              
+              {/* Show message if file will be deleted */}
+              {filesToDelete && !selectedFile && (
+                <div className="text-xs text-red-600 bg-red-50 p-2 rounded">
+                  File will be deleted when you save changes
+                </div>
+              )}
             </div>
           </div>
           </div>

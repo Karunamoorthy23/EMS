@@ -16,6 +16,7 @@ import AllocationAnalysisTab from './tabs/AllocationAnalysisTab.jsx'
 import OverallUtilizationTab from './tabs/OverallUtilizationTab.jsx'
 import CustomerProjectsTab from './tabs/CustomerProjectsTab.jsx'
 import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
+// import GanttChartTab from './tabs/GanttChartTab.jsx'
 
 
 const TABLE_VIEW_MAPPING = {
@@ -1522,6 +1523,7 @@ const Projects = () => {
             <CustomerProjectsTab {...commonProps} filters={filters} />
           </div>
         )}
+        {/* Gantt chart moved to Project Details > Timeline */}
       </>
     )
   }

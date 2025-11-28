@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 load_dotenv('config/flask.env')
 
 # Import configuration
-from config.config import config
+from config.config import config # type: ignore
 
 # Import database
 from database.models import db
@@ -34,6 +34,7 @@ from routes.saved_filter_routes import saved_filter_bp
 from routes.practice_routes import practice_bp
 from routes.admin_routes import admin_bp
 from routes.kra_routes import kra_bp
+from routes.gantt_routes import gantt_bp
 from routes.audit_routes import audit_bp
 from routes.kra_assignment_routes import kra_assignment_bp
 from routes.goal_routes import goal_bp
@@ -94,6 +95,7 @@ def create_app(config_name=None):
     app.register_blueprint(ai_bp, url_prefix='/api/ai')
     app.register_blueprint(employee_tree_bp, url_prefix='/api')
     
+    app.register_blueprint(gantt_bp, url_prefix='/api/gantt')
     
     # Root route - serve frontend or API info
     @app.route('/')
