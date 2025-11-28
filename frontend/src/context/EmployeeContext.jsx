@@ -522,6 +522,10 @@ export const EmployeeProvider = ({ children }) => {
   // Get all employees for manager dropdown
   const getAllEmployeesForManager = () => {
     return employees
+      .filter(emp => {
+        // Filter to show only active employees
+        return (emp.employee_status || 'Active') === 'Active'
+      })
       .map(emp => ({
         id: emp.id,
         name: `${emp.first_name || emp.firstName} ${emp.last_name || emp.lastName}`,

@@ -36,6 +36,9 @@ const Header = () => {
       // For KRA, match both /kra and /kra/assignment
       return location.pathname === '/kra' || location.pathname.startsWith('/kra/')
     }
+    if (path === '/employee-tree') {
+      return location.pathname === '/employee-tree'
+    }
     return location.pathname === path
   }
 
@@ -128,6 +131,18 @@ const Header = () => {
                 }`}
               >
                 KRA
+              </Link>
+            )}
+            {hasPermission('view-employee-tree') && (
+              <Link 
+                to="/employee-tree" 
+                className={`font-medium transition-colors ${
+                  isActive('/employee-tree') 
+                    ? 'text-slate-900 border-b-2 border-green-800 pb-1' 
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Employee Tree
               </Link>
             )}
             {hasPermission('audit-log-view') && (

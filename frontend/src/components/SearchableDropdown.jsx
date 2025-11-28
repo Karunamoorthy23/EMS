@@ -104,8 +104,9 @@ const SearchableDropdown = ({
           onFocus={handleInputFocus}
           placeholder={placeholder}
           disabled={disabled}
-          className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${disabled ? 'bg-slate-100 cursor-not-allowed' : ''
-            }`}
+          className={`w-full px-3 py-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800 ${
+            disabled ? 'bg-slate-100 cursor-not-allowed' : ''
+          }`}
         />
         <div className="absolute inset-y-0 right-0 flex items-center pr-3">
           {value && (
@@ -123,14 +124,28 @@ const SearchableDropdown = ({
               </svg>
             </button>
           )}
-          <svg
-            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''} pointer-events-none`}
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              setIsOpen(!isOpen)
+              if (!isOpen && inputRef.current) {
+                inputRef.current.focus()
+              }
+            }}
+            className="p-1 text-slate-400 hover:text-slate-600 transition-colors"
+            title={isOpen ? "Close dropdown" : "Open dropdown"}
+            disabled={disabled}
           >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-          </svg>
+            <svg 
+              className={`w-4 h-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
+              fill="none" 
+              stroke="currentColor" 
+              viewBox="0 0 24 24"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+            </svg>
+          </button>
         </div>
       </div>
 

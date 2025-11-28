@@ -17,39 +17,6 @@ class GeminiService:
         self.column_names = column_names
         self.filterable_column_names = filterable_column_names
         
-        # Define the filter schema for Gemini
-        # self.filter_schema = {
-        #     "type": "object",
-        #     "properties": {
-        #         "filters": {
-        #             "type": "array",
-        #             "items": {
-        #                 "type": "object",
-        #                 "properties": {
-        #                     "field": {
-        #                         "type": "string",
-        #                         "enum": column_names
-        #                     },
-        #                      "operator": {
-        #                         "type": "string",
-        #                         "enum": ["contains"]
-        #                     },
-        #                     "value": {
-        #                         "type": ["string", "number", "array"]
-        #                     }
-        #                 },
-        #                  "required": ["field", "operator", "value"]
-        #             }
-        #         },
-        #         "needs_clarification": {
-        #             "type": "boolean"
-        #         },
-        #         "clarification_question": {
-        #             "type": "string"
-        #         }
-        #     },
-        #     "required": ["filters", "needs_clarification"]
-        # }
 
     def process_query(self, system_prompt: str) -> Dict[str, Any]:
         """Process natural language query and extract filter criteria"""
@@ -214,7 +181,7 @@ Rules:
 - Use column names: {", ".join(self.filterable_column_names)}
 - 'gt' operator means >, 'gte' means >=, 'lt' means <, 'lte' means <=
 - For numeric fields with 'equals', use = (e.g., total_experience = 15)
-- Use ILIKE for string matching
+- Use ILIKE for string matching with % in front and back.
 - Combine conditions with AND
 - Return ONLY the conditions, no WHERE keyword
 
@@ -226,4 +193,10 @@ SQL WHERE clause:"""
         if sql.upper().startswith('WHERE'):
             sql = sql[5:].strip()
         
-        return sql if sql else "1=1"
+        return sql if sql else None
+    
+    def generate_join_sql_from_filters(self, system_prompt) -> str:
+        """Generate SQL JOIN Query clause from filters using LLM - NO backend mapping logic"""
+        response = self.model.generate_content(system_prompt)
+        sql = response.text.strip().replace('```sql', '').replace('```', '').strip()
+        return sql if sql else None

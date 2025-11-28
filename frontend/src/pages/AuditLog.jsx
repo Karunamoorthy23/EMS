@@ -203,7 +203,16 @@ const AuditLog = () => {
       
       if (response.ok) {
         const data = await response.json()
-        setStats(data)
+        // Process stats to group action types
+        const processedStats = {
+          ...data,
+          actions_by_type: {
+            CREATE: (data.actions_by_type?.CREATE || 0) + (data.actions_by_type?.BULK_IMPORT || 0),
+            EDIT: (data.actions_by_type?.EDIT || 0) + (data.actions_by_type?.ASSIGN_HIERARCHY || 0) + (data.actions_by_type?.UNASSIGN_HIERARCHY || 0),
+            DELETE: data.actions_by_type?.DELETE || 0
+          }
+        }
+        setStats(processedStats)
       } else {
         const errorData = await response.json()
         if (errorData.code === 'TABLE_NOT_FOUND') {
@@ -362,6 +371,26 @@ const AuditLog = () => {
     return new Date(timestamp).toLocaleString()
   }
 
+  // Format action type for display
+  const formatActionType = (action) => {
+    switch (action) {
+      case 'CREATE':
+        return 'Create'
+      case 'EDIT':
+        return 'Edit'
+      case 'DELETE':
+        return 'Delete'
+      case 'BULK_IMPORT':
+        return 'BULK IMPORT'
+      case 'ASSIGN_HIERARCHY':
+        return 'ASSIGN HIERARCHY'
+      case 'UNASSIGN_HIERARCHY':
+        return 'UNASSIGN HIERARCHY'
+      default:
+        return action
+    }
+  }
+
   // Get action color
   const getActionColor = (action) => {
     switch (action) {
@@ -373,6 +402,10 @@ const AuditLog = () => {
         return 'text-red-600 bg-red-100'
       case 'BULK_IMPORT':
         return 'text-purple-600 bg-purple-100'
+      case 'ASSIGN_HIERARCHY':
+        return 'text-blue-600 bg-blue-100'
+      case 'UNASSIGN_HIERARCHY':
+        return 'text-orange-600 bg-orange-100'
       default:
         return 'text-gray-600 bg-gray-100'
     }
@@ -453,7 +486,7 @@ const AuditLog = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
         {/* Header */}
         <div className="mb-2">
-          <h1 className="text-3xl font-bold text-gray-900">Audit Log</h1>
+          <h1 className="text-xl font-bold text-gray-900">Audit Log</h1>
           <p className="mt-2 text-gray-600">
             Track all your actions across the system
           </p>
@@ -473,7 +506,7 @@ const AuditLog = () => {
                 </div>
                 <div className="ml-4">
                   <p className="text-sm font-medium text-gray-500">Total Actions</p>
-                  <p className="text-xl font-semibold text-gray-900">{stats.total_actions}</p>
+                  <p className="text-medium font-semibold text-gray-900">{stats.total_actions}</p>
                 </div>
               </div>
             </div>
@@ -489,7 +522,7 @@ const AuditLog = () => {
                 </div>
                 <div className="ml-4">
                   <p className="text-sm font-medium text-gray-500">Created</p>
-                  <p className="text-xl font-semibold text-gray-900">{stats.actions_by_type.CREATE || 0}</p>
+                  <p className="text-medium font-semibold text-gray-900">{stats.actions_by_type.CREATE || 0}</p>
                 </div>
               </div>
             </div>
@@ -505,7 +538,7 @@ const AuditLog = () => {
                 </div>
                 <div className="ml-4">
                   <p className="text-sm font-medium text-gray-500">Edited</p>
-                  <p className="text-xl font-semibold text-gray-900">{stats.actions_by_type.EDIT || 0}</p>
+                  <p className="text-medium font-semibold text-gray-900">{stats.actions_by_type.EDIT || 0}</p>
                 </div>
               </div>
             </div>
@@ -521,7 +554,7 @@ const AuditLog = () => {
                 </div>
                 <div className="ml-4">
                   <p className="text-sm font-medium text-gray-500">Deleted</p>
-                  <p className="text-xl font-semibold text-gray-900">{stats.actions_by_type.DELETE || 0}</p>
+                  <p className="text-medium font-semibold text-gray-900">{stats.actions_by_type.DELETE || 0}</p>
                 </div>
               </div>
             </div>
@@ -576,6 +609,8 @@ const AuditLog = () => {
                       <option value="EDIT">Edit</option>
                       <option value="DELETE">Delete</option>
                       <option value="BULK_IMPORT">Bulk Import</option>
+                      <option value="ASSIGN_HIERARCHY">Assign Hierarchy</option>
+                      <option value="UNASSIGN_HIERARCHY">Unassign Hierarchy</option>
                     </select>
                   </div>
 
@@ -683,7 +718,7 @@ const AuditLog = () => {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getActionColor(log.action_performed)}`}>
-                        {log.action_performed}
+                        {formatActionType(log.action_performed)}
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">

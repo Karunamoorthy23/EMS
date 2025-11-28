@@ -299,7 +299,7 @@ const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage })
             >
               <div
                 className={`max-w-[85%] rounded-lg px-3 py-2 ${message.type === "user"
-                  ? "bg-blue-600 text-white"
+                  ? "bg-green-800 text-white"
                   : "bg-gray-100 text-gray-800"
                   }`}
               >

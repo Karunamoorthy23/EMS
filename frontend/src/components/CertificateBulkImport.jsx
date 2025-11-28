@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import * as XLSX from 'xlsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import { getCookie } from '../utils/helpers.js'
@@ -199,6 +200,65 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
     setCurrentStep('upload')
   }
 
+  const downloadTemplate = () => {
+    // Create a sample Excel template for Certificate Import
+    const templateData = [
+      ['Employee ID', 'First Name', 'Last Name', 'Certificate Name', 'Category', 'Status', 'Difficulty Level', 'Issued By', 'Start Date', 'End Date'],
+      ['EMP001', 'John', 'Doe', 'AWS Certified Solutions Architect', 'Technical', 'Completed', 'Advanced', 'Amazon Web Services', new Date('2024-01-15'), new Date('2027-01-15')],
+      ['EMP002', 'Jane', 'Smith', 'PMP Certification', 'Project Management', 'In-Progress', 'Intermediate', 'PMI', new Date('2024-03-01'), new Date('2027-03-01')],
+      ['EMP003', 'Bob', 'Johnson', 'Google Cloud Professional', 'Technical', 'Completed', 'Advanced', 'Google', new Date('2024-02-10'), new Date('2027-02-10')]
+    ]
+
+    // Create workbook and worksheet
+    const wb = XLSX.utils.book_new()
+    const ws = XLSX.utils.aoa_to_sheet(templateData)
+
+    // Set column widths (wider for date columns to prevent ### display)
+    ws['!cols'] = [
+      { wch: 12 }, // Employee ID
+      { wch: 12 }, // First Name
+      { wch: 12 }, // Last Name
+      { wch: 30 }, // Certificate Name
+      { wch: 18 }, // Category
+      { wch: 12 }, // Status
+      { wch: 16 }, // Difficulty Level
+      { wch: 20 }, // Issued By
+      { wch: 15 }, // Start Date (wider for date display)
+      { wch: 15 }  // End Date (wider for date display)
+    ]
+
+    // Format date columns (columns I, J are 0-indexed, so 8, 9)
+    const dateColumns = [8, 9] // Start Date, End Date
+    // Excel date format code - mm/dd/yyyy
+    const dateFormat = 'mm/dd/yyyy'
+    
+    // Apply date formatting to date cells
+    const range = XLSX.utils.decode_range(ws['!ref'] || 'A1')
+    for (let col of dateColumns) {
+      for (let row = 1; row <= range.e.r; row++) { // Start from row 1 (skip header)
+        const cellAddress = XLSX.utils.encode_cell({ r: row, c: col })
+        if (ws[cellAddress]) {
+          if (ws[cellAddress].v instanceof Date) {
+            // Set Excel date format
+            ws[cellAddress].z = dateFormat
+            // Ensure the cell type is set correctly
+            ws[cellAddress].t = 'd' // 'd' for date
+          } else if (ws[cellAddress].v === null || ws[cellAddress].v === '') {
+            // Handle empty date cells
+            ws[cellAddress].v = ''
+            ws[cellAddress].t = 's' // 's' for string
+          }
+        }
+      }
+    }
+
+    // Add worksheet to workbook
+    XLSX.utils.book_append_sheet(wb, ws, 'Certificates Template')
+
+    // Write file and trigger download
+    XLSX.writeFile(wb, 'Certificate_Import_Template.xlsx')
+  }
+
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden">
@@ -206,7 +266,12 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
         <div className="flex items-center justify-between p-6 border-b border-slate-200">
           <h2 className="text-2xl font-semibold text-slate-900">Bulk Import Employee Certificates</h2>
           <button
-            onClick={onClose}
+            type="button"
+            onClick={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              onClose()
+            }}
             className="text-slate-400 hover:text-slate-600 transition-colors"
           >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -218,11 +283,84 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
         <div className="p-6 overflow-y-auto max-h-[calc(90vh-120px)]">
           {currentStep === 'upload' && (
             <div>
+              {/* Required Columns Info */}
+              <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg">
+                <div className="flex items-center justify-between mb-2">
+                  <h4 className="font-semibold text-green-900">Required Columns</h4>
+                  <button
+                    type="button"
+                    onClick={downloadTemplate}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-green-700 bg-green-100 rounded-lg hover:bg-green-200 transition-colors"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                    </svg>
+                    Download Template
+                  </button>
+                </div>
+                <p className="text-green-800 text-sm mb-3">Your Excel file must contain the following columns:</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="font-medium">Employee ID</span>
+                    <span className="text-green-600">(Required)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="font-medium">First Name</span>
+                    <span className="text-green-600">(Required)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="font-medium">Last Name</span>
+                    <span className="text-green-600">(Required)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="font-medium">Certificate Name</span>
+                    <span className="text-green-600">(Required)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="font-medium">Category</span>
+                    <span className="text-green-600">(Required)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="font-medium">Status</span>
+                    <span className="text-green-600">(Required)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="font-medium">Difficulty Level</span>
+                    <span className="text-slate-500">(Optional)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="font-medium">Issued By</span>
+                    <span className="text-slate-500">(Optional)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="font-medium">Start Date</span>
+                    <span className="text-slate-500">(Optional)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="font-medium">End Date</span>
+                    <span className="text-slate-500">(Optional)</span>
+                  </div>
+                </div>
+                <div className="mt-3 p-3 bg-green-100 rounded text-sm text-green-800">
+                  <strong>Note:</strong> Status should be one of: Completed, In-Progress. Date format should be YYYY-MM-DD.
+                </div>
+              </div>
+
               {/* File Upload Area */}
               <div
                 className={`border-2 border-dashed rounded-xl p-12 text-center transition-all ${
                   dragActive
-                    ? 'border-blue-400 bg-blue-50'
+                    ? 'border-green-400 bg-green-50'
                     : 'border-slate-300 hover:border-slate-400'
                 }`}
                 onDragEnter={handleDrag}
@@ -231,8 +369,8 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
                 onDrop={handleDrop}
               >
                 <div className="space-y-4">
-                  <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto">
-                    <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
+                    <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
                     </svg>
                   </div>
@@ -242,10 +380,6 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
                     </p>
                     <p className="text-slate-500 mb-4">
                       Supported formats: .xlsx, .xls
-                    </p>
-                    <p className="text-sm text-slate-600 mb-4">
-                      Required columns: Employee ID, First Name, Last Name, Certificate Name, Category, Status<br/>
-                      Optional columns: Difficulty Level, Issued By/Certificate Issued, Start Date, End Date/Expiry Date
                     </p>
                     <input
                       type="file"
@@ -279,7 +413,7 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
 
           {currentStep === 'analyzing' && (
             <div className="text-center py-12">
-              <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-600 mx-auto mb-4"></div>
+              <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-green-600 mx-auto mb-4"></div>
               <h3 className="text-lg font-semibold text-slate-900 mb-2">Analyzing File</h3>
               <p className="text-slate-600">
                 Please wait while we analyze <strong>{file?.name}</strong>...
@@ -314,16 +448,16 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
                     </div>
                   </div>
                   
-                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                  <div className="bg-green-50 border border-green-200 rounded-lg p-4">
                     <div className="flex items-center">
-                      <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center mr-3">
-                        <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center mr-3">
+                        <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
                         </svg>
                       </div>
                       <div>
-                        <div className="text-2xl font-bold text-blue-900">{analysisResult.assignments || 0}</div>
-                        <div className="text-sm text-blue-700">Certificate Assignments</div>
+                        <div className="text-2xl font-bold text-green-900">{analysisResult.assignments || 0}</div>
+                        <div className="text-sm text-green-700">Certificate Assignments</div>
                       </div>
                     </div>
                   </div>
@@ -406,12 +540,14 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
               {/* Action Buttons */}
               <div className="flex items-center justify-between pt-6 border-t border-slate-200">
                 <button
+                  type="button"
                   onClick={() => setCurrentStep('upload')}
                   className="px-6 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
                 >
                   Cancel
                 </button>
                 <button
+                  type="button"
                   onClick={handleConfirmImport}
                   className="btn-primary"
                 >
@@ -454,12 +590,14 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
               
               <div className="flex items-center justify-center space-x-4">
                 <button
+                  type="button"
                   onClick={resetForm}
                   className="px-6 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
                 >
                   Import Another File
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     if (onImportComplete) {
                       onImportComplete(importResult)
@@ -476,8 +614,8 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
 
           {currentStep === 'importing' && (
             <div className="text-center py-12">
-              <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+              <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600"></div>
               </div>
               <h3 className="text-lg font-semibold text-slate-900 mb-2">Importing Certificates...</h3>
               <p className="text-slate-600">Please wait while we process your data</p>

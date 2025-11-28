@@ -7,6 +7,8 @@ import logging
 from datetime import datetime
 from middlewares.permission_middleware import require_permission
 from database.models import db, Goal, Milestone, GoalComment, Employee, KRA
+from routes.overall_kra_allocation_routes import sync_employee_allocation
+from utils.audit_utils import log_audit_action
 
 logger = logging.getLogger(__name__)
 goal_bp = Blueprint('goals', __name__)
@@ -103,6 +105,35 @@ def create_goal():
         db.session.add(new_goal)
         db.session.commit()
         
+        logger.info(f'Goal {new_goal.id} created successfully')
+        
+        # Log goal creation
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for GOAL CREATE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for GOAL CREATE: {jwt_payload}")
+        logger.info(f"Logging goal creation for user: {user_name} ({user_email})")
+        
+        try:
+            entity_name = f"{employee.first_name} {employee.last_name} -> {kra.kra_title} -> {new_goal.description[:50]}"
+            log_audit_action(
+                action_page="KRA Goals and Milestones",
+                action_performed="CREATE",
+                entity_id=new_goal.id,
+                entity_name=entity_name,
+                new_values=new_goal.to_dict(),
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
         # Add system comment
         system_comment = GoalComment(
             goal_id=new_goal.id,
@@ -112,6 +143,30 @@ def create_goal():
         )
         db.session.add(system_comment)
         db.session.commit()
+        
+        # Auto-sync overall allocation - use goal's start_date year
+        try:
+            # If goal has start_date, sync that year. Otherwise, auto-detect all years
+            year_to_sync = None
+            if new_goal.start_date:
+                year_to_sync = [new_goal.start_date.year]
+            else:
+                # If no start_date, auto-detect from all goals and KRAs
+                logger.warning(f"Goal {new_goal.id} created without start_date, using auto-detection for sync")
+            
+            result = sync_employee_allocation(
+                employee_id=data['employee_id'],
+                years=year_to_sync,
+                updated_by=get_jwt_identity()
+            )
+            
+            if result.get('errors'):
+                logger.warning(f"Errors during sync after goal creation: {result['errors']}")
+            else:
+                logger.info(f"Successfully synced allocations for employee {data['employee_id']}, years: {result.get('synced_years', [])}")
+        except Exception as sync_error:
+            logger.error(f"Failed to auto-sync allocation after goal creation: {sync_error}", exc_info=True)
+            # Don't fail the main operation if sync fails
         
         # Return goal with related data
         goal_dict = new_goal.to_dict()
@@ -140,6 +195,9 @@ def update_goal(goal_id):
         goal = Goal.query.get(goal_id)
         if not goal:
             return jsonify({'error': 'Goal not found'}), 404
+        
+        # Store old values for audit logging
+        old_values = goal.to_dict()
         
         # Update fields
         if 'description' in data:
@@ -185,6 +243,55 @@ def update_goal(goal_id):
         goal.updated_by = get_jwt_identity()
         
         db.session.commit()
+        logger.info(f'Goal {goal_id} updated successfully')
+        
+        # Log goal update
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for GOAL EDIT: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for GOAL EDIT: {jwt_payload}")
+        logger.info(f"Logging goal edit for user: {user_name} ({user_email})")
+        
+        try:
+            # Get employee and KRA for entity_name
+            employee = Employee.query.get(goal.employee_id)
+            kra = KRA.query.get(goal.kra_id) if goal.kra_id else None
+            entity_name = f"{employee.first_name} {employee.last_name} -> {kra.kra_title if kra else 'Unknown'} -> {goal.description[:50]}" if employee else f"Goal {goal_id}"
+            
+            log_audit_action(
+                action_page="KRA Goals and Milestones",
+                action_performed="EDIT",
+                entity_id=goal.id,
+                entity_name=entity_name,
+                old_values=old_values,
+                new_values=data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
+        # Auto-sync overall allocation - use goal's start_date year
+        try:
+            year_to_sync = None
+            if goal.start_date:
+                year_to_sync = [goal.start_date.year]
+            
+            # If start_date was changed, we might need to sync both old and new year
+            # For simplicity, just sync with auto-detection which will handle all relevant years
+            sync_employee_allocation(
+                employee_id=goal.employee_id,
+                years=year_to_sync,  # If None, will auto-detect from goals and KRAs
+                updated_by=get_jwt_identity()
+            )
+        except Exception as sync_error:
+            logger.warning(f"Failed to auto-sync allocation after goal update: {sync_error}")
         
         return jsonify(goal.to_dict()), 200
         
@@ -206,9 +313,61 @@ def delete_goal(goal_id):
         if not goal:
             return jsonify({'error': 'Goal not found'}), 404
         
+        # Store goal info for logging
+        employee_id = goal.employee_id
+        goal_data = goal.to_dict()  # Capture data before deletion
+        
+        # Get employee and KRA for entity_name
+        employee = Employee.query.get(employee_id)
+        kra = KRA.query.get(goal.kra_id) if goal.kra_id else None
+        entity_name = f"{employee.first_name} {employee.last_name} -> {kra.kra_title if kra else 'Unknown'} -> {goal.description[:50]}" if employee and kra else f"Goal {goal_id}"
+        
+        # Store year before deletion for sync
+        year_to_sync = None
+        if goal.start_date:
+            year_to_sync = [goal.start_date.year]
+        
         # Delete the goal (cascade will handle milestones and comments)
         db.session.delete(goal)
         db.session.commit()
+        
+        logger.info(f'Goal {goal_id} deleted successfully')
+        
+        # Log goal deletion
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for GOAL DELETE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for GOAL DELETE: {jwt_payload}")
+        logger.info(f"Logging goal deletion for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="KRA Goals and Milestones",
+                action_performed="DELETE",
+                entity_id=goal_id,
+                entity_name=entity_name,
+                old_values=goal_data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
+        # Auto-sync overall allocation after deletion
+        try:
+            sync_employee_allocation(
+                employee_id=employee_id,
+                years=year_to_sync,
+                updated_by=get_jwt_identity()
+            )
+        except Exception as sync_error:
+            logger.warning(f"Failed to auto-sync allocation after goal deletion: {sync_error}")
         
         return jsonify({'message': 'Goal deleted successfully'}), 200
         
@@ -293,6 +452,43 @@ def create_milestone():
         db.session.add(new_milestone)
         db.session.commit()
         
+        logger.info(f'Milestone {new_milestone.id} created successfully')
+        
+        # Log milestone creation
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for MILESTONE CREATE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for MILESTONE CREATE: {jwt_payload}")
+        logger.info(f"Logging milestone creation for user: {user_name} ({user_email})")
+        
+        try:
+            # Get goal for entity_name
+            goal = Goal.query.get(new_milestone.goal_id)
+            if goal:
+                employee = Employee.query.get(goal.employee_id)
+                kra = KRA.query.get(goal.kra_id) if goal.kra_id else None
+                entity_name = f"{employee.first_name} {employee.last_name} -> {kra.kra_title if kra else 'Unknown'} -> {new_milestone.description[:50]}" if employee else f"Milestone {new_milestone.id}"
+            else:
+                entity_name = f"Milestone {new_milestone.id}"
+            
+            log_audit_action(
+                action_page="KRA Goals and Milestones",
+                action_performed="CREATE",
+                entity_id=new_milestone.id,
+                entity_name=entity_name,
+                new_values=new_milestone.to_dict(),
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
         # Add system comment
         system_comment = GoalComment(
             milestone_id=new_milestone.id,
@@ -329,6 +525,9 @@ def update_milestone(milestone_id):
         if not milestone:
             return jsonify({'error': 'Milestone not found'}), 404
         
+        # Store old values for audit logging
+        old_values = milestone.to_dict()
+        
         # Update fields
         if 'description' in data:
             milestone.description = data['description']
@@ -355,6 +554,43 @@ def update_milestone(milestone_id):
         milestone.updated_by = get_jwt_identity()
         
         db.session.commit()
+        logger.info(f'Milestone {milestone_id} updated successfully')
+        
+        # Log milestone update
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for MILESTONE EDIT: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for MILESTONE EDIT: {jwt_payload}")
+        logger.info(f"Logging milestone edit for user: {user_name} ({user_email})")
+        
+        try:
+            # Get goal, employee and KRA for entity_name
+            goal = Goal.query.get(milestone.goal_id) if milestone.goal_id else None
+            if goal:
+                employee = Employee.query.get(goal.employee_id)
+                kra = KRA.query.get(goal.kra_id) if goal.kra_id else None
+                entity_name = f"{employee.first_name} {employee.last_name} -> {kra.kra_title if kra else 'Unknown'} -> {milestone.description[:50]}" if employee else f"Milestone {milestone_id}"
+            else:
+                entity_name = f"Milestone {milestone_id}"
+            
+            log_audit_action(
+                action_page="KRA Goals and Milestones",
+                action_performed="EDIT",
+                entity_id=milestone.id,
+                entity_name=entity_name,
+                old_values=old_values,
+                new_values=data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         return jsonify(milestone.to_dict()), 200
         
@@ -376,9 +612,49 @@ def delete_milestone(milestone_id):
         if not milestone:
             return jsonify({'error': 'Milestone not found'}), 404
         
+        # Store milestone info for logging
+        milestone_data = milestone.to_dict()  # Capture data before deletion
+        
+        # Get goal, employee and KRA for entity_name
+        goal = Goal.query.get(milestone.goal_id) if milestone.goal_id else None
+        if goal:
+            employee = Employee.query.get(goal.employee_id)
+            kra = KRA.query.get(goal.kra_id) if goal.kra_id else None
+            entity_name = f"{employee.first_name} {employee.last_name} -> {kra.kra_title if kra else 'Unknown'} -> {milestone.description[:50]}" if employee and kra else f"Milestone {milestone_id}"
+        else:
+            entity_name = f"Milestone {milestone_id}"
+        
         # Delete the milestone (cascade will handle comments)
         db.session.delete(milestone)
         db.session.commit()
+        
+        logger.info(f'Milestone {milestone_id} deleted successfully')
+        
+        # Log milestone deletion
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for MILESTONE DELETE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for MILESTONE DELETE: {jwt_payload}")
+        logger.info(f"Logging milestone deletion for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="KRA Goals and Milestones",
+                action_performed="DELETE",
+                entity_id=milestone_id,
+                entity_name=entity_name,
+                old_values=milestone_data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         return jsonify({'message': 'Milestone deleted successfully'}), 200
         
@@ -438,6 +714,57 @@ def add_comment():
         db.session.add(new_comment)
         db.session.commit()
         
+        logger.info(f'Comment {new_comment.id} created successfully')
+        
+        # Log comment creation
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for COMMENT CREATE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for COMMENT CREATE: {jwt_payload}")
+        logger.info(f"Logging comment creation for user: {user_name} ({user_email})")
+        
+        try:
+            # Build entity_name based on whether it's a goal or milestone comment
+            entity_name = ""
+            if goal_id:
+                goal = Goal.query.get(goal_id)
+                if goal:
+                    employee = Employee.query.get(goal.employee_id)
+                    kra = KRA.query.get(goal.kra_id) if goal.kra_id else None
+                    entity_name = f"{employee.first_name} {employee.last_name} -> {kra.kra_title if kra else 'Unknown'} -> Comment" if employee else f"Goal {goal_id} Comment"
+                else:
+                    entity_name = f"Goal {goal_id} Comment"
+            elif milestone_id:
+                milestone = Milestone.query.get(milestone_id)
+                if milestone:
+                    goal = Goal.query.get(milestone.goal_id) if milestone.goal_id else None
+                    if goal:
+                        employee = Employee.query.get(goal.employee_id)
+                        kra = KRA.query.get(goal.kra_id) if goal.kra_id else None
+                        entity_name = f"{employee.first_name} {employee.last_name} -> {kra.kra_title if kra else 'Unknown'} -> Milestone Comment" if employee else f"Milestone {milestone_id} Comment"
+                    else:
+                        entity_name = f"Milestone {milestone_id} Comment"
+                else:
+                    entity_name = f"Milestone {milestone_id} Comment"
+            
+            log_audit_action(
+                action_page="KRA Goals and Milestones",
+                action_performed="CREATE",
+                entity_id=new_comment.id,
+                entity_name=entity_name,
+                new_values=new_comment.to_dict(),
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
         return jsonify(new_comment.to_dict()), 201
         
     except Exception as e:
@@ -456,9 +783,63 @@ def delete_comment(comment_id):
         if not comment:
             return jsonify({'error': 'Comment not found'}), 404
         
+        # Store comment info for logging
+        comment_data = comment.to_dict()  # Capture data before deletion
+        
+        # Build entity_name based on whether it's a goal or milestone comment
+        entity_name = ""
+        if comment.goal_id:
+            goal = Goal.query.get(comment.goal_id)
+            if goal:
+                employee = Employee.query.get(goal.employee_id)
+                kra = KRA.query.get(goal.kra_id) if goal.kra_id else None
+                entity_name = f"{employee.first_name} {employee.last_name} -> {kra.kra_title if kra else 'Unknown'} -> Comment" if employee else f"Goal {comment.goal_id} Comment"
+            else:
+                entity_name = f"Goal {comment.goal_id} Comment"
+        elif comment.milestone_id:
+            milestone = Milestone.query.get(comment.milestone_id)
+            if milestone:
+                goal = Goal.query.get(milestone.goal_id) if milestone.goal_id else None
+                if goal:
+                    employee = Employee.query.get(goal.employee_id)
+                    kra = KRA.query.get(goal.kra_id) if goal.kra_id else None
+                    entity_name = f"{employee.first_name} {employee.last_name} -> {kra.kra_title if kra else 'Unknown'} -> Milestone Comment" if employee else f"Milestone {comment.milestone_id} Comment"
+                else:
+                    entity_name = f"Milestone {comment.milestone_id} Comment"
+            else:
+                entity_name = f"Milestone {comment.milestone_id} Comment"
+        
         # Delete the comment
         db.session.delete(comment)
         db.session.commit()
+        
+        logger.info(f'Comment {comment_id} deleted successfully')
+        
+        # Log comment deletion
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for COMMENT DELETE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for COMMENT DELETE: {jwt_payload}")
+        logger.info(f"Logging comment deletion for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="KRA Goals and Milestones",
+                action_performed="DELETE",
+                entity_id=comment_id,
+                entity_name=entity_name,
+                old_values=comment_data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         return jsonify({'message': 'Comment deleted successfully'}), 200
         

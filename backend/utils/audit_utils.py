@@ -7,7 +7,7 @@ from datetime import datetime, date
 from decimal import Decimal
 from flask import request, has_request_context
 from database.models import db, AuditLog, User
-from flask_jwt_extended import get_jwt_identity
+from flask_jwt_extended import get_jwt_identity, get_jwt
 
 logger = logging.getLogger(__name__)
 
@@ -49,17 +49,31 @@ def get_user_agent():
 def get_current_user_info():
     """Get current user information from JWT token"""
     try:
-        user_email = get_jwt_identity()
-        if not user_email:
+        # Get JWT claims to extract name and email
+        claims = get_jwt()
+        if not claims:
             return None, None
         
-        # Get user details from database
-        user = User.query.filter_by(email=user_email).first()
-        if user:
-            return user.name, user.email
-        else:
-            # Fallback to email if user not found in database
-            return user_email, user_email
+        # Extract email and name from JWT claims
+        # The identity might be Google user ID, so we get email from claims
+        user_email = claims.get('email')
+        user_name = claims.get('name')
+        
+        # Fallback to identity if email not in claims
+        if not user_email:
+            user_email = get_jwt_identity()
+        
+        # If we have email but no name, try to get name from database
+        if user_email and not user_name:
+            user = User.query.filter_by(email=user_email).first()
+            if user:
+                user_name = user.name
+        
+        # Fallback: use email as name if name still not found
+        if user_email and not user_name:
+            user_name = user_email
+        
+        return user_name, user_email
     except Exception as e:
         logger.error(f"Error getting current user info: {str(e)}")
         return None, None
@@ -140,6 +154,20 @@ def log_employee_action(action_performed, employee, old_values=None, new_values=
     entity_name = f"{employee.first_name} {employee.last_name}" if employee else None
     return log_audit_action(
         action_page="Employee",
+        action_performed=action_performed,
+        entity_id=employee.id if employee else None,
+        entity_name=entity_name,
+        old_values=old_values,
+        new_values=new_values,
+        user_name=user_name,
+        user_email=user_email
+    )
+
+def log_employee_tree_action(action_performed, employee, old_values=None, new_values=None, user_name=None, user_email=None):
+    """Log employee tree hierarchy-related actions"""
+    entity_name = f"{employee.first_name} {employee.last_name}" if employee else None
+    return log_audit_action(
+        action_page="Employee Tree",
         action_performed=action_performed,
         entity_id=employee.id if employee else None,
         entity_name=entity_name,

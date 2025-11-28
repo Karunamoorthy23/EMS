@@ -20,6 +20,7 @@ const ProjectDetails = () => {
   const [editingProject, setEditingProject] = useState(null)
   const [updatingProject, setUpdatingProject] = useState(false)
   const [employees, setEmployees] = useState([])
+  const [customers, setCustomers] = useState([])
   const [availablePractices, setAvailablePractices] = useState([
     'Digital', 'Elastic', 'Data Engineering', 'ML', 'Agents', 
     'Looker', 'Infra', 'GenAI', 'Cloud'
@@ -190,6 +191,28 @@ const ProjectDetails = () => {
     }
   }
 
+  // Fetch customers for customer dropdown
+  const fetchCustomers = async () => {
+    const token = getCookie(TOKEN)
+    if (!token) return
+
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/customers`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        setCustomers(data.customers || [])
+      }
+    } catch (error) {
+      console.error('Error fetching customers:', error)
+    }
+  }
+
   // Fetch available practices from backend
   const fetchAvailablePractices = async () => {
     const token = getCookie(TOKEN)
@@ -245,7 +268,7 @@ const ProjectDetails = () => {
   useEffect(() => {
     const loadData = async () => {
       setLoading(true)
-      await Promise.all([fetchProject(), fetchTeamMembers(), fetchEmployees(), fetchAvailablePractices()])
+      await Promise.all([fetchProject(), fetchTeamMembers(), fetchEmployees(), fetchCustomers(), fetchAvailablePractices()])
       setLoading(false)
     }
 
@@ -375,9 +398,16 @@ const ProjectDetails = () => {
       }
 
       const data = await response.json()
-      setProject(data.project)
+      
+      // Update state optimistically - no refetch needed
+      if (data.project) {
+        setProject(data.project)
+      }
+      
       setShowEditModal(false)
       setEditingProject(null)
+      
+      // Note: Using optimistic updates - no fetchProject() call needed
     } catch (err) {
       console.error('Error updating project:', err)
       setError('Failed to update project')
@@ -402,7 +432,7 @@ const ProjectDetails = () => {
       <div className="bg-red-50 border border-red-200 rounded-lg p-4 m-6">
         <div className="text-red-800">Error: {error || 'Project not found'}</div>
         <button 
-          onClick={() => navigate('/projects')}
+          onClick={() => navigate('/projects', { state: { activeTab: 'projects' } })}
           className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
         >
           Back to Projects
@@ -424,7 +454,7 @@ const ProjectDetails = () => {
         {/* Back Button */}
         <div className="mb-2">
           <button
-            onClick={() => navigate('/projects')}
+            onClick={() => navigate('/projects', { state: { activeTab: 'projects' } })}
             className="text-slate-600 hover:text-slate-800 flex items-center gap-2"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -556,7 +586,7 @@ const ProjectDetails = () => {
                     <div className="flex">
                       <div className="w-32 text-sm font-medium text-slate-600">Team Size</div>
                       <div className="text-sm text-slate-900">
-                        {getCurrentWeekTeamMembers().length} members
+                        {getAllTeamMembers().length} members
                       </div>
                     </div>
                     <div className="flex">
@@ -818,6 +848,7 @@ const ProjectDetails = () => {
           }}
           updatingProject={updatingProject}
           employees={employees}
+          customers={customers}
           availablePractices={availablePractices}
         />
       )}
@@ -826,7 +857,7 @@ const ProjectDetails = () => {
 }
 
 // Edit Project Modal Component
-const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employees, availablePractices = [] }) => {
+const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employees, customers = [], availablePractices = [] }) => {
   // Check if the current practice is in the available practices list
   const isCustomPractice = project.practice && !availablePractices.includes(project.practice)
   
@@ -834,7 +865,8 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
     ...project,
     spent_budget: project.spent_budget || 0,
     practice: isCustomPractice ? 'Others' : project.practice || '',
-    practice_other: isCustomPractice ? project.practice : ''
+    practice_other: isCustomPractice ? project.practice : '',
+    priority: project.priority || 'Medium' // Default to Medium if no priority is set
   })
   
   // Track files to delete temporarily (only delete when Save is clicked)
@@ -843,6 +875,10 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
   const [selectedFile, setSelectedFile] = useState(null)
   // File input ref to clear it
   const fileInputRef = useRef(null)
+
+  // State for customer search in edit modal
+  const [customerSearchTerm, setCustomerSearchTerm] = useState('')
+  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false)
 
   const handleSave = () => {
     // Include file deletion and new file in editData when saving
@@ -874,6 +910,68 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
       fileInputRef.current.value = ''
     }
   }
+
+  // Helper function to get customer name
+  const getCustomerName = (customerId) => {
+    const customer = customers.find(customer => customer.id === customerId)
+    return customer ? customer.name : 'Unknown Customer'
+  }
+
+  // Filter customers based on search term
+  const getFilteredCustomers = () => {
+    if (!customerSearchTerm.trim()) {
+      return customers
+    }
+    const searchLower = customerSearchTerm.toLowerCase()
+    return customers.filter(customer => 
+      (customer.name && customer.name.toLowerCase().includes(searchLower)) ||
+      (customer.email && customer.email.toLowerCase().includes(searchLower))
+    )
+  }
+
+  // Handle customer selection
+  const handleCustomerSelect = (customerId) => {
+    setEditData({...editData, customer_id: parseInt(customerId)})
+    setCustomerSearchTerm('')
+    setShowCustomerDropdown(false)
+  }
+
+  // Handle customer search input change
+  const handleCustomerSearchChange = (value) => {
+    setCustomerSearchTerm(value)
+    setShowCustomerDropdown(true)
+    
+    // If user is actively typing (searching), clear the current selection
+    if (value.trim() !== '') {
+      setEditData({...editData, customer_id: null})
+    }
+  }
+
+  // Handle customer input key down events
+  const handleCustomerKeyDown = (e) => {
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      // If user presses backspace/delete and there's a selected value, clear it
+      if (editData.customer_id && customerSearchTerm === '') {
+        setEditData({...editData, customer_id: null})
+        setCustomerSearchTerm('')
+      }
+    }
+  }
+
+  // Handle click outside for customer dropdown
+  const handleCustomerClickOutside = (e) => {
+    if (showCustomerDropdown && !e.target.closest('.customer-dropdown-container')) {
+      setShowCustomerDropdown(false)
+    }
+  }
+
+  // Add click outside listener for customer dropdown
+  useEffect(() => {
+    if (showCustomerDropdown) {
+      document.addEventListener('click', handleCustomerClickOutside)
+      return () => document.removeEventListener('click', handleCustomerClickOutside)
+    }
+  }, [showCustomerDropdown])
 
   const formatCurrency = (amount) => {
     if (!amount) return '$0'
@@ -1073,33 +1171,77 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Client</label>
-              <input
-                type="text"
-                value={editData.client || ''}
-                onChange={(e) => setEditData({...editData, client: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Enter client name"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Project Type</label>
-              <select
-                value={editData.project_type || ''}
-                onChange={(e) => setEditData({...editData, project_type: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Select Project Type</option>
-                <option value="Customer Projects">Customer Projects</option>
-                <option value="POC">POC</option>
-                <option value="Demo">Demo</option>
-                <option value="Capability">Capability</option>
-                <option value="Internal">Internal</option>
-              </select>
-            </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Project Type</label>
+            <select
+              value={editData.project_type || ''}
+              onChange={(e) => setEditData({...editData, project_type: e.target.value, custom_project_type: '', customer_id: null})}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="">Select Project Type</option>
+              <option value="Customer Projects">Customer Projects</option>
+              <option value="POC">POC</option>
+              <option value="Demo">Demo</option>
+              <option value="Capability">Capability</option>
+              <option value="Internal">Internal</option>
+            </select>
           </div>
+          {editData.project_type === 'Customer Projects' && (
+            <>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  Customer Name <span className="text-red-500">*</span>
+                </label>
+                <div className="relative customer-dropdown-container">
+                  <input
+                    type="text"
+                    value={customerSearchTerm !== '' ? customerSearchTerm : (editData.customer_id ? getCustomerName(editData.customer_id) : '')}
+                    onChange={(e) => handleCustomerSearchChange(e.target.value)}
+                    onKeyDown={handleCustomerKeyDown}
+                    onFocus={() => setShowCustomerDropdown(true)}
+                    placeholder="Search customers..."
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                  />
+                  {showCustomerDropdown && (
+                    <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 hover:scrollbar-thumb-gray-400">
+                      {getFilteredCustomers().length > 0 ? (
+                        getFilteredCustomers().map(customer => (
+                          <button
+                            key={customer.id}
+                            type="button"
+                            onClick={() => handleCustomerSelect(customer.id)}
+                            className="w-full text-left px-3 py-2 hover:bg-slate-50 transition-colors text-slate-900"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span>{customer.name}</span>
+                              <span className="text-sm text-slate-500">{customer.email}</span>
+                            </div>
+                          </button>
+                        ))
+                      ) : (
+                        <div className="px-3 py-2 text-slate-500 text-sm">
+                          No customers found matching "{customerSearchTerm}"
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Custom Project Type</label>
+                <select
+                  value={editData.custom_project_type || ''}
+                  onChange={(e) => setEditData({...editData, custom_project_type: e.target.value})}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">Select Custom Project Type (Optional)</option>
+                  <option value="Staff Augmented">Staff Augmented</option>
+                  <option value="SOW">SOW</option>
+                </select>
+              </div>
+            </>
+          )}
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Practice</label>
             <select
@@ -1132,11 +1274,16 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Select Project Manager</option>
-                {employees.map(employee => (
-                  <option key={employee.id} value={employee.id}>
-                    {employee.first_name} {employee.last_name} - {employee.designation}
-                  </option>
-                ))}
+                {employees
+                  .filter(employee => {
+                    // Filter to show only active employees
+                    return (employee.employee_status || 'Active') === 'Active'
+                  })
+                  .map(employee => (
+                    <option key={employee.id} value={employee.id}>
+                      {employee.first_name} {employee.last_name} - {employee.designation}
+                    </option>
+                  ))}
               </select>
             </div>
             

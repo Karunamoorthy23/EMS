@@ -43,6 +43,10 @@ const SixWeekForecastTab = memo(({
     // Add safety checks for employee data
     if (!employee || (!employee.first_name && !employee.last_name)) return false
     
+    // Filter to show only active employees
+    const isActive = (employee.employee_status || 'Active') === 'Active'
+    if (!isActive) return false
+    
     // Create full name from first_name and last_name
     const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
     
@@ -499,9 +503,14 @@ const SixWeekForecastTab = memo(({
       }
     }, [showCustomSelection])
 
-    // Filter employees based on search term
+    // Filter employees based on search term and active status
     const filteredEmployeesForSelection = employees.filter(employee => {
       if (!employee || (!employee.first_name && !employee.last_name)) return false
+      
+      // Filter to show only active employees
+      const isActive = (employee.employee_status || 'Active') === 'Active'
+      if (!isActive) return false
+      
       const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
       return !employeeSearchTerm || fullName.toLowerCase().includes(employeeSearchTerm.toLowerCase())
     })
@@ -549,7 +558,7 @@ const SixWeekForecastTab = memo(({
 
           {/* Search Bar */}
           <div className="px-6 py-4 border-b border-slate-200">
-            <div className="flex items-center bg-white border border-slate-300 rounded-lg px-3 py-2">
+            <div className="relative flex items-center bg-white border border-slate-300 rounded-lg px-3 py-2">
               <svg className="w-4 h-4 text-slate-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
               </svg>
@@ -562,9 +571,21 @@ const SixWeekForecastTab = memo(({
                 onKeyDown={(e) => e.stopPropagation()}
                 onKeyUp={(e) => e.stopPropagation()}
                 onKeyPress={(e) => e.stopPropagation()}
-                className="flex-1 outline-none text-sm"
+                className="flex-1 outline-none text-sm pr-6"
                 autoFocus
               />
+              {employeeSearchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setEmployeeSearchTerm('')}
+                  className="absolute right-2 text-slate-400 hover:text-slate-600 transition-colors"
+                  title="Clear search"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                </button>
+              )}
             </div>
           </div>
 

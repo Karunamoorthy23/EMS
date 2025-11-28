@@ -248,6 +248,7 @@ const EmployeeProfile = () => {
   const [selectedQuarters, setSelectedQuarters] = useState([])
   const [showFilters, setShowFilters] = useState(false)
   const [allGoals, setAllGoals] = useState([]) // Store all goals for year/quarter filtering
+  const [selectedSimpleYear, setSelectedSimpleYear] = useState(new Date().getFullYear()) // Simple year filter (defaults to current year)
   
   // Tab switching
   const switchTab = (tabName) => {
@@ -272,17 +273,11 @@ const EmployeeProfile = () => {
     return date.getFullYear()
   }
 
-  // Helper to check if goal matches filters
-  const goalMatchesFilters = (goal) => {
+  // Helper to check if goal matches quarter filter (year is now handled at KRA level)
+  const goalMatchesQuarterFilter = (goal) => {
     if (!goal.start_date) return false
     
-    const goalYear = getYearFromDate(goal.start_date)
     const goalQuarter = getQuarterFromDate(goal.start_date)
-    
-    // Check year filter
-    if (selectedYears.length > 0 && !selectedYears.includes(goalYear.toString())) {
-      return false
-    }
     
     // Check quarter filter
     if (selectedQuarters.length > 0 && !selectedQuarters.includes(goalQuarter)) {
@@ -292,17 +287,80 @@ const EmployeeProfile = () => {
     return true
   }
 
-  // Generate year options from all goals
+  // Generate year options from KRA assignments (not goals)
   const getYearOptions = () => {
     const allYears = new Set()
-    allGoals.forEach(goal => {
-      const year = getYearFromDate(goal.start_date)
-      if (year) allYears.add(year)
+    kraAssignments.forEach(assignment => {
+      const year = assignment.kra?.year || assignment.year
+      if (year) {
+        // Handle both string and number years
+        const yearNum = typeof year === 'string' ? parseInt(year) : year
+        if (!isNaN(yearNum)) allYears.add(yearNum)
+      }
     })
     return Array.from(allYears).sort((a, b) => b - a).map(year => ({
       value: year.toString(),
       label: year.toString()
     }))
+  }
+
+  // Get year from KRA assignment
+  const getKraYear = (assignment) => {
+    const year = assignment.kra?.year || assignment.year
+    if (!year) return null
+    // Handle both string and number years
+    const yearNum = typeof year === 'string' ? parseInt(year) : year
+    return isNaN(yearNum) ? null : yearNum
+  }
+
+  // Check if KRA matches year filter
+  const kraMatchesYearFilter = (assignment) => {
+    const kraYear = getKraYear(assignment)
+    if (kraYear === null) return false
+    
+    // Check year filter - prioritize multi-select, then simple year filter
+    if (selectedYears.length > 0) {
+      // Multi-select year filter is active
+      if (!selectedYears.includes(kraYear.toString())) {
+        return false
+      }
+    } else if (selectedSimpleYear !== null) {
+      // Simple year filter is active (only when multi-select is not active)
+      if (kraYear !== selectedSimpleYear) {
+        return false
+      }
+    }
+    
+    return true
+  }
+
+  // Get filtered KRAs with at least one goal (matching backend logic)
+  const getFilteredKRAsWithGoals = () => {
+    return kraAssignments.filter(assignment => {
+      // First check if KRA matches year filter
+      if (!kraMatchesYearFilter(assignment)) {
+        return false
+      }
+      
+      // Then check if it has at least one goal (after applying quarter filter)
+      const kraId = assignment.kra_id
+      const allGoals = kraGoals[kraId] || []
+      // Filter goals based on quarter only (year is filtered at KRA level)
+      const goals = allGoals.filter(goal => goalMatchesQuarterFilter(goal))
+      
+      // Only include KRAs that have at least one goal (matching the backend logic)
+      return goals.length > 0
+    })
+  }
+
+  // Navigate to previous year
+  const handlePreviousYear = () => {
+    setSelectedSimpleYear(prev => prev - 1)
+  }
+
+  // Navigate to next year
+  const handleNextYear = () => {
+    setSelectedSimpleYear(prev => prev + 1)
   }
 
   // Fetch all goals when KRA tab is active
@@ -490,6 +548,15 @@ const EmployeeProfile = () => {
     }
   }
 
+  // Format status display text
+  const formatStatusDisplay = (status) => {
+    if (!status) return 'N/A'
+    if (status.toLowerCase() === 'in_progress') {
+      return 'In progress'
+    }
+    return status
+  }
+
   // Get skill level color helper
   const getSkillLevelColor = (level) => {
     switch (level?.toLowerCase()) {
@@ -596,13 +663,20 @@ const EmployeeProfile = () => {
   const renderStarRating = (rating) => {
     const stars = []
     for (let i = 0; i < 5; i++) {
+      const isFilled = i < rating
       stars.push(
-        <span key={i} className={i < rating ? 'text-yellow-400' : 'text-gray-300'}>
-          ★
-        </span>
+        <svg
+          key={i}
+          className={`w-4 h-4 ${isFilled ? 'text-yellow-400' : 'text-gray-300'}`}
+          fill="currentColor"
+          viewBox="0 0 20 20"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+        </svg>
       )
     }
-    return <div className="flex gap-0.5">{stars}</div>
+    return <div className="flex items-center gap-0.5">{stars}</div>
   }
 
   // Extract numeric weight from a goal, supporting multiple possible field names
@@ -652,7 +726,38 @@ const EmployeeProfile = () => {
   // Round to nearest 0.5
   const roundToHalf = (value) => Math.round(value * 2) / 2
 
+  // Calculate average KRA rating for all filtered KRAs
+  const calculateAverageKraRating = () => {
+    // Get filtered KRAs based on year filter and having at least one goal
+    const filteredKras = getFilteredKRAsWithGoals()
+    
+    if (filteredKras.length === 0) return null
+    
+    const ratings = []
+    
+    filteredKras.forEach(assignment => {
+      const kraId = assignment.kra_id
+      const allGoals = kraGoals[kraId] || []
+      // Filter goals based on quarter only (year is filtered at KRA level)
+      const goals = allGoals.filter(goal => goalMatchesQuarterFilter(goal))
+      
+      // Calculate weighted rating for this KRA
+      const kraRating = calculateKraWeightedRating(kraId, goals)
+      if (kraRating !== null) {
+        ratings.push(kraRating)
+      }
+    })
+    
+    if (ratings.length === 0) return null
+    
+    // Calculate average
+    const sum = ratings.reduce((acc, rating) => acc + rating, 0)
+    return sum / ratings.length
+  }
+
   // Calculate weighted average rating for a KRA (completed goals only)
+  // Using Boosted Weighted Rating Formula: Σ(Rᵢ × Wᵢ) / 100
+  // Where Rᵢ = Rating of each goal (out of 5), Wᵢ = Weight of each goal (in %)
   const calculateKraWeightedRating = (kraId, candidateGoals = null) => {
     const base = candidateGoals || kraGoals[kraId] || []
     const goalsForKra = base.filter(g =>
@@ -664,43 +769,60 @@ const EmployeeProfile = () => {
     if (goalsForKra.length === 0) return null
 
     let weightedSum = 0
-    let weightTotal = 0
     goalsForKra.forEach(goal => {
       let weight = getGoalWeight(goal)
       const rating = Number(goal.rating)
-      // Fallback to equal weights when weight is missing or invalid
-      if (weight === null || Number.isNaN(weight)) weight = 1
-      if (!Number.isNaN(rating)) {
-        weightedSum += weight * rating
-        weightTotal += weight
+      
+      // Skip if weight or rating is invalid
+      if (weight === null || Number.isNaN(weight) || Number.isNaN(rating)) {
+        return
       }
+      
+      // Multiply each goal's rating by its weight (weight is already in percentage)
+      weightedSum += weight * rating
     })
 
-    if (weightTotal <= 0) return null
-    const avg = weightedSum / weightTotal
-    // Ensure within 0-5 and round to nearest 0.5 for display
-    return roundToHalf(Math.max(0, Math.min(5, avg)))
+    // Divide by 100 because weights are percentage-based
+    // Formula: Σ(Rᵢ × Wᵢ) / 100
+    const overallRating = weightedSum / 100
+    
+    // Ensure within 0-5 range
+    return Math.max(0, Math.min(5, overallRating))
   }
 
   // Render fractional star rating (supports halves) e.g., 3.5
   const renderFractionalStarRating = (rating) => {
     const stars = []
+    const starPath = "M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"
+    
     for (let i = 0; i < 5; i++) {
       const remainder = rating - i
       const fillPercent = Math.max(0, Math.min(1, remainder)) * 100
       stars.push(
-        <span key={i} className="relative inline-block w-4 h-4 align-middle">
-          <span className="absolute inset-0 text-gray-300">★</span>
-          <span
-            className="absolute inset-0 overflow-hidden text-yellow-400"
-            style={{ width: `${fillPercent}%` }}
+        <span key={i} className="relative inline-block w-4 h-4" style={{ lineHeight: 0 }}>
+          {/* Background star (unfilled) */}
+          <svg
+            className="absolute inset-0 w-4 h-4 text-gray-300"
+            fill="currentColor"
+            viewBox="0 0 20 20"
+            xmlns="http://www.w3.org/2000/svg"
           >
-            ★
-          </span>
+            <path d={starPath} />
+          </svg>
+          {/* Foreground star (filled portion) */}
+          <svg
+            className="absolute inset-0 w-4 h-4 text-yellow-400"
+            fill="currentColor"
+            viewBox="0 0 20 20"
+            xmlns="http://www.w3.org/2000/svg"
+            style={{ clipPath: `inset(0 ${100 - fillPercent}% 0 0)` }}
+          >
+            <path d={starPath} />
+          </svg>
         </span>
       )
     }
-    return <div className="flex items-center gap-1">{stars}</div>
+    return <div className="flex items-center gap-0.5">{stars}</div>
   }
 
   // Format timestamp
@@ -812,20 +934,20 @@ const EmployeeProfile = () => {
       <Header />
 
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
         {/* Page Header */}
-        <div className="mb-8 animate-fade-in">
+        <div className="mb-4 animate-fade-in">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-3xl font-bold text-slate-900 mb-2">Employee Profile</h1>
-              <p className="text-slate-600">Comprehensive view of employee information, projects, and performance</p>
+              <h1 className="text-lg font-bold text-slate-900 mb-1">Employee Profile</h1>
+              <p className="text-sm text-slate-600">Comprehensive view of employee information, projects, and performance</p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
               <button 
                 onClick={() => navigate('/workforce')}
-                className="btn-secondary"
+                className="px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors flex items-center gap-1.5"
               >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
                 </svg>
                 Back to Directory
@@ -833,9 +955,9 @@ const EmployeeProfile = () => {
               {hasPermission('workforce-employees-edit') && (
                 <button 
                   onClick={() => navigate(`/employee/${id}/edit`)}
-                  className="btn-primary"
+                  className="px-2.5 py-1.5 text-xs font-medium bg-green-800 text-white rounded-lg hover:bg-green-900 transition-colors flex items-center gap-1.5"
                 >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                   </svg>
                   Edit Profile
@@ -846,14 +968,14 @@ const EmployeeProfile = () => {
         </div>
 
         {/* Tab Navigation */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 mb-6">
+        <div className="bg-white rounded-lg shadow-sm border border-slate-200 mb-3">
           <div className="border-b border-slate-200">
-            <nav className="flex space-x-8 px-6" aria-label="Tabs">
+            <nav className="flex space-x-6 px-4" aria-label="Tabs">
               <button 
                 className={`tab-button ${activeTab === 'employee-info' ? 'active' : ''}`}
                 onClick={() => switchTab('employee-info')}
               >
-                <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
                 </svg>
                 Employee Info
@@ -862,7 +984,7 @@ const EmployeeProfile = () => {
                 className={`tab-button ${activeTab === 'project-allocations' ? 'active' : ''}`}
                 onClick={() => switchTab('project-allocations')}
               >
-                <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
                 </svg>
                 Project Allocations
@@ -871,7 +993,7 @@ const EmployeeProfile = () => {
                 className={`tab-button ${activeTab === 'skills' ? 'active' : ''}`}
                 onClick={() => switchTab('skills')}
               >
-                <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
                 </svg>
                 Skills
@@ -880,7 +1002,7 @@ const EmployeeProfile = () => {
                 className={`tab-button ${activeTab === 'certificates' ? 'active' : ''}`}
                 onClick={() => switchTab('certificates')}
               >
-                <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/>
                 </svg>
                 Certificates
@@ -889,7 +1011,7 @@ const EmployeeProfile = () => {
                 className={`tab-button ${activeTab === 'kra' ? 'active' : ''}`}
                 onClick={() => switchTab('kra')}
               >
-                <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
                 </svg>
                 KRA
@@ -902,96 +1024,96 @@ const EmployeeProfile = () => {
         <div className="tab-content">
           {/* Employee Info Tab */}
           {activeTab === 'employee-info' && (
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 animate-fade-in">
-              <div className="flex items-start gap-6">
+            <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-4 animate-fade-in">
+              <div className="flex items-start gap-4">
                 {/* Employee Avatar */}
-                <div className="w-20 h-20 bg-green-700 rounded-2xl flex items-center justify-center text-white text-2xl font-bold">
+                <div className="w-16 h-16 bg-green-800 rounded-xl flex items-center justify-center text-white text-xl font-bold">
                   {employee.first_name?.[0]}{employee.last_name?.[0]}
                 </div>
                 
                 {/* Employee Details */}
                 <div className="flex-1">
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {/* Basic Information */}
-                    <div className="bg-slate-50 rounded-lg p-4">
-                      <h3 className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <div className="bg-slate-50 rounded-lg p-3">
+                      <h3 className="text-base font-semibold text-slate-900 mb-2 flex items-center gap-1.5">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
                         </svg>
                         Basic Information
                       </h3>
-                      <div className="space-y-3">
+                      <div className="space-y-2">
                         <div>
                           <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Employee ID</label>
-                          <p className="text-sm font-mono bg-slate-100 px-3 py-2 rounded-lg mt-1">{employee.employee_id || `EMP-${employee.id}`}</p>
+                          <p className="text-xs font-mono bg-slate-100 px-2 py-1 rounded-lg mt-0.5">{employee.employee_id || `EMP-${employee.id}`}</p>
                         </div>
                         <div>
                           <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Full Name</label>
-                          <p className="text-sm font-semibold text-slate-900 mt-1">{employee.first_name} {employee.last_name}</p>
+                          <p className="text-xs font-semibold text-slate-900 mt-0.5">{employee.first_name} {employee.last_name}</p>
                         </div>
                         <div>
                           <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Email</label>
-                          <p className="text-sm text-slate-700 mt-1">{employee.email}</p>
+                          <p className="text-xs text-slate-700 mt-0.5">{employee.email}</p>
                         </div>
                         <div>
                           <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Phone</label>
-                          <p className="text-sm text-slate-700 mt-1">{employee.mobile_number || 'N/A'}</p>
+                          <p className="text-xs text-slate-700 mt-0.5">{employee.mobile_number || 'N/A'}</p>
                         </div>
                       </div>
                     </div>
 
                     {/* Job Information */}
-                    <div className="bg-slate-50 rounded-lg p-4">
-                      <h3 className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <div className="bg-slate-50 rounded-lg p-3">
+                      <h3 className="text-base font-semibold text-slate-900 mb-2 flex items-center gap-1.5">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2-2v2m8 0V6a2 2 0 012 2v6a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2V6"/>
                         </svg>
                         Job Information
                       </h3>
-                      <div className="space-y-3">
+                      <div className="space-y-2">
                         <div>
                           <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Position</label>
-                          <p className="text-sm font-semibold text-slate-900 mt-1">{employee.designation || 'N/A'}</p>
+                          <p className="text-xs font-semibold text-slate-900 mt-0.5">{employee.designation || 'N/A'}</p>
                         </div>
                         <div>
                           <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Parent Department</label>
-                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 mt-1">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 mt-0.5">
                             {employee.parent_department || 'N/A'}
                           </span>
                         </div>
                         <div>
                           <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Department</label>
-                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800 mt-1">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800 mt-0.5">
                             {employee.department || 'N/A'}
                           </span>
                         </div>
                         <div>
                           <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Manager</label>
-                          <p className="text-sm text-slate-700 mt-1">{employee.reporting_manager_name || 'N/A'}</p>
+                          <p className="text-xs text-slate-700 mt-0.5">{employee.reporting_manager_name || 'N/A'}</p>
                         </div>
                         <div>
                           <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Location</label>
-                          <p className="text-sm text-slate-700 mt-1">{employee.work_location_state || employee.city || 'N/A'}</p>
+                          <p className="text-xs text-slate-700 mt-0.5">{employee.work_location_state || employee.city || 'N/A'}</p>
                         </div>
                       </div>
                     </div>
 
                     {/* Employment Details */}
-                    <div className="bg-slate-50 rounded-lg p-4">
-                      <h3 className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <div className="bg-slate-50 rounded-lg p-3">
+                      <h3 className="text-base font-semibold text-slate-900 mb-2 flex items-center gap-1.5">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
                         </svg>
                         Employment Details
                       </h3>
-                      <div className="space-y-3">
+                      <div className="space-y-2">
                         <div>
                           <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Hire Date</label>
-                          <p className="text-sm text-slate-700 mt-1">{formatDate(employee.date_of_joining)}</p>
+                          <p className="text-xs text-slate-700 mt-0.5">{formatDate(employee.date_of_joining)}</p>
                         </div>
                         <div>
                           <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Experience</label>
-                          <p className="text-sm text-slate-700 mt-1">
+                          <p className="text-xs text-slate-700 mt-0.5">
                             {employee.total_experience ? 
                               `${employee.total_experience} years` : 
                               (employee.date_of_joining ? 
@@ -1003,13 +1125,13 @@ const EmployeeProfile = () => {
                         </div>
                         <div>
                           <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Employment Type</label>
-                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800 mt-1">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800 mt-0.5">
                             {employee.employment_type || 'Full-time'}
                           </span>
                         </div>
                         <div>
                           <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Status</label>
-                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800 mt-1">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800 mt-0.5">
                             {employee.employee_status || 'Active'}
                           </span>
                         </div>
@@ -1023,62 +1145,62 @@ const EmployeeProfile = () => {
 
           {/* Project Allocations Tab */}
           {activeTab === 'project-allocations' && (
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 animate-fade-in">
-              <div className="p-6 border-b border-slate-200">
-                <h2 className="text-xl font-semibold text-slate-900 flex items-center gap-2">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div className="bg-white rounded-lg shadow-sm border border-slate-200 animate-fade-in">
+              <div className="p-3 border-b border-slate-200">
+                <h2 className="text-base font-semibold text-slate-900 flex items-center gap-1.5">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
                   </svg>
                   Project Allocations
                 </h2>
               </div>
-              <div className="p-6">
+              <div className="p-3">
                 {projects.length > 0 ? (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="w-full text-xs">
                       <thead className="bg-slate-50">
                         <tr>
-                          <th className="px-4 py-3 text-left font-semibold text-slate-700">Project Name</th>
-                          <th className="px-4 py-3 text-left font-semibold text-slate-700">Client</th>
-                          <th className="px-4 py-3 text-left font-semibold text-slate-700">Allocation %</th>
-                          <th className="px-4 py-3 text-left font-semibold text-slate-700">Duration</th>
-                          <th className="px-4 py-3 text-left font-semibold text-slate-700">Status</th>
-                          <th className="px-4 py-3 text-left font-semibold text-slate-700">Start Date</th>
-                          <th className="px-4 py-3 text-left font-semibold text-slate-700">End Date</th>
+                          <th className="px-2 py-1.5 text-left font-semibold text-slate-700">Project Name</th>
+                          <th className="px-2 py-1.5 text-left font-semibold text-slate-700">Client</th>
+                          <th className="px-2 py-1.5 text-left font-semibold text-slate-700">Allocation %</th>
+                          <th className="px-2 py-1.5 text-left font-semibold text-slate-700">Duration</th>
+                          <th className="px-2 py-1.5 text-left font-semibold text-slate-700">Status</th>
+                          <th className="px-2 py-1.5 text-left font-semibold text-slate-700">Start Date</th>
+                          <th className="px-2 py-1.5 text-left font-semibold text-slate-700">End Date</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200">
                         {projects.map((project) => (
                           <tr key={project.id} className="hover:bg-slate-50">
-                            <td className="px-4 py-4">
-                              <div className="font-semibold text-slate-900">{project.name}</div>
+                            <td className="px-2 py-2">
+                              <div className="font-semibold text-slate-900 text-xs">{project.name}</div>
                               <div className="text-xs text-slate-500">{project.type || 'Project'}</div>
                             </td>
-                            <td className="px-4 py-4 text-slate-600">{project.customer_name || 'N/A'}</td>
-                            <td className="px-4 py-4">
-                              <div className="flex items-center gap-2">
-                                <div className="w-16 h-2 bg-slate-200 rounded-full overflow-hidden">
+                            <td className="px-2 py-2 text-xs text-slate-600">{project.customer_name || 'N/A'}</td>
+                            <td className="px-2 py-2">
+                              <div className="flex items-center gap-1.5">
+                                <div className="w-12 h-1.5 bg-slate-200 rounded-full overflow-hidden">
                                   <div 
-                                    className="h-full bg-green-700 transition-all duration-300" 
+                                    className="h-full bg-green-800 transition-all duration-300" 
                                     style={{ width: `${project.allocation_percentage || 0}%` }}
                                   ></div>
                                 </div>
-                                <span className="text-sm font-medium text-slate-700">{project.allocation_percentage || 0}%</span>
+                                <span className="text-xs font-medium text-slate-700">{project.allocation_percentage || 0}%</span>
                               </div>
                             </td>
-                            <td className="px-4 py-4 text-slate-600">
+                            <td className="px-2 py-2 text-xs text-slate-600">
                               {project.start_date && project.end_date ? 
                                 Math.ceil((new Date(project.end_date) - new Date(project.start_date)) / (1000 * 60 * 60 * 24 * 30)) + ' months' : 
                                 'N/A'
                               }
                             </td>
-                            <td className="px-4 py-4">
-                              <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${getStatusColor(project.status)}`}>
+                            <td className="px-2 py-2">
+                              <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold ${getStatusColor(project.status)}`}>
                                 {project.status || 'Active'}
                               </span>
                             </td>
-                            <td className="px-4 py-4 text-slate-600">{formatDate(project.start_date)}</td>
-                            <td className="px-4 py-4 text-slate-600">{formatDate(project.end_date)}</td>
+                            <td className="px-2 py-2 text-xs text-slate-600">{formatDate(project.start_date)}</td>
+                            <td className="px-2 py-2 text-xs text-slate-600">{formatDate(project.end_date)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1098,30 +1220,30 @@ const EmployeeProfile = () => {
 
           {/* Skills Tab */}
           {activeTab === 'skills' && (
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 animate-fade-in">
-              <div className="p-6 border-b border-slate-200">
-                <h2 className="text-xl font-semibold text-slate-900 flex items-center gap-2">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div className="bg-white rounded-lg shadow-sm border border-slate-200 animate-fade-in">
+              <div className="p-3 border-b border-slate-200">
+                <h2 className="text-base font-semibold text-slate-900 flex items-center gap-1.5">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
                   </svg>
                   Technical Skills
                 </h2>
               </div>
-              <div className="p-6">
+              <div className="p-3">
                 {skills.length > 0 ? (
-                  <div className="space-y-6">
+                  <div className="space-y-3">
                     {/* Skills with star ratings */}
-                    <div className="space-y-4">
+                    <div className="space-y-2">
                       {skills.map((skill, index) => {
                         const proficiencyLevel = skill.proficiency_level || 'Intermediate'
                         const starCount = getStarCount(proficiencyLevel)
                         return (
                           <div key={skill.id || skill.skill_id || `skill-${index}`} className="flex items-center justify-between">
                             <div className="flex-1">
-                              <div className="flex items-center justify-between p-2 bg-slate-50 rounded-lg hover:bg-slate-100 transition-all duration-200">
-                                <span className="text-sm font-medium text-slate-700">{skill.skill?.skill_name || skill.skill_name}</span>
-                                <div className="flex items-center" style={{ gap: '10px' }}>
-                                <span className="text-sm text-slate-600"> {proficiencyLevel}</span>
+                              <div className="flex items-center justify-between p-1.5 bg-slate-50 rounded-lg hover:bg-slate-100 transition-all duration-200">
+                                <span className="text-xs font-medium text-slate-700">{skill.skill?.skill_name || skill.skill_name}</span>
+                                <div className="flex items-center" style={{ gap: '8px' }}>
+                                <span className="text-xs text-slate-600"> {proficiencyLevel}</span>
                                 {renderSkillStarRating(starCount)}
                                 <span className="text-xs text-slate-500">({starCount}/6)</span>
                                 </div>
@@ -1134,12 +1256,12 @@ const EmployeeProfile = () => {
 
                     {/* Skill Tags */}
                     <div>
-                      <h3 className="text-lg font-semibold text-slate-900 mb-4">All Skills</h3>
-                      <div className="flex flex-wrap gap-2">
+                      <h3 className="text-sm font-semibold text-slate-900 mb-2">All Skills</h3>
+                      <div className="flex flex-wrap gap-1.5">
                         {skills.map((skill, index) => (
                           <span 
                             key={skill.id || skill.skill_id || `skill-tag-${index}`}
-                            className="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-semibold"
+                            className="px-2 py-0.5 bg-green-100 text-green-800 rounded-full text-xs font-semibold"
                           >
                             {skill.skill?.skill_name || skill.skill_name}
                           </span>
@@ -1161,39 +1283,39 @@ const EmployeeProfile = () => {
 
           {/* Certificates Tab */}
           {activeTab === 'certificates' && (
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 animate-fade-in">
-              <div className="p-6 border-b border-slate-200">
-                <h2 className="text-xl font-semibold text-slate-900 flex items-center gap-2">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div className="bg-white rounded-lg shadow-sm border border-slate-200 animate-fade-in">
+              <div className="p-3 border-b border-slate-200">
+                <h2 className="text-base font-semibold text-slate-900 flex items-center gap-1.5">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/>
                   </svg>
                   Certifications
                 </h2>
               </div>
-              <div className="p-6">
+              <div className="p-3">
                 {certificates.length > 0 ? (
-                  <div className="space-y-4">
+                  <div className="space-y-2">
                     {certificates.map((certificate) => (
-                      <div key={certificate.id} className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg">
-                        <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
-                          <svg className="w-5 h-5 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <div key={certificate.id} className="flex items-center gap-2 p-2 bg-slate-50 rounded-lg">
+                        <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
+                          <svg className="w-4 h-4 text-green-800" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/>
                           </svg>
                         </div>
                         <div className="flex-1">
-                          <h4 className="font-semibold text-slate-900">{certificate.certificate?.certificate_name || 'Certificate'}</h4>
-                          <p className="text-sm text-slate-600">{certificate.certificate?.issued_by || 'N/A'}</p>
+                          <h4 className="text-xs font-semibold text-slate-900">{certificate.certificate?.certificate_name || 'Certificate'}</h4>
+                          <p className="text-xs text-slate-600">{certificate.certificate?.issued_by || 'N/A'}</p>
                           <p className="text-xs text-slate-500">
                             Started: {formatDate(certificate.start_date)} • 
                             {certificate.expiry_date ? ` Expires: ${formatDate(certificate.expiry_date)}` : ' No Expiry'}
                           </p>
                         </div>
-                        <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                        <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium ${
                           certificate.status === 'Completed' ? 'bg-green-100 text-green-800' :
                           certificate.status === 'In-Progress' ? 'bg-yellow-100 text-yellow-800' :
                           'bg-gray-100 text-gray-800'
                         }`}>
-                          {certificate.status || 'Not Started'}
+                          {certificate.status === 'In-Progress' ? 'In Progress' : (certificate.status || 'Not Started')}
                         </span>
                       </div>
                     ))}
@@ -1212,49 +1334,107 @@ const EmployeeProfile = () => {
 
           {/* KRA Tab */}
           {activeTab === 'kra' && (
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 animate-fade-in">
-              <div className="p-6 border-b border-slate-200">
+            <div className="bg-white rounded-lg shadow-sm border border-slate-200 animate-fade-in">
+              <div className="p-3 border-b border-slate-200">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-xl font-semibold text-slate-900 flex items-center gap-2">
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
-                    </svg>
-                    Key Result Areas (KRA)
-                  </h2>
-                  <button
-                    onClick={() => setShowFilters(!showFilters)}
-                    className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
-                      showFilters || selectedYears.length > 0 || selectedQuarters.length > 0
-                        ? 'bg-green-700 text-white border-green-700'
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
-                    </svg>
-                    Filters
-                    <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
-                    </svg>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-semibold text-slate-900 flex items-center gap-1.5">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                      </svg>
+                      Key Result Areas (KRA)
+                    </h2>
+                    {(() => {
+                      const averageRating = calculateAverageKraRating()
+                      if (averageRating === null) return null
+                      const accurateRating = averageRating.toFixed(2)
+                      return (
+                        <div className="flex items-center gap-1.5 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg">
+                          <span className="text-xs font-medium text-slate-600">Avg Rating:</span>
+                          <div className="flex items-center gap-1">
+                            {renderFractionalStarRating(averageRating)}
+                          </div>
+                          <span className="text-xs font-semibold text-slate-700">({accurateRating}/5)</span>
+                        </div>
+                      )
+                    })()}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {/* Simple Year Navigation Filter */}
+                    <div className={`inline-flex items-center gap-0.5 px-2 py-1 border rounded-lg transition-all duration-200 ${
+                      selectedYears.length > 0
+                        ? 'bg-slate-100 border-slate-300 text-slate-400 cursor-not-allowed'
+                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                    }`}>
+                      <button
+                        onClick={handlePreviousYear}
+                        disabled={selectedYears.length > 0}
+                        className={`p-0.5 rounded transition-colors ${
+                          selectedYears.length > 0
+                            ? 'text-slate-300 cursor-not-allowed'
+                            : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                        }`}
+                        title="Previous year"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+                        </svg>
+                      </button>
+                      <span className={`px-2 py-0.5 text-xs font-medium min-w-[50px] text-center ${
+                        selectedYears.length > 0 ? 'text-slate-400' : 'text-slate-900'
+                      }`}>
+                        {selectedSimpleYear}
+                      </span>
+                      <button
+                        onClick={handleNextYear}
+                        disabled={selectedYears.length > 0}
+                        className={`p-0.5 rounded transition-colors ${
+                          selectedYears.length > 0
+                            ? 'text-slate-300 cursor-not-allowed'
+                            : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                        }`}
+                        title="Next year"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                        </svg>
+                      </button>
+                    </div>
+                    <button
+                      onClick={() => setShowFilters(!showFilters)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg transition-all duration-200 border ${
+                        showFilters || selectedYears.length > 0 || selectedQuarters.length > 0
+                          ? 'bg-green-800 text-white border-green-800'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+                      </svg>
+                      Filters
+                      <svg className={`w-3.5 h-3.5 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                      </svg>
+                    </button>
+                  </div>
                 </div>
               </div>
               {/* Expandable Filters Panel */}
               {showFilters && (
-                <div className="px-6 py-4 border-b border-slate-200 bg-slate-50 animate-fade-in">
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-sm font-semibold text-slate-900">Filter Options</h3>
+                <div className="px-3 py-2 border-b border-slate-200 bg-slate-50 animate-fade-in">
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="text-xs font-semibold text-slate-900">Filter Options</h3>
                     <button
                       onClick={() => setShowFilters(false)}
                       className="text-slate-400 hover:text-slate-600 transition-colors"
                     >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
                       </svg>
                     </button>
                   </div>
-                  <div className="p-6">
-                <div className="flex flex-col md:flex-row gap-4">
+                  <div className="p-2">
+                <div className="flex flex-col md:flex-row gap-2">
                   {/* Year Multi-Select */}
                   <div className="flex-1">
                     <MultiSelect
@@ -1262,7 +1442,7 @@ const EmployeeProfile = () => {
                       options={getYearOptions()}
                       selectedValues={selectedYears}
                       onSelectionChange={setSelectedYears}
-                      placeholder="All Years"
+                      placeholder={selectedYears.length === 0 ? selectedSimpleYear.toString() : "All Years"}
                       searchPlaceholder="Filter years..."
                     />
                   </div>
@@ -1281,13 +1461,13 @@ const EmployeeProfile = () => {
                 </div>
                 
                 {/* Clear Filters Button */}
-                <div className="mt-4 flex justify-end">
+                <div className="mt-2 flex justify-end">
                   <button
                     onClick={() => {
                       setSelectedYears([])
                       setSelectedQuarters([])
                     }}
-                    className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
+                    className="text-xs text-slate-600 hover:text-slate-800 transition-colors"
                   >
                     Clear all filters
                   </button>
@@ -1295,27 +1475,30 @@ const EmployeeProfile = () => {
                 </div>
               </div>
               )}
-              <div className="p-6">
+              <div className="p-3">
                 {loadingAllKraGoals ? (
-                  <div className="flex flex-col items-center justify-center py-12">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700 mb-4"></div>
-                    <p className="text-slate-600">Loading KRA goals...</p>
+                  <div className="flex flex-col items-center justify-center py-8">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-800 mb-2"></div>
+                    <p className="text-xs text-slate-600">Loading KRA goals...</p>
                   </div>
-                ) : kraAssignments.length > 0 ? (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead className="bg-slate-50">
-                        <tr>
-                          <th className="px-4 py-3 text-left font-semibold text-slate-700">KRA</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200">
-                        {kraAssignments.map((assignment) => {
+                ) : (() => {
+                  const filteredKRAs = getFilteredKRAsWithGoals()
+                  return filteredKRAs.length > 0 ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead className="bg-slate-50">
+                          <tr>
+                            <th className="px-2 py-1.5 text-left font-semibold text-slate-700">KRA</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {filteredKRAs.map((assignment) => {
                           const isExpanded = expandedKras.has(assignment.kra_id)
                           const kraId = assignment.kra_id
                           const allGoals = kraGoals[kraId] || []
-                          // Filter goals based on year and quarter
-                          const goals = allGoals.filter(goal => goalMatchesFilters(goal))
+                          // Filter goals based on quarter only (year is filtered at KRA level)
+                          const goals = allGoals.filter(goal => goalMatchesQuarterFilter(goal))
+                          const kraYear = getKraYear(assignment)
                           
                           return (
                             <React.Fragment key={assignment.id}>
@@ -1323,8 +1506,8 @@ const EmployeeProfile = () => {
                                 className="hover:bg-slate-50 cursor-pointer"
                                 onClick={() => toggleKraExpansion(assignment.kra_id)}
                               >
-                                <td className="px-4 py-4">
-                                  <div className="flex items-center gap-2">
+                                <td className="px-2 py-2">
+                                  <div className="flex items-center gap-1.5">
                                     <button
                                       onClick={(e) => {
                                         e.stopPropagation()
@@ -1341,30 +1524,49 @@ const EmployeeProfile = () => {
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
                                       </svg>
                                     </button>
-                                    <div>
-                                      <div className="text-xs text-slate-500">
-                                        <span>{assignment.kra?.kra_name || assignment.kra_name}</span>
-                                        <span>{assignment.kra?.description || assignment.description}</span>
-                                        <span className="text-xs font-normal text-slate-500 ms-2">
-                                          ({goals.length} {goals.length === 1 ? 'goal' : 'goals'})
+                                    <div className="flex-1">
+                                      <div>
+                                        <span className="text-xs font-medium text-slate-900">
+                                          {assignment.kra?.kra_name || assignment.kra_name}
                                         </span>
                                       </div>
-                                      {(() => {
-                                        const kraWeighted = calculateKraWeightedRating(kraId, goals)
-                                        if (kraWeighted === null) {
+                                      {assignment.kra?.description || assignment.description ? (
+                                        <div className="flex items-center gap-1.5 mt-0.5">
+                                          <span className="text-xs text-slate-500">
+                                            {assignment.kra?.description || assignment.description}
+                                          </span>
+                                          {kraYear && (
+                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                                              {kraYear}
+                                            </span>
+                                          )}
+                                        </div>
+                                      ) : kraYear ? (
+                                        <div className="mt-0.5">
+                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                                            {kraYear}
+                                          </span>
+                                        </div>
+                                      ) : null}
+                                      <div className="flex items-center gap-1.5 mt-0.5">
+                                        <span className="text-xs font-normal text-slate-500">
+                                          ({goals.length} {goals.length === 1 ? 'goal' : 'goals'})
+                                        </span>
+                                        {(() => {
+                                          const kraWeighted = calculateKraWeightedRating(kraId, goals)
+                                          if (kraWeighted === null) {
+                                            return null
+                                          }
+                                          // Format to 2 decimal places for accurate display
+                                          const accurateRating = kraWeighted.toFixed(2)
                                           return (
-                                            <div className="mt-1 text-[11px] text-slate-400">
-                                              No completed rated goals
+                                            <div className="flex items-center gap-1">
+                                              {renderFractionalStarRating(kraWeighted)}
+                                              <span className="text-[10px] text-slate-600">({accurateRating}/5)</span>
                                             </div>
                                           )
-                                        }
-                                        return (
-                                          <div className="flex items-center gap-2 mt-1">
-                                            {renderFractionalStarRating(kraWeighted)}
-                                            <span className="text-[11px] text-slate-600">({kraWeighted}/5)</span>
-                                          </div>
-                                        )
-                                      })()}
+                                        })()}
+                                      </div>
                                     </div>
                                   </div>
                                 </td>
@@ -1373,22 +1575,22 @@ const EmployeeProfile = () => {
                               {/* Expanded Goals Row */}
                               {isExpanded && (
                                 <tr>
-                                  <td colSpan={1} className="px-4 py-4 bg-slate-50">
-                                    <div className="mt-2">
-                                      <h4 className="text-sm font-semibold text-slate-700 mb-3">Goals</h4>
+                                  <td colSpan={1} className="px-2 py-2 bg-slate-50">
+                                    <div className="mt-1">
+                                      <h4 className="text-xs font-semibold text-slate-700 mb-1.5">Goals</h4>
                                       {goals.length > 0 ? (
                                         <div className="overflow-x-auto">
                                           <table className="w-full text-xs">
                                             <thead className="bg-slate-100">
                                               <tr>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Goal Description</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Quarter</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Start Date</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">End Date</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Status</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Weightage</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Rating</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Rated By</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">Goal Description</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">Quarter</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">Start Date</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">End Date</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">Status</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">Weightage</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">Rating</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">Rated By</th>
                                               </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-200 bg-white">
@@ -1400,40 +1602,40 @@ const EmployeeProfile = () => {
                                                     className="hover:bg-slate-50 cursor-pointer"
                                                     onClick={() => handleGoalClick(goal)}
                                                   >
-                                                    <td className="px-3 py-3">
-                                                      <div className="flex items-center gap-2">
-                                                        <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <td className="px-2 py-1.5">
+                                                      <div className="flex items-center gap-1.5">
+                                                        <svg className="w-3.5 h-3.5 text-green-800" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
                                                         </svg>
-                                                        <span className="text-slate-900">{goal.description}</span>
+                                                        <span className="text-xs text-slate-900">{goal.description}</span>
                                                       </div>
                                                     </td>
-                                                    <td className="px-3 py-3">
+                                                    <td className="px-2 py-1.5">
                                                       {quarter && (
-                                                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
                                                           {quarter}
                                                         </span>
                                                       )}
                                                     </td>
-                                                    <td className="px-3 py-3 text-slate-600">{goal.start_date ? formatDate(goal.start_date) : 'N/A'}</td>
-                                                    <td className="px-3 py-3 text-slate-600">{goal.target_date ? formatDate(goal.target_date) : 'N/A'}</td>
-                                                    <td className="px-3 py-3">
-                                                      <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${getStatusColor(goal.status)}`}>
-                                                        {goal.status || 'N/A'}
+                                                    <td className="px-2 py-1.5 text-xs text-slate-600">{goal.start_date ? formatDate(goal.start_date) : 'N/A'}</td>
+                                                    <td className="px-2 py-1.5 text-xs text-slate-600">{goal.target_date ? formatDate(goal.target_date) : 'N/A'}</td>
+                                                    <td className="px-2 py-1.5">
+                                                      <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold ${getStatusColor(goal.status)}`}>
+                                                        {formatStatusDisplay(goal.status)}
                                                       </span>
                                                     </td>
-                                                    <td className="px-3 py-3 text-slate-600">{getGoalWeightDisplay(goal)}</td>
-                                                    <td className="px-3 py-3">
+                                                    <td className="px-2 py-1.5 text-xs text-slate-600">{getGoalWeightDisplay(goal)}</td>
+                                                    <td className="px-2 py-1.5">
                                                       {goal.rating ? (
-                                                        <div className="flex items-center gap-1">
+                                                        <div className="flex items-center gap-0.5">
                                                           {renderStarRating(goal.rating)}
-                                                          <span className="text-xs text-slate-600 ml-1">({goal.rating}/5)</span>
+                                                          <span className="text-xs text-slate-600 ml-0.5">({goal.rating}/5)</span>
                                                         </div>
                                                       ) : (
-                                                        <span className="text-slate-400">Not rated</span>
+                                                        <span className="text-xs text-slate-400">Not rated</span>
                                                       )}
                                                     </td>
-                                                    <td className="px-3 py-3 text-slate-600">
+                                                    <td className="px-2 py-1.5 text-xs text-slate-600">
                                                       {goal.rating_given_by ? goal.rating_given_by : '-'}
                                                     </td>
                                                   </tr>
@@ -1443,8 +1645,8 @@ const EmployeeProfile = () => {
                                           </table>
                                         </div>
                                       ) : (
-                                        <div className="text-center py-6 text-slate-500">
-                                          <svg className="w-8 h-8 text-slate-400 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <div className="text-center py-4 text-xs text-slate-500">
+                                          <svg className="w-6 h-6 text-slate-400 mx-auto mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2z"/>
                                           </svg>
                                           <p>No goals found for this KRA</p>
@@ -1460,14 +1662,15 @@ const EmployeeProfile = () => {
                       </tbody>
                     </table>
                   </div>
-                ) : (
-                  <div className="text-center py-12">
-                    <svg className="w-12 h-12 text-slate-400 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
-                    </svg>
-                    <p className="text-slate-500">No KRA assignments found</p>
-                  </div>
-                )}
+                  ) : (
+                    <div className="text-center py-12">
+                      <svg className="w-12 h-12 text-slate-400 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                      </svg>
+                      <p className="text-slate-500">No KRA assignments found with goals</p>
+                    </div>
+                  )
+                })()}
               </div>
             </div>
           )}
@@ -1512,12 +1715,15 @@ const EmployeeProfile = () => {
                   <div className="flex-1">
                     <div className="flex items-center gap-1 mb-2">
                       {[1, 2, 3, 4, 5].map((star) => (
-                        <span 
+                        <svg
                           key={star}
-                          className={`text-2xl ${star <= selectedGoal.rating ? 'text-yellow-400' : 'text-gray-300'}`}
+                          className={`w-5 h-5 ${star <= selectedGoal.rating ? 'text-yellow-400' : 'text-gray-300'}`}
+                          fill="currentColor"
+                          viewBox="0 0 20 20"
+                          xmlns="http://www.w3.org/2000/svg"
                         >
-                          ★
-                        </span>
+                          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                        </svg>
                       ))}
                       <span className="ml-2 text-sm text-slate-600">
                         {selectedGoal.rating} star{selectedGoal.rating !== 1 ? 's' : ''}

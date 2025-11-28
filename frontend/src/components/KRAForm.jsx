@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { useDepartments } from '../hooks/useKRAs.js'
+import { useEmployees } from '../context/EmployeeContext.jsx'
 
 const KRAForm = ({ 
   isOpen, 
@@ -14,6 +15,7 @@ const KRAForm = ({
     department_id: '',
     role: '',
     impact: 'Low',
+    year: new Date().getFullYear().toString(), // Set current year as default
     description: '',
     expectations: ['']
   })
@@ -25,28 +27,71 @@ const KRAForm = ({
   const [showRoleDropdown, setShowRoleDropdown] = useState(false)
   const [departmentEditMode, setDepartmentEditMode] = useState(false)
   const [roleEditMode, setRoleEditMode] = useState(false)
-  const [departmentError, setDepartmentError] = useState('')
-  const [addingDepartment, setAddingDepartment] = useState(false)
   const departmentRef = useRef(null)
   const roleRef = useRef(null)
+
+  // Get employees for dynamic department and role options
+  const { getAllEmployees } = useEmployees()
+  const allEmployees = getAllEmployees()
 
   // Use the departments hook
   const { 
     departments, 
     loading: departmentsLoading, 
     error: departmentsError,
-    fetchDepartments, 
-    createDepartment 
+    fetchDepartments
   } = useDepartments()
 
-  // Fetch departments when form opens
+  // Only fetch departments once per session (avoid refetching on every form open/close)
   useEffect(() => {
-    if (isOpen) {
-      fetchDepartments()
+    // Check if departments have been fetched in this session
+    const departmentsFetched = sessionStorage.getItem('kra_departments_fetched') === 'true'
+    
+    // Only fetch if:
+    // 1. Form is open
+    // 2. Departments are empty (not already loaded)
+    // 3. Not currently loading
+    // 4. Haven't been fetched in this session (to prevent refetching on every form open)
+    if (isOpen && departments.length === 0 && !departmentsLoading && !departmentsFetched) {
+      fetchDepartments().then(() => {
+        // Mark as fetched in session storage after successful fetch
+        sessionStorage.setItem('kra_departments_fetched', 'true')
+      }).catch(() => {
+        // Don't mark as fetched if there was an error - allow retry
+      })
     }
-  }, [isOpen, fetchDepartments])
+  }, [isOpen, departments.length, departmentsLoading, fetchDepartments])
 
-  // Initialize form data when editing
+  // Get unique departments from employees
+  const employeeDepartments = useMemo(() => {
+    return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort()
+  }, [allEmployees])
+
+  // Get roles filtered by selected department (cascading)
+  const availableRoles = useMemo(() => {
+    const selectedDeptName = departmentSearch.trim()
+    
+    if (!selectedDeptName) {
+      // If no department selected, show all roles
+      return [...new Set(allEmployees
+        .map(emp => emp.designation || emp.title)
+        .filter(Boolean)
+      )].sort()
+    } else {
+      // Only show roles that belong to the selected department
+      return [...new Set(allEmployees
+        .filter(emp => 
+          emp.department && 
+          emp.department === selectedDeptName &&
+          (emp.designation || emp.title)
+        )
+        .map(emp => emp.designation || emp.title)
+        .filter(Boolean)
+      )].sort()
+    }
+  }, [allEmployees, departmentSearch])
+
+  // Initialize form data when editing or when modal opens
   useEffect(() => {
     if (editingKRA) {
       setFormData({
@@ -54,22 +99,25 @@ const KRAForm = ({
         department_id: editingKRA.department_id || '',
         role: editingKRA.role || '',
         impact: editingKRA.impact || 'Low',
+        year: editingKRA.year || new Date().getFullYear().toString(), // Default to current year if empty
         description: editingKRA.description || '',
         expectations: editingKRA.expectations && editingKRA.expectations.length > 0 
           ? editingKRA.expectations 
           : ['']
       })
       // Set department search to department name for display
-      const selectedDept = departments.find(dept => dept.department_id === editingKRA.department_id)
-      setDepartmentSearch(selectedDept ? selectedDept.department_name : '')
+      // Try to get from editingKRA.department first (string), then from departments hook
+      const deptName = editingKRA.department || (editingKRA.department_id ? departments.find(dept => dept.department_id === editingKRA.department_id)?.department_name : '')
+      setDepartmentSearch(deptName || '')
       setRoleSearch(editingKRA.role || '')
     } else {
-      // Reset form for new KRA
+      // Reset form for new KRA only when modal first opens (not when departments change)
       setFormData({
         kra_title: '',
         department_id: '',
         role: '',
         impact: 'Low',
+        year: new Date().getFullYear().toString(), // Set current year as default
         description: '',
         expectations: ['']
       })
@@ -81,7 +129,17 @@ const KRAForm = ({
     setShowRoleDropdown(false)
     setDepartmentEditMode(false)
     setRoleEditMode(false)
-  }, [editingKRA, isOpen, departments])
+  }, [editingKRA, isOpen])
+
+  // Update department search when departments list changes (for editing mode)
+  useEffect(() => {
+    if (editingKRA && editingKRA.department_id && departments.length > 0) {
+      const deptName = editingKRA.department || departments.find(dept => dept.department_id === editingKRA.department_id)?.department_name
+      if (deptName) {
+        setDepartmentSearch(prev => prev !== deptName ? deptName : prev)
+      }
+    }
+  }, [departments, editingKRA])
 
 
   // Close dropdowns when clicking outside
@@ -101,26 +159,141 @@ const KRAForm = ({
     }
   }, [])
 
-  // Dynamic roles from existing KRAs
-  const roles = ['', ...new Set(existingKRAs.map(kra => kra.role).filter(Boolean))].sort()
-
   const impacts = ['Low', 'Medium', 'High']
 
-  // Filtered options based on search
-  const filteredDepartments = departments.filter(dept => 
-    dept.department_name.toLowerCase().includes(departmentSearch.toLowerCase())
+  // YearPicker Component
+  const YearPicker = ({ value, onChange }) => {
+    const [isOpen, setIsOpen] = useState(false)
+    const [decadeStart, setDecadeStart] = useState(() => {
+      const currentYear = new Date().getFullYear()
+      return Math.floor(currentYear / 12) * 12
+    })
+    const dropdownRef = useRef(null)
+
+    useEffect(() => {
+      const handleClickOutside = (event) => {
+        if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+          setIsOpen(false)
+        }
+      }
+      document.addEventListener('mousedown', handleClickOutside)
+      return () => document.removeEventListener('mousedown', handleClickOutside)
+    }, [])
+
+    // When opening, navigate to the decade containing the selected year
+    useEffect(() => {
+      if (isOpen && value) {
+        const selectedYear = parseInt(value)
+        const yearDecadeStart = Math.floor(selectedYear / 12) * 12
+        setDecadeStart(yearDecadeStart)
+      }
+    }, [isOpen, value])
+
+    // Generate years for current decade (12 years: decade start to decade start + 11)
+    const getDecadeYears = () => {
+      const years = []
+      for (let i = 0; i < 12; i++) {
+        years.push(decadeStart + i)
+      }
+      return years
+    }
+
+    const navigateDecade = (direction) => {
+      setDecadeStart(prev => prev + (direction === 'next' ? 12 : -12))
+    }
+
+    return (
+      <div ref={dropdownRef} className="relative">
+        <button
+          type="button"
+          onClick={() => setIsOpen(!isOpen)}
+          className={`w-full px-3 py-2 text-left border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 bg-white flex items-center justify-between text-sm ${
+            errors.year ? 'border-red-300' : 'border-slate-300'
+          }`}
+          disabled={loading}
+        >
+          <span className={value ? 'text-slate-900' : 'text-slate-500'}>
+            {value || 'Select Year'}
+          </span>
+          <svg 
+            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
+            fill="none" 
+            stroke="currentColor" 
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </button>
+
+        {isOpen && (
+          <div className="absolute z-50 mt-1 bg-white border border-slate-300 rounded-lg shadow-lg p-3 w-[280px]">
+            {/* Decade Navigation */}
+            <div className="flex items-center justify-between mb-3">
+              <button
+                type="button"
+                onClick={() => navigateDecade('prev')}
+                className="p-1 hover:bg-slate-100 rounded transition-colors"
+              >
+                <svg className="w-5 h-5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+                </svg>
+              </button>
+              <span className="text-sm font-medium text-slate-700">
+                {decadeStart} - {decadeStart + 11}
+              </span>
+              <button
+                type="button"
+                onClick={() => navigateDecade('next')}
+                className="p-1 hover:bg-slate-100 rounded transition-colors"
+              >
+                <svg className="w-5 h-5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                </svg>
+              </button>
+            </div>
+
+            {/* Years Grid */}
+            <div className="grid grid-cols-3 gap-2">
+              {getDecadeYears().map(year => (
+                <button
+                  key={year}
+                  type="button"
+                  onClick={() => {
+                    onChange(year.toString())
+                    setIsOpen(false)
+                  }}
+                  className={`px-3 py-2 text-sm rounded-lg transition-colors ${
+                    value === year.toString()
+                      ? 'bg-green-700 text-white font-medium'
+                      : 'bg-slate-50 text-slate-700 hover:bg-green-50 hover:text-green-700'
+                  }`}
+                >
+                  {year}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // Filtered options based on search - using employee departments
+  const filteredDepartments = employeeDepartments.filter(dept => 
+    dept.toLowerCase().includes(departmentSearch.toLowerCase())
   )
 
-  const filteredRoles = roles.filter(role => 
+  // Filtered roles based on search - using available roles (already filtered by department)
+  const filteredRoles = availableRoles.filter(role => 
     role.toLowerCase().includes(roleSearch.toLowerCase())
   )
 
   // Search handlers
   const handleDepartmentSearch = (value) => {
     setDepartmentSearch(value)
-    setFormData(prev => ({ ...prev, department_id: '' })) // Clear department_id when searching
+    setFormData(prev => ({ ...prev, department_id: '', role: '' })) // Clear department_id and role when searching
+    setRoleSearch('') // Clear role search when department changes
     setShowDepartmentDropdown(true)
-    setDepartmentError('') // Clear any previous errors
   }
 
   const handleRoleSearch = (value) => {
@@ -133,28 +306,22 @@ const KRAForm = ({
   const handleDepartmentFocus = () => {
     setShowDepartmentDropdown(true)
     setDepartmentEditMode(true)
-    // If we're editing and the current value exists in the list, don't change the search
-    if (editingKRA && formData.department_id) {
-      const selectedDept = departments.find(dept => dept.department_id === formData.department_id)
-      if (selectedDept) {
-        setDepartmentSearch(selectedDept.department_name)
-      }
-    }
   }
 
   // Handle role input focus - show dropdown with current value
   const handleRoleFocus = () => {
     setShowRoleDropdown(true)
     setRoleEditMode(true)
-    // If we're editing and the current value exists in the list, don't change the search
-    if (editingKRA && roles.includes(formData.role)) {
-      setRoleSearch(formData.role)
-    }
   }
 
-  const selectDepartment = (dept) => {
-    setFormData(prev => ({ ...prev, department_id: dept.department_id }))
-    setDepartmentSearch(dept.department_name)
+  const selectDepartment = (deptName) => {
+    // Find department_id from departments hook if it exists, otherwise use empty string
+    const deptObj = departments.find(dept => dept.department_name === deptName)
+    const deptId = deptObj ? deptObj.department_id : ''
+    
+    setFormData(prev => ({ ...prev, department_id: deptId, role: '' })) // Clear role when department changes
+    setDepartmentSearch(deptName)
+    setRoleSearch('') // Clear role search when department changes
     setShowDepartmentDropdown(false)
     setDepartmentEditMode(false)
   }
@@ -166,43 +333,6 @@ const KRAForm = ({
     setRoleEditMode(false)
   }
 
-  // Add new department
-  const addNewDepartment = async () => {
-    if (departmentSearch.trim()) {
-      try {
-        setAddingDepartment(true)
-        setDepartmentError('')
-        
-        const result = await createDepartment({
-          department_name: departmentSearch.trim()
-        })
-        
-        if (result.success) {
-          // Select the new department
-          setFormData(prev => ({ ...prev, department_id: result.data.department_id }))
-          setDepartmentSearch(result.data.department_name)
-          setShowDepartmentDropdown(false)
-          setDepartmentError('')
-        } else {
-          setDepartmentError(result.error || 'Failed to create department')
-        }
-      } catch (error) {
-        setDepartmentError('Error creating department: ' + error.message)
-      } finally {
-        setAddingDepartment(false)
-      }
-    }
-  }
-
-  // Add new role
-  const addNewRole = () => {
-    if (roleSearch.trim()) {
-      const role = roleSearch.trim()
-      setFormData(prev => ({ ...prev, role: role }))
-      setRoleSearch(role)
-      setShowRoleDropdown(false)
-    }
-  }
 
   const validateForm = () => {
     const newErrors = {}
@@ -211,11 +341,11 @@ const KRAForm = ({
       newErrors.kra_title = 'KRA Title is required'
     }
 
-    if (!formData.department_id) {
+    if (!departmentSearch.trim()) {
       newErrors.department = 'Department is required'
     }
 
-    if (!formData.role) {
+    if (!formData.role || !formData.role.trim()) {
       newErrors.role = 'Role is required'
     }
 
@@ -245,6 +375,7 @@ const KRAForm = ({
     
     const kraData = {
       ...formData,
+      department: departmentSearch.trim(), // Include department name
       expectations: validExpectations
     }
 
@@ -335,7 +466,7 @@ const KRAForm = ({
               type="text"
               value={formData.kra_title || ''}
               onChange={(e) => handleInputChange('kra_title', e.target.value)}
-              className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+              className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 ${
                 errors.kra_title ? 'border-red-300' : 'border-slate-300'
               }`}
               placeholder="Enter KRA title"
@@ -359,7 +490,7 @@ const KRAForm = ({
                   onChange={(e) => handleDepartmentSearch(e.target.value)}
                   onFocus={handleDepartmentFocus}
                   placeholder="Search or type department..."
-                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 ${
                     errors.department ? 'border-red-300' : 'border-slate-300'
                   }`}
                   disabled={loading}
@@ -370,7 +501,8 @@ const KRAForm = ({
                       type="button"
                       onClick={() => {
                         setDepartmentSearch('')
-                        setFormData(prev => ({ ...prev, department_id: '' }))
+                        setFormData(prev => ({ ...prev, department_id: '', role: '' }))
+                        setRoleSearch('') // Clear role when department is cleared
                       }}
                       className="text-slate-400 hover:text-slate-600"
                       disabled={loading}
@@ -396,49 +528,23 @@ const KRAForm = ({
                   <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-48 overflow-y-auto">
                     {departmentsLoading ? (
                       <div className="px-3 py-2 text-slate-500 text-sm flex items-center gap-2">
-                        <div className="w-4 h-4 border-2 border-slate-300 border-t-blue-600 rounded-full animate-spin"></div>
+                        <div className="w-4 h-4 border-2 border-slate-300 border-t-green-700 rounded-full animate-spin"></div>
                         Loading departments...
                       </div>
                     ) : filteredDepartments.length > 0 ? (
                       filteredDepartments.map(dept => (
                         <button
-                          key={dept.department_id}
+                          key={dept}
                           type="button"
                           onClick={() => selectDepartment(dept)}
                           className="w-full px-3 py-2 text-left hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
                         >
-                          {dept.department_name}
+                          {dept}
                         </button>
                       ))
                     ) : (
                       <div className="px-3 py-2 text-slate-500 text-sm">
-                        {departments.length === 0 ? 'No departments available.' : 'No departments found'}
-                      </div>
-                    )}
-                    
-                    {/* Add New Department */}
-                    {departmentSearch && !departments.some(dept => dept.department_name.toLowerCase() === departmentSearch.toLowerCase()) && (
-                      <div className="border-t border-slate-200">
-                        <button
-                          type="button"
-                          onClick={addNewDepartment}
-                          disabled={addingDepartment}
-                          className="w-full px-3 py-2 text-left text-blue-600 hover:bg-blue-50 focus:bg-blue-50 focus:outline-none flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          {addingDepartment ? (
-                            <>
-                              <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-                              Creating...
-                            </>
-                          ) : (
-                            <>
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
-                              </svg>
-                              Add "{departmentSearch}"
-                            </>
-                          )}
-                        </button>
+                        {employeeDepartments.length === 0 ? 'No departments available.' : 'No departments found'}
                       </div>
                     )}
                   </div>
@@ -446,9 +552,6 @@ const KRAForm = ({
               </div>
               {errors.department && (
                 <p className="mt-1 text-sm text-red-600">{errors.department}</p>
-              )}
-              {departmentError && (
-                <p className="mt-1 text-sm text-red-600">{departmentError}</p>
               )}
               {departmentsError && (
                 <p className="mt-1 text-sm text-red-600">{departmentsError}</p>
@@ -466,7 +569,7 @@ const KRAForm = ({
                   onChange={(e) => handleRoleSearch(e.target.value)}
                   onFocus={handleRoleFocus}
                   placeholder="Search or type role..."
-                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 ${
                     errors.role ? 'border-red-300' : 'border-slate-300'
                   }`}
                   disabled={loading}
@@ -502,7 +605,7 @@ const KRAForm = ({
                 {showRoleDropdown && (
                   <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-48 overflow-y-auto">
                     {filteredRoles.length > 0 ? (
-                      filteredRoles.filter(role => role).map(role => (
+                      filteredRoles.map(role => (
                         <button
                           key={role}
                           type="button"
@@ -514,23 +617,11 @@ const KRAForm = ({
                       ))
                     ) : (
                       <div className="px-3 py-2 text-slate-500 text-sm">
-                        {roles.length <= 1 ? 'No roles available. Type to add new one.' : 'No roles found'}
-                      </div>
-                    )}
-                    
-                    {/* Add New Role */}
-                    {roleSearch && !roles.includes(roleSearch) && (
-                      <div className="border-t border-slate-200">
-                        <button
-                          type="button"
-                          onClick={addNewRole}
-                          className="w-full px-3 py-2 text-left text-blue-600 hover:bg-blue-50 focus:bg-blue-50 focus:outline-none flex items-center gap-2"
-                        >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
-                          </svg>
-                          Add "{roleSearch}"
-                        </button>
+                        {availableRoles.length === 0 
+                          ? (departmentSearch.trim() 
+                              ? 'No roles available for this department.' 
+                              : 'No roles available.')
+                          : 'No roles found'}
                       </div>
                     )}
                   </div>
@@ -542,26 +633,41 @@ const KRAForm = ({
             </div>
           </div>
 
-          {/* Impact */}
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">
-              Impact Level
-            </label>
-            <div className="flex gap-4">
-              {impacts.map(impact => (
-                <label key={impact} className="flex items-center">
-                  <input
-                    type="radio"
-                    name="impact"
-                    value={impact}
-                    checked={formData.impact === impact}
-                    onChange={(e) => handleInputChange('impact', e.target.value)}
-                    className="mr-2"
-                    disabled={loading}
-                  />
-                  <span className="text-sm">{impact}</span>
-                </label>
-              ))}
+          {/* Impact and Year */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">
+                Impact Level
+              </label>
+              <div className="flex gap-4">
+                {impacts.map(impact => (
+                  <label key={impact} className="flex items-center">
+                    <input
+                      type="radio"
+                      name="impact"
+                      value={impact}
+                      checked={formData.impact === impact}
+                      onChange={(e) => handleInputChange('impact', e.target.value)}
+                      className="mr-2"
+                      disabled={loading}
+                    />
+                    <span className="text-sm">{impact}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">
+                Year
+              </label>
+              <YearPicker
+                value={formData.year || ''}
+                onChange={(value) => handleInputChange('year', value ? parseInt(value) : '')}
+              />
+              {errors.year && (
+                <p className="mt-1 text-sm text-red-600">{errors.year}</p>
+              )}
             </div>
           </div>
 
@@ -574,7 +680,7 @@ const KRAForm = ({
               value={formData.description || ''}
               onChange={(e) => handleInputChange('description', e.target.value)}
               rows={4}
-              className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+              className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 ${
                 errors.description ? 'border-red-300' : 'border-slate-300'
               }`}
               placeholder="Describe the KRA in detail"
@@ -588,7 +694,7 @@ const KRAForm = ({
           {/* Expectations */}
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-2">
-              Expectations / KPIs / Goals *
+              Expectations / Outcomes *
             </label>
             <div className="space-y-3">
               {formData.expectations.map((expectation, index) => (
@@ -597,7 +703,7 @@ const KRAForm = ({
                     type="text"
                     value={expectation || ''}
                     onChange={(e) => handleExpectationChange(index, e.target.value)}
-                    className="flex-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="flex-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                     placeholder={`Expectation ${index + 1}`}
                     disabled={loading}
                   />
@@ -618,7 +724,7 @@ const KRAForm = ({
               <button
                 type="button"
                 onClick={addExpectation}
-                className="text-blue-600 hover:text-blue-800 text-sm font-medium transition-colors"
+                className="text-green-700 hover:text-green-800 text-sm font-medium transition-colors"
                 disabled={loading}
               >
                 + Add Another Expectation
@@ -641,7 +747,7 @@ const KRAForm = ({
             </button>
             <button
               type="submit"
-              className="px-4 py-2 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-2 bg-green-700 text-white font-medium rounded-lg hover:bg-green-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               disabled={loading}
             >
               {loading ? (

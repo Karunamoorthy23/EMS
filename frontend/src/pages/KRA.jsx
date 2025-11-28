@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Header from '../components/Header.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
-import { useKRAs } from '../hooks/useKRAs.js'
+import { useKRAs, useDepartments } from '../hooks/useKRAs.js'
 import KRAManagementTab from './tabs/KRAManagementTab.jsx'
 import KRAAssignmentTab from './tabs/KRAAssignmentTab.jsx'
 import KRAGoalsAndMilestones from './tabs/KRAGoalsAndMilestones.jsx'
+import OverallKRAAllocationsTab from './tabs/OverallKRAAllocationsTab.jsx'
 
 const KRA = () => {
   const { hasPermission, loading: permissionsLoading } = usePermissions()
@@ -20,6 +21,14 @@ const KRA = () => {
     clearError 
   } = useKRAs()
   
+  // Fetch departments once when KRA page loads
+  const { fetchDepartments } = useDepartments()
+  
+  useEffect(() => {
+    // Fetch departments once when component mounts
+    fetchDepartments()
+  }, [fetchDepartments])
+  
   const location = useLocation()
   const navigate = useNavigate()
   
@@ -27,6 +36,7 @@ const KRA = () => {
   const getActiveTab = () => {
     if (location.pathname === '/kra/assignment') return 'assignment'
     if (location.pathname === '/kra/goals') return 'goals'
+    if (location.pathname === '/kra/overall') return 'overall'
     return 'management'
   }
   
@@ -45,7 +55,7 @@ const KRA = () => {
         <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-800 mx-auto mb-4"></div>
               <p className="text-slate-600">Loading KRA...</p>
             </div>
           </div>
@@ -72,15 +82,11 @@ const KRA = () => {
   return (
     <div className="min-h-screen bg-slate-100">
       <Header />
-      <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Page Title */}
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold text-slate-900">
-            Key Result Areas (KRA)
-          </h1>
-          <p className="text-slate-600 mt-1">
-            Manage and track key result areas for your organization
-          </p>
+      <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-4 py-4">
+        {/* Page Header */}
+        <div className="mb-2 animate-fade-in mb-2">
+          <h1 className="page-title text-xl">Key Result Areas (KRA)</h1>
+          <p className="page-subtitle">Manage and track key result areas for your organization</p>
         </div>
 
         {/* Error Display */}
@@ -107,50 +113,77 @@ const KRA = () => {
         )}
 
         {/* Tab Navigation */}
-        <div className="flex space-x-1 mb-8 bg-slate-100 p-1 rounded-lg">
-          <button
-            onClick={() => navigate('/kra')}
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
-              activeTab === 'management' 
-                ? 'bg-white text-blue-600 shadow-sm' 
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-            </svg>
-            KRA Management
-          </button>
-          {hasPermission('kra-assign-view') && (
-            <button
-              onClick={() => navigate('/kra/assignment')}
-              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
-                activeTab === 'assignment' 
-                  ? 'bg-white text-blue-600 shadow-sm' 
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
-              </svg>
-              KRA Assignment
-            </button>
-          )}
-          {hasPermission('kra-goals-view') && (
-            <button
-              onClick={() => navigate('/kra/goals')}
-              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
-                activeTab === 'goals' 
-                  ? 'bg-white text-blue-600 shadow-sm' 
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
-              </svg>
-              Goals & Tasks
-            </button>
-          )}
+        <div className="mb-2 animate-fade-in">
+          <div className="border-b border-slate-200">
+            <nav className="-mb-px flex space-x-8">
+              <button
+                onClick={() => navigate('/kra')}
+                className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
+                  activeTab === 'management'
+                    ? 'border-green-800 text-green-800'
+                    : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center gap-2 text-medium">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                  </svg>
+                  KRA Management
+                </div>
+              </button>
+              {hasPermission('kra-assign-view') && (
+                <button
+                  onClick={() => navigate('/kra/assignment')}
+                  className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
+                    activeTab === 'assignment'
+                      ? 'border-green-800 text-green-800'
+                      : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 text-medium">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+                    </svg>
+                    KRA Assignment
+                  </div>
+                </button>
+              )}
+              {hasPermission('kra-goals-view') && (
+                <button
+                  onClick={() => navigate('/kra/goals')}
+                  className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
+                    activeTab === 'goals'
+                      ? 'border-green-800 text-green-800'
+                      : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 text-medium">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
+                    </svg>
+                    Goals & Tasks
+                  </div>
+                </button>
+              )}
+              {hasPermission('kra-view') && (
+                <button
+                  onClick={() => navigate('/kra/overall')}
+                  className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
+                    activeTab === 'overall'
+                      ? 'border-green-800 text-green-800'
+                      : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 text-medium">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                    </svg>
+                    Overall KRA Ratings
+                  </div>
+                </button>
+              )}
+            </nav>
+          </div>
         </div>
 
         {/* Tab Content */}
@@ -171,6 +204,10 @@ const KRA = () => {
         
         {activeTab === 'goals' && hasPermission('kra-goals-view') && (
           <KRAGoalsAndMilestones />
+        )}
+        
+        {activeTab === 'overall' && hasPermission('kra-view') && (
+          <OverallKRAAllocationsTab />
         )}
       </div>
     </div>

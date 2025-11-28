@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import Header from '../components/Header.jsx'
@@ -8,6 +8,9 @@ import CertificateBulkImport from '../components/CertificateBulkImport.jsx'
 import SkillsBulkImport from '../components/SkillsBulkImport.jsx'
 import apiClient, { uploadFile } from '../utils/auth.js'
 import * as XLSX from 'xlsx'
+import { getApiBaseUrl, TOKEN } from '../utils/constants.js'
+import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
+import { getCookie } from '../utils/helpers.js'
 
 // CSS for animations
 const animationStyles = `
@@ -503,6 +506,8 @@ const Skills = () => {
   const [employees, setEmployees] = useState([])
   const [skills, setSkills] = useState([])
   const [employeeSkills, setEmployeeSkills] = useState([])
+  const [aiData, setAiData] = useState([]);
+  const [isAIDataFetched, setAIDataFetched] = useState(false);
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [searchTerm, setSearchTerm] = useState('')
@@ -522,6 +527,7 @@ const Skills = () => {
   
   // Filter visibility state
   const [showFilters, setShowFilters] = useState(false)
+  const [showAIFilter, setShowAIFilter] = useState(false)
   
   // Skills Matrix tab filter states
   const [showSkillsMatrixFilters, setShowSkillsMatrixFilters] = useState(false)
@@ -690,6 +696,13 @@ const Skills = () => {
   const [multiAllocEmployeeSearchTerm, setMultiAllocEmployeeSearchTerm] = useState('')
   const [showMultiAllocCertificateDropdown, setShowMultiAllocCertificateDropdown] = useState(false)
   const [multiAllocCertificateSearchTerm, setMultiAllocCertificateSearchTerm] = useState('')
+
+  const TABLE_VIEW_MAPPING = {
+    'skills-management' : 'skills',
+    'certificate-management' : 'certificate_management',
+  }
+
+  const AI_FILER_ENABLED_VIEW  = Object.keys(TABLE_VIEW_MAPPING); 
   
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -1660,6 +1673,10 @@ const Skills = () => {
 
   // Multi-select employee helper functions
   const filteredEmployeesForMultiSelect = employees.filter(emp => {
+    // Filter to show only active employees
+    const isActive = (emp.employee_status || 'Active') === 'Active'
+    if (!isActive) return false
+    
     const fullName = `${emp.first_name} ${emp.last_name}`.toLowerCase()
     const designation = emp.designation.toLowerCase()
     const searchTerm = employeeSearchTerm.toLowerCase()
@@ -1755,6 +1772,10 @@ const Skills = () => {
 
   // Multi-allocate certificate helper functions
   const filteredEmployeesForMultiAllocCert = employees.filter(emp => {
+    // Filter to show only active employees
+    const isActive = (emp.employee_status || 'Active') === 'Active'
+    if (!isActive) return false
+    
     const fullName = `${emp.first_name} ${emp.last_name}`.toLowerCase()
     const designation = emp.designation.toLowerCase()
     const searchTerm = multiAllocEmployeeSearchTerm.toLowerCase()
@@ -2565,6 +2586,42 @@ const Skills = () => {
     return matchesSearch && matchesDepartment && matchesSkillLevel && matchesSelectedSkill && matchesSelectedCertificate && matchesCertificateStatus && matchesSkillsParentCategory && matchesCertificateParentCategory
   })
 
+  // Get filtered skills based on selected parent categories (cascading filter)
+  const getFilteredSkillsForMatrix = useMemo(() => {
+    if (skillsMatrixSkillsParentCategoryFilter.length === 0) {
+      // If no parent category selected, show all skills
+      return skills
+    } else {
+      // Filter skills based on selected parent categories
+      return skills.filter(skill => {
+        // Handle "Others" category - skills without parent_skill or with empty parent_skill
+        if (skillsMatrixSkillsParentCategoryFilter.includes('Others')) {
+          return !skill.parent_skill || skill.parent_skill.trim() === ''
+        }
+        // Show skills that belong to selected parent categories
+        return skill.parent_skill && skillsMatrixSkillsParentCategoryFilter.includes(skill.parent_skill)
+      })
+    }
+  }, [skills, skillsMatrixSkillsParentCategoryFilter])
+
+  // Get filtered certificates based on selected parent categories (cascading filter)
+  const getFilteredCertificatesForMatrix = useMemo(() => {
+    if (certificateMatrixCertificateParentCategoryFilter.length === 0) {
+      // If no parent category selected, show all certificates
+      return certificates
+    } else {
+      // Filter certificates based on selected parent categories
+      return certificates.filter(certificate => {
+        // Handle "Others" category - certificates without certificate_category or with empty certificate_category
+        if (certificateMatrixCertificateParentCategoryFilter.includes('Others')) {
+          return !certificate.certificate_category || certificate.certificate_category.trim() === ''
+        }
+        // Show certificates that belong to selected parent categories
+        return certificate.certificate_category && certificateMatrixCertificateParentCategoryFilter.includes(certificate.certificate_category)
+      })
+    }
+  }, [certificates, certificateMatrixCertificateParentCategoryFilter])
+
   // Filter employees for Skills Matrix tab
   const filteredEmployeesForSkillsMatrix = employees.filter(employee => {
     const fullName = `${employee.first_name} ${employee.last_name}`.toLowerCase()
@@ -2756,10 +2813,49 @@ const Skills = () => {
     }
     return true
   })
+
+      const handleAIFilterApply = async (aiFilters) => {
+        if (!aiFilters || aiFilters.length === 0) {
+          setAiData([])
+          return
+        }
+        try {
+          const token = getCookie(TOKEN)
+          if (!token) {
+            console.error('No authentication token found')
+            return
+          }
+    
+          const response = await fetch(`${getApiBaseUrl()}/api/ai/filter-apply`, {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ filters: aiFilters, tableName: TABLE_VIEW_MAPPING[activeTab] })
+          })
+    
+          if (response.ok) {
+            const data = await response.json()
+            setAiData(data.data)
+            console.log('Filtered data received:', data)
+          } else {
+            console.error('Error applying filters:', response.statusText)
+            throw new Error('Failed to apply filters')
+          }
+        } catch (error) {
+          console.error('Error fetching filtered data:', error)
+          throw error // Re-throw to let AIFilterChatbot handle the error message
+        } finally {
+          setAIDataFetched(true);
+        }
+      }
+
+
   
   // Filter skills for Skills Management tab
   const getFilteredSkillsForManagement = () => {
-    let filtered = skills
+    let filtered = (showAIFilter && isAIDataFetched) ?  aiData : skills; 
     
     // Filter by search term
     if (skillSearchTerm.trim()) {
@@ -2793,7 +2889,7 @@ const Skills = () => {
   
   // Filter certificates for Certificate Management tab
   const getFilteredCertificatesForManagement = () => {
-    let filtered = certificates
+    let filtered = (showAIFilter && isAIDataFetched) ?  aiData : certificates; 
     
     // Filter by search term
     if (certificateSearchTerm.trim()) {
@@ -2823,6 +2919,32 @@ const Skills = () => {
     }
     
     return filtered
+  }
+
+  const AIFilterButton = () => {
+    return (
+      <>
+      {
+                  (AI_FILER_ENABLED_VIEW.includes(activeTab) && !showFilters) ? <button
+                      onClick={() => {
+                        setShowAIFilter(!showAIFilter)
+                        if (showAIFilter) {
+                          setShowFilters(false) // Hide regular filters when AI filter is shown
+                        }
+                      }}
+                      className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${showAIFilter
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        }`}
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                      </svg>
+                      AI Filter
+                    </button> : null
+                  }
+      </>
+    )
   }
   
   const filteredCertificatesForManagement = getFilteredCertificatesForManagement()
@@ -2939,7 +3061,7 @@ const Skills = () => {
       <div className="w-[97%] mx-auto px-6 py-4">
         {/* Page Header */}
         <div className="mb-2 animate-fade-in mb-2">
-          <h1 className="page-title">Skills & Certifications Matrix</h1>
+          <h1 className="page-title text-xl">Skills & Certifications Matrix</h1>
           <p className="page-subtitle">Manage and track employee skills across the organization</p>
         </div>
 
@@ -2949,14 +3071,17 @@ const Skills = () => {
             <nav className="-mb-px flex space-x-8">
               {hasPermission('view-skills-management') && (
                 <button
-                  onClick={() => setActiveTab('skills-management')}
+                  onClick={() => {
+                    setActiveTab('skills-management')
+                    setShowAIFilter(false)
+                  }}
                   className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
                     activeTab === 'skills-management'
                       ? 'border-green-800 text-green-800'
                       : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
                   }`}
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 text-medium">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                     </svg>
@@ -2966,18 +3091,21 @@ const Skills = () => {
               )}
               {hasPermission('view-certificate-management') && (
                 <button
-                  onClick={() => setActiveTab('certificate-management')}
+                  onClick={() => {
+                    setActiveTab('certificate-management')
+                    setShowAIFilter(false)
+                  }}
                   className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
                     activeTab === 'certificate-management'
                       ? 'border-green-800 text-green-800'
                       : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
                   }`}
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 text-medium">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                     </svg>
-                    Certificate Management
+                    Certificates Management
                   </div>
                 </button>
               )}
@@ -3026,7 +3154,7 @@ const Skills = () => {
             {/* Skills Management Section */}
             <div className="card p-6 mb-6">
               <div className="flex justify-between items-center mb-4">
-                <h3 className="text-lg font-semibold text-slate-900">Skills Management ({filteredSkillsForManagement.length})</h3>
+                <h3 className="text-medium font-semibold text-slate-900">Skills Management ({filteredSkillsForManagement.length})</h3>
                 {hasPermission('skill-add') && (
                   <button
                     onClick={() => {
@@ -3050,15 +3178,27 @@ const Skills = () => {
               <div className="mb-6 space-y-4">
                 <div className="flex flex-row gap-4">
                   {/* Search Box */}
-                  <div className="flex-1">
+                  <div className="flex-1 relative">
                     <input
                       type="text"
                       placeholder="Search skills..."
                       value={skillSearchTerm}
                       onChange={(e) => setSkillSearchTerm(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
+                      className="w-full px-3 py-2 pr-10 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                     />
+                    {skillSearchTerm && (
+                      <button
+                        onClick={() => setSkillSearchTerm('')}
+                        className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 transition-colors"
+                        type="button"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                      </button>
+                    )}
                   </div>
+                  <AIFilterButton />
                   
                   {/* Filter Button */}
                   <button
@@ -3318,7 +3458,7 @@ const Skills = () => {
             {/* Certificate Management Section */}
             <div className="card p-6 mb-6">
               <div className="flex justify-between items-center mb-4">
-                <h3 className="text-lg font-semibold text-slate-900">Certificate Management ({filteredCertificatesForManagement.length})</h3>
+                <h3 className="text-medium font-semibold text-slate-900">Certificates Management ({filteredCertificatesForManagement.length})</h3>
                 {hasPermission('certificate-add') && (
                   <button 
                     onClick={() => {
@@ -3349,16 +3489,27 @@ const Skills = () => {
               <div className="mb-6 space-y-4">
                 <div className="flex flex-row gap-4">
                   {/* Search Box */}
-                  <div className="flex-1">
+                  <div className="flex-1 relative">
                     <input
                       type="text"
                       placeholder="Search certificates..."
                       value={certificateSearchTerm}
                       onChange={(e) => setCertificateSearchTerm(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
+                      className="w-full px-3 py-2 pr-10 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                     />
+                    {certificateSearchTerm && (
+                      <button
+                        onClick={() => setCertificateSearchTerm('')}
+                        className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 transition-colors"
+                        type="button"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                      </button>
+                    )}
                   </div>
-                  
+                  <AIFilterButton />
                   {/* Filter Button */}
                   <button
                     onClick={() => setShowCertificateManagementFilters(!showCertificateManagementFilters)}
@@ -3697,8 +3848,19 @@ const Skills = () => {
                   placeholder="Search employees..."
                   value={skillsMatrixSearchTerm}
                   onChange={(e) => setSkillsMatrixSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
+                  className="w-full pl-10 pr-10 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                 />
+                {skillsMatrixSearchTerm && (
+                  <button
+                    onClick={() => setSkillsMatrixSearchTerm('')}
+                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 transition-colors"
+                    type="button"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                  </button>
+                )}
               </div>
               </div>
 
@@ -3715,8 +3877,19 @@ const Skills = () => {
                   placeholder="Search skills..."
                   value={skillsMatrixSkillsSearchTerm}
                   onChange={(e) => setSkillsMatrixSkillsSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
+                  className="w-full pl-10 pr-10 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                 />
+                {skillsMatrixSkillsSearchTerm && (
+                  <button
+                    onClick={() => setSkillsMatrixSkillsSearchTerm('')}
+                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 transition-colors"
+                    type="button"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                  </button>
+                )}
               </div>
               </div>
 
@@ -3843,14 +4016,31 @@ const Skills = () => {
                       { value: 'Others', label: 'Others' }
                     ]}
                     selectedValues={skillsMatrixSkillsParentCategoryFilter}
-                    onSelectionChange={setSkillsMatrixSkillsParentCategoryFilter}
+                    onSelectionChange={(values) => {
+                      setSkillsMatrixSkillsParentCategoryFilter(values)
+                      // Filter skills filter to only include skills from selected parent categories
+                      if (values.length > 0) {
+                        // Compute filtered skills based on new parent category selection
+                        const filteredSkills = skills.filter(skill => {
+                          if (values.includes('Others')) {
+                            return !skill.parent_skill || skill.parent_skill.trim() === ''
+                          }
+                          return skill.parent_skill && values.includes(skill.parent_skill)
+                        }).map(skill => skill.skill_name)
+                        
+                        // Remove invalid skill selections
+                        setSkillsMatrixSkillsFilter(prev => 
+                          prev.filter(skillName => filteredSkills.includes(skillName))
+                        )
+                      }
+                    }}
                     placeholder="All Categories"
                     searchPlaceholder="Filter categories..."
                   />
 
                 <MultiSelect
                     label="Skills"
-                    options={skills.map(skill => ({ value: skill.skill_name, label: skill.skill_name }))}
+                    options={getFilteredSkillsForMatrix.map(skill => ({ value: skill.skill_name, label: skill.skill_name }))}
                     selectedValues={skillsMatrixSkillsFilter}
                     onSelectionChange={setSkillsMatrixSkillsFilter}
                     placeholder="All Skills"
@@ -3974,7 +4164,7 @@ const Skills = () => {
         <div className="px-6 py-4 border-b border-slate-200">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-6">
-              <h2 className="text-xl font-semibold text-slate-900">
+              <h2 className="text-medium font-semibold text-slate-900">
                 Skills ({filteredEmployeesForSkillsMatrix.length} {filteredEmployeesForSkillsMatrix.length === 1 ? 'employee' : 'employees'})
               </h2>
             </div>
@@ -4441,8 +4631,19 @@ const Skills = () => {
                   placeholder="Search employees..."
                   value={certificateMatrixSearchTerm}
                   onChange={(e) => setCertificateMatrixSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
+                  className="w-full pl-10 pr-10 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                 />
+                {certificateMatrixSearchTerm && (
+                  <button
+                    onClick={() => setCertificateMatrixSearchTerm('')}
+                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 transition-colors"
+                    type="button"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                  </button>
+                )}
               </div>
               </div>
 
@@ -4459,8 +4660,19 @@ const Skills = () => {
                   placeholder="Search certificates..."
                   value={certificateMatrixCertificatesSearchTerm}
                   onChange={(e) => setCertificateMatrixCertificatesSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
+                  className="w-full pl-10 pr-10 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent transition-all duration-200"
                 />
+                {certificateMatrixCertificatesSearchTerm && (
+                  <button
+                    onClick={() => setCertificateMatrixCertificatesSearchTerm('')}
+                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 transition-colors"
+                    type="button"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                  </button>
+                )}
               </div>
               </div>
 
@@ -4580,14 +4792,31 @@ const Skills = () => {
                       { value: 'Others', label: 'Others' }
                     ]}
                     selectedValues={certificateMatrixCertificateParentCategoryFilter}
-                    onSelectionChange={setCertificateMatrixCertificateParentCategoryFilter}
+                    onSelectionChange={(values) => {
+                      setCertificateMatrixCertificateParentCategoryFilter(values)
+                      // Filter certificates filter to only include certificates from selected parent categories
+                      if (values.length > 0) {
+                        // Compute filtered certificates based on new parent category selection
+                        const filteredCertificates = certificates.filter(certificate => {
+                          if (values.includes('Others')) {
+                            return !certificate.certificate_category || certificate.certificate_category.trim() === ''
+                          }
+                          return certificate.certificate_category && values.includes(certificate.certificate_category)
+                        }).map(certificate => certificate.certificate_name)
+                        
+                        // Remove invalid certificate selections
+                        setCertificateMatrixCertificatesFilter(prev => 
+                          prev.filter(certName => filteredCertificates.includes(certName))
+                        )
+                      }
+                    }}
                     placeholder="All Categories"
                     searchPlaceholder="Filter categories..."
                   />
 
                   <MultiSelect
                     label="Certificates"
-                    options={certificates.map(certificate => ({ 
+                    options={getFilteredCertificatesForMatrix.map(certificate => ({ 
                       value: certificate.certificate_name, 
                       label: certificate.certificate_name 
                     }))}
@@ -4600,7 +4829,7 @@ const Skills = () => {
                   <MultiSelect
                     label="Certificate Status"
                     options={[
-                      { value: 'In-Progress', label: 'In-Progress' },
+                      { value: 'In-Progress', label: 'In Progress' },
                       { value: 'Completed', label: 'Completed' }
                     ]}
                     selectedValues={certificateMatrixCertificateStatusFilter}
@@ -4695,7 +4924,7 @@ const Skills = () => {
         <div className="px-6 py-4 border-b border-slate-200">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-6">
-              <h2 className="text-xl font-semibold text-slate-900">
+              <h2 className="text-medium font-semibold text-slate-900">
                 Certificates ({filteredEmployeesForCertificateMatrix.length} {filteredEmployeesForCertificateMatrix.length === 1 ? 'employee' : 'employees'})
               </h2>
             </div>
@@ -4901,7 +5130,7 @@ const Skills = () => {
                                 'bg-gray-100 text-gray-800'
                               }`}>
                                 {certificateStatus.status === 'Completed' ? 'Completed' :
-                                 certificateStatus.status === 'In-Progress' ? 'In-Progress' : '-'}
+                                 certificateStatus.status === 'In-Progress' ? 'In Progress' : '-'}
                               </div>
                               {certificateStatus.status === 'In-Progress' && certificateStatus.start_date && certificateStatus.expiry_date && (
                                 <div 
@@ -5523,7 +5752,7 @@ const Skills = () => {
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
                     required
                   >
-                    <option value="In-Progress">In-Progress</option>
+                    <option value="In-Progress">In Progress</option>
                     <option value="Completed">Completed</option>
                   </select>
                 </div>
@@ -6379,7 +6608,7 @@ const Skills = () => {
                     }`}
                     required
                   >
-                    <option value="In-Progress">In-Progress</option>
+                    <option value="In-Progress">In Progress</option>
                     <option value="Completed">Completed</option>
                   </select>
                   {multiAllocCertificateErrors.status && (
@@ -6511,9 +6740,6 @@ const Skills = () => {
       <CertificateBulkImport
         onClose={() => {
           setShowCertificateBulkImport(false)
-          // Refresh data after import
-          fetchData()
-          fetchParentCategories()
         }}
         onImportComplete={(result) => {
           // Refresh data after successful import
@@ -6528,9 +6754,6 @@ const Skills = () => {
       <SkillsBulkImport
         onClose={() => {
           setShowSkillsBulkImport(false)
-          // Refresh data after import
-          fetchData()
-          fetchParentCategories()
         }}
         onImportComplete={(result) => {
           // Refresh data after successful import
@@ -6539,6 +6762,14 @@ const Skills = () => {
         }}
       />
     )}
+    {showAIFilter ? (
+        <AIFilterChatbot
+          onClose={() => {setShowAIFilter(false);setAIDataFetched(false); }}
+          onApplyFilters={handleAIFilterApply}
+          tableName={TABLE_VIEW_MAPPING[activeTab]}
+          defaultMessage={`Hello! How can I help you filter the list today?`}
+        />
+      ) : null}
     </>
   )
 }

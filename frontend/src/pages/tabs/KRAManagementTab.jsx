@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { useEmployees } from '../../context/EmployeeContext.jsx'
 import KRAForm from '../../components/KRAForm.jsx'
 import KRAImport from '../../components/KRAImport.jsx'
 import MultiSelect from '../../components/MultiSelect.jsx'
@@ -8,6 +9,9 @@ import MultiSelect from '../../components/MultiSelect.jsx'
 const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh }) => {
   const { hasPermission } = usePermissions()
   const { user } = useAuth()
+  const { getAllEmployees } = useEmployees()
+  const allEmployees = getAllEmployees()
+  
   const [searchTerm, setSearchTerm] = useState('')
   const [filters, setFilters] = useState({
     department: [],
@@ -21,9 +25,32 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
   const [formLoading, setFormLoading] = useState(false)
   const [showImport, setShowImport] = useState(false)
 
-  // Dynamic filter options based on actual data
-  const departments = [...new Set(kras.map(kra => kra.department).filter(Boolean))].sort()
-  const roles = [...new Set(kras.map(kra => kra.role).filter(Boolean))].sort()
+  // Get all departments from employees (dynamic filter options)
+  const getFilteredDepartments = useMemo(() => {
+    return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort()
+  }, [allEmployees])
+  
+  // Get designations/roles based on selected departments (cascading filter)
+  const getFilteredRoles = useMemo(() => {
+    if (filters.department.length === 0) {
+      // If no department selected, show all designations from employees
+      return [...new Set(allEmployees
+        .map(emp => emp.designation || emp.title)
+        .filter(Boolean)
+      )].sort()
+    } else {
+      // Only show designations that belong to selected departments
+      return [...new Set(allEmployees
+        .filter(emp => 
+          emp.department && 
+          filters.department.includes(emp.department) &&
+          (emp.designation || emp.title)
+        )
+        .map(emp => emp.designation || emp.title)
+        .filter(Boolean)
+      )].sort()
+    }
+  }, [allEmployees, filters.department])
   
   // Impact options
   const impacts = ['Low', 'Medium', 'High']
@@ -129,6 +156,63 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     }
   }
 
+  const handleExport = () => {
+    if (!hasPermission('kra-export')) {
+      alert('You do not have permission to export KRA data.')
+      return
+    }
+
+    if (filteredKRAs.length === 0) {
+      alert('No KRAs to export.')
+      return
+    }
+
+    // Prepare export data in the same format as import template
+    const exportData = filteredKRAs.map(kra => ({
+      'KRA Title': kra.kra_title || '',
+      'Department': kra.department || '',
+      'Role': kra.role || '',
+      'Year': kra.year || '',
+      'Impact': kra.impact || 'Low',
+      'Description': kra.description || '',
+      'Expectations': kra.expectations && kra.expectations.length > 0 
+        ? kra.expectations.join(';') 
+        : ''
+    }))
+
+    // Convert to CSV format (same as import template)
+    const headers = ['KRA Title', 'Department', 'Role', 'Year', 'Impact', 'Description', 'Expectations']
+    const csvContent = [
+      headers.join(','),
+      ...exportData.map(row => 
+        headers.map(header => {
+          const value = row[header] || ''
+          // Escape quotes and wrap in quotes if contains comma, quote, or newline
+          const escaped = value.toString().replace(/"/g, '""')
+          return /[",\n]/.test(escaped) ? `"${escaped}"` : escaped
+        }).join(',')
+      )
+    ].join('\n')
+
+    // Add BOM for proper UTF-8 encoding (same as import template)
+    const BOM = '\uFEFF'
+    const csvWithBOM = BOM + csvContent
+
+    // Create and download file
+    const blob = new Blob([csvWithBOM], { type: 'text/csv;charset=utf-8;' })
+    const link = document.createElement('a')
+    const url = URL.createObjectURL(blob)
+    link.setAttribute('href', url)
+    link.setAttribute('download', `KRA_Export_${new Date().toISOString().split('T')[0]}.csv`)
+    link.style.visibility = 'hidden'
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    
+    // Clean up the URL object
+    setTimeout(() => URL.revokeObjectURL(url), 100)
+  }
+
   // Function to get impact level styling based on permission and impact value
   const getImpactStyling = (hasEditPermission, impact) => {
     if (!hasEditPermission) {
@@ -149,7 +233,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200">
       {/* Search and Filters Bar */}
-      <div className="p-6 border-b border-slate-200">
+      <div className="p-2 border-b border-slate-200">
         <div className="flex items-center justify-between">
           {/* Search Bar */}
           <div className="relative">
@@ -184,7 +268,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                      onClick={() => setShowFilters(!showFilters)}
                      className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
                        showFilters || activeFiltersCount > 0
-                         ? 'bg-blue-600 text-white border-blue-600'
+                         ? 'bg-green-800 text-white border-green-800'
                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                      }`}
                    >
@@ -193,7 +277,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                      </svg>
                      Filters
                      {activeFiltersCount > 0 && (
-                       <span className="bg-white text-blue-600 text-xs font-bold px-1.5 py-0.5 rounded-full">
+                       <span className="bg-white text-green-700 text-xs font-bold px-1.5 py-0.5 rounded-full">
                          {activeFiltersCount}
                        </span>
                      )}
@@ -213,6 +297,17 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                 Import
               </button>
             
+            {hasPermission('kra-export') && (
+              <button 
+                onClick={handleExport}
+                className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                </svg>
+                Export
+              </button>
+            )}
             
              
               <button 
@@ -220,7 +315,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                 disabled={!hasPermission('kra-add')}
                 className={`inline-flex items-center gap-1 px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
                   hasPermission('kra-add')
-                    ? 'text-white bg-blue-600 hover:bg-blue-700'
+                    ? 'text-white bg-green-800 hover:bg-green-900'
                     : 'text-slate-400 bg-slate-100 cursor-not-allowed'
                 }`}
               >
@@ -235,72 +330,95 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
 
         {/* Expandable Filters Panel */}
         {showFilters && (
-          <div className="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-lg animate-fade-in">
-                   <div className="flex items-center justify-between mb-4">
-                     <h3 className="text-sm font-semibold text-slate-900">Filter Options</h3>
-                     <button
-                       onClick={() => setShowFilters(false)}
-                       className="text-slate-400 hover:text-slate-600 transition-colors"
-                     >
-                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
-                       </svg>
-                     </button>
-                   </div>
-            
-                   <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                     {/* Department Filter */}
-                     <div className="space-y-1">
-                       <MultiSelect
-                         label="Department"
-                         options={departments.map(dept => ({ value: dept, label: dept }))}
-                         selectedValues={filters.department}
-                         onSelectionChange={(values) => setFilters({...filters, department: values})}
-                         placeholder="All Departments"
-                         searchPlaceholder="Filter departments..."
-                       />
-                     </div>
+          <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 mt-2">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-900">Filter Options</h3>
+              <button
+                onClick={() => setShowFilters(false)}
+                className="text-slate-400 hover:text-slate-600 transition-colors"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              </button>
+            </div>
+            <div className="px-4 py-3">
+              <div className="flex flex-col md:flex-row gap-3">
+                {/* Department Filter */}
+                <div className="flex-1">
+                  <MultiSelect
+                    label="Department"
+                    options={getFilteredDepartments.map(dept => ({ value: dept, label: dept }))}
+                    selectedValues={filters.department}
+                    onSelectionChange={(values) => {
+                      // When department changes, clear role filter if selected roles are no longer valid
+                      const newFilters = { ...filters, department: values }
+                      if (values.length === 0 || 
+                          filters.role.length === 0 || 
+                          filters.role.some(role => {
+                            // Check if this role still exists in the new department filter
+                            const roleExists = allEmployees.some(emp => 
+                              (emp.designation === role || emp.title === role) &&
+                              (values.length === 0 || values.includes(emp.department))
+                            )
+                            return !roleExists
+                          })) {
+                        // Keep valid roles, remove invalid ones
+                        if (values.length > 0) {
+                          const validRoles = filters.role.filter(role => {
+                            return allEmployees.some(emp => 
+                              (emp.designation === role || emp.title === role) &&
+                              values.includes(emp.department)
+                            )
+                          })
+                          newFilters.role = validRoles
+                        } else {
+                          // If no departments selected, keep all roles
+                        }
+                      }
+                      setFilters(newFilters)
+                    }}
+                    placeholder="All Departments"
+                    searchPlaceholder="Filter departments..."
+                  />
+                </div>
 
-                     {/* Role Filter */}
-                     <div className="space-y-1">
-                       <MultiSelect
-                         label="Role"
-                         options={roles.map(role => ({ value: role, label: role }))}
-                         selectedValues={filters.role}
-                         onSelectionChange={(values) => setFilters({...filters, role: values})}
-                         placeholder="All Roles"
-                         searchPlaceholder="Filter roles..."
-                       />
-                     </div>
+                {/* Role Filter */}
+                <div className="flex-1">
+                  <MultiSelect
+                    label="Role"
+                    options={getFilteredRoles.map(role => ({ value: role, label: role }))}
+                    selectedValues={filters.role}
+                    onSelectionChange={(values) => setFilters({ ...filters, role: values })}
+                    placeholder={filters.department.length > 0 ? "Filtered by Department" : "All Roles"}
+                    searchPlaceholder="Filter roles/designations..."
+                  />
+                </div>
 
-                     {/* Impact Filter */}
-                     <div className="space-y-1">
-                       <MultiSelect
-                         label="Impact"
-                         options={impacts.map(impact => ({ value: impact, label: impact }))}
-                         selectedValues={filters.impact}
-                         onSelectionChange={(values) => setFilters({...filters, impact: values})}
-                         placeholder="All Impact Levels"
-                         searchPlaceholder="Filter impact levels..."
-                       />
-                     </div>
-                   </div>
-            
-                   <div className="flex justify-end gap-2 mt-4">
-                     <button
-                       onClick={clearFilters}
-                       className="px-3 py-2 text-sm text-slate-600 hover:text-slate-800 font-medium transition-colors"
-                       disabled={activeFiltersCount === 0}
-                     >
-                       Clear All
-                     </button>
-                     <button
-                       onClick={() => setShowFilters(false)}
-                       className="px-3 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
-                     >
-                       Close
-                     </button>
-                   </div>
+                {/* Impact Filter */}
+                <div className="flex-1">
+                  <MultiSelect
+                    label="Impact"
+                    options={impacts.map(impact => ({ value: impact, label: impact }))}
+                    selectedValues={filters.impact}
+                    onSelectionChange={(values) => setFilters({...filters, impact: values})}
+                    placeholder="All Impact Levels"
+                    searchPlaceholder="Filter impact levels..."
+                  />
+                </div>
+              </div>
+              
+              {/* Clear Filters Button */}
+              <div className="mt-3 flex justify-end">
+                <button
+                  onClick={clearFilters}
+                  className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
+                  disabled={activeFiltersCount === 0}
+                >
+                  Clear all filters
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -309,7 +427,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
       <div className="overflow-x-auto rounded-b-xl">
         {loading ? (
           <div className="flex justify-center items-center py-12">
-            <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
+            <div className="w-8 h-8 border-4 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
             <span className="ml-3 text-slate-600">Loading KRAs...</span>
           </div>
         ) : filteredKRAs.length === 0 ? (
@@ -331,7 +449,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                          disabled={!hasPermission('kra-add')}
                          className={`inline-flex items-center gap-1 px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
                            hasPermission('kra-add')
-                             ? 'text-white bg-blue-600 hover:bg-blue-700'
+                             ? 'text-white bg-green-700 hover:bg-green-800'
                              : 'text-slate-400 bg-slate-100 cursor-not-allowed'
                          }`}
                        >
@@ -350,6 +468,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                 <th className="text-left py-3 px-4 font-semibold text-slate-700">KRA Title</th>
                 <th className="text-left py-3 px-4 font-semibold text-slate-700">Department</th>
                 <th className="text-left py-3 px-4 font-semibold text-slate-700">Role</th>
+                <th className="text-left py-3 px-4 font-semibold text-slate-700">Year</th>
                 <th className="text-left py-3 px-4 font-semibold text-slate-700">Impact</th>
                 <th className="text-left py-3 px-4 font-semibold text-slate-700">Actions</th>
               </tr>
@@ -380,11 +499,20 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
                           </svg>
                         </button>
-                        <span className="text-blue-600 font-medium">{kra.kra_title}</span>
+                        <span className="text-green-700 font-medium">{kra.kra_title}</span>
                       </div>
                     </td>
                     <td className="py-3 px-4 text-slate-700">{kra.department}</td>
                     <td className="py-3 px-4 text-slate-700">{kra.role}</td>
+                    <td className="py-3 px-4 text-slate-700">
+                      {kra.year ? (
+                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                          {kra.year}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 text-xs">N/A</span>
+                      )}
+                    </td>
                     <td className="py-3 px-4">
                       <select 
                         value={kra.impact}
@@ -409,7 +537,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                             disabled={!hasPermission('kra-edit')}
                             className={`p-1 transition-colors ${
                               hasPermission('kra-edit')
-                                ? 'text-blue-600 hover:text-blue-800'
+                                ? 'text-green-700 hover:text-green-800'
                                 : 'text-slate-400 cursor-not-allowed'
                             }`}
                             title={hasPermission('kra-edit') ? "Edit KRA" : "No permission to edit KRA"}
@@ -442,12 +570,12 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                   {/* Expandable Details Row */}
                   {expandedKRA === kra.id && (
                     <tr>
-                      <td colSpan="5" className="px-4 py-6">
+                      <td colSpan="6" className="px-4 py-6">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           {/* KRA Description Card */}
                           <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
                             <div className="flex items-center gap-2 mb-3">
-                              <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+                              <div className="w-2 h-2 bg-green-600 rounded-full"></div>
                               <h4 className="font-semibold text-slate-900 text-sm">
                                 KRA Description
                               </h4>
@@ -462,7 +590,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                             <div className="flex items-center gap-2 mb-3">
                               <div className="w-2 h-2 bg-green-500 rounded-full"></div>
                               <h4 className="font-semibold text-slate-900 text-sm">
-                                Expectations / KPIs / Goals
+                                Expectations / Outcomes
                               </h4>
                             </div>
                             {kra.expectations && kra.expectations.length > 0 ? (

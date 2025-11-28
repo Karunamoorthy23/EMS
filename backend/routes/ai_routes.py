@@ -5,8 +5,9 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required
 import logging
 import json
+from datetime import date
 
-
+today = date.today()
 logger = logging.getLogger(__name__)
 ai_bp = Blueprint('ai', __name__)
 
@@ -42,7 +43,7 @@ def ai_filter():
         
         # Process the query with AI
         context_prompt = context_section_prompts.get(table_name).format(context=context)
-        query_prompt = query_prompts.get(table_name).format(context_prompt = context_prompt,query = query)
+        query_prompt = query_prompts.get(table_name).format(context_prompt = context_prompt,query = query, today=today)
         result = ai_service.process_query(query_prompt)
         
         if result['needs_clarification']:
@@ -85,7 +86,7 @@ def ai_filter_apply():
     """Apply AI filters and return filtered data - LLM generates SQL directly"""
     try:
         from utils.ai_service import GeminiService
-        from utils.ai_utils import column_mapping, db_obj_mapping, filterable_column_mapping
+        from utils.ai_utils import primary_key_mapping, column_mapping, db_obj_mapping, filterable_column_mapping, join_query_tables, join_query_prompt
         
         data = request.get_json()
         if not data or 'filters' not in data:
@@ -95,27 +96,31 @@ def ai_filter_apply():
         
         # Ask LLM to generate SQL from the filters
         table_name = data['tableName']
-        
+        additionalFields = data.get('additionalFields', [])
         ai_service = GeminiService(column_mapping.get(table_name), filterable_column_mapping.get(table_name))
-        sql_where_clause = ai_service.generate_sql_from_filters(filters)
-        
-        # Execute the generated SQL
+        query_text = ""
+        if table_name in join_query_tables:
+            prompt = join_query_prompt.get(table_name).format(filters = filters)
+            query_text = ai_service.generate_join_sql_from_filters(prompt)
+        else:
+            sql_where_clause = ai_service.generate_sql_from_filters(filters)
+            query_text = f"SELECT * FROM {table_name} WHERE {sql_where_clause}"
+        print("::::::::::: QUERY :::::::::::::::")
+        print(query_text)
         from database.models import db
-        query_text = f"SELECT * FROM {table_name} WHERE {sql_where_clause}"
         result = db.session.execute(db.text(query_text))
         db_obj = db_obj_mapping.get(table_name)
-        # Convert to data objects
         list = []
         for row in result:
-            # Create data dict from row
-            employee_dict = dict(row._mapping)
-            # Try to load as Employee object
-            data = db_obj.query.get(employee_dict.get('id'))
+            data_dict = dict(row._mapping)
+            data = db_obj.query.get(data_dict.get(primary_key_mapping.get(table_name, 'id')))
             if data:
-                list.append(data)
-        
+                base_data = {c.name: getattr(data, c.name) for c in data.__table__.columns}
+                for field in additionalFields:
+                    base_data[field] = data_dict.get(field, "")
+                list.append(base_data)
         return jsonify({
-            'data': [data.to_dict() for data in list],
+            'data': list,
             'total': len(list),
             'message': f'Found {len(list)} {table_name} matching your criteria'
         })

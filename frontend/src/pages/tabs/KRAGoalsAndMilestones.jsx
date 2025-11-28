@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react'
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeeContext.jsx'
@@ -6,7 +7,11 @@ import { useKRAAssignments } from '../../hooks/useKRAAssignments.js'
 import { getApiBaseUrl, TOKEN } from '../../utils/constants.js'
 import { getCookie } from '../../utils/helpers.js'
 
-const KRAGoalsAndMilestones = () => {
+const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const isStandalone = location.pathname === '/goals-milestones'
   const { hasPermission, permissions, refreshPermissions } = usePermissions()
   const { user } = useAuth()
   const { getAllEmployees, loading: employeesLoading } = useEmployees()
@@ -101,14 +106,138 @@ const KRAGoalsAndMilestones = () => {
   const [draggedMilestone, setDraggedMilestone] = useState(null)
   
   const employeeDropdownRef = useRef(null)
+  const hasAutoSelectedRef = useRef(false) // Track if we've already auto-selected from URL
+  const isDraggingRef = useRef(false) // Track if a drag operation is in progress
+  const [hierarchyEmployeeIds, setHierarchyEmployeeIds] = useState(new Set()) // Employee IDs in current user's hierarchy
+  const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set()) // Employee IDs from projects where user is PM
+  const [hierarchyLoading, setHierarchyLoading] = useState(false)
+
+  // Get current user's employee ID from email
+  const getCurrentUserEmployeeId = useMemo(() => {
+    if (!user?.email) return null
+    const employee = employees.find(emp => emp.email === user.email)
+    return employee?.id || null
+  }, [user?.email, employees])
+
+  // Extract all employee IDs from hierarchy tree recursively
+  const extractEmployeeIdsFromTree = (node) => {
+    if (!node) return []
+    const ids = [node.id]
+    if (node.children && node.children.length > 0) {
+      node.children.forEach(child => {
+        ids.push(...extractEmployeeIdsFromTree(child))
+      })
+    }
+    return ids
+  }
+
+  // Fetch current user's hierarchy to get all employees under them
+  const fetchUserHierarchy = useCallback(async (employeeId) => {
+    if (!employeeId) return
+    
+    setHierarchyLoading(true)
+    try {
+      const token = getCookie(TOKEN)
+      const baseUrl = getApiBaseUrl()
+      
+      // Fetch hierarchy employees
+      const hierarchyResponse = await fetch(`${baseUrl}/api/employee-tree/employee/${employeeId}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      let hierarchyIds = new Set()
+      if (hierarchyResponse.ok) {
+        const data = await hierarchyResponse.json()
+        if (data.success && data.tree) {
+          // Extract all employee IDs from the tree (including the root employee)
+          const employeeIds = extractEmployeeIdsFromTree(data.tree)
+          hierarchyIds = new Set(employeeIds)
+          setHierarchyEmployeeIds(hierarchyIds)
+        }
+      } else {
+        console.warn('Failed to fetch user hierarchy, will show all employees if permission allows')
+      }
+      
+      // Fetch project team employees (employees from projects where user is PM)
+      const projectTeamResponse = await fetch(`${baseUrl}/api/employee-tree/project-team-employees/${employeeId}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      let projectTeamIds = new Set()
+      if (projectTeamResponse.ok) {
+        const projectData = await projectTeamResponse.json()
+        if (projectData.success && projectData.employee_ids) {
+          projectTeamIds = new Set(projectData.employee_ids)
+          setProjectTeamEmployeeIds(projectTeamIds)
+        }
+      } else {
+        console.warn('Failed to fetch project team employees')
+      }
+      
+    } catch (err) {
+      console.error('Error fetching user hierarchy or project team:', err)
+      // If fetch fails, set empty sets (will rely on permission check)
+      setHierarchyEmployeeIds(new Set())
+      setProjectTeamEmployeeIds(new Set())
+    } finally {
+      setHierarchyLoading(false)
+    }
+  }, [])
+
+  // Filter employees based on hierarchy permission
+  const filteredEmployees = useMemo(() => {
+    let filtered = employees
+    
+    // Filter by hierarchy permission first (before other filters)
+    // If user has 'view-all-kra-list' permission, show all employees
+    // Otherwise, show only employees in their hierarchy OR from projects where they are PM
+    if (!hasPermission('view-all-kra-list')) {
+      // Combine hierarchy and project team employee IDs
+      const allowedEmployeeIds = new Set([
+        ...hierarchyEmployeeIds,
+        ...projectTeamEmployeeIds
+      ])
+      
+      // Filter to show only employees in current user's hierarchy or project teams
+      if (allowedEmployeeIds.size > 0) {
+        filtered = filtered.filter(emp => {
+          return allowedEmployeeIds.has(emp.id)
+        })
+      } else {
+        // If neither hierarchy nor project teams are loaded yet and user doesn't have view-all permission,
+        // show empty list (will show loading state)
+        filtered = []
+      }
+    }
+    
+    // Filter to show only active employees
+    filtered = filtered.filter(emp => {
+      return (emp.employee_status || 'Active') === 'Active'
+    })
+    
+    return filtered
+  }, [employees, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds])
 
   // Filter employees for search dropdown
   const searchableEmployees = useMemo(() => {
+    const hasViewAllPermission = hasPermission('view-all-kra-list')
+    
     if (!employeeSearchTerm.trim()) {
-      return showAllEmployees ? employees : employees.slice(0, 20)
+      // Show all employees if user has permission, otherwise show first 20 or all if showAllEmployees is true
+      if (hasViewAllPermission) {
+        return filteredEmployees
+      }
+      return showAllEmployees ? filteredEmployees : filteredEmployees.slice(0, 20)
     }
     
-    return employees.filter(emp => {
+    // When searching, filter through all employees
+    const filtered = filteredEmployees.filter(emp => {
       const fullName = `${emp.first_name} ${emp.last_name}`.toLowerCase()
       const email = emp.email?.toLowerCase() || ''
       const department = emp.department?.toLowerCase() || ''
@@ -119,8 +248,51 @@ const KRAGoalsAndMilestones = () => {
              email.includes(searchLower) || 
              department.includes(searchLower) || 
              designation.includes(searchLower)
-    }).slice(0, 20)
-  }, [employees, employeeSearchTerm, showAllEmployees])
+    })
+    
+    // Show all results if user has permission, otherwise limit to 20
+    return hasViewAllPermission ? filtered : filtered.slice(0, 20)
+  }, [filteredEmployees, employeeSearchTerm, showAllEmployees, hasPermission])
+
+  // Auto-select employee if initialEmployeeId is provided (only once on mount)
+  useEffect(() => {
+    if (initialEmployeeId && employees.length > 0 && !hasAutoSelectedRef.current && !selectedEmployee) {
+      const employee = employees.find(emp => emp.id === parseInt(initialEmployeeId))
+      if (employee) {
+        setSelectedEmployee(employee)
+        setEmployeeSearchTerm(`${employee.first_name} ${employee.last_name}`)
+        setShowEmployeeDropdown(false)
+        hasAutoSelectedRef.current = true // Mark as auto-selected
+      }
+    }
+  }, [initialEmployeeId, employees, selectedEmployee])
+
+  // Sync employee selection with URL parameter changes (for browser back/forward navigation)
+  // This runs after initial auto-selection to handle URL changes
+  useEffect(() => {
+    if (isStandalone && employees.length > 0 && hasAutoSelectedRef.current) {
+      const urlEmployeeId = searchParams.get('employee_id')
+      const currentEmployeeId = selectedEmployee?.id?.toString()
+      
+      // Only update if URL parameter differs from current selection (avoid loops)
+      if (urlEmployeeId && urlEmployeeId !== currentEmployeeId) {
+        const employee = employees.find(emp => emp.id === parseInt(urlEmployeeId))
+        if (employee && employee.id !== selectedEmployee?.id) {
+          setSelectedEmployee(employee)
+          setEmployeeSearchTerm(`${employee.first_name} ${employee.last_name}`)
+          setShowEmployeeDropdown(false)
+        }
+      } else if (!urlEmployeeId && selectedEmployee) {
+        // URL parameter was removed, clear selection
+        setSelectedEmployee(null)
+        setEmployeeSearchTerm('')
+        setEmployeeAssignments([])
+        setGoals([])
+        setMilestones([])
+        setArchivedItems([])
+      }
+    }
+  }, [searchParams, isStandalone, employees, selectedEmployee])
 
   // Load employee assignments when employee is selected
   useEffect(() => {
@@ -128,6 +300,21 @@ const KRAGoalsAndMilestones = () => {
       loadEmployeeData(selectedEmployee.id)
     }
   }, [selectedEmployee])
+
+  // Fetch user hierarchy and project team when component mounts or when employee ID changes
+  useEffect(() => {
+    const employeeId = getCurrentUserEmployeeId
+    const canViewAll = hasPermission('view-all-kra-list')
+    
+    // Fetch hierarchy and project team if employee ID is available and user doesn't have view-all permission
+    if (employeeId && !canViewAll) {
+      fetchUserHierarchy(employeeId)
+    } else {
+      // If user has view-all permission, clear filters (show all)
+      setHierarchyEmployeeIds(new Set())
+      setProjectTeamEmployeeIds(new Set())
+    }
+  }, [getCurrentUserEmployeeId, fetchUserHierarchy, hasPermission, user?.email])
 
   // Handle click outside to close employee dropdown
   useEffect(() => {
@@ -256,6 +443,13 @@ const KRAGoalsAndMilestones = () => {
     setSelectedEmployee(employee)
     setEmployeeSearchTerm(`${employee.first_name} ${employee.last_name}`)
     setShowEmployeeDropdown(false)
+    
+    // Update URL parameter in standalone mode
+    if (isStandalone) {
+      const newSearchParams = new URLSearchParams(searchParams)
+      newSearchParams.set('employee_id', employee.id.toString())
+      setSearchParams(newSearchParams, { replace: true })
+    }
   }
 
   const handleEmployeeSearchChange = (value) => {
@@ -268,6 +462,13 @@ const KRAGoalsAndMilestones = () => {
       setGoals([])
       setMilestones([])
       setArchivedItems([])
+      
+      // Remove employee_id from URL in standalone mode
+      if (isStandalone) {
+        const newSearchParams = new URLSearchParams(searchParams)
+        newSearchParams.delete('employee_id')
+        setSearchParams(newSearchParams, { replace: true })
+      }
     }
   }
 
@@ -280,6 +481,13 @@ const KRAGoalsAndMilestones = () => {
     setGoals([])
     setMilestones([])
     setArchivedItems([])
+    
+    // Remove employee_id from URL in standalone mode
+    if (isStandalone) {
+      const newSearchParams = new URLSearchParams(searchParams)
+      newSearchParams.delete('employee_id')
+      setSearchParams(newSearchParams, { replace: true })
+    }
   }
 
   const handleAddGoal = () => {
@@ -306,6 +514,10 @@ const KRAGoalsAndMilestones = () => {
     if (savingGoal) return // Prevent multiple clicks
     
     // Validate required fields
+    if (!goalForm.kra_id) {
+      setError('Please select a KRA')
+      return
+    }
     if (!goalForm.description.trim()) {
       setError('Please enter a goal description')
       return
@@ -316,6 +528,10 @@ const KRAGoalsAndMilestones = () => {
     }
     if (!goalForm.target_date) {
       setError('Please select a target date')
+      return
+    }
+    if (!goalForm.weightage || goalForm.weightage === 0) {
+      setError('Please select a weightage')
       return
     }
     
@@ -820,105 +1036,6 @@ const KRAGoalsAndMilestones = () => {
     }
   }
 
-  const handleExportData = () => {
-    if (!hasPermission('kra-export')) {
-      alert('You do not have permission to export data.')
-      return
-    }
-
-    const exportData = []
-    
-    // Helper function to format dates properly for CSV
-    const formatDateForCSV = (dateString) => {
-      if (!dateString) return ''
-      // Convert to MM/DD/YYYY format for better Excel compatibility
-      const date = new Date(dateString)
-      if (isNaN(date.getTime())) return dateString // Return original if invalid date
-      return `${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')}/${date.getFullYear()}`
-    }
-
-    // Helper function to format datetime for CSV
-    const formatDateTimeForCSV = (dateTimeString) => {
-      if (!dateTimeString) return ''
-      const date = new Date(dateTimeString)
-      if (isNaN(date.getTime())) return dateTimeString
-      return date.toLocaleString('en-US', {
-        month: '2-digit',
-        day: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true
-      })
-    }
-    
-    // Add goals data
-    goals.forEach(goal => {
-      const kra = employeeAssignments.find(a => a.kra_id === goal.kra_id)?.kra
-      exportData.push({
-        'Type': 'Goal',
-        'Employee': selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '',
-        'KRA': kra?.kra_title || '',
-        'Description': goal.description,
-        'Priority': goal.priority,
-        'Start Date': formatDateForCSV(goal.start_date),
-        'Target Date': formatDateForCSV(goal.target_date),
-        'Actual End Date': formatDateForCSV(goal.actual_end_date),
-        'Status': goal.status,
-        'Rating': goal.rating || '',
-        'Rating Given By': goal.rating_given_by || '',
-        'Created At': formatDateTimeForCSV(goal.created_at)
-      })
-    })
-
-    // Add milestones data
-    milestones.forEach(milestone => {
-      const goal = goals.find(g => g.id === milestone.goal_id)
-      const kra = goal ? employeeAssignments.find(a => a.kra_id === goal.kra_id)?.kra : null
-      exportData.push({
-        'Type': 'Milestone',
-        'Employee': selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '',
-        'Goal': goal?.description || '',
-        'KRA': kra?.kra_title || '',
-        'Description': milestone.description,
-        'Priority': milestone.priority,
-        'Start Date': formatDateForCSV(milestone.start_date),
-        'Target Date': formatDateForCSV(milestone.target_date),
-        'Actual End Date': formatDateForCSV(milestone.actual_end_date),
-        'Status': milestone.status,
-        'Created At': formatDateTimeForCSV(milestone.created_at)
-      })
-    })
-
-    if (exportData.length === 0) {
-      alert('No data to export.')
-      return
-    }
-
-    // Convert to CSV
-    const headers = Object.keys(exportData[0])
-    const csvContent = [
-      headers.join(','),
-      ...exportData.map(row => 
-        headers.map(header => {
-          const value = row[header] || ''
-          return `"${value.toString().replace(/"/g, '""')}"`
-        }).join(',')
-      )
-    ].join('\n')
-
-    // Download CSV file
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-    const link = document.createElement('a')
-    const url = URL.createObjectURL(blob)
-    link.setAttribute('href', url)
-    link.setAttribute('download', `kra-goals-milestones-${new Date().toISOString().split('T')[0]}.csv`)
-    link.style.visibility = 'hidden'
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-  }
-
   const getPriorityColor = (priority) => {
     switch (priority) {
       case 'critical': return 'bg-red-100 text-red-800 border-red-200'
@@ -932,7 +1049,7 @@ const KRAGoalsAndMilestones = () => {
   const getStatusColor = (status) => {
     switch (status) {
       case 'completed': return 'bg-green-100 text-green-800 border-green-200'
-      case 'in_progress': return 'bg-blue-100 text-blue-800 border-blue-200'
+      case 'in_progress': return 'bg-green-100 text-green-800 border-green-200'
       case 'pending': return 'bg-yellow-100 text-yellow-800 border-yellow-200'
       case 'cancelled': return 'bg-red-100 text-red-800 border-red-200'
       case 'backlog': return 'bg-gray-100 text-gray-800 border-gray-200'
@@ -991,8 +1108,53 @@ const KRAGoalsAndMilestones = () => {
   }
 
   const handleDragStart = (e, milestone) => {
+    // Check if the drag is starting from an interactive element (button, input, etc.)
+    const target = e.target
+    
+    // If the event was already stopped (by a button's onDragStart), don't proceed
+    if (e.defaultPrevented) {
+      return
+    }
+    
+    // Check if clicking directly on or inside an interactive element
+    const isInteractiveElement = target.tagName === 'BUTTON' || 
+                                 target.tagName === 'INPUT' || 
+                                 target.tagName === 'SELECT' || 
+                                 target.tagName === 'A' ||
+                                 target.closest('button') || 
+                                 target.closest('input') || 
+                                 target.closest('select') || 
+                                 target.closest('a') ||
+                                 target.closest('[role="button"]')
+    
+    // If clicking on an interactive element, don't start drag
+    if (isInteractiveElement) {
+      e.preventDefault()
+      return
+    }
+    
+    isDraggingRef.current = true
     setDraggedMilestone(milestone)
     e.dataTransfer.effectAllowed = 'move'
+    
+    // Set opacity on the card element
+    const card = e.currentTarget
+    if (card) {
+      card.style.opacity = '0.5'
+    }
+  }
+  
+  const handleDragEnd = (e) => {
+    // Restore opacity on the card element
+    const card = e.currentTarget
+    if (card) {
+      card.style.opacity = '1'
+    }
+    // Reset drag flag after a short delay to allow click handler to check it
+    setTimeout(() => {
+      isDraggingRef.current = false
+    }, 100)
+    setDraggedMilestone(null)
   }
 
   const handleDragOver = (e) => {
@@ -1324,7 +1486,7 @@ const KRAGoalsAndMilestones = () => {
 
   const getStatusColumns = () => [
     { key: 'milestones', label: 'MILESTONES', color: 'bg-slate-100' },
-    { key: 'this_weeks_plan', label: "THIS WEEK'S PLAN", color: 'bg-blue-100' },
+    { key: 'this_weeks_plan', label: "THIS WEEK'S PLAN", color: 'bg-green-100' },
     { key: 'wip', label: 'WIP', color: 'bg-yellow-100' },
     { key: 'blocked', label: 'BLOCKED', color: 'bg-red-100' },
     { key: 'done', label: 'DONE', color: 'bg-green-100' }
@@ -1340,7 +1502,7 @@ const KRAGoalsAndMilestones = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-2">
       {/* Error Display */}
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
@@ -1365,7 +1527,7 @@ const KRAGoalsAndMilestones = () => {
                       console.error('Failed to refresh permissions:', err)
                     }
                   }}
-                  className="px-3 py-1 text-sm bg-blue-500 text-white rounded hover:bg-blue-600"
+                  className="px-3 py-1 text-sm bg-green-800 text-white rounded hover:bg-green-900"
                 >
                   Refresh Permissions
                 </button>
@@ -1385,75 +1547,102 @@ const KRAGoalsAndMilestones = () => {
       )}
 
       {/* Top Action Bar */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-2">
         <div className="flex items-center justify-between">
-          {/* Employee Selection */}
-          <div className="w-64 relative" ref={employeeDropdownRef}>
-            <div className="relative">
-              <input
-                type="text"
-                value={employeeSearchTerm}
-                onChange={(e) => handleEmployeeSearchChange(e.target.value)}
-                onFocus={() => setShowEmployeeDropdown(true)}
-                placeholder="Search employees..."
-                className="block w-full px-3 py-2 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-              />
-              {employeeSearchTerm && (
+          <div className="flex items-center gap-2">
+            {/* Employee Selection */}
+            <div className="w-64 relative" ref={employeeDropdownRef}>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={employeeSearchTerm}
+                  onChange={(e) => handleEmployeeSearchChange(e.target.value)}
+                  onFocus={() => setShowEmployeeDropdown(true)}
+                  placeholder="Search employees..."
+                  className="block w-full px-3 py-2 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-800 focus:border-green-800"
+                />
+                {employeeSearchTerm && (
+                  <button
+                    onClick={clearEmployeeSelection}
+                    className="absolute inset-y-0 right-6 flex items-center text-slate-400 hover:text-slate-600"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                  </button>
+                )}
                 <button
-                  onClick={clearEmployeeSelection}
-                  className="absolute inset-y-0 right-6 flex items-center text-slate-400 hover:text-slate-600"
+                  type="button"
+                  onClick={() => setShowEmployeeDropdown(!showEmployeeDropdown)}
+                  className="absolute inset-y-0 right-0 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none"
+                  style={{ paddingRight: '4px' }}
                 >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  <svg className={`w-4 h-4 transition-transform duration-200 ${showEmployeeDropdown ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
                   </svg>
                 </button>
+              </div>
+              
+              {/* Dropdown */}
+              {showEmployeeDropdown && (
+                <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-md shadow-lg max-h-60 overflow-auto">
+                  {hierarchyLoading ? (
+                    <div className="px-3 py-4 text-sm text-slate-500 flex items-center gap-2">
+                      <div className="w-4 h-4 border-2 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
+                      Loading employees...
+                    </div>
+                  ) : searchableEmployees.length === 0 ? (
+                    <div className="px-3 py-2 text-sm text-slate-500">
+                      {!hasPermission('view-all-kra-list') && hierarchyEmployeeIds.size === 0 && projectTeamEmployeeIds.size === 0 && getCurrentUserEmployeeId
+                        ? 'No employees found in your hierarchy or project teams. You can only view goals & milestones for employees who report to you or are in your project teams.'
+                        : 'No employees found'}
+                    </div>
+                  ) : (
+                    <>
+                      {searchableEmployees.map(emp => (
+                        <button
+                          key={emp.id}
+                          onClick={() => handleEmployeeSelect(emp)}
+                          className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
+                        >
+                          <div className="font-medium text-slate-900">
+                            {emp.first_name} {emp.last_name}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {emp.department} • {emp.designation || emp.zoho_role}
+                          </div>
+                        </button>
+                      ))}
+                      
+                      {/* Show more button when not searching and there are more employees (only if user doesn't have view-all permission) */}
+                      {!employeeSearchTerm.trim() && !showAllEmployees && filteredEmployees.length > 20 && !hasPermission('view-all-kra-list') && (
+                        <button
+                          onClick={() => setShowAllEmployees(true)}
+                          className="w-full text-left px-3 py-2 text-sm text-green-700 hover:bg-green-50 focus:bg-green-50 focus:outline-none border-t border-slate-200"
+                        >
+                          Show all {filteredEmployees.length} employees...
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
               )}
+            </div>
+
+            {/* Open in New Tab Button - Only show when NOT in standalone mode */}
+            {!isStandalone && (
               <button
-                type="button"
-                onClick={() => setShowEmployeeDropdown(!showEmployeeDropdown)}
-                className="absolute inset-y-0 right-0 flex items-center px-2 text-slate-400 hover:text-slate-600 focus:outline-none"
+                onClick={() => {
+                  const url = `${window.location.origin}/goals-milestones${selectedEmployee ? `?employee_id=${selectedEmployee.id}` : ''}`
+                  window.open(url, '_blank', 'noopener,noreferrer')
+                }}
+                className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-all duration-200"
+                title="Open Goals & Milestones in new tab"
               >
-                <svg className={`w-4 h-4 transition-transform duration-200 ${showEmployeeDropdown ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
                 </svg>
               </button>
-            </div>
-            
-            {/* Dropdown */}
-            {showEmployeeDropdown && (
-              <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-md shadow-lg max-h-60 overflow-auto">
-                {searchableEmployees.length === 0 ? (
-                  <div className="px-3 py-2 text-sm text-slate-500">
-                    No employees found
-                  </div>
-                ) : (
-                  <>
-                    {searchableEmployees.map(emp => (
-                      <button
-                        key={emp.id}
-                        onClick={() => handleEmployeeSelect(emp)}
-                        className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
-                      >
-                        <div className="font-medium text-slate-900">
-                          {emp.first_name} {emp.last_name}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {emp.department} • {emp.designation || emp.zoho_role}
-                        </div>
-                      </button>
-                    ))}
-                    
-                    {!employeeSearchTerm.trim() && !showAllEmployees && employees.length > 20 && (
-                      <button
-                        onClick={() => setShowAllEmployees(true)}
-                        className="w-full text-left px-3 py-2 text-sm text-blue-600 hover:bg-blue-50 focus:bg-blue-50 focus:outline-none border-t border-slate-200"
-                      >
-                        Show all {employees.length} employees...
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
             )}
           </div>
 
@@ -1462,7 +1651,7 @@ const KRAGoalsAndMilestones = () => {
             {hasPermission('kra-goals-add') && (
               <button
                 onClick={handleAddGoal}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-transparent bg-blue-600 text-white hover:bg-blue-700 transition-all duration-200"
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-transparent bg-green-800 text-white hover:bg-green-900 transition-all duration-200"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
@@ -1506,18 +1695,6 @@ const KRAGoalsAndMilestones = () => {
                 Add Milestone
               </button>
             )}
-            
-            {hasPermission('kra-export') && (
-              <button
-                onClick={handleExportData}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-all duration-200"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                </svg>
-                Export Data
-              </button>
-            )}
           </div>
         </div>
       </div>
@@ -1525,7 +1702,7 @@ const KRAGoalsAndMilestones = () => {
       {/* KRA Grid - Only show when Live List is selected */}
       {currentView === 'live' && (
         <div className="bg-white rounded-xl shadow-sm border border-slate-200">
-        <div className="px-6 py-4 border-b border-slate-200">
+        <div className="px-6 py-2 border-b border-slate-200">
           <h3 className="text-base font-semibold text-slate-900">
             Goals & Milestones for {selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '--'}
           </h3>
@@ -1533,7 +1710,7 @@ const KRAGoalsAndMilestones = () => {
         <div className="p-6">
           {loading ? (
             <div className="flex justify-center items-center py-12">
-              <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
+              <div className="w-8 h-8 border-4 border-green-200 border-t-green-800 rounded-full animate-spin"></div>
               <span className="ml-3 text-slate-600">Loading goals and milestones...</span>
             </div>
           ) : (goals.length === 0 && milestones.length === 0) ? (
@@ -1551,7 +1728,7 @@ const KRAGoalsAndMilestones = () => {
                 return (
                   <div key={goal.id} className="border border-slate-200 rounded-lg overflow-hidden">
                     {/* Goal Header */}
-                    <div className="p-4 hover:bg-slate-50 transition-colors cursor-pointer" onClick={() => handleCardClick({...goal, type: 'goal'})}>
+                    <div className="p-2 hover:bg-slate-50 transition-colors cursor-pointer" onClick={() => handleCardClick({...goal, type: 'goal'})}>
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2 flex-1">
                           <button
@@ -1572,10 +1749,16 @@ const KRAGoalsAndMilestones = () => {
                             </svg>
                           </button>
                           <div className="flex items-center gap-2">
-                            <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
                             </svg>
                             <h4 className="font-medium text-slate-900">Goal</h4>
+                          </div>
+                          <div className="flex items-center gap-2 ml-2">
+                            <p className="text-sm text-slate-700">{goal.description}</p>
+                            <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
+                              KRA: {kra?.kra_title || 'N/A'}
+                            </span>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1609,7 +1792,7 @@ const KRAGoalsAndMilestones = () => {
                                 onChange={(e) => handleGoalStatusChange(goal.id, e.target.value)}
                                 onClick={(e) => e.stopPropagation()}
                                 disabled={updatingGoalStatus === goal.id}
-                                className={`px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(goal.status)} focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}
+                                className={`px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(goal.status)} focus:outline-none focus:ring-2 focus:ring-green-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}
                               >
                                 {goalStatusOptions.map(option => (
                                   <option key={option.value} value={option.value}>
@@ -1619,7 +1802,7 @@ const KRAGoalsAndMilestones = () => {
                               </select>
                               {updatingGoalStatus === goal.id && (
                                 <div className="absolute inset-0 flex items-center justify-center">
-                                  <svg className="animate-spin h-3 w-3 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                  <svg className="animate-spin h-3 w-3 text-green-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                                     <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                   </svg>
@@ -1672,15 +1855,7 @@ const KRAGoalsAndMilestones = () => {
                           )}
                         </div>
                       </div>
-                      <div className="ml-6 mb-2">
-                        <div className="flex items-center gap-2 mb-1">
-                        <p className="text-sm text-slate-700">{goal.description}</p>
-                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
-                            KRA: {kra?.kra_title || 'N/A'}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-4 text-xs text-slate-600 ml-6">
+                      <div className="flex items-center gap-4 text-xs text-slate-600 ml-8 mt-1">
                         <span>Weightage: {goal.weightage}%</span>
                         <span>•</span>
                         <span>Start: {goal.start_date}</span>
@@ -1720,14 +1895,24 @@ const KRAGoalsAndMilestones = () => {
                                         {getMilestonesByStatus(goal.id, column.key).map(milestone => (
                                           <div
                                             key={milestone.id}
-                                            className="bg-white border border-slate-200 rounded-lg p-2 mb-2 hover:shadow-sm transition-shadow"
+                                            draggable
+                                            onMouseDown={() => {
+                                              // Reset drag flag on mouse down
+                                              isDraggingRef.current = false
+                                            }}
+                                            onDragStart={(e) => handleDragStart(e, milestone)}
+                                            onDragEnd={handleDragEnd}
+                                            className="bg-white border border-slate-200 rounded-lg p-2 mb-2 hover:shadow-sm transition-all cursor-move"
                                           >
                                             <div className="flex items-center justify-between">
                                               <div 
                                                 className="flex-1 cursor-pointer"
                                                 onClick={(e) => {
-                                                  e.stopPropagation()
-                                                  handleCardClick({...milestone, type: 'milestone'})
+                                                  // Only open modal if it wasn't a drag operation
+                                                  if (!isDraggingRef.current) {
+                                                    e.stopPropagation()
+                                                    handleCardClick({...milestone, type: 'milestone'})
+                                                  }
                                                 }}
                                               >
                                                 <p className="text-sm font-medium text-slate-900">{milestone.description}</p>
@@ -1747,6 +1932,8 @@ const KRAGoalsAndMilestones = () => {
                                                       e.stopPropagation()
                                                       handleRestoreItem({...milestone, type: 'milestone'})
                                                     }}
+                                                    onMouseDown={(e) => e.stopPropagation()}
+                                                    onDragStart={(e) => e.stopPropagation()}
                                                     className="p-1 rounded transition-colors flex items-center text-green-500 hover:text-green-700 hover:bg-green-50"
                                                     title="Restore to live status"
                                                   >
@@ -1760,6 +1947,8 @@ const KRAGoalsAndMilestones = () => {
                                                       e.stopPropagation()
                                                       handleDeleteMilestone(milestone.id)
                                                     }}
+                                                    onMouseDown={(e) => e.stopPropagation()}
+                                                    onDragStart={(e) => e.stopPropagation()}
                                                     disabled={deletingMilestone === milestone.id}
                                                     className={`p-1 rounded transition-colors flex items-center ${
                                                       deletingMilestone === milestone.id
@@ -1780,23 +1969,6 @@ const KRAGoalsAndMilestones = () => {
                                                     )}
                                                   </button>
                                                 )}
-                                                <div
-                                                  draggable
-                                                  onDragStart={(e) => handleDragStart(e, milestone)}
-                                                  className="cursor-move p-1 hover:bg-slate-100 rounded"
-                                                  title="Drag to move milestone"
-                                                >
-                                                  <svg className="w-4 h-4 text-slate-400" fill="currentColor" viewBox="0 0 24 24">
-                                                    <circle cx="9" cy="5" r="1"/>
-                                                    <circle cx="15" cy="5" r="1"/>
-                                                    <circle cx="9" cy="9" r="1"/>
-                                                    <circle cx="15" cy="9" r="1"/>
-                                                    <circle cx="9" cy="13" r="1"/>
-                                                    <circle cx="15" cy="13" r="1"/>
-                                                    <circle cx="9" cy="17" r="1"/>
-                                                    <circle cx="15" cy="17" r="1"/>
-                                                  </svg>
-                                                </div>
                                               </div>
                                             </div>
                                           </div>
@@ -1829,7 +2001,7 @@ const KRAGoalsAndMilestones = () => {
       {/* Archived Items Section - Only show when Archived List is selected */}
       {currentView === 'archived' && (getFilteredGoals().length > 0 || getFilteredMilestones().length > 0) && (
         <div className="bg-white rounded-xl shadow-sm border border-slate-200">
-          <div className="px-6 py-4 border-b border-slate-200">
+          <div className="px-6 py-2 border-b border-slate-200">
             <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
               <svg className="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 8l4 4-4 4m5-4h6"/>
@@ -1849,7 +2021,7 @@ const KRAGoalsAndMilestones = () => {
                         <div className="flex items-center gap-2 mb-1">
                           <span className="text-xs font-medium text-slate-600 uppercase">GOAL</span>
                           <span className="text-xs text-slate-500">Archived</span>
-                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
                             KRA: {kra?.kra_title || 'N/A'}
                           </span>
                         </div>
@@ -1896,7 +2068,7 @@ const KRAGoalsAndMilestones = () => {
                         <div className="flex items-center gap-2 mb-1">
                           <span className="text-xs font-medium text-slate-600 uppercase">MILESTONE</span>
                           <span className="text-xs text-slate-500">Archived</span>
-                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
                             KRA: {kra?.kra_title || 'N/A'}
                           </span>
                         </div>
@@ -1940,7 +2112,7 @@ const KRAGoalsAndMilestones = () => {
       {showGoalModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" style={{marginTop: '0px'}}>
           <div className="bg-white rounded-xl shadow-xl max-w-md w-full mx-4">
-            <div className="px-6 py-4 border-b border-slate-200">
+            <div className="px-6 py-2 border-b border-slate-200">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-slate-900">Add New Goal</h3>
                 <button
@@ -1968,14 +2140,14 @@ const KRAGoalsAndMilestones = () => {
             )}
             <div className="px-6 py-4 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Select KRA</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Select KRA <span className="text-red-500">*</span></label>
                 <select
                   value={goalForm.kra_id}
                   onChange={(e) => setGoalForm({...goalForm, kra_id: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                   required
                 >
-                  <option value="">-- Select KRA --</option>
+                  <option value="">Select KRA</option>
                   {employeeAssignments.map(assignment => (
                     <option key={assignment.kra_id} value={assignment.kra_id}>
                       {assignment.kra?.kra_title}
@@ -1991,7 +2163,7 @@ const KRAGoalsAndMilestones = () => {
                   onChange={(e) => setGoalForm({...goalForm, description: e.target.value})}
                   rows="3"
                   placeholder="Enter goal description..."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                   required
                 />
               </div>
@@ -2002,7 +2174,7 @@ const KRAGoalsAndMilestones = () => {
                   <select
                     value={goalForm.priority}
                     onChange={(e) => setGoalForm({...goalForm, priority: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     required
                   >
                     <option value="critical">Critical</option>
@@ -2012,17 +2184,18 @@ const KRAGoalsAndMilestones = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Weightage (%)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Weightage (%) <span className="text-red-500">*</span></label>
+                  <select
                     value={goalForm.weightage}
                     onChange={(e) => setGoalForm({...goalForm, weightage: parseInt(e.target.value) || 0})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                    placeholder="0-100"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     required
-                  />
+                  >
+                    <option value="0">Select Weightage</option>
+                    {[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(value => (
+                      <option key={value} value={value}>{value}%</option>
+                    ))}
+                  </select>
                 </div>
               </div>
               
@@ -2033,7 +2206,7 @@ const KRAGoalsAndMilestones = () => {
                     type="date"
                     value={goalForm.start_date}
                     onChange={(e) => setGoalForm({...goalForm, start_date: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     required
                   />
                 </div>
@@ -2043,7 +2216,7 @@ const KRAGoalsAndMilestones = () => {
                     type="date"
                     value={goalForm.target_date}
                     onChange={(e) => setGoalForm({...goalForm, target_date: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     required
                   />
                 </div>
@@ -2064,8 +2237,8 @@ const KRAGoalsAndMilestones = () => {
                 disabled={savingGoal}
                 className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors flex items-center gap-2 ${
                   savingGoal 
-                    ? 'bg-blue-400 cursor-not-allowed' 
-                    : 'bg-blue-600 hover:bg-blue-700'
+                    ? 'bg-green-400 cursor-not-allowed' 
+                    : 'bg-green-700 hover:bg-green-800'
                 }`}
               >
                 {savingGoal && (
@@ -2085,7 +2258,7 @@ const KRAGoalsAndMilestones = () => {
       {showMilestoneModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" style={{marginTop: '0px'}}>
           <div className="bg-white rounded-xl shadow-xl max-w-md w-full mx-4">
-            <div className="px-6 py-4 border-b border-slate-200">
+            <div className="px-6 py-2 border-b border-slate-200">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-slate-900">Add New Milestone/Task</h3>
                 <button
@@ -2117,10 +2290,10 @@ const KRAGoalsAndMilestones = () => {
                 <select
                   value={milestoneForm.goal_id}
                   onChange={(e) => setMilestoneForm({...milestoneForm, goal_id: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                   required
                 >
-                  <option value="">-- Select Goal --</option>
+                  <option value="">Select Goal</option>
                   {goals.filter(goal => goal.live_or_archived === 'live').map(goal => (
                     <option key={goal.id} value={goal.id}>
                       {goal.description}
@@ -2136,7 +2309,7 @@ const KRAGoalsAndMilestones = () => {
                   onChange={(e) => setMilestoneForm({...milestoneForm, description: e.target.value})}
                   rows="3"
                   placeholder="Enter milestone description..."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                   required
                 />
               </div>
@@ -2146,7 +2319,7 @@ const KRAGoalsAndMilestones = () => {
                 <select
                   value={milestoneForm.priority}
                   onChange={(e) => setMilestoneForm({...milestoneForm, priority: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                   required
                 >
                   <option value="critical">Critical</option>
@@ -2163,7 +2336,7 @@ const KRAGoalsAndMilestones = () => {
                     type="date"
                     value={milestoneForm.start_date}
                     onChange={(e) => setMilestoneForm({...milestoneForm, start_date: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     required
                   />
                 </div>
@@ -2173,7 +2346,7 @@ const KRAGoalsAndMilestones = () => {
                     type="date"
                     value={milestoneForm.target_date}
                     onChange={(e) => setMilestoneForm({...milestoneForm, target_date: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     required
                   />
                 </div>
@@ -2194,8 +2367,8 @@ const KRAGoalsAndMilestones = () => {
                 disabled={savingMilestone}
                 className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors flex items-center gap-2 ${
                   savingMilestone 
-                    ? 'bg-blue-400 cursor-not-allowed' 
-                    : 'bg-blue-600 hover:bg-blue-700'
+                    ? 'bg-green-400 cursor-not-allowed' 
+                    : 'bg-green-700 hover:bg-green-800'
                 }`}
               >
                 {savingMilestone && (
@@ -2217,7 +2390,7 @@ const KRAGoalsAndMilestones = () => {
           {console.log('Rendering modal for card:', selectedCard)}
           <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
             {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-200 bg-green-600">
+            <div className="px-6 py-2 border-b border-slate-200 bg-green-700">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-white">
                   {selectedCard?.type === 'goal' ? 'GOAL DETAILS' : 'MILESTONE DETAILS'}
@@ -2294,7 +2467,7 @@ const KRAGoalsAndMilestones = () => {
                   value={cardDetail.description}
                   onChange={(e) => setCardDetail({...cardDetail, description: e.target.value})}
                   rows="3"
-                  className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 resize-none"
+                      className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 resize-none"
                 />
               </div>
               
@@ -2315,7 +2488,7 @@ const KRAGoalsAndMilestones = () => {
                           handleMilestoneStatusChange(selectedCard.id, newStatus)
                         }
                       }}
-                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     >
                       {selectedCard?.type === 'goal' ? (
                         goalStatusOptions.map(option => (
@@ -2339,7 +2512,7 @@ const KRAGoalsAndMilestones = () => {
                     <select
                       value={cardDetail.priority}
                       onChange={(e) => setCardDetail({...cardDetail, priority: e.target.value})}
-                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     >
                       <option value="critical">Critical</option>
                       <option value="high">High</option>
@@ -2361,7 +2534,7 @@ const KRAGoalsAndMilestones = () => {
                         type="date"
                         value={cardDetail.start_date}
                         onChange={(e) => setCardDetail({...cardDetail, start_date: e.target.value})}
-                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                       />
                     </div>
                     <div>
@@ -2370,7 +2543,7 @@ const KRAGoalsAndMilestones = () => {
                         type="date"
                         value={cardDetail.target_date}
                         onChange={(e) => setCardDetail({...cardDetail, target_date: e.target.value})}
-                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                       />
                     </div>
                     <div>
@@ -2379,7 +2552,7 @@ const KRAGoalsAndMilestones = () => {
                         type="date"
                         value={cardDetail.actual_end_date}
                         onChange={(e) => setCardDetail({...cardDetail, actual_end_date: e.target.value})}
-                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                       />
                     </div>
                   </div>
@@ -2467,13 +2640,13 @@ const KRAGoalsAndMilestones = () => {
                       value={newComment}
                       onChange={(e) => setNewComment(e.target.value)}
                       placeholder="Add a comment..."
-                      className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                      className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
                       onKeyPress={(e) => e.key === 'Enter' && handleAddComment()}
                     />
                     <button
                       onClick={handleAddComment}
                       disabled={!newComment.trim() || isAddingComment}
-                      className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="px-4 py-2 text-sm font-medium text-white bg-green-700 rounded-md hover:bg-green-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isAddingComment ? 'Adding...' : 'ADD'}
                     </button>

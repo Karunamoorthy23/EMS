@@ -631,6 +631,7 @@ class KRA(db.Model):
     department_id = db.Column(db.Integer, db.ForeignKey('departments.department_id'), nullable=False)
     role = db.Column(db.String(255), nullable=False)
     impact = db.Column(db.String(20), nullable=False)
+    year = db.Column(db.Integer, nullable=True)  # Year field for KRA batch
     details = db.Column(db.JSON, nullable=True)  # JSONB for description and expectations
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -653,6 +654,7 @@ class KRA(db.Model):
             'department': self.department.department_name if self.department else None,
             'role': self.role,
             'impact': self.impact,
+            'year': self.year,
             'description': self.details.get('description') if self.details else None,
             'expectations': self.details.get('expectations') if self.details else [],
             'details': self.details,
@@ -670,6 +672,7 @@ class KRAAssignment(db.Model):
     employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
     kra_id = db.Column(db.Integer, db.ForeignKey('kras.id'), nullable=False)
     assigned_by = db.Column(db.String(255), nullable=True)
+    display_order = db.Column(db.Integer, nullable=True)  # Order for display purposes
     
     # System fields
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -692,8 +695,65 @@ class KRAAssignment(db.Model):
             'employee': self.employee.to_dict() if self.employee else None,
             'kra': self.kra.to_dict() if self.kra else None,
             'assigned_by': self.assigned_by,
+            'display_order': self.display_order,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
+class OverallKRAAllocation(db.Model):
+    __tablename__ = 'overallkraallocations'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    year = db.Column(db.Integer, nullable=False)
+    
+    # JSON structure:
+    # {
+    #   "kra_allocations": [
+    #     {
+    #       "kra_id": 1,
+    #       "kra_name": "Team Leadership",
+    #       "kra_rating": 4.5,
+    #       "goals": [
+    #         {
+    #           "goal_id": 1,
+    #           "goal_description": "Conduct Weekly Meetings",
+    #           "goal_rating": 4.0,
+    #           "rated_by": "Manager Name",
+    #           "rated_by_id": 123
+    #         }
+    #       ]
+    #     }
+    #   ]
+    # }
+    allocation_data = db.Column(db.JSON, nullable=False)
+    
+    # System fields
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_by = db.Column(db.String(255), nullable=True)
+    updated_by = db.Column(db.String(255), nullable=True)
+    
+    # Relationships
+    employee = db.relationship('Employee', foreign_keys=[employee_id], backref='overall_kra_allocations')
+    
+    # Constraints
+    __table_args__ = (
+        db.UniqueConstraint('employee_id', 'year', name='unique_employee_year_allocation'),
+    )
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'employee_id': self.employee_id,
+            'employee': self.employee.to_dict() if self.employee else None,
+            'year': self.year,
+            'allocation_data': self.allocation_data,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'created_by': self.created_by,
+            'updated_by': self.updated_by
         }
 
 
@@ -919,6 +979,38 @@ class AuditLog(db.Model):
             'timestamp': self.timestamp.isoformat() if self.timestamp else None,
             'ip_address': self.ip_address,
             'user_agent': self.user_agent
+        }
+
+
+class EmployeeHierarchy(db.Model):
+    """Employee hierarchy table - allows same employee under multiple managers"""
+    __tablename__ = 'employee_hierarchy'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False, index=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False, index=True)
+    
+    # System fields
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    manager = db.relationship('Employee', foreign_keys=[manager_id], backref='managed_employees')
+    employee = db.relationship('Employee', foreign_keys=[employee_id], backref='hierarchy_managers')
+    
+    # Index for faster lookups
+    __table_args__ = (
+        db.Index('idx_manager_employee', 'manager_id', 'employee_id'),
+    )
+    
+    def to_dict(self):
+        """Convert hierarchy entry to dictionary"""
+        return {
+            'id': self.id,
+            'manager_id': self.manager_id,
+            'employee_id': self.employee_id,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }
 
 

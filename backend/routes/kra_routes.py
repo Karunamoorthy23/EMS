@@ -2,12 +2,14 @@
 KRA (Key Result Areas) management routes
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 import pandas as pd
+from sqlalchemy import func
 from middlewares.permission_middleware import require_permission
-from database.models import db, KRA, Department
+from database.models import db, KRA, Department, Employee, KRAAssignment, Goal
 from datetime import datetime
+from utils.audit_utils import log_audit_action
 
 logger = logging.getLogger(__name__)
 kra_bp = Blueprint('kras', __name__)
@@ -38,20 +40,36 @@ def create_kra():
     try:
         data = request.get_json()
         
-        # Validate required fields (using snake_case)
-        required_fields = ['kra_title', 'department_id', 'role', 'impact']
+        # Validate required fields - accept either 'department' (string) or 'department_id' (int)
+        required_fields = ['kra_title', 'role', 'impact']
         for field in required_fields:
             if field not in data or not data[field]:
                 return jsonify({'error': f'Missing required field: {field}'}), 400
         
+        # Validate department - accept either 'department' (string) or 'department_id' (int)
+        department_id = None
+        if 'department' in data and data['department']:
+            # Department provided as string - find or create it
+            department_name = data['department'].strip()
+            department = Department.query.filter_by(department_name=department_name).first()
+            if not department:
+                # Create new department if it doesn't exist
+                department = Department(department_name=department_name)
+                db.session.add(department)
+                db.session.flush()  # Get the ID without committing
+            department_id = department.department_id
+        elif 'department_id' in data and data['department_id']:
+            # Department ID provided directly
+            department_id = data['department_id']
+            department = Department.query.get(department_id)
+            if not department:
+                return jsonify({'error': 'Department not found'}), 400
+        else:
+            return jsonify({'error': 'Missing required field: department or department_id'}), 400
+        
         # Validate impact value
         if data['impact'] not in ['Low', 'Medium', 'High']:
             return jsonify({'error': 'Impact must be Low, Medium, or High'}), 400
-        
-        # Validate department exists
-        department = Department.query.get(data['department_id'])
-        if not department:
-            return jsonify({'error': 'Department not found'}), 400
         
         # Prepare details JSON
         details = {
@@ -62,9 +80,10 @@ def create_kra():
         # Create new KRA (using snake_case)
         new_kra = KRA(
             kra_title=data['kra_title'],
-            department_id=data['department_id'],
+            department_id=department_id,
             role=data['role'],
             impact=data['impact'],
+            year=data.get('year'),  # Year is optional
             details=details,
             created_by=get_jwt_identity(),
             updated_by=get_jwt_identity()
@@ -72,6 +91,34 @@ def create_kra():
         
         db.session.add(new_kra)
         db.session.commit()
+        
+        logger.info(f'KRA {new_kra.kra_title} created successfully')
+        
+        # Log KRA creation
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for KRA CREATE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for KRA CREATE: {jwt_payload}")
+        logger.info(f"Logging KRA creation for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="KRA Management",
+                action_performed="CREATE",
+                entity_id=new_kra.id,
+                entity_name=new_kra.kra_title,
+                new_values=new_kra.to_dict(),
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         return jsonify(new_kra.to_dict()), 201
         
@@ -93,25 +140,40 @@ def update_kra(kra_id):
         if not kra:
             return jsonify({'error': 'KRA not found'}), 404
         
+        # Store old values for audit logging
+        old_values = kra.to_dict()
+        
         # Validate impact value if provided
         if 'impact' in data and data['impact'] not in ['Low', 'Medium', 'High']:
             return jsonify({'error': 'Impact must be Low, Medium, or High'}), 400
         
-        # Validate department if provided
-        if 'department_id' in data:
+        # Handle department update - accept either 'department' (string) or 'department_id' (int)
+        if 'department' in data and data['department']:
+            # Department provided as string - find or create it
+            department_name = data['department'].strip()
+            department = Department.query.filter_by(department_name=department_name).first()
+            if not department:
+                # Create new department if it doesn't exist
+                department = Department(department_name=department_name)
+                db.session.add(department)
+                db.session.flush()  # Get the ID without committing
+            kra.department_id = department.department_id
+        elif 'department_id' in data and data['department_id']:
+            # Department ID provided directly
             department = Department.query.get(data['department_id'])
             if not department:
                 return jsonify({'error': 'Department not found'}), 400
+            kra.department_id = data['department_id']
         
         # Update fields
         if 'kra_title' in data:
             kra.kra_title = data['kra_title']
-        if 'department_id' in data:
-            kra.department_id = data['department_id']
         if 'role' in data:
             kra.role = data['role']
         if 'impact' in data:
             kra.impact = data['impact']
+        if 'year' in data:
+            kra.year = data['year']
         
         # Update details if provided
         if 'description' in data or 'expectations' in data:
@@ -130,6 +192,34 @@ def update_kra(kra_id):
         kra.updated_by = get_jwt_identity()
         
         db.session.commit()
+        logger.info(f'KRA {kra_id} updated successfully')
+        
+        # Log KRA update
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for KRA EDIT: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for KRA EDIT: {jwt_payload}")
+        logger.info(f"Logging KRA edit for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="KRA Management",
+                action_performed="EDIT",
+                entity_id=kra.id,
+                entity_name=kra.kra_title,
+                old_values=old_values,
+                new_values=data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
         
         return jsonify(kra.to_dict()), 200
         
@@ -144,21 +234,78 @@ def update_kra(kra_id):
 def delete_kra(kra_id):
     """Delete a KRA"""
     try:
+        # Convert kra_id to integer (comes from URL as string)
+        try:
+            kra_id_int = int(kra_id)
+        except (ValueError, TypeError):
+            return jsonify({'error': 'Invalid KRA ID'}), 400
+        
         # Find the KRA
-        kra = KRA.query.get(kra_id)
+        kra = KRA.query.get(kra_id_int)
         if not kra:
             return jsonify({'error': 'KRA not found'}), 404
         
-        # Delete the KRA
+        # Store KRA info for logging
+        kra_title = kra.kra_title
+        kra_data = kra.to_dict()  # Capture data before deletion
+        
+        # Delete all related records first
+        # 1. Delete all KRA assignments
+        assignments_count = KRAAssignment.query.filter_by(kra_id=kra_id_int).count()
+        if assignments_count > 0:
+            KRAAssignment.query.filter_by(kra_id=kra_id_int).delete()
+            logger.info(f'Deleted {assignments_count} KRA assignment(s) for KRA {kra_id_int}')
+        
+        # 2. Delete all goals associated with this KRA
+        goals_count = Goal.query.filter_by(kra_id=kra_id_int).count()
+        if goals_count > 0:
+            Goal.query.filter_by(kra_id=kra_id_int).delete()
+            logger.info(f'Deleted {goals_count} goal(s) for KRA {kra_id_int}')
+        
+        # Now delete the KRA itself
         db.session.delete(kra)
         db.session.commit()
         
-        return jsonify({'message': 'KRA deleted successfully'}), 200
+        logger.info(f'KRA {kra_id_int} ({kra_title}) deleted successfully')
+        
+        # Log KRA deletion
+        current_user_identity = get_jwt_identity()
+        logger.info(f"Current user identity for KRA DELETE: {current_user_identity}")
+        
+        # Get user info from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', current_user_identity)
+        user_email = jwt_payload.get('email', current_user_identity)
+        
+        logger.info(f"JWT payload for KRA DELETE: {jwt_payload}")
+        logger.info(f"Logging KRA deletion for user: {user_name} ({user_email})")
+        
+        try:
+            log_audit_action(
+                action_page="KRA Management",
+                action_performed="DELETE",
+                entity_id=kra_id_int,
+                entity_name=kra_title,
+                old_values=kra_data,
+                user_name=user_name,
+                user_email=user_email
+            )
+        except Exception as audit_error:
+            logger.error(f"Error logging audit action: {str(audit_error)}")
+            # Don't fail the main operation if audit logging fails
+        
+        return jsonify({
+            'message': 'KRA deleted successfully',
+            'deleted_assignments': assignments_count,
+            'deleted_goals': goals_count
+        }), 200
         
     except Exception as e:
         db.session.rollback()
         logger.error(f"Error deleting KRA: {e}")
-        return jsonify({'error': 'Failed to delete KRA'}), 500
+        import traceback
+        logger.error(f"Traceback: {traceback.format_exc()}")
+        return jsonify({'error': f'Failed to delete KRA: {str(e)}'}), 500
 
 @kra_bp.route('/kras/import', methods=['POST'])
 @jwt_required()
@@ -232,6 +379,7 @@ def import_kras():
                         department_id=kra_data['department_id'],
                         role=kra_data['role'],
                         impact=kra_data['impact'],
+                        year=kra_data.get('year'),
                         details={
                             'description': kra_data.get('description', ''),
                             'expectations': kra_data.get('expectations', [])
@@ -247,6 +395,29 @@ def import_kras():
                     db.session.rollback()
                     logger.error(f'Error importing KRA: {e}')
                     validation_errors.append(f'Failed to import KRA: {kra_data.get("kra_title", "Unknown")}')
+            
+            # Log audit action for bulk import
+            if imported_count > 0:
+                current_user_identity = get_jwt_identity()
+                jwt_payload = get_jwt()
+                user_name = jwt_payload.get('name', current_user_identity)
+                user_email = jwt_payload.get('email', current_user_identity)
+                
+                try:
+                    log_audit_action(
+                        action_page="KRA Management",
+                        action_performed="BULK_IMPORT",
+                        entity_id=None,
+                        entity_name=f"{imported_count} KRAs",
+                        new_values={'kras_imported': imported_count},
+                        user_name=user_name,
+                        user_email=user_email
+                    )
+                except Exception as audit_error:
+                    logger.error(f"Error logging audit action: {str(audit_error)}")
+                    # Don't fail the main operation if audit logging fails
+            
+            logger.info(f'KRA bulk import completed: {imported_count} KRAs imported')
             
             return jsonify({
                 'imported_count': imported_count,
@@ -266,7 +437,7 @@ def process_kra_excel_data(df):
     
     # Required columns
     required_columns = ['KRA Title', 'Department', 'Role', 'Description']
-    optional_columns = ['Impact', 'Expectations']
+    optional_columns = ['Year', 'Impact', 'Expectations']
     
     # Check for required columns
     missing_columns = [col for col in required_columns if col not in df.columns]
@@ -300,15 +471,51 @@ def process_kra_excel_data(df):
                 validation_errors.append(f'Row {index + 2}: Description is required')
                 continue
             
-            # Find department ID by name
-            department = Department.query.filter_by(department_name=kra_data['department_name']).first()
-            if not department:
-                validation_errors.append(f'Row {index + 2}: Department "{kra_data["department_name"]}" not found')
+            # Validate department exists in Employee table (check against employee.department string field)
+            # This matches the behavior in KRAForm.jsx which uses employee departments
+            department_name = kra_data['department_name']
+            # Use case-insensitive comparison to find matching department in Employee table
+            employee_with_dept = Employee.query.filter(
+                func.lower(Employee.department) == func.lower(department_name)
+            ).first()
+            
+            if not employee_with_dept:
+                validation_errors.append(f'Row {index + 2}: Department "{department_name}" not found')
                 continue
+            
+            # Use the exact department name from Employee table (to match casing)
+            matching_dept = employee_with_dept.department
+            
+            # Find or create Department record (to get department_id for KRA table)
+            # Use the matching department name from Employee table to ensure consistency
+            # This matches the behavior in create_kra function
+            department = Department.query.filter_by(department_name=matching_dept).first()
+            if not department:
+                # Create new department if it doesn't exist in Department table
+                department = Department(department_name=matching_dept)
+                db.session.add(department)
+                db.session.flush()  # Get the ID without committing
             
             kra_data['department_id'] = department.department_id
             
             # Handle optional fields
+            # Handle Year field
+            if 'Year' in df.columns:
+                if pd.notna(row['Year']):
+                    try:
+                        year_value = str(row['Year']).strip()
+                        if year_value and year_value.lower() not in ['n/a', 'na', '']:
+                            # Try to convert to integer
+                            year_int = int(float(year_value))  # Handle cases where year might be stored as float
+                            # Validate year is reasonable (e.g., between 2000 and 2100)
+                            if 2000 <= year_int <= 2100:
+                                kra_data['year'] = year_int
+                            else:
+                                validation_errors.append(f'Row {index + 2}: Year "{year_value}" is out of valid range (2000-2100)')
+                    except (ValueError, TypeError):
+                        validation_errors.append(f'Row {index + 2}: Invalid year value "{row["Year"]}". Year must be a number')
+                # If Year column exists but is empty/NaN, year will be None (not added to kra_data)
+            
             if 'Impact' in df.columns and pd.notna(row['Impact']):
                 impact = str(row['Impact']).strip().title()
                 if impact in ['Low', 'Medium', 'High']:

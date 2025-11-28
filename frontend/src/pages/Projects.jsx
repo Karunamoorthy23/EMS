@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import { useLocation } from 'react-router-dom'
 import Header from '../components/Header.jsx'
 import ResourceAllocationMatrix from '../components/ResourceAllocationMatrix.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
@@ -16,6 +17,23 @@ import OverallUtilizationTab from './tabs/OverallUtilizationTab.jsx'
 import CustomerProjectsTab from './tabs/CustomerProjectsTab.jsx'
 import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
 // import GanttChartTab from './tabs/GanttChartTab.jsx'
+
+
+const TABLE_VIEW_MAPPING = {
+  'customer-projects' : 'customers',
+  'projects' : 'projects',
+  'utilization' : 'project_allocations'
+}
+
+const AI_FILER_ENABLED_VIEW  = Object.keys(TABLE_VIEW_MAPPING); 
+
+const ADDITIONAL_FIELDS_MAPPING = {
+  'utilization' : [
+        "employee_employee_id",
+        "employee_name",
+        "project_name"
+    ]
+}
 
 // CSS for animations
 const animationStyles = `
@@ -177,7 +195,7 @@ const MultiSelect = ({
       if (getEmployeeCount && getUtilizationCount) {
         const empCount = getEmployeeCount(option.value)
         const utilCount = getUtilizationCount(option.value)
-        return `${option.label} (emp_count: ${empCount}) (utilization: ${utilCount})`
+        return `${option.label} (emp count: ${empCount}) (utilization: ${utilCount})`
       }
       // If we only have employee count function, show count
       else if (getEmployeeCount) {
@@ -230,7 +248,7 @@ const MultiSelect = ({
             
             let displayText = option.label
             if (employeeCount !== null && utilizationCount !== null) {
-              displayText = `${option.label} (emp_count: ${employeeCount}) (utilization: ${utilizationCount})`
+              displayText = `${option.label} (emp count: ${employeeCount}) (utilization: ${utilizationCount})`
             } else if (employeeCount !== null) {
               displayText = `${option.label} (${employeeCount})`
             }
@@ -334,7 +352,7 @@ const MultiSelect = ({
                       const utilizationCount = getUtilizationCount ? getUtilizationCount(option.value) : null
                       
                       if (employeeCount !== null && utilizationCount !== null) {
-                        return `${option.label} (emp_count: ${employeeCount}) (utilization: ${utilizationCount})`
+                        return `${option.label} (emp count: ${employeeCount}) (utilization: ${utilizationCount})`
                       } else if (employeeCount !== null) {
                         return `${option.label} (${employeeCount})`
                       }
@@ -821,13 +839,15 @@ const WeekFilter = ({ selectedWeeks, onWeekChange, currentDate, viewType = 'mont
 }
 
 const Projects = () => {
+  const location = useLocation()
   const { isAuthenticated } = useAuth()
   const { hasPermission, loading: permissionsLoading } = usePermissions()
   const [currentView, setCurrentView] = useState('projects') // 'projects', 'utilization', 'matrix', 'forecast', 'analytics', 'customer-projects'
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [showFilters, setShowFilters] = useState(false)
-    const [showAIFilter, setShowAIFilter] = useState(false)
+  const [showAIFilter, setShowAIFilter] = useState(false)
+  const [isAIDataFetched, setAIDataFetched] = useState(false);
   const [savedFiltersRefreshTrigger, setSavedFiltersRefreshTrigger] = useState(0)
   
   // State for utilization timeline view
@@ -924,6 +944,21 @@ const Projects = () => {
   const [customers, setCustomers] = useState([])
   const [weeklyAllocations, setWeeklyAllocations] = useState([])
   const [aiData, setAiData] = useState([]);
+
+  // Callback function to update allocations optimistically (without refetching)
+  const updateAllocations = useCallback((updater) => {
+    setWeeklyAllocations(updater)
+  }, [])
+
+  // Callback function to update projects optimistically (without refetching)
+  const updateProjects = useCallback((updater) => {
+    setProjects(updater)
+  }, [])
+
+  // Callback function to update customers optimistically (without refetching)
+  const updateCustomers = useCallback((updater) => {
+    setCustomers(updater)
+  }, [])
 
   // Helper function to check if allocation overlaps with selected weeks
   const isAllocationInSelectedWeeks = (allocation, selectedWeeks) => {
@@ -1225,8 +1260,15 @@ const Projects = () => {
     }
   }, [isAuthenticated, fetchAllData])
 
-  // Set default tab based on permissions
+  // Set default tab based on location state (from navigation) or permissions
   useEffect(() => {
+    // First, check if there's a specific tab requested via location state
+    if (location.state && location.state.activeTab) {
+      setCurrentView(location.state.activeTab)
+      return
+    }
+    
+    // Otherwise, set default tab based on permissions
     if (hasPermission) {
       if (hasPermission('view-account-dashboard')) {
         setCurrentView('customer-projects')
@@ -1242,7 +1284,7 @@ const Projects = () => {
         setCurrentView('analytics')
       }
     }
-  }, [hasPermission])
+  }, [hasPermission, location.state])
 
   // Memoize budget calculations to prevent unnecessary recalculations
   const budgetStats = useMemo(() => {
@@ -1273,6 +1315,10 @@ const Projects = () => {
   const handleTabSwitch = useCallback((newView) => {
     if (newView === currentView) return
     setCurrentView(newView)
+    setShowFilters(false)
+    setShowAIFilter(false)
+    setAIDataFetched(false)
+    setAiData([])
   }, [currentView])
 
   // Handler to refresh saved filters across all instances
@@ -1313,6 +1359,7 @@ const Projects = () => {
       // If no filters, clear AI filtered results
       if (!aiFilters || aiFilters.length === 0) {
         setAiData([])
+        setAIDataFetched(false)
         return
       }
   
@@ -1331,7 +1378,11 @@ const Projects = () => {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify({ filters: aiFilters, tableName: currentView === 'customer-projects' ? 'customers' : currentView })
+          body: JSON.stringify({ 
+            filters: aiFilters, 
+            tableName: TABLE_VIEW_MAPPING[currentView] ,
+            additionalFields: ADDITIONAL_FIELDS_MAPPING[currentView] || []
+          })
         })
   
         if (response.ok) {
@@ -1346,16 +1397,26 @@ const Projects = () => {
         console.error('Error fetching filtered employees:', error)
         throw error // Re-throw to let AIFilterChatbot handle the error message
       } finally {
+        setAIDataFetched(true)
       }
     }
+
+  const onChatbotClose = () => {
+    setShowAIFilter(false);
+    setAIDataFetched(false);
+  }
+
+  const showAIData = useMemo(() => {
+    return showAIFilter && isAIDataFetched
+  }, [isAIDataFetched, showAIFilter])
 
   // Memoize common props to prevent unnecessary re-renders
   const commonProps = useMemo(() => ({
     // Data (read-only for child components)
-    projects : (showAIFilter && aiData.length > 0)  ? aiData : projects,
+    projects : showAIData  ? aiData : projects,
     employees,
-    customers: (showAIFilter && aiData.length > 0)  ? aiData : customers,
-    weeklyAllocations,
+    customers: showAIData  ? aiData : customers,
+    weeklyAllocations: showAIData ? aiData : weeklyAllocations,
     
     // UI State
     searchTerm,
@@ -1394,7 +1455,28 @@ const Projects = () => {
     // Functions
     isAuthenticated,
     fetchProjects: fetchAllData, // Use the main data fetcher
-  }), [projects, employees, customers, weeklyAllocations, searchTerm, statusFilter, expandedProjects, showFilters, filters, showCreateModal, editingProject, selectedProject, newProject, projectTeamMembers, loading, error, forecastLoading, forecastError, expandedDepartments, editingAllocation, isAuthenticated, fetchAllData, aiData, showAIFilter])
+    updateAllocations, // Callback to update allocations optimistically
+    updateProjects, // Callback to update projects optimistically
+    updateCustomers, // Callback to update customers optimistically
+  }), [showAIData, aiData, projects, employees, customers, weeklyAllocations, searchTerm, statusFilter, expandedProjects, showFilters, filters, showCreateModal, editingProject, selectedProject, newProject, projectTeamMembers, loading, error, forecastLoading, forecastError, expandedDepartments, editingAllocation, isAuthenticated, fetchAllData, updateAllocations, updateProjects, updateCustomers])
+
+
+  const filteredEmployees = useMemo(() => {
+    if(showAIData) {
+      const currentEmployeeIds = aiData.map(allocation => allocation.employee_id);
+      return employees.filter(emp => currentEmployeeIds.includes(emp.id));
+    }
+    return employees;
+  }, [employees, showAIData, aiData])
+
+
+    const filteredProjects = useMemo(() => {
+    if(showAIData) {
+    const currentProjectIds = aiData.map(allocation => allocation.project_id);
+      return projects.filter(project => currentProjectIds.includes(project.id));
+    }
+    return projects;
+  }, [projects, showAIData, aiData])
 
   // Render all tabs but only show the active one to prevent flickering
   const renderTabContent = () => {
@@ -1409,6 +1491,8 @@ const Projects = () => {
           <div>
             <OverallUtilizationTab 
               {...commonProps}
+              employees={filteredEmployees}
+              projects={filteredProjects}
               onViewChange={setUtilizationViewState}
             />
           </div>
@@ -1565,8 +1649,8 @@ const Projects = () => {
         {/* Partial Loading Warning */}
         <PartialLoadingWarning />
         {/* Header Section */}
-        <div className="mb-2">    
-          <h1 className="text-2xl font-bold text-slate-900 mb-2">Projects & Allocations</h1>
+        <div className="mb-4">    
+          <h1 className="text-xl font-bold text-slate-900 mb-2">Projects & Allocations</h1>
           <p className="text-slate-600 text-md">Manage and track all company projects with enhanced visibility and control</p>
         </div>
 
@@ -1683,27 +1767,39 @@ const Projects = () => {
             <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-4">
               {/* Search Bar and Filter - Flex Start */}
               <div className="flex items-center gap-3">
-                <div className="flex items-center bg-white border border-slate-300 rounded-lg px-3 py-2 min-w-[300px]">
+                <div className="relative flex items-center bg-white border border-slate-300 rounded-lg px-3 py-2 min-w-[300px]">
                   <svg className="w-4 h-4 text-slate-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                   </svg>
                   <input
                     type="text"
                     placeholder={
-                      currentView === 'projects' ? "Search projects, clients, owners..." :
-                      currentView === 'forecast' ? "Search employees, projects..." :
+                      currentView === 'projects' ? "Search projects..." :
+                      currentView === 'forecast' ? "Search employees..." :
                       currentView === 'matrix' ? "Search resources..." :
-                      currentView === 'utilization' ? "Search employees, departments..." :
-                      currentView === 'customer-projects' ? "Search customers, projects..." :
+                      currentView === 'utilization' ? "Search employees..." :
+                      currentView === 'customer-projects' ? "Search customers..." :
                       "Search allocations..."
                     }
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="flex-1 outline-none text-sm"
+                    className="flex-1 outline-none text-sm pr-6"
                   />
+                  {searchTerm && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchTerm('')}
+                      className="absolute right-2 text-slate-400 hover:text-slate-600 transition-colors"
+                      title="Clear search"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                      </svg>
+                    </button>
+                  )}
                 </div>
                                   {
-                  ((currentView === 'projects' || currentView === 'customer-projects') && !showFilters) ? <button
+                  (AI_FILER_ENABLED_VIEW.includes(currentView) && !showFilters) ? <button
                       onClick={() => {
                         setShowAIFilter(!showAIFilter)
                         if (showAIFilter) {
@@ -1918,11 +2014,11 @@ const Projects = () => {
                 )}
                 {currentView === 'analytics' && (
                   <>
-                    <div className="bg-purple-50 rounded-lg px-4 py-2 border border-purple-200">
+                    <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
                       <div className="text-sm font-medium text-purple-600">Allocation Efficiency</div>
                       <div className="text-lg font-bold text-purple-900">92%</div>
                     </div>
-                    <div className="bg-indigo-50 rounded-lg px-4 py-2 border border-indigo-200">
+                    <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
                       <div className="text-sm font-medium text-indigo-600">Over-allocated</div>
                       <div className="text-lg font-bold text-indigo-900">3</div>
                     </div>
@@ -2150,7 +2246,7 @@ const Projects = () => {
                         }
                         setFilters(newFilters)
                       }}
-                      placeholder={filters.selected_parent_departments_forecast.length > 0 ? "Filtered by Parent Department" : "All Departments"}
+                      placeholder={filters.selected_parent_departments_forecast.length > 0 ? "All Departments" : "All Departments"}
                       searchPlaceholder="Filter departments..."
                     />
 
@@ -2173,7 +2269,7 @@ const Projects = () => {
                         .map(role => ({ value: role, label: role }))}
                       selectedValues={filters.selected_roles_forecast}
                       onSelectionChange={(values) => setFilters({...filters, selected_roles_forecast: values})}
-                      placeholder={filters.selected_departments_forecast.length > 0 ? "Filtered by Department" : "All Roles"}
+                      placeholder={filters.selected_departments_forecast.length > 0 ? "All Roles" : "All Roles"}
                       searchPlaceholder="Filter roles..."
                     />
 
@@ -2386,7 +2482,7 @@ const Projects = () => {
                         }
                         setFilters(newFilters)
                       }}
-                      placeholder={filters.selected_parent_departments.length > 0 ? "Filtered by Parent Department" : "All Departments"}
+                      placeholder={filters.selected_parent_departments.length > 0 ? "All Departments" : "All Departments"}
                       searchPlaceholder="Filter departments..."
                     />
 
@@ -2409,7 +2505,7 @@ const Projects = () => {
                         .map(role => ({ value: role, label: role }))}
                       selectedValues={filters.selected_roles}
                       onSelectionChange={(values) => setFilters({...filters, selected_roles: values})}
-                      placeholder={filters.selected_departments.length > 0 ? "Filtered by Department" : "All Roles"}
+                      placeholder={filters.selected_departments.length > 0 ? "All Roles" : "All Roles"}
                       searchPlaceholder="Filter roles..."
                     />
 
@@ -2692,10 +2788,10 @@ const Projects = () => {
             {renderTabContent()}
             {showAIFilter ? (
         <AIFilterChatbot
-          onClose={() => setShowAIFilter(false)}
+          onClose={onChatbotClose}
           onApplyFilters={handleAIFilterApply}
-          tableName={currentView === 'customer-projects' ? 'customers' : currentView}
-          defaultMessage={`Hello! How can I help you filter the ${currentView === 'customer-projects' ? 'accounts' : currentView} list today?`}
+          tableName={TABLE_VIEW_MAPPING[currentView]}
+          defaultMessage={`Hello! How can I help you filter the data today?`}
         />
       ) : null}
           </div>
