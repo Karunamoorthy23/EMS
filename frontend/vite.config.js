@@ -35,4 +35,12 @@ export default defineConfig({
       '@': '/src',
     },
   },
+  css: {
+    preprocessorOptions: {
+      scss: {
+        // Suppress deprecation warnings from frappe-gantt
+        silenceDeprecations: ['legacy-js-api', 'global-builtin', 'color-functions'],
+      },
+    },
+  },
 })
