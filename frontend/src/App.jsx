@@ -22,6 +22,7 @@ import EmployeeTree from './pages/EmployeeTree.jsx'
 import AuditLog from './pages/AuditLog.jsx'
 import AdminLogin from './pages/AdminLogin.jsx'
 import AdminDashboard from './pages/AdminDashboard.jsx'
+import Culture from './pages/culture/Culture.jsx'
 
 // Styles
 import './styles/index.css'
@@ -111,6 +112,24 @@ function App() {
                 <Route path="/employee-tree" element={
                   <ProtectedRoute>
                     <EmployeeTree />
+                  </ProtectedRoute>
+                } />
+                
+                <Route path="/culture" element={
+                  <ProtectedRoute>
+                    <Culture />
+                  </ProtectedRoute>
+                } />
+                
+                <Route path="/culture/performance" element={
+                  <ProtectedRoute>
+                    <Culture />
+                  </ProtectedRoute>
+                } />
+                
+                <Route path="/culture/morale" element={
+                  <ProtectedRoute>
+                    <Culture />
                   </ProtectedRoute>
                 } />
                 
