@@ -562,6 +562,8 @@ def get_analytics():
         name_filter = request.args.get('name', '').strip()
         department_filter = request.args.get('department', '').strip()
         talent_segment_filter = request.args.get('talent_segment', '').strip()
+        period_month = request.args.get('period_month', type=int)
+        period_year = request.args.get('period_year', type=int)
         
         # Get accessible employee IDs
         accessible_ids = get_accessible_employee_ids(current_employee)
@@ -578,21 +580,32 @@ def get_analytics():
                 'evaluations': []
             })
         
-        # Get latest evaluation for each employee
-        subquery = db.session.query(
-            PerformanceEvaluation.employee_id,
-            func.max(PerformanceEvaluation.evaluation_id).label('latest_eval_id')
-        ).group_by(PerformanceEvaluation.employee_id).subquery()
-        
-        query = db.session.query(PerformanceEvaluation).join(
-            subquery,
-            and_(
-                PerformanceEvaluation.employee_id == subquery.c.employee_id,
-                PerformanceEvaluation.evaluation_id == subquery.c.latest_eval_id
+        # Build query based on whether period filter is provided
+        if period_month and period_year:
+            # Filter by specific period
+            query = db.session.query(PerformanceEvaluation).join(
+                Employee, PerformanceEvaluation.employee_id == Employee.id
+            ).filter(
+                PerformanceEvaluation.employee_id.in_(accessible_ids),
+                PerformanceEvaluation.period_month == period_month,
+                PerformanceEvaluation.period_year == period_year
             )
-        ).join(Employee, PerformanceEvaluation.employee_id == Employee.id).filter(
-            PerformanceEvaluation.employee_id.in_(accessible_ids)
-        )
+        else:
+            # Get latest evaluation for each employee (default behavior)
+            subquery = db.session.query(
+                PerformanceEvaluation.employee_id,
+                func.max(PerformanceEvaluation.evaluation_id).label('latest_eval_id')
+            ).group_by(PerformanceEvaluation.employee_id).subquery()
+            
+            query = db.session.query(PerformanceEvaluation).join(
+                subquery,
+                and_(
+                    PerformanceEvaluation.employee_id == subquery.c.employee_id,
+                    PerformanceEvaluation.evaluation_id == subquery.c.latest_eval_id
+                )
+            ).join(Employee, PerformanceEvaluation.employee_id == Employee.id).filter(
+                PerformanceEvaluation.employee_id.in_(accessible_ids)
+            )
         
         # Apply filters
         if name_filter:
@@ -657,6 +670,8 @@ def export_evaluations():
         name_filter = request.args.get('name', '').strip()
         department_filter = request.args.get('department', '').strip()
         talent_segment_filter = request.args.get('talent_segment', '').strip()
+        period_month = request.args.get('period_month', type=int)
+        period_year = request.args.get('period_year', type=int)
         
         # Get accessible employee IDs
         accessible_ids = get_accessible_employee_ids(current_employee)
@@ -665,6 +680,13 @@ def export_evaluations():
         query = db.session.query(PerformanceEvaluation).join(
             Employee, PerformanceEvaluation.employee_id == Employee.id
         ).filter(PerformanceEvaluation.employee_id.in_(accessible_ids))
+        
+        # Apply period filter if provided
+        if period_month and period_year:
+            query = query.filter(
+                PerformanceEvaluation.period_month == period_month,
+                PerformanceEvaluation.period_year == period_year
+            )
         
         if name_filter:
             query = query.filter(

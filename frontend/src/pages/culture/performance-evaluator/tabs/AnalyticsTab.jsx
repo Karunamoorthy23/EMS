@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import apiClient from '../../../../utils/auth.js'
 
 const AnalyticsTab = ({ onNavigateToView }) => {
@@ -12,15 +12,28 @@ const AnalyticsTab = ({ onNavigateToView }) => {
     talent_segment: ''
   })
   const [departments, setDepartments] = useState([])
+  const [selectedPeriod, setSelectedPeriod] = useState('')
+  const [periodSearchTerm, setPeriodSearchTerm] = useState('')
+  const [showPeriodDropdown, setShowPeriodDropdown] = useState(false)
+  const [calendarView, setCalendarView] = useState({ year: new Date().getFullYear(), month: new Date().getMonth() })
+  const periodDropdownRef = useRef(null)
   
-  // Load all analytics data once on mount
+  // Load analytics data when period or filters change
   useEffect(() => {
     const loadAnalytics = async () => {
+      if (!selectedPeriod) return // Wait for default period to be set
+      
       setLoading(true)
       setError(null)
       
       try {
-        const response = await apiClient.get('/api/culture/performance-evaluations/analytics')
+        const [year, month] = selectedPeriod.split('-')
+        const params = {
+          period_month: parseInt(month),
+          period_year: parseInt(year)
+        }
+        
+        const response = await apiClient.get('/api/culture/performance-evaluations/analytics', { params })
         setAllAnalyticsData(response.data)
       } catch (err) {
         console.error('Error loading analytics:', err)
@@ -30,7 +43,7 @@ const AnalyticsTab = ({ onNavigateToView }) => {
       }
     }
     loadAnalytics()
-  }, [])
+  }, [selectedPeriod])
   
   // Update departments list when analytics data changes
   useEffect(() => {
@@ -39,6 +52,129 @@ const AnalyticsTab = ({ onNavigateToView }) => {
       setDepartments(depts)
     }
   }, [allAnalyticsData])
+
+  // Generate list of periods (last 24 months)
+  const availablePeriods = useMemo(() => {
+    const periods = []
+    const now = new Date()
+    for (let i = 0; i < 24; i++) {
+      const date = new Date(now.getFullYear(), now.getMonth() - i, 1)
+      const year = date.getFullYear()
+      const month = date.getMonth() + 1
+      const monthStr = String(month).padStart(2, '0')
+      const value = `${year}-${monthStr}`
+      const monthName = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+      periods.push({ value, label: monthName, year, month })
+    }
+    return periods
+  }, [])
+
+  // Generate calendar months for the current view year
+  const calendarMonths = useMemo(() => {
+    const months = []
+    const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+    for (let i = 0; i < 12; i++) {
+      const month = i + 1
+      const monthStr = String(month).padStart(2, '0')
+      const value = `${calendarView.year}-${monthStr}`
+      const isSelected = selectedPeriod === value
+      const isCurrentMonth = calendarView.year === new Date().getFullYear() && month === new Date().getMonth() + 1
+      months.push({ 
+        value, 
+        label: monthNames[i], 
+        month, 
+        year: calendarView.year,
+        isSelected,
+        isCurrentMonth
+      })
+    }
+    return months
+  }, [calendarView.year, selectedPeriod])
+
+  // Navigate calendar year
+  const navigateCalendarYear = (direction) => {
+    setCalendarView(prev => ({
+      ...prev,
+      year: prev.year + direction
+    }))
+  }
+
+  // Set default period to current month
+  useEffect(() => {
+    if (!selectedPeriod) {
+      const now = new Date()
+      const defaultPeriod = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+      setSelectedPeriod(defaultPeriod)
+      const period = availablePeriods.find(p => p.value === defaultPeriod)
+      if (period) {
+        setPeriodSearchTerm(period.label)
+      }
+    } else {
+      // Update search term when period changes externally
+      const period = availablePeriods.find(p => p.value === selectedPeriod)
+      if (period) {
+        setPeriodSearchTerm(period.label)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Update period search term when selectedPeriod changes
+  useEffect(() => {
+    const period = availablePeriods.find(p => p.value === selectedPeriod)
+    if (period) {
+      setPeriodSearchTerm(period.label)
+    }
+  }, [selectedPeriod, availablePeriods])
+
+  // Update calendar view when selected period changes
+  useEffect(() => {
+    if (selectedPeriod) {
+      const [year, month] = selectedPeriod.split('-')
+      setCalendarView({ year: parseInt(year), month: parseInt(month) - 1 })
+    }
+  }, [selectedPeriod])
+
+  const handlePeriodSelect = (period) => {
+    setSelectedPeriod(period.value)
+    setPeriodSearchTerm(period.label)
+    setShowPeriodDropdown(false)
+    // Update calendar view to show the selected period's year
+    if (period.year) {
+      setCalendarView({ year: period.year, month: period.month - 1 })
+    }
+  }
+
+  const handlePeriodInputClick = () => {
+    // Open calendar when clicking input
+    setShowPeriodDropdown(true)
+  }
+
+  const clearPeriodSelection = () => {
+    const now = new Date()
+    const defaultPeriod = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    setSelectedPeriod(defaultPeriod)
+    const period = availablePeriods.find(p => p.value === defaultPeriod)
+    if (period) {
+      setPeriodSearchTerm(period.label)
+    }
+    setCalendarView({ year: now.getFullYear(), month: now.getMonth() })
+    setShowPeriodDropdown(false)
+  }
+
+  // Handle click outside to close dropdowns
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (periodDropdownRef.current && !periodDropdownRef.current.contains(event.target)) {
+        setShowPeriodDropdown(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [])
   
   // Filter analytics data client-side
   const analyticsData = useMemo(() => {
@@ -114,6 +250,13 @@ const AnalyticsTab = ({ onNavigateToView }) => {
       if (filters.name) params.name = filters.name
       if (filters.department) params.department = filters.department
       if (filters.talent_segment) params.talent_segment = filters.talent_segment
+      
+      // Add period filter
+      if (selectedPeriod) {
+        const [year, month] = selectedPeriod.split('-')
+        params.period_month = parseInt(month)
+        params.period_year = parseInt(year)
+      }
       
       const response = await apiClient.get('/api/culture/performance-evaluations/export', {
         params,
@@ -244,6 +387,100 @@ const AnalyticsTab = ({ onNavigateToView }) => {
               <option value="Core">Core</option>
               <option value="Development Zone">Development Zone</option>
             </select>
+          </div>
+          <div className="min-w-[200px]">
+            <label className="block text-xs font-semibold text-slate-600 uppercase mb-2">
+              Evaluation Period
+            </label>
+            <div className="relative" ref={periodDropdownRef}>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={periodSearchTerm}
+                  readOnly
+                  onClick={handlePeriodInputClick}
+                  onFocus={() => setShowPeriodDropdown(true)}
+                  placeholder="Select period..."
+                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 cursor-pointer bg-white"
+                />
+                {periodSearchTerm && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      clearPeriodSelection()
+                    }}
+                    className="absolute inset-y-0 right-6 flex items-center text-slate-400 hover:text-slate-600"
+                    type="button"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setShowPeriodDropdown(!showPeriodDropdown)
+                  }}
+                  className="absolute inset-y-0 right-0 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none"
+                  style={{ paddingRight: '6px' }}
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                  </svg>
+                </button>
+              </div>
+              
+              {/* Calendar Dropdown */}
+              {showPeriodDropdown && (
+                <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-md shadow-lg">
+                  <div className="p-3">
+                    {/* Year Navigation */}
+                    <div className="flex items-center justify-between mb-3">
+                      <button
+                        onClick={() => navigateCalendarYear(-1)}
+                        className="p-1 hover:bg-slate-100 rounded transition-colors"
+                        type="button"
+                      >
+                        <svg className="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+                        </svg>
+                      </button>
+                      <div className="font-semibold text-sm text-slate-900">{calendarView.year}</div>
+                      <button
+                        onClick={() => navigateCalendarYear(1)}
+                        className="p-1 hover:bg-slate-100 rounded transition-colors"
+                        type="button"
+                      >
+                        <svg className="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                        </svg>
+                      </button>
+                    </div>
+                    
+                    {/* Month Grid */}
+                    <div className="grid grid-cols-3 gap-2">
+                      {calendarMonths.map(month => (
+                        <button
+                          key={month.value}
+                          onClick={() => handlePeriodSelect(month)}
+                          className={`px-3 py-2 text-xs font-medium rounded-md transition-colors ${
+                            month.isSelected
+                              ? 'bg-green-600 text-white'
+                              : month.isCurrentMonth
+                              ? 'bg-green-50 text-green-700 border border-green-200'
+                              : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {month.label.substring(0, 3)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
           <div className="flex gap-2">
             {hasActiveFilters && (
