@@ -36,6 +36,8 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
   const fileInputRef = useRef(null)
   const [showModuleImportModal, setShowModuleImportModal] = useState(false)
   const [moduleImportErrors, setModuleImportErrors] = useState([])
+  // Store original values when entering edit mode to restore on cancel
+  const originalEditValuesRef = useRef(null)
 
   // Helper function to generate unique IDs for modules and submodules
   const generateModuleId = () => {
@@ -367,13 +369,104 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
   }
 
   // Handle module edit
-  const handleEditModule = (moduleIndex) => {
+  const handleEditModule = (moduleIndex, e) => {
+    if (e) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    
+    // If we were editing something else, restore it first
+    if (originalEditValuesRef.current && originalEditValuesRef.current.type === 'module' && originalEditValuesRef.current.moduleIndex !== moduleIndex) {
+      const { moduleIndex: prevIndex, originalData } = originalEditValuesRef.current
+      setFormData(prev => {
+        const updatedModules = [...prev.modules]
+        updatedModules[prevIndex] = JSON.parse(JSON.stringify(originalData))
+        return {
+          ...prev,
+          modules: updatedModules
+        }
+      })
+    } else if (originalEditValuesRef.current && originalEditValuesRef.current.type === 'submodule') {
+      // Restore previous submodule if we were editing one
+      const { moduleIndex: prevModIndex, submoduleIndex: prevSubIndex, originalData } = originalEditValuesRef.current
+      setFormData(prev => {
+        const updatedModules = [...prev.modules]
+        updatedModules[prevModIndex] = {
+          ...updatedModules[prevModIndex],
+          submodules: [...updatedModules[prevModIndex].submodules]
+        }
+        updatedModules[prevModIndex].submodules[prevSubIndex] = JSON.parse(JSON.stringify(originalData))
+        return {
+          ...prev,
+          modules: updatedModules
+        }
+      })
+    }
+    
+    // Store original module data before editing
+    if (formData.modules[moduleIndex]) {
+      originalEditValuesRef.current = {
+        type: 'module',
+        moduleIndex,
+        originalData: JSON.parse(JSON.stringify(formData.modules[moduleIndex]))
+      }
+    }
     setEditingModuleIndex(moduleIndex)
   }
 
   // Handle submodule edit
-  const handleEditSubmodule = (moduleIndex, submoduleIndex) => {
-    setEditingModuleIndex(`${moduleIndex}-${submoduleIndex}`)
+  const handleEditSubmodule = (moduleIndex, submoduleIndex, e) => {
+    if (e) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    
+    const editKey = `${moduleIndex}-${submoduleIndex}`
+    
+    // If we were editing something else, restore it first
+    if (originalEditValuesRef.current) {
+      if (originalEditValuesRef.current.type === 'module') {
+        // Restore previous module if we were editing one
+        const { moduleIndex: prevIndex, originalData } = originalEditValuesRef.current
+        setFormData(prev => {
+          const updatedModules = [...prev.modules]
+          updatedModules[prevIndex] = JSON.parse(JSON.stringify(originalData))
+          return {
+            ...prev,
+            modules: updatedModules
+          }
+        })
+      } else if (originalEditValuesRef.current.type === 'submodule') {
+        const { moduleIndex: prevModIndex, submoduleIndex: prevSubIndex, originalData } = originalEditValuesRef.current
+        const prevEditKey = `${prevModIndex}-${prevSubIndex}`
+        // Only restore if it's a different submodule
+        if (prevEditKey !== editKey) {
+          setFormData(prev => {
+            const updatedModules = [...prev.modules]
+            updatedModules[prevModIndex] = {
+              ...updatedModules[prevModIndex],
+              submodules: [...updatedModules[prevModIndex].submodules]
+            }
+            updatedModules[prevModIndex].submodules[prevSubIndex] = JSON.parse(JSON.stringify(originalData))
+            return {
+              ...prev,
+              modules: updatedModules
+            }
+          })
+        }
+      }
+    }
+    
+    // Store original submodule data before editing
+    if (formData.modules[moduleIndex]?.submodules[submoduleIndex]) {
+      originalEditValuesRef.current = {
+        type: 'submodule',
+        moduleIndex,
+        submoduleIndex,
+        originalData: JSON.parse(JSON.stringify(formData.modules[moduleIndex].submodules[submoduleIndex]))
+      }
+    }
+    setEditingModuleIndex(editKey)
   }
 
   // Handle module update
@@ -406,11 +499,53 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
 
   // Handle saving all changes when clicking save button
   const handleSaveModule = (moduleIndex) => {
+    originalEditValuesRef.current = null
+    setEditingModuleIndex(null)
+  }
+
+  // Handle canceling module edit
+  const handleCancelModule = (moduleIndex) => {
+    // Restore original module data if it was stored
+    if (originalEditValuesRef.current && originalEditValuesRef.current.type === 'module' && originalEditValuesRef.current.moduleIndex === moduleIndex) {
+      const { originalData } = originalEditValuesRef.current
+      setFormData(prev => {
+        const updatedModules = [...prev.modules]
+        updatedModules[moduleIndex] = JSON.parse(JSON.stringify(originalData))
+        return {
+          ...prev,
+          modules: updatedModules
+        }
+      })
+      originalEditValuesRef.current = null
+    }
     setEditingModuleIndex(null)
   }
 
   // Handle saving submodule changes
   const handleSaveSubmodule = () => {
+    originalEditValuesRef.current = null
+    setEditingModuleIndex(null)
+  }
+
+  // Handle canceling submodule edit
+  const handleCancelSubmodule = () => {
+    // Restore original submodule data if it was stored
+    if (originalEditValuesRef.current && originalEditValuesRef.current.type === 'submodule') {
+      const { moduleIndex, submoduleIndex, originalData } = originalEditValuesRef.current
+      setFormData(prev => {
+        const updatedModules = [...prev.modules]
+        updatedModules[moduleIndex] = {
+          ...updatedModules[moduleIndex],
+          submodules: [...updatedModules[moduleIndex].submodules]
+        }
+        updatedModules[moduleIndex].submodules[submoduleIndex] = JSON.parse(JSON.stringify(originalData))
+        return {
+          ...prev,
+          modules: updatedModules
+        }
+      })
+      originalEditValuesRef.current = null
+    }
     setEditingModuleIndex(null)
   }
 
@@ -428,6 +563,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
       // Clear editing state if we were editing this module
       if (editingModuleIndex === moduleIndex) {
         setEditingModuleIndex(null)
+        originalEditValuesRef.current = null
       }
     }
   }
@@ -435,16 +571,37 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
   // Handle submodule delete
   const handleDeleteSubmodule = (moduleIndex, submoduleIndex) => {
     if (window.confirm('Are you sure you want to delete this submodule?')) {
-      const updatedModules = [...formData.modules]
-      updatedModules[moduleIndex].submodules = updatedModules[moduleIndex].submodules.filter((_, i) => i !== submoduleIndex)
-      // If no submodules left, remove the module
-      if (updatedModules[moduleIndex].submodules.length === 0) {
-        updatedModules.splice(moduleIndex, 1)
+      setFormData(prev => {
+        // Create a deep copy of modules array
+        const updatedModules = prev.modules.map((module, idx) => {
+          if (idx === moduleIndex) {
+            // Create a new module object with filtered submodules
+            const updatedSubmodules = module.submodules.filter((_, i) => i !== submoduleIndex)
+            // If no submodules left, return null to signal module deletion
+            if (updatedSubmodules.length === 0) {
+              return null
+            }
+            return {
+              ...module,
+              submodules: updatedSubmodules
+            }
+          }
+          return module
+        })
+        
+        // Filter out null modules (deleted modules)
+        const filteredModules = updatedModules.filter(module => module !== null)
+        
+        return {
+          ...prev,
+          modules: filteredModules
+        }
+      })
+      // Clear editing state if we were editing this submodule
+      if (editingModuleIndex === `${moduleIndex}-${submoduleIndex}`) {
+        setEditingModuleIndex(null)
+        originalEditValuesRef.current = null
       }
-      setFormData(prev => ({
-        ...prev,
-        modules: updatedModules
-      }))
     }
   }
 
@@ -671,19 +828,37 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                           </div>
                                         </div>
                                         {isEditingModule ? (
-                                            <div className="flex items-center gap-2 flex-shrink-0 mt-1">
+                                            <div className="flex items-center gap-2 flex-shrink-0 mt-1 mb-2">
                                               <button
-                                                onClick={() => handleSaveModule(moduleIndex)}
+                                                type="button"
+                                                onClick={(e) => {
+                                                  e.preventDefault()
+                                                  e.stopPropagation()
+                                                  handleSaveModule(moduleIndex)
+                                                }}
                                                 className="px-3 py-1 text-sm font-medium text-green-600 hover:text-green-800 hover:bg-green-50 rounded transition-colors"
                                                 title="Save changes"
                                               >
                                                 Save
                                               </button>
+                                              <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                  e.preventDefault()
+                                                  e.stopPropagation()
+                                                  handleCancelModule(moduleIndex)
+                                                }}
+                                                className="px-3 py-1 text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-50 rounded transition-colors"
+                                                title="Cancel"
+                                              >
+                                                Cancel
+                                              </button>
                                             </div>
                                           ) : (
                                             <div className="flex items-center gap-2 flex-shrink-0 mt-1">
                                               <button
-                                                onClick={() => handleEditModule(moduleIndex)}
+                                                type="button"
+                                                onClick={(e) => handleEditModule(moduleIndex, e)}
                                                 className="text-green-600 hover:text-green-800 transition-colors"
                                                 title="Edit Module"
                                               >
@@ -692,7 +867,12 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                                 </svg>
                                               </button>
                                               <button
-                                                onClick={() => handleDeleteModule(moduleIndex)}
+                                                type="button"
+                                                onClick={(e) => {
+                                                  e.preventDefault()
+                                                  e.stopPropagation()
+                                                  handleDeleteModule(moduleIndex)
+                                                }}
                                                 className="text-red-600 hover:text-red-800 transition-colors"
                                                 title="Delete Module"
                                               >
@@ -781,17 +961,37 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                           <td className="px-4 py-3 text-center">
                                             <div className="flex items-center justify-center gap-2">
                                               {editingModuleIndex === `${moduleIndex}-0` ? (
-                                                <button
-                                                  onClick={() => handleSaveSubmodule()}
-                                                  className="px-3 py-1 text-sm font-medium text-green-600 hover:text-green-800 hover:bg-green-50 rounded transition-colors"
-                                                  title="Save changes"
-                                                >
-                                                  Save
-                                                </button>
+                                                <>
+                                                  <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                      e.preventDefault()
+                                                      e.stopPropagation()
+                                                      handleSaveSubmodule()
+                                                    }}
+                                                    className="px-3 py-1 text-sm font-medium text-green-600 hover:text-green-800 hover:bg-green-50 rounded transition-colors"
+                                                    title="Save changes"
+                                                  >
+                                                    Save
+                                                  </button>
+                                                  <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                      e.preventDefault()
+                                                      e.stopPropagation()
+                                                      handleCancelSubmodule()
+                                                    }}
+                                                    className="px-3 py-1 text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-50 rounded transition-colors"
+                                                    title="Cancel"
+                                                  >
+                                                    Cancel
+                                                  </button>
+                                                </>
                                               ) : (
                                                 <>
                                                   <button
-                                                    onClick={() => handleEditSubmodule(moduleIndex, 0)}
+                                                    type="button"
+                                                    onClick={(e) => handleEditSubmodule(moduleIndex, 0, e)}
                                                     className="text-green-600 hover:text-green-800 transition-colors"
                                                     title="Edit"
                                                   >
@@ -800,7 +1000,12 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                                     </svg>
                                                   </button>
                                                   <button
-                                                    onClick={() => handleDeleteSubmodule(moduleIndex, 0)}
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                      e.preventDefault()
+                                                      e.stopPropagation()
+                                                      handleDeleteSubmodule(moduleIndex, 0)
+                                                    }}
                                                     className="text-red-600 hover:text-red-800 transition-colors"
                                                     title="Delete"
                                                   >
@@ -900,17 +1105,37 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                           <td className="px-4 py-3 text-center">
                                             <div className="flex items-center justify-center gap-2">
                                               {isEditingSub ? (
-                                                <button
-                                                  onClick={() => handleSaveSubmodule()}
-                                                  className="px-3 py-1 text-sm font-medium text-green-600 hover:text-green-800 hover:bg-green-50 rounded transition-colors"
-                                                  title="Save changes"
-                                                >
-                                                  Save
-                                                </button>
+                                                <>
+                                                  <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                      e.preventDefault()
+                                                      e.stopPropagation()
+                                                      handleSaveSubmodule()
+                                                    }}
+                                                    className="px-3 py-1 text-sm font-medium text-green-600 hover:text-green-800 hover:bg-green-50 rounded transition-colors"
+                                                    title="Save changes"
+                                                  >
+                                                    Save
+                                                  </button>
+                                                  <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                      e.preventDefault()
+                                                      e.stopPropagation()
+                                                      handleCancelSubmodule()
+                                                    }}
+                                                    className="px-3 py-1 text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-50 rounded transition-colors"
+                                                    title="Cancel"
+                                                  >
+                                                    Cancel
+                                                  </button>
+                                                </>
                                               ) : (
                                                 <>
                                                   <button
-                                                    onClick={() => handleEditSubmodule(moduleIndex, actualSubIndex)}
+                                                    type="button"
+                                                    onClick={(e) => handleEditSubmodule(moduleIndex, actualSubIndex, e)}
                                                     className="text-green-600 hover:text-green-800 transition-colors"
                                                     title="Edit"
                                                   >
@@ -919,7 +1144,12 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                                     </svg>
                                                   </button>
                                                   <button
-                                                    onClick={() => handleDeleteSubmodule(moduleIndex, actualSubIndex)}
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                      e.preventDefault()
+                                                      e.stopPropagation()
+                                                      handleDeleteSubmodule(moduleIndex, actualSubIndex)
+                                                    }}
                                                     className="text-red-600 hover:text-red-800 transition-colors"
                                                     title="Delete"
                                                   >

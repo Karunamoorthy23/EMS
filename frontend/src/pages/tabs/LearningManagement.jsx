@@ -237,45 +237,11 @@ const LearningManagement = () => {
     setEditingProgram(null)
   }
 
-  const handleEditProgram = async (program) => {
-    // Fetch fresh program data from API to ensure we have the latest modules
-    try {
-      const token = getCookie(TOKEN)
-      const response = await fetch(`${getApiBaseUrl()}/api/programs/${program.id}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      })
-      
-      if (response.ok) {
-        const data = await response.json()
-        const freshProgram = data.program
-        
-        // Map owner IDs to owner objects with names
-        const ownerIds = Array.isArray(freshProgram.owners) ? freshProgram.owners : []
-        const mappedOwners = mapOwners(ownerIds, employeeMap)
-        
-        // Transform to match UI format
-        const transformedProgram = {
-          ...freshProgram,
-          id: freshProgram.program_id,
-          owners: mappedOwners,
-          participants: Array.isArray(freshProgram.participants) ? freshProgram.participants : []
-        }
-        
-        setViewMode('edit')
-        setEditingProgram(transformedProgram)
-      } else {
-        // If fetch fails, use the program from list
-        setViewMode('edit')
-        setEditingProgram(program)
-      }
-    } catch (error) {
-      console.error('Error fetching fresh program data:', error)
-      // If fetch fails, use the program from list
-      setViewMode('edit')
-      setEditingProgram(program)
-    }
+  const handleEditProgram = (program) => {
+    // Open edit view immediately with program from list
+    // EditProgram component will fetch fresh data and show spinner
+    setViewMode('edit')
+    setEditingProgram(program)
   }
 
   const handleCancel = () => {
