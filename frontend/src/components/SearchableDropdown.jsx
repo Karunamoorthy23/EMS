@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react'
 
-const SearchableDropdown = ({ 
-  options, 
-  value, 
-  onChange, 
-  placeholder = "Search...", 
+const SearchableDropdown = ({
+  options,
+  value,
+  onChange,
+  placeholder = "Search...",
   className = "",
   disabled = false
 }) => {
@@ -27,7 +27,7 @@ const SearchableDropdown = ({
         const label = option.label || ''
         const valStr = option.value !== undefined ? String(option.value) : ''
         return label.toLowerCase().includes(searchTerm.toLowerCase()) ||
-               valStr.toLowerCase().includes(searchTerm.toLowerCase())
+          valStr.toLowerCase().includes(searchTerm.toLowerCase())
       })
       setFilteredOptions(filtered)
     }
@@ -68,9 +68,6 @@ const SearchableDropdown = ({
   const handleInputChange = (e) => {
     const newSearchTerm = e.target.value
     setSearchTerm(newSearchTerm)
-    if (newSearchTerm.trim() !== '') {
-      onChange('')
-    }
     if (!isOpen) {
       setIsOpen(true)
     }
@@ -88,7 +85,8 @@ const SearchableDropdown = ({
       return searchTerm
     }
     if (value && Array.isArray(options)) {
-      const selectedOption = options.find(option => option && option.value === value)
+      // Use string comparison to handle type mismatches (e.g. number vs string IDs)
+      const selectedOption = options.find(option => option && String(option.value) === String(value))
       return selectedOption ? selectedOption.label || '' : ''
     }
     return ''
@@ -122,7 +120,7 @@ const SearchableDropdown = ({
               title="Clear selection"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
           )}
@@ -161,7 +159,7 @@ const SearchableDropdown = ({
               >
                 <span className="flex items-center gap-2">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                   Clear selection
                 </span>
@@ -176,9 +174,8 @@ const SearchableDropdown = ({
                   <button
                     key={option.value !== undefined ? `${option.value}-${index}` : `opt-${index}`}
                     onClick={() => handleOptionSelect(option)}
-                    className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-100 transition-colors ${
-                      value === option.value ? 'bg-blue-50 text-blue-600' : 'text-slate-900'
-                    }`}
+                    className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-100 transition-colors ${String(value) === String(option.value) ? 'bg-blue-50 text-blue-600' : 'text-slate-900'
+                      }`}
                   >
                     {option.label || 'Unknown'}
                   </button>

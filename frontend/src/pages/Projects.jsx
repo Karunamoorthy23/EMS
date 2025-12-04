@@ -16,6 +16,7 @@ import AllocationAnalysisTab from './tabs/AllocationAnalysisTab.jsx'
 import OverallUtilizationTab from './tabs/OverallUtilizationTab.jsx'
 import CustomerProjectsTab from './tabs/CustomerProjectsTab.jsx'
 import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
+// import GanttChartTab from './tabs/GanttChartTab.jsx'
 
 
 const TABLE_VIEW_MAPPING = {
@@ -949,6 +950,16 @@ const Projects = () => {
     setWeeklyAllocations(updater)
   }, [])
 
+  // Callback function to update projects optimistically (without refetching)
+  const updateProjects = useCallback((updater) => {
+    setProjects(updater)
+  }, [])
+
+  // Callback function to update customers optimistically (without refetching)
+  const updateCustomers = useCallback((updater) => {
+    setCustomers(updater)
+  }, [])
+
   // Helper function to check if allocation overlaps with selected weeks
   const isAllocationInSelectedWeeks = (allocation, selectedWeeks) => {
     if (!selectedWeeks || selectedWeeks.length === 0) {
@@ -1445,7 +1456,9 @@ const Projects = () => {
     isAuthenticated,
     fetchProjects: fetchAllData, // Use the main data fetcher
     updateAllocations, // Callback to update allocations optimistically
-  }), [showAIData, aiData, projects, employees, customers, weeklyAllocations, searchTerm, statusFilter, expandedProjects, showFilters, filters, showCreateModal, editingProject, selectedProject, newProject, projectTeamMembers, loading, error, forecastLoading, forecastError, expandedDepartments, editingAllocation, isAuthenticated, fetchAllData, updateAllocations])
+    updateProjects, // Callback to update projects optimistically
+    updateCustomers, // Callback to update customers optimistically
+  }), [showAIData, aiData, projects, employees, customers, weeklyAllocations, searchTerm, statusFilter, expandedProjects, showFilters, filters, showCreateModal, editingProject, selectedProject, newProject, projectTeamMembers, loading, error, forecastLoading, forecastError, expandedDepartments, editingAllocation, isAuthenticated, fetchAllData, updateAllocations, updateProjects, updateCustomers])
 
 
   const filteredEmployees = useMemo(() => {
@@ -1510,6 +1523,7 @@ const Projects = () => {
             <CustomerProjectsTab {...commonProps} filters={filters} />
           </div>
         )}
+        {/* Gantt chart moved to Project Details > Timeline */}
       </>
     )
   }

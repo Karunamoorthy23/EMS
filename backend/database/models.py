@@ -224,7 +224,13 @@ class Project(db.Model):
     custom_project_type = db.Column(db.String(50), nullable=True)  # Custom project type for Customer Projects (Staff Augmented or SOW)
     practice = db.Column(db.String(255), nullable=True)  # Practice name
     project_tab = db.Column(db.String(20), nullable=False, default='active')  # active or archive
-    
+    project_files = db.Column(db.String(500), nullable=True)  # File path for uploaded project files
+    project_file_contents = db.Column(db.JSON, nullable=True)  # JSON array of parsed document contents
+
+    # AI Plan fields
+    ai_plan = db.Column(db.JSON, nullable=True)  # Stored AI-generated project plan
+    ai_plan_status = db.Column(db.String(20), nullable=False, default='inprogress')  # 'inprogress' or 'completed'
+
     # System fields
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -253,6 +259,10 @@ class Project(db.Model):
             'custom_project_type': self.custom_project_type,
             'practice': self.practice,
             'project_tab': self.project_tab or 'active',
+            'project_files': self.project_files,
+            'project_file_contents': self.project_file_contents,
+            'ai_plan': self.ai_plan,
+            'ai_plan_status': self.ai_plan_status,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }
@@ -1118,6 +1128,96 @@ class EmployeeProgramParticipation(db.Model):
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
             'created_by': self.created_by,
             'last_modified_by': self.last_modified_by
+# =============================================
+# PERFORMANCE EVALUATION MODELS
+# =============================================
+
+class PerformanceEvaluation(db.Model):
+    __tablename__ = 'performance_evaluations'
+    
+    evaluation_id = db.Column(db.Integer, primary_key=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    evaluator_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    period_month = db.Column(db.Integer, nullable=False)
+    period_year = db.Column(db.Integer, nullable=False)
+    talent_segment = db.Column(db.String(50), nullable=False)
+    role_effectiveness_score = db.Column(db.Numeric(3, 2), nullable=True)
+    values_score = db.Column(db.Numeric(3, 2), nullable=True)
+    dna_score = db.Column(db.Numeric(3, 2), nullable=True)
+    leadership_score = db.Column(db.Numeric(3, 2), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    
+    # Relationships
+    employee = db.relationship('Employee', foreign_keys=[employee_id], backref='performance_evaluations')
+    evaluator = db.relationship('Employee', foreign_keys=[evaluator_id], backref='evaluations_created')
+    
+    # Constraints
+    __table_args__ = (
+        db.CheckConstraint('period_month >= 1 AND period_month <= 12', name='chk_period_month'),
+        db.CheckConstraint("talent_segment IN ('Star', 'High Potential', 'Core', 'Development Zone')", name='chk_talent_segment'),
+        db.UniqueConstraint('employee_id', 'period_month', 'period_year', name='uk_employee_period'),
+    )
+    
+    def to_dict(self):
+        """Convert evaluation to dictionary, calculating overall_score on-the-fly"""
+        # Calculate overall weighted score
+        overall_score = None
+        if all([self.role_effectiveness_score, self.values_score, self.dna_score, self.leadership_score]):
+            overall_score = float(
+                (float(self.role_effectiveness_score) * 0.20) +
+                (float(self.values_score) * 0.35) +
+                (float(self.dna_score) * 0.30) +
+                (float(self.leadership_score) * 0.15)
+            )
+        
+        return {
+            'evaluation_id': self.evaluation_id,
+            'employee_id': self.employee_id,
+            'evaluator_id': self.evaluator_id,
+            'period_month': self.period_month,
+            'period_year': self.period_year,
+            'overall_score': round(overall_score, 2) if overall_score else None,
+            'talent_segment': self.talent_segment,
+            'role_effectiveness_score': float(self.role_effectiveness_score) if self.role_effectiveness_score else None,
+            'values_score': float(self.values_score) if self.values_score else None,
+            'dna_score': float(self.dna_score) if self.dna_score else None,
+            'leadership_score': float(self.leadership_score) if self.leadership_score else None,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'employee': self.employee.to_dict() if self.employee else None,
+            'evaluator': self.evaluator.to_dict() if self.evaluator else None
+        }
+
+
+class EvaluationCriteria(db.Model):
+    __tablename__ = 'evaluation_criteria'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    evaluation_id = db.Column(db.Integer, db.ForeignKey('performance_evaluations.evaluation_id', ondelete='CASCADE'), nullable=False)
+    category = db.Column(db.String(50), nullable=False)
+    criterion_name = db.Column(db.String(100), nullable=False)
+    score = db.Column(db.Integer, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    
+    # Relationships
+    evaluation = db.relationship('PerformanceEvaluation', foreign_keys=[evaluation_id], backref='criteria')
+    
+    # Constraints
+    __table_args__ = (
+        db.CheckConstraint('score >= 1 AND score <= 5', name='chk_score_range'),
+        db.CheckConstraint("category IN ('Role Effectiveness', 'Core Values & Work Ethic', 'SquareShift DNA', 'Growth & Leadership')", name='chk_category'),
+        db.UniqueConstraint('evaluation_id', 'criterion_name', name='uk_evaluation_criterion'),
+    )
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'evaluation_id': self.evaluation_id,
+            'category': self.category,
+            'criterion_name': self.criterion_name,
+            'score': self.score,
+            'created_at': self.created_at.isoformat() if self.created_at else None
         }
 
 

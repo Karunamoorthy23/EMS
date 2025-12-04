@@ -8,7 +8,7 @@ import TitleIcon from '../assets/title.png';
 
 const Header = () => {
   const { user, logout } = useAuth()
-  const { hasPermission } = usePermissions()
+  const { hasPermission, loading: permissionsLoading } = usePermissions()
   const { getAllEmployees } = useEmployees()
   const location = useLocation()
   const navigate = useNavigate()
@@ -35,6 +35,9 @@ const Header = () => {
     if (path === '/kra') {
       // For KRA, match both /kra and /kra/assignment
       return location.pathname === '/kra' || location.pathname.startsWith('/kra/')
+    }
+    if (path === '/culture') {
+      return location.pathname === '/culture' || location.pathname.startsWith('/culture/')
     }
     if (path === '/employee-tree') {
       return location.pathname === '/employee-tree'
@@ -88,7 +91,7 @@ const Header = () => {
           
           {/* Navigation */}
           <nav className="flex gap-8">
-            {hasPermission('view-workforce') && (
+            {(permissionsLoading || hasPermission('view-workforce')) && (
             <Link 
               to="/workforce" 
               className={`font-medium transition-colors ${
@@ -99,7 +102,7 @@ const Header = () => {
             >
               Workforce
             </Link>)}
-            {hasPermission('projects&allocations-view') && (
+            {(permissionsLoading || hasPermission('projects&allocations-view')) && (
             <Link 
               to="/projects" 
               className={`font-medium transition-colors ${
@@ -110,7 +113,7 @@ const Header = () => {
             >
               Projects & Allocations
             </Link>)}
-            {hasPermission('skills-view') && (
+            {(permissionsLoading || hasPermission('skills-view')) && (
             <Link 
               to="/skills" 
               className={`font-medium transition-colors ${
@@ -121,7 +124,7 @@ const Header = () => {
             >
               Skills
             </Link>)}
-            {hasPermission('kra-view') && (
+            {(permissionsLoading || hasPermission('kra-view')) && (
               <Link 
                 to="/kra" 
                 className={`font-medium transition-colors ${
@@ -133,7 +136,19 @@ const Header = () => {
                 KRA
               </Link>
             )}
-            {hasPermission('view-employee-tree') && (
+            {(permissionsLoading || hasPermission('culture-performance-read')) && (
+              <Link 
+                to="/culture" 
+                className={`font-medium transition-colors ${
+                  isActive('/culture') 
+                    ? 'text-slate-900 border-b-2 border-green-800 pb-1' 
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Culture
+              </Link>
+            )}
+            {(permissionsLoading || hasPermission('view-employee-tree')) && (
               <Link 
                 to="/employee-tree" 
                 className={`font-medium transition-colors ${
@@ -145,7 +160,7 @@ const Header = () => {
                 Employee Tree
               </Link>
             )}
-            {hasPermission('audit-log-view') && (
+            {(permissionsLoading || hasPermission('audit-log-view')) && (
             <Link 
               to="/audit-log" 
               className={`font-medium transition-colors ${
