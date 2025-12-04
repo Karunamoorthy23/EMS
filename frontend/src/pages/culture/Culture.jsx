@@ -4,6 +4,7 @@ import Header from '../../components/Header.jsx'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import PerformanceEvaluator from './performance-evaluator/PerformanceEvaluator.jsx'
+import MoraleTracker from './morale-tracker/MoraleTracker.jsx'
 
 const Culture = () => {
   const { hasPermission, loading: permissionsLoading } = usePermissions()
@@ -87,14 +88,12 @@ const Culture = () => {
                     ? 'border-green-800 text-green-800'
                     : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
                 }`}
-                disabled
               >
-                <div className="flex items-center gap-2 opacity-50">
+                <div className="flex items-center gap-2">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                   </svg>
                   Morale Tracker
-                  <span className="ml-1 text-xs">(Coming Soon)</span>
                 </div>
               </button>
             </nav>
@@ -104,15 +103,7 @@ const Culture = () => {
         {/* Tab Content */}
         <div className="mt-4">
           {activeSubTab === 'performance' && <PerformanceEvaluator />}
-          {activeSubTab === 'morale' && (
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-16 text-center">
-              <svg className="w-16 h-16 text-slate-400 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-              </svg>
-              <h3 className="text-lg font-semibold text-slate-900 mb-2">Morale Tracker</h3>
-              <p className="text-slate-600">This feature is coming soon.</p>
-            </div>
-          )}
+          {activeSubTab === 'morale' && <MoraleTracker />}
         </div>
       </div>
     </div>

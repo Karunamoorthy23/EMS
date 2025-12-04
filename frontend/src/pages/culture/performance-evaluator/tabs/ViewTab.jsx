@@ -550,7 +550,7 @@ const ViewTab = () => {
           </div>
           <div className="flex items-end gap-2">
             {/* 12-Month Window Navigation */}
-            <div className="flex items-center gap-2 px-4 py-1 bg-white border border-slate-300 rounded-lg">
+            <div className="flex items-center gap-2 px-12 py-1 bg-white border border-slate-300 rounded-lg">
               <button
                 onClick={() => navigateWindow(-1)}
                 className="p-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors"
@@ -575,29 +575,6 @@ const ViewTab = () => {
                 </svg>
               </button>
           </div>
-            <button
-              onClick={loadHistory}
-            disabled={!selectedEmployeeId || loading}
-            className={`px-4 py-2 text-sm rounded-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 ${
-              historyData 
-                ? 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50' 
-                : 'bg-green-600 text-white hover:bg-green-700'
-            }`}
-            >
-              {loading ? (
-                <>
-                <div className={`animate-spin rounded-full h-4 w-4 border-b-2 ${historyData ? 'border-slate-600' : 'border-white'}`}></div>
-                  Loading...
-                </>
-              ) : (
-                <>
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                  </svg>
-                  Load History
-                </>
-              )}
-            </button>
           </div>
         </div>
         
@@ -736,29 +713,6 @@ const ViewTab = () => {
               </svg>
             </button>
           </div>
-          <button
-            onClick={loadHistory}
-            disabled={!selectedEmployeeId || loading}
-            className={`px-4 py-2 text-sm rounded-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 ${
-              historyData 
-                ? 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50' 
-                : 'bg-green-600 text-white hover:bg-green-700'
-            }`}
-          >
-            {loading ? (
-              <>
-                <div className={`animate-spin rounded-full h-4 w-4 border-b-2 ${historyData ? 'border-slate-600' : 'border-white'}`}></div>
-                Loading...
-              </>
-            ) : (
-              <>
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                </svg>
-                Load History
-              </>
-            )}
-          </button>
           {historyData && (
             <button
               onClick={exportToCSV}

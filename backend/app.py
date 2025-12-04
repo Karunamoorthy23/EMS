@@ -43,6 +43,7 @@ from routes.employee_tree_routes import employee_tree_bp
 
 from routes.overall_kra_allocation_routes import overall_kra_bp
 from routes.performance_evaluator_routes import performance_evaluator_bp
+from routes.morale_routes import morale_bp, peer_questions_bp
 
 # Import middlewares
 from middlewares.error_handlers import register_error_handlers, register_jwt_error_handlers
@@ -96,6 +97,8 @@ def create_app(config_name=None):
     app.register_blueprint(ai_bp, url_prefix='/api/ai')
     app.register_blueprint(employee_tree_bp, url_prefix='/api')
     app.register_blueprint(performance_evaluator_bp, url_prefix='/api/culture/performance-evaluations')
+    app.register_blueprint(morale_bp, url_prefix='/api/culture/morale-entries')
+    app.register_blueprint(peer_questions_bp, url_prefix='/api/culture')
     
     app.register_blueprint(gantt_bp, url_prefix='/api/gantt')
     
