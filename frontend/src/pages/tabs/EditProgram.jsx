@@ -473,16 +473,36 @@ const EditProgram = ({ program, employees, onCancel, onSubmit, onDelete, onPrevi
   // Handle submodule delete
   const handleDeleteSubmodule = (moduleIndex, submoduleIndex) => {
     if (window.confirm('Are you sure you want to delete this submodule?')) {
-      const updatedModules = [...formData.modules]
-      updatedModules[moduleIndex].submodules = updatedModules[moduleIndex].submodules.filter((_, i) => i !== submoduleIndex)
-      // If no submodules left, remove the module
-      if (updatedModules[moduleIndex].submodules.length === 0) {
-        updatedModules.splice(moduleIndex, 1)
+      setFormData(prev => {
+        // Create a deep copy of modules array
+        const updatedModules = prev.modules.map((module, idx) => {
+          if (idx === moduleIndex) {
+            // Create a new module object with filtered submodules
+            const updatedSubmodules = module.submodules.filter((_, i) => i !== submoduleIndex)
+            // If no submodules left, return null to signal module deletion
+            if (updatedSubmodules.length === 0) {
+              return null
+            }
+            return {
+              ...module,
+              submodules: updatedSubmodules
+            }
+          }
+          return module
+        })
+        
+        // Filter out null modules (deleted modules)
+        const filteredModules = updatedModules.filter(module => module !== null)
+        
+        return {
+          ...prev,
+          modules: filteredModules
+        }
+      })
+      // Clear editing state if we were editing this submodule
+      if (editingModuleIndex === `${moduleIndex}-${submoduleIndex}`) {
+        setEditingModuleIndex(null)
       }
-      setFormData(prev => ({
-        ...prev,
-        modules: updatedModules
-      }))
     }
   }
 

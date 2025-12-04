@@ -180,6 +180,266 @@ def create_participation_records(program, participant_ids, current_user_id):
         logger.info(f'Created participation record for employee {participant_id} in program {program.program_id}')
 
 
+def sync_modules_to_participations(program_id, new_modules):
+    """
+    Sync program module changes to all participant records in employee_program_participation.
+    This function:
+    - Updates module/submodule names if they changed
+    - Adds new modules/submodules if they don't exist
+    - Removes modules/submodules that were deleted from the program
+    - Preserves existing dates, progress, change_count, etc. from participation records
+    """
+    try:
+        logger.info(f'Starting sync_modules_to_participations for program {program_id} with {len(new_modules) if new_modules else 0} modules')
+        
+        # Get all participation records for this program
+        participations = EmployeeProgramParticipation.query.filter_by(
+            program_id=program_id
+        ).all()
+        
+        if not participations:
+            logger.info(f'No participation records found for program {program_id}')
+            return
+        
+        logger.info(f'Found {len(participations)} participation records to sync')
+        
+        # Update each participation record
+        for participation in participations:
+            if not participation.module_data:
+                # If no module_data exists, initialize from new modules
+                module_data = []
+                for module_idx, module in enumerate(new_modules or []):
+                    if not module:
+                        continue
+                    module_entry = create_module_entry_from_program_module(module, module_idx)
+                    if module_entry:
+                        module_data.append(module_entry)
+                participation.module_data = module_data
+                flag_modified(participation, 'module_data')
+                continue
+            
+            # Create a deep copy to ensure SQLAlchemy detects changes
+            import copy
+            module_data = copy.deepcopy(participation.module_data)
+            updated_module_data = []
+            
+            # Process each module in the new program modules
+            for module_idx, new_module in enumerate(new_modules or []):
+                if not new_module:
+                    continue
+                    
+                new_module_id = new_module.get('module_id')
+                new_module_name = new_module.get('name', '')
+                
+                if not new_module_id:
+                    logger.warning(f'Skipping module without module_id at index {module_idx}')
+                    continue
+                
+                # Find existing module in participation by module_id
+                existing_module = None
+                for mod in module_data:
+                    if mod.get('module_id') == new_module_id:
+                        existing_module = mod
+                        break
+                
+                if existing_module:
+                    # Update existing module
+                    updated_module = copy.deepcopy(existing_module)
+                    # Update module name if changed
+                    updated_module['module_name'] = new_module_name
+                    updated_module['module_index'] = module_idx
+                    
+                    # Process submodules
+                    updated_submodules = []
+                    for sub_idx, new_submodule in enumerate(new_module.get('submodules', [])):
+                        if not new_submodule:
+                            continue
+                            
+                        new_submodule_id = new_submodule.get('submodule_id')
+                        new_submodule_name = new_submodule.get('name', '')
+                        
+                        if not new_submodule_id:
+                            logger.warning(f'Skipping submodule without submodule_id at index {sub_idx} in module {module_idx}')
+                            continue
+                        
+                        # Find existing submodule by submodule_id
+                        existing_submodule = None
+                        for sub in existing_module.get('submodules', []):
+                            if sub.get('submodule_id') == new_submodule_id:
+                                existing_submodule = sub
+                                break
+                        
+                        if existing_submodule:
+                            # Update existing submodule - preserve dates, progress, change_count, etc.
+                            updated_submodule = copy.deepcopy(existing_submodule)
+                            # Only update name if it changed
+                            updated_submodule['submodule_name'] = new_submodule_name
+                            updated_submodule['submodule_index'] = sub_idx
+                            # Preserve all other fields (dates, progress, change_count, etc.)
+                            updated_submodules.append(updated_submodule)
+                        else:
+                            # New submodule - create with default values
+                            start_date = normalize_date_to_iso(new_submodule.get('startDate'))
+                            end_date = normalize_date_to_iso(new_submodule.get('endDate'))
+                            new_submodule_entry = {
+                                'submodule_id': new_submodule_id,
+                                'submodule_name': new_submodule_name,
+                                'submodule_index': sub_idx,
+                                'original_start_date': start_date,
+                                'original_end_date': end_date,
+                                'original_progress': new_submodule.get('progress', 0),
+                                'start_date': start_date,
+                                'end_date': end_date,
+                                'progress': new_submodule.get('progress', 0),
+                                'status': 'Not Started',
+                                'change_count': 0,
+                                'last_modified': None,
+                                'modified_by': None
+                            }
+                            updated_submodules.append(new_submodule_entry)
+                    
+                    # Update module dates from submodules
+                    if updated_submodules:
+                        start_dates = [s.get('start_date') for s in updated_submodules if s.get('start_date') and s.get('start_date') != '']
+                        end_dates = [s.get('end_date') for s in updated_submodules if s.get('end_date') and s.get('end_date') != '']
+                        # Filter valid dates (must be strings with at least 10 characters for YYYY-MM-DD format)
+                        valid_start_dates = [d for d in start_dates if d and isinstance(d, str) and len(d) >= 10]
+                        valid_end_dates = [d for d in end_dates if d and isinstance(d, str) and len(d) >= 10]
+                        if valid_start_dates:
+                            updated_module['start_date'] = min(valid_start_dates)
+                        else:
+                            updated_module['start_date'] = None
+                        if valid_end_dates:
+                            updated_module['end_date'] = max(valid_end_dates)
+                        else:
+                            updated_module['end_date'] = None
+                    else:
+                        updated_module['start_date'] = None
+                        updated_module['end_date'] = None
+                    
+                    updated_module['submodules'] = updated_submodules
+                    updated_module_data.append(updated_module)
+                else:
+                    # New module - create with default values
+                    new_module_entry = create_module_entry_from_program_module(new_module, module_idx)
+                    if new_module_entry:
+                        updated_module_data.append(new_module_entry)
+            
+            # Update participation record
+            participation.module_data = updated_module_data
+            flag_modified(participation, 'module_data')
+            
+            # Recalculate employee-level dates and progress
+            if updated_module_data:
+                module_start_dates = [m.get('start_date') for m in updated_module_data if m.get('start_date') and m.get('start_date') != '']
+                module_end_dates = [m.get('end_date') for m in updated_module_data if m.get('end_date') and m.get('end_date') != '']
+                if module_start_dates:
+                    try:
+                        # Filter out None and empty strings, ensure valid date format
+                        valid_start_dates = [d for d in module_start_dates if d and isinstance(d, str) and len(d) >= 10]
+                        if valid_start_dates:
+                            participation.start_date = datetime.strptime(min(valid_start_dates), '%Y-%m-%d').date()
+                        else:
+                            participation.start_date = None
+                    except (ValueError, TypeError) as e:
+                        logger.warning(f'Error parsing start_date: {e}, setting to None')
+                        participation.start_date = None
+                else:
+                    participation.start_date = None
+                    
+                if module_end_dates:
+                    try:
+                        # Filter out None and empty strings, ensure valid date format
+                        valid_end_dates = [d for d in module_end_dates if d and isinstance(d, str) and len(d) >= 10]
+                        if valid_end_dates:
+                            participation.end_date = datetime.strptime(max(valid_end_dates), '%Y-%m-%d').date()
+                        else:
+                            participation.end_date = None
+                    except (ValueError, TypeError) as e:
+                        logger.warning(f'Error parsing end_date: {e}, setting to None')
+                        participation.end_date = None
+                else:
+                    participation.end_date = None
+                
+                # Recalculate total_change_count
+                total_change_count = 0
+                for module in updated_module_data:
+                    total_change_count += module.get('change_count', 0)
+                participation.total_change_count = total_change_count
+            else:
+                # No modules left, clear dates
+                participation.start_date = None
+                participation.end_date = None
+                participation.total_change_count = 0
+        
+        db.session.commit()
+        logger.info(f'Successfully synced module changes to {len(participations)} participation records for program {program_id}')
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error syncing modules to participations for program {program_id}: {str(e)}')
+        logger.error(f'Error type: {type(e).__name__}', exc_info=True)
+        import traceback
+        logger.error(f'Full traceback: {traceback.format_exc()}')
+        raise
+
+
+def create_module_entry_from_program_module(module, module_index):
+    """Helper function to create a module entry from program module structure"""
+    if not module:
+        return None
+        
+    module_id = module.get('module_id')
+    module_name = module.get('name', '')
+    submodules = []
+    
+    for sub_idx, submodule in enumerate(module.get('submodules', [])):
+        if not submodule:
+            continue
+        start_date = normalize_date_to_iso(submodule.get('startDate'))
+        end_date = normalize_date_to_iso(submodule.get('endDate'))
+        submodule_entry = {
+            'submodule_id': submodule.get('submodule_id'),
+            'submodule_name': submodule.get('name', ''),
+            'submodule_index': sub_idx,
+            'original_start_date': start_date,
+            'original_end_date': end_date,
+            'original_progress': submodule.get('progress', 0),
+            'start_date': start_date,
+            'end_date': end_date,
+            'progress': submodule.get('progress', 0),
+            'status': 'Not Started',
+            'change_count': 0,
+            'last_modified': None,
+            'modified_by': None
+        }
+        submodules.append(submodule_entry)
+    
+    # Calculate module dates from submodules
+    start_dates = [s.get('start_date') for s in submodules if s.get('start_date') and s.get('start_date') != '']
+    end_dates = [s.get('end_date') for s in submodules if s.get('end_date') and s.get('end_date') != '']
+    
+    # Filter valid dates (must be strings with at least 10 characters for YYYY-MM-DD format)
+    valid_start_dates = [d for d in start_dates if d and isinstance(d, str) and len(d) >= 10]
+    valid_end_dates = [d for d in end_dates if d and isinstance(d, str) and len(d) >= 10]
+    
+    module_entry = {
+        'module_id': module_id,
+        'module_name': module_name,
+        'module_index': module_index,
+        'original_start_date': min(valid_start_dates) if valid_start_dates else None,
+        'original_end_date': max(valid_end_dates) if valid_end_dates else None,
+        'start_date': min(valid_start_dates) if valid_start_dates else None,
+        'end_date': max(valid_end_dates) if valid_end_dates else None,
+        'progress': 0,
+        'status': 'Not Started',
+        'change_count': 0,
+        'submodules': submodules
+    }
+    
+    return module_entry
+
+
 @program_bp.route('', methods=['POST'])
 @jwt_required()
 @require_permission('learning-management-add')
@@ -463,7 +723,14 @@ def update_program(program_id):
         if 'version' in data:
             program.version = data['version'] if data.get('program_type') == 'Certification' else None
         if 'certificate_id' in data:
-            program.certificate_id = data['certificate_id'] if data.get('program_type') == 'Certification' else None
+            # Only update certificate_id if it's explicitly provided and not None
+            # For Certification programs, preserve existing certificate_id if not provided
+            if data.get('program_type') == 'Certification':
+                if data.get('certificate_id') is not None:
+                    program.certificate_id = data['certificate_id']
+                # If certificate_id is None but program is Certification, don't update (preserve existing)
+            else:
+                program.certificate_id = None
         if 'description' in data:
             program.description = data.get('description')
         if 'category_tags' in data:
@@ -471,7 +738,14 @@ def update_program(program_id):
         if 'estimated_duration' in data:
             program.estimated_duration = data.get('estimated_duration')
         if 'modules' in data:
-            program.modules = data.get('modules') if data.get('modules') else None
+            new_modules = data.get('modules') if data.get('modules') else None
+            logger.info(f'Updating program {program_id} modules. New modules count: {len(new_modules) if new_modules else 0}')
+            if new_modules:
+                for mod_idx, mod in enumerate(new_modules):
+                    logger.info(f'  Module {mod_idx}: {mod.get("name")}, submodules: {len(mod.get("submodules", []))}')
+            program.modules = new_modules
+            # Flag the modules column as modified to ensure SQLAlchemy detects JSONB changes
+            flag_modified(program, 'modules')
         if 'owners' in data:
             program.owners = data.get('owners') if data.get('owners') else None
         if 'resources' in data:
@@ -492,7 +766,19 @@ def update_program(program_id):
         program.last_modified_by = current_user_id
         program.updated_at = datetime.utcnow()
         
+        # Commit program changes first
         db.session.commit()
+        
+        # Sync module changes to all participant records AFTER program is committed
+        if 'modules' in data:
+            new_modules = data.get('modules') if data.get('modules') else None
+            if new_modules is not None:
+                try:
+                    sync_modules_to_participations(program_id, new_modules)
+                except Exception as sync_error:
+                    logger.error(f'Error syncing modules to participations: {str(sync_error)}')
+                    # Don't fail the program update if sync fails, but log the error
+                    # The program update was successful, sync can be retried
         
         logger.info(f'Program {program_id} updated successfully by user {current_user_id}')
         
@@ -526,7 +812,10 @@ def update_program(program_id):
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error updating program: {str(e)}')
+        logger.error(f'Error updating program {program_id}: {str(e)}')
+        logger.error(f'Error type: {type(e).__name__}', exc_info=True)
+        import traceback
+        logger.error(f'Traceback: {traceback.format_exc()}')
         return jsonify({
             'error': 'Failed to update program',
             'code': 'UPDATE_ERROR',
@@ -557,6 +846,16 @@ def delete_program(program_id):
         user_email = jwt_claims.get('email', jwt_identity)
         user_name = jwt_claims.get('name', user_email)
         
+        # Get count of related participant records before deletion
+        participant_count = EmployeeProgramParticipation.query.filter_by(
+            program_id=program_id
+        ).count()
+        
+        # Delete all related participant records first (cascade delete)
+        EmployeeProgramParticipation.query.filter_by(
+            program_id=program_id
+        ).delete()
+        
         # Delete the program
         db.session.delete(program)
         db.session.commit()
@@ -572,7 +871,10 @@ def delete_program(program_id):
                 entity_name=program_name,
                 user_name=user_name,
                 user_email=user_email,
-                old_values=program_data,
+                old_values={
+                    **program_data,
+                    'deleted_participant_records': participant_count
+                },
                 new_values=None
             )
         except Exception as audit_error:
@@ -1052,6 +1354,55 @@ def update_participant(program_id, employee_id):
                     logger.info(f'  Submodule {sub_idx}: start_date={sub.get("start_date")}, end_date={sub.get("end_date")}, change_count={sub.get("change_count")}')
         
         db.session.commit()
+        
+        # Get program and participant employee info for audit log
+        program = Program.query.get(program_id)
+        participant_employee = Employee.query.get(employee_id)
+        
+        # Prepare audit log data
+        # Capture what was changed
+        audit_changes = {
+            'changed_submodules_count': len(changed_submodules),
+            'recalculated_modules_count': len(recalculated_modules),
+            'employee_progress': recalculated_employee.get('progress') if recalculated_employee else None,
+            'employee_start_date': recalculated_employee.get('startDate') if recalculated_employee else None,
+            'employee_end_date': recalculated_employee.get('endDate') if recalculated_employee else None,
+            'total_change_count': total_change_count
+        }
+        
+        # Add details of changed submodules
+        if changed_submodules:
+            audit_changes['changed_submodules'] = [
+                {
+                    'id': sub.get('id'),
+                    'startDate': sub.get('startDate'),
+                    'endDate': sub.get('endDate'),
+                    'progress': sub.get('progress'),
+                    'status': sub.get('status')
+                }
+                for sub in changed_submodules
+            ]
+        
+        # Log audit action
+        user_name = jwt_claims.get('name', user_email)
+        audit_user_email = jwt_claims.get('email', user_email)
+        program_name = program.program_name if program else f'Program {program_id}'
+        participant_name = f"{participant_employee.first_name} {participant_employee.last_name}".strip() if participant_employee else f'Employee {employee_id}'
+        entity_name = f"{program_name} - {participant_name}"
+        
+        try:
+            log_audit_action(
+                action_page="Learning & Training",
+                action_performed="EDIT",
+                entity_id=participation.id,
+                entity_name=entity_name,
+                user_name=user_name,
+                user_email=audit_user_email,
+                old_values=None,  # Could capture old values if needed
+                new_values=audit_changes
+            )
+        except Exception as audit_error:
+            logger.error(f'Error logging audit action: {str(audit_error)}')
         
         return jsonify({
             'message': 'Participant data updated successfully',

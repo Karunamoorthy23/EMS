@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { usePermissions } from '../../context/PermissionContext.jsx'
+import { useAuth } from '../../context/AuthContext.jsx'
+import { useEmployees } from '../../context/EmployeeContext.jsx'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getApiBaseUrl, TOKEN } from '../../utils/constants.js'
 import { getCookie } from '../../utils/helpers.js'
@@ -10,6 +12,8 @@ import { parseDateToStorage, formatDateForDisplay, formatDateToMonthFormat } fro
 
 const LearningAndTraining = () => {
   const { hasPermission } = usePermissions()
+  const { user } = useAuth()
+  const { getAllEmployees } = useEmployees()
   const [loading, setLoading] = useState(false)
   const [programs, setPrograms] = useState([])
   const [selectedProgram, setSelectedProgram] = useState(null)
@@ -87,6 +91,31 @@ const LearningAndTraining = () => {
     }
     fetchEmployees()
   }, [])
+
+  // Get current user's employee ID
+  const getCurrentUserEmployeeId = () => {
+    if (!user?.email) return null
+    const employeesList = getAllEmployees()
+    const currentUserEmployee = employeesList.find(emp => emp.email === user.email)
+    return currentUserEmployee?.id || null
+  }
+
+  // Check if user can edit a specific participant's submodules
+  const canEditParticipant = (participantEmployeeId) => {
+    // If user has learning-and-training-edit permission, they can edit anyone
+    if (hasPermission('learning-and-training-edit')) {
+      return true
+    }
+    
+    // If user has myprofile-edit permission, they can only edit their own profile
+    if (hasPermission('myprofile-edit')) {
+      const currentUserEmployeeId = getCurrentUserEmployeeId()
+      return currentUserEmployeeId !== null && currentUserEmployeeId === participantEmployeeId
+    }
+    
+    // Otherwise, cannot edit
+    return false
+  }
 
   // Helper function to get program date range from modules
   const getProgramDateRange = (program) => {
@@ -1996,18 +2025,33 @@ const LearningAndTraining = () => {
                                         </button>
                                       </div>
                                     ) : (
-                                      <button
-                                        onClick={(e) => {
-                                          e.stopPropagation()
-                                          handleEditSubmodule(participant.id, moduleIdx, subIdx)
-                                        }}
-                                        className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                                        title="Edit Submodule"
-                                      >
-                                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                                          <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+                                      canEditParticipant(participant.employee_id) ? (
+                                        <button
+                                          onClick={(e) => {
+                                            e.stopPropagation()
+                                            handleEditSubmodule(participant.id, moduleIdx, subIdx)
+                                          }}
+                                          className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                                          title="Edit Submodule"
+                                        >
+                                          <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                                            <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+                                          </svg>
+                                        </button>
+                                      ) : (
+                                        <svg 
+                                          className="w-4 h-4 text-slate-400 hover:text-slate-600 cursor-pointer" 
+                                          fill="currentColor" 
+                                          viewBox="0 0 24 24" 
+                                          title="View Details"
+                                          onClick={(e) => {
+                                            e.stopPropagation()
+                                            // TODO: Implement view details functionality
+                                          }}
+                                        >
+                                          <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>
                                         </svg>
-                                      </button>
+                                      )
                                     )}
                                   </td>
                                 </tr>
