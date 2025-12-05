@@ -32,6 +32,7 @@ const ViewTab = ({ onNavigateToEntry }) => {
   const employeeDropdownRef = useRef(null)
   const [deleteConfirm, setDeleteConfirm] = useState(null) // { entryId, period }
   const [deleting, setDeleting] = useState(false)
+  const [exporting, setExporting] = useState(false)
   
   // Check permissions
   const canDelete = hasPermission('culture-morale-delete')
@@ -325,6 +326,48 @@ const ViewTab = ({ onNavigateToEntry }) => {
     }
   }
 
+  // Handle export to CSV
+  const handleExportCSV = async () => {
+    if (!selectedEmployeeId) {
+      setError('Please select an employee to export')
+      return
+    }
+
+    setExporting(true)
+    setError(null)
+    
+    try {
+      const params = {
+        employee_id: selectedEmployeeId
+      }
+      
+      // Export all periods for the selected employee (not just the 4-month window)
+      // The backend will return all entries for this employee
+      
+      const response = await apiClient.get('/api/culture/morale-entries/export', {
+        params,
+        responseType: 'blob'
+      })
+      
+      // Create blob and download
+      const url = window.URL.createObjectURL(new Blob([response.data]))
+      const link = document.createElement('a')
+      link.href = url
+      const employeeName = selectedEmployee?.name || 'employee'
+      const sanitizedName = employeeName.replace(/[^a-z0-9]/gi, '_').toLowerCase()
+      link.setAttribute('download', `morale_entries_${sanitizedName}_${new Date().toISOString().split('T')[0]}.csv`)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(url)
+    } catch (err) {
+      console.error('Error exporting:', err)
+      setError(err.response?.data?.error || 'Failed to export data')
+    } finally {
+      setExporting(false)
+    }
+  }
+
   // Close dropdowns on outside click
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -441,6 +484,29 @@ const ViewTab = ({ onNavigateToEntry }) => {
                 </svg>
               </button>
           </div>
+          {/* Export CSV Button */}
+          {selectedEmployeeId && (
+            <button
+              onClick={handleExportCSV}
+              disabled={exporting}
+              className="px-4 py-1.5 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              type="button"
+            >
+              {exporting ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                  Exporting...
+                </>
+              ) : (
+                <>
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                  </svg>
+                  Export CSV
+                </>
+              )}
+            </button>
+          )}
         </div>
             </div>
             
