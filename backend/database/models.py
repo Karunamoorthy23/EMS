@@ -1014,6 +1014,120 @@ class EmployeeHierarchy(db.Model):
         }
 
 
+class Program(db.Model):
+    __tablename__ = 'programs'
+    
+    program_id = db.Column(db.Integer, primary_key=True)
+    program_name = db.Column(db.String(255), nullable=False)
+    program_type = db.Column(db.String(50), nullable=False)  # 'Training' or 'Certification'
+    version = db.Column(db.String(50), nullable=True)  # Required when program_type = 'Certification'
+    certificate_id = db.Column(db.Integer, db.ForeignKey('certificate_management.certificate_id'), nullable=True)
+    description = db.Column(db.Text, nullable=True)
+    category_tags = db.Column(db.String(500), nullable=True)  # Comma-separated tags or single category
+    estimated_duration = db.Column(db.String(100), nullable=True)  # e.g., "6 weeks", "3 months"
+    modules = db.Column(db.JSON, nullable=True)  # JSONB: Stores modules with sub-modules, start dates, end dates, and URLs
+    owners = db.Column(db.JSON, nullable=True)  # JSONB: Array of owner employee IDs [10, 15, 20]
+    resources = db.Column(db.JSON, nullable=True)  # JSONB: Array of program-level resources
+    participants = db.Column(db.JSON, nullable=True)  # JSONB: Array of participant employee IDs (optional)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_by = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    last_modified_by = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
+    
+    # Relationships
+    certificate = db.relationship('CertificateManagement', foreign_keys=[certificate_id], backref='programs')
+    creator = db.relationship('Employee', foreign_keys=[created_by], backref='created_programs')
+    modifier = db.relationship('Employee', foreign_keys=[last_modified_by], backref='modified_programs')
+    
+    # Constraints
+    __table_args__ = (
+        db.CheckConstraint("program_type IN ('Training', 'Certification')", name='chk_program_type'),
+        db.CheckConstraint(
+            "(program_type = 'Certification' AND version IS NOT NULL) OR (program_type = 'Training' AND version IS NULL)",
+            name='chk_certification_version'
+        ),
+        db.CheckConstraint(
+            "(program_type = 'Certification' AND certificate_id IS NOT NULL) OR (program_type = 'Training' AND certificate_id IS NULL)",
+            name='chk_certification_certificate'
+        ),
+    )
+    
+    def to_dict(self):
+        """Convert program to dictionary for JSON serialization"""
+        return {
+            'program_id': self.program_id,
+            'program_name': self.program_name,
+            'program_type': self.program_type,
+            'version': self.version,
+            'certificate_id': self.certificate_id,
+            'description': self.description,
+            'category_tags': self.category_tags,
+            'estimated_duration': self.estimated_duration,
+            'modules': self.modules,
+            'owners': self.owners,
+            'resources': self.resources,
+            'participants': self.participants,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'created_by': self.created_by,
+            'last_modified_by': self.last_modified_by
+        }
+
+
+class EmployeeProgramParticipation(db.Model):
+    __tablename__ = 'employee_program_participation'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    program_id = db.Column(db.Integer, db.ForeignKey('programs.program_id', ondelete='CASCADE'), nullable=False)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id', ondelete='CASCADE'), nullable=False)
+    
+    # Calculated employee-level values (derived from modules/submodules)
+    start_date = db.Column(db.Date, nullable=True)
+    end_date = db.Column(db.Date, nullable=True)
+    progress = db.Column(db.Integer, default=0)  # 0-100
+    status = db.Column(db.String(20), default='Not Started')  # Derived from progress, but stored for quick access
+    total_change_count = db.Column(db.Integer, default=0)
+    
+    # JSONB columns for storing nested data
+    module_data = db.Column(db.JSON, nullable=False, default=list)  # Stores modules with submodules and changes
+    date_change_history = db.Column(db.JSON, nullable=False, default=list)  # Stores date change history
+    
+    # Metadata
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_by = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
+    last_modified_by = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
+    
+    # Relationships
+    program = db.relationship('Program', foreign_keys=[program_id], backref='participations')
+    employee = db.relationship('Employee', foreign_keys=[employee_id], backref='program_participations')
+    creator = db.relationship('Employee', foreign_keys=[created_by], backref='created_participations')
+    modifier = db.relationship('Employee', foreign_keys=[last_modified_by], backref='modified_participations')
+    
+    # Constraints
+    __table_args__ = (
+        db.UniqueConstraint('program_id', 'employee_id', name='unique_program_employee'),
+        db.CheckConstraint("progress >= 0 AND progress <= 100", name='chk_progress_range'),
+        db.CheckConstraint("status IN ('Not Started', 'In Progress', 'Completed')", name='chk_status_values'),
+    )
+    
+    def to_dict(self):
+        """Convert participation to dictionary for JSON serialization"""
+        return {
+            'id': self.id,
+            'program_id': self.program_id,
+            'employee_id': self.employee_id,
+            'start_date': self.start_date.isoformat() if self.start_date else None,
+            'end_date': self.end_date.isoformat() if self.end_date else None,
+            'progress': self.progress,
+            'status': self.status,
+            'total_change_count': self.total_change_count,
+            'module_data': self.module_data if self.module_data else [],
+            'date_change_history': self.date_change_history if self.date_change_history else [],
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'created_by': self.created_by,
+            'last_modified_by': self.last_modified_by
 # =============================================
 # PERFORMANCE EVALUATION MODELS
 # =============================================

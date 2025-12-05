@@ -42,6 +42,7 @@ from routes.ai_routes import ai_bp
 from routes.employee_tree_routes import employee_tree_bp
 
 from routes.overall_kra_allocation_routes import overall_kra_bp
+from routes.program_routes import program_bp
 from routes.performance_evaluator_routes import performance_evaluator_bp
 
 # Import middlewares
@@ -95,6 +96,7 @@ def create_app(config_name=None):
     app.register_blueprint(admin_bp, url_prefix='/admin')
     app.register_blueprint(ai_bp, url_prefix='/api/ai')
     app.register_blueprint(employee_tree_bp, url_prefix='/api')
+    app.register_blueprint(program_bp, url_prefix='/api/programs')
     app.register_blueprint(performance_evaluator_bp, url_prefix='/api/culture/performance-evaluations')
     
     app.register_blueprint(gantt_bp, url_prefix='/api/gantt')
