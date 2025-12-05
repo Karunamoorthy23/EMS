@@ -549,6 +549,61 @@ def create_or_update_evaluation():
         return jsonify({'error': 'Error saving evaluation', 'details': str(e)}), 500
 
 
+@performance_evaluator_bp.route('/<int:evaluation_id>', methods=['DELETE'])
+@jwt_required()
+@require_permission('culture-performance-delete')
+def delete_evaluation(evaluation_id):
+    """Delete a performance evaluation"""
+    try:
+        current_employee = get_current_user_employee()
+        if not current_employee:
+            return jsonify({'error': 'Employee record not found'}), 404
+        
+        evaluation = PerformanceEvaluation.query.get(evaluation_id)
+        if not evaluation:
+            return jsonify({'error': 'Evaluation not found'}), 404
+        
+        # Check access
+        if not can_access_employee(current_employee, evaluation.employee_id):
+            return jsonify({'error': 'Access denied'}), 403
+        
+        # Store old values for audit
+        old_values = evaluation.to_dict()
+        employee_name = f'{evaluation.employee.first_name} {evaluation.employee.last_name}'
+        
+        # Delete related criteria first
+        EvaluationCriteria.query.filter_by(evaluation_id=evaluation_id).delete()
+        
+        # Delete the evaluation
+        db.session.delete(evaluation)
+        db.session.commit()
+        
+        # Log audit action
+        try:
+            user_info = get_current_user()
+            log_audit_action(
+                action_page='Performance Evaluator',
+                action_performed='DELETE',
+                entity_id=evaluation_id,
+                entity_name=f'Evaluation for {employee_name} - {old_values.get("period_month")}/{old_values.get("period_year")}',
+                old_values=old_values,
+                new_values=None,
+                user_name=current_employee.first_name + ' ' + current_employee.last_name,
+                user_email=current_employee.email
+            )
+        except Exception as audit_error:
+            logger.error(f'Error logging audit action: {str(audit_error)}')
+        
+        return jsonify({
+            'message': 'Evaluation deleted successfully',
+            'deleted_evaluation_id': evaluation_id
+        }), 200
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error deleting evaluation: {str(e)}', exc_info=True)
+        return jsonify({'error': 'Error deleting evaluation', 'details': str(e)}), 500
+
+
 @performance_evaluator_bp.route('/analytics', methods=['GET'])
 @jwt_required()
 def get_analytics():

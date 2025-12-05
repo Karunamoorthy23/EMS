@@ -6,7 +6,7 @@ import { useAuth } from '../../../../context/AuthContext.jsx'
 import { getCookie } from '../../../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../../../../utils/constants.js'
 
-const ViewTab = () => {
+const ViewTab = ({ onNavigateToEvaluate }) => {
   const { getAllEmployees } = useEmployees()
   const allEmployees = getAllEmployees()
   const { hasPermission } = usePermissions()
@@ -30,6 +30,12 @@ const ViewTab = () => {
   const [error, setError] = useState(null)
   const [exporting, setExporting] = useState(false)
   const loadHistoryAbortControllerRef = useRef(null)
+  const [deleteConfirm, setDeleteConfirm] = useState(null) // { evaluationId, period }
+  const [deleting, setDeleting] = useState(false)
+  
+  // Check permissions
+  const canDelete = hasPermission('culture-performance-delete')
+  const canEdit = hasPermission('culture-performance-create')
   
   // Get current user's employee ID from email
   const getCurrentUserEmployeeId = useMemo(() => {
@@ -109,18 +115,30 @@ const ViewTab = () => {
     }
   }, [])
 
+  // Check if user has permission to view all employees
+  const canViewAllEmployees = hasPermission('culture-performance-view-all')
+
   // Fetch user hierarchy and project team when component mounts or when employee ID changes
   useEffect(() => {
     const employeeId = getCurrentUserEmployeeId
     
-    // Always fetch hierarchy and project team (user has permission to access page, but only sees their hierarchy/project teams)
-    if (employeeId) {
+    // Only fetch hierarchy and project team if user doesn't have permission to view all employees
+    // If they have permission to view all, we don't need to fetch hierarchy/project teams
+    if (employeeId && !canViewAllEmployees) {
       fetchUserHierarchy(employeeId)
     }
-  }, [getCurrentUserEmployeeId, fetchUserHierarchy, user?.email])
+  }, [getCurrentUserEmployeeId, fetchUserHierarchy, user?.email, canViewAllEmployees])
   
   // Filter employees based on hierarchy and project teams
   const filteredEmployees = useMemo(() => {
+    // If user has permission to view all employees, return all active employees only
+    if (canViewAllEmployees) {
+      return allEmployees.filter(emp => 
+        (emp.employee_status || emp.status) === 'Active' && 
+        emp.id !== getCurrentUserEmployeeId
+      )
+    }
+    
     // Combine hierarchy and project team employee IDs
     const allowedEmployeeIds = new Set([
       ...hierarchyEmployeeIds,
@@ -139,9 +157,12 @@ const ViewTab = () => {
       filtered = []
     }
     
-    // Apply status filter (only active employees)
-    return filtered.filter(emp => emp.employee_status !== 'Inactive')
-  }, [allEmployees, hierarchyEmployeeIds, projectTeamEmployeeIds])
+    // Apply status filter (only active employees) and exclude current user
+    return filtered.filter(emp => 
+      (emp.employee_status || emp.status) === 'Active' && 
+      emp.id !== getCurrentUserEmployeeId
+    )
+  }, [allEmployees, hierarchyEmployeeIds, projectTeamEmployeeIds, canViewAllEmployees, getCurrentUserEmployeeId])
 
   // Filter employees for search dropdown
   const searchableEmployees = useMemo(() => {
@@ -462,6 +483,33 @@ const ViewTab = () => {
     }
   }
   
+  // Handle edit - navigate to evaluate tab with pre-filled data
+  const handleEdit = (periodYear, periodMonth) => {
+    if (onNavigateToEvaluate && selectedEmployeeId) {
+      const period = `${periodYear}-${String(periodMonth).padStart(2, '0')}`
+      onNavigateToEvaluate(selectedEmployeeId, period)
+    }
+  }
+  
+  // Handle delete
+  const handleDelete = async (evaluationId) => {
+    setDeleting(true)
+    setError(null)
+    try {
+      await apiClient.delete(`/api/culture/performance-evaluations/${evaluationId}`)
+      setDeleteConfirm(null)
+      // Reload history
+      if (selectedEmployeeId) {
+        await loadHistory()
+      }
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to delete evaluation')
+      console.error('Error deleting evaluation:', err)
+    } finally {
+      setDeleting(false)
+    }
+  }
+  
   if (!historyData && !loading) {
     return (
       <div>
@@ -512,7 +560,9 @@ const ViewTab = () => {
                     </div>
                   ) : searchableEmployees.length === 0 ? (
                     <div className="px-3 py-2 text-sm text-slate-500">
-                      {hierarchyEmployeeIds.size === 0 && projectTeamEmployeeIds.size === 0 && getCurrentUserEmployeeId
+                      {canViewAllEmployees
+                        ? 'No employees found'
+                        : hierarchyEmployeeIds.size === 0 && projectTeamEmployeeIds.size === 0 && getCurrentUserEmployeeId
                         ? 'No employees found in your hierarchy or project teams. You can only view performance evaluations for employees who report to you or are in your project teams.'
                         : 'No employees found'}
                     </div>
@@ -550,7 +600,7 @@ const ViewTab = () => {
           </div>
           <div className="flex items-end gap-2">
             {/* 12-Month Window Navigation */}
-            <div className="flex items-center gap-2 px-4 py-1 bg-white border border-slate-300 rounded-lg">
+            <div className="flex items-center gap-2 px-12 py-1 bg-white border border-slate-300 rounded-lg">
               <button
                 onClick={() => navigateWindow(-1)}
                 className="p-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors"
@@ -575,29 +625,6 @@ const ViewTab = () => {
                 </svg>
               </button>
           </div>
-            <button
-              onClick={loadHistory}
-            disabled={!selectedEmployeeId || loading}
-            className={`px-4 py-2 text-sm rounded-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 ${
-              historyData 
-                ? 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50' 
-                : 'bg-green-600 text-white hover:bg-green-700'
-            }`}
-            >
-              {loading ? (
-                <>
-                <div className={`animate-spin rounded-full h-4 w-4 border-b-2 ${historyData ? 'border-slate-600' : 'border-white'}`}></div>
-                  Loading...
-                </>
-              ) : (
-                <>
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                  </svg>
-                  Load History
-                </>
-              )}
-            </button>
           </div>
         </div>
         
@@ -618,7 +645,12 @@ const ViewTab = () => {
         )}
         
         <div className="text-center py-12 text-slate-500">
-          <p>Select an employee to view evaluation history</p>
+          <div className="flex flex-col items-center justify-center gap-4">
+            <svg className="w-16 h-16 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+            </svg>
+            <p className="text-base">Select an employee to view evaluation history</p>
+          </div>
         </div>
       </div>
     )
@@ -673,7 +705,9 @@ const ViewTab = () => {
                   </div>
                 ) : searchableEmployees.length === 0 ? (
                   <div className="px-3 py-2 text-sm text-slate-500">
-                    {hierarchyEmployeeIds.size === 0 && projectTeamEmployeeIds.size === 0 && getCurrentUserEmployeeId
+                    {canViewAllEmployees
+                      ? 'No employees found'
+                      : hierarchyEmployeeIds.size === 0 && projectTeamEmployeeIds.size === 0 && getCurrentUserEmployeeId
                       ? 'No employees found in your hierarchy or project teams. You can only view performance evaluations for employees who report to you or are in your project teams.'
                       : 'No employees found'}
                   </div>
@@ -736,29 +770,6 @@ const ViewTab = () => {
               </svg>
             </button>
           </div>
-          <button
-            onClick={loadHistory}
-            disabled={!selectedEmployeeId || loading}
-            className={`px-4 py-2 text-sm rounded-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 ${
-              historyData 
-                ? 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50' 
-                : 'bg-green-600 text-white hover:bg-green-700'
-            }`}
-          >
-            {loading ? (
-              <>
-                <div className={`animate-spin rounded-full h-4 w-4 border-b-2 ${historyData ? 'border-slate-600' : 'border-white'}`}></div>
-                Loading...
-              </>
-            ) : (
-              <>
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                </svg>
-                Load History
-              </>
-            )}
-          </button>
           {historyData && (
             <button
               onClick={exportToCSV}
@@ -799,6 +810,43 @@ const ViewTab = () => {
         </div>
       )}
       
+      {/* Delete Confirmation Dialog */}
+      {deleteConfirm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
+            <h3 className="text-lg font-semibold text-slate-900 mb-2">Delete Evaluation</h3>
+            <p className="text-slate-600 mb-4">
+              Are you sure you want to delete the evaluation for period {deleteConfirm.period}? This action cannot be undone.
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setDeleteConfirm(null)}
+                disabled={deleting}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 disabled:opacity-50"
+                type="button"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleDelete(deleteConfirm.evaluationId)}
+                disabled={deleting}
+                className="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 flex items-center gap-2"
+                type="button"
+              >
+                {deleting ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    Deleting...
+                  </>
+                ) : (
+                  'Delete'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      
       {loading && (
         <div className="text-center py-12">
           <div className="flex items-center justify-center gap-3">
@@ -818,6 +866,7 @@ const ViewTab = () => {
                 </th>
                 {historyData.history.map((period, idx) => {
                   const isCurrent = idx === 0
+                  const hasEvaluation = !!period.evaluation
                   return (
                     <th
                       key={`${period.period_year}-${period.period_month}`}
@@ -825,7 +874,37 @@ const ViewTab = () => {
                         isCurrent ? 'bg-green-800' : ''
                       }`}
                     >
-                      {formatMonthYear(period.period_month, period.period_year)}
+                      <div className="flex flex-col items-center gap-1">
+                        <span>{formatMonthYear(period.period_month, period.period_year)}</span>
+                        {hasEvaluation && (canEdit || canDelete) && (
+                          <div className="flex items-center gap-1 mt-1">
+                            {canEdit && (
+                              <button
+                                onClick={() => handleEdit(period.period_year, period.period_month)}
+                                className="p-1 text-white hover:text-green-200 hover:bg-green-700 rounded transition-colors"
+                                title="Edit evaluation"
+                                type="button"
+                              >
+                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                                </svg>
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                onClick={() => setDeleteConfirm({ evaluationId: period.evaluation.evaluation_id, period: `${period.period_month}/${period.period_year}` })}
+                                className="p-1 text-white hover:text-red-200 hover:bg-red-600 rounded transition-colors"
+                                title="Delete evaluation"
+                                type="button"
+                              >
+                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                </svg>
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </th>
                   )
                 })}
