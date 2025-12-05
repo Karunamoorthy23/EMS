@@ -132,18 +132,30 @@ const EvaluateTab = () => {
     }
   }, [])
 
+  // Check if user has permission to view all employees
+  const canViewAllEmployees = hasPermission('culture-performance-view-all')
+  
   // Fetch user hierarchy and project team when component mounts or when employee ID changes
   useEffect(() => {
     const employeeId = getCurrentUserEmployeeId
     
-    // Always fetch hierarchy and project team (user has permission to access page, but only sees their hierarchy/project teams)
-    if (employeeId) {
+    // Only fetch hierarchy and project team if user doesn't have permission to view all employees
+    // If they have permission to view all, we don't need to fetch hierarchy/project teams
+    if (employeeId && !canViewAllEmployees) {
       fetchUserHierarchy(employeeId)
     }
-  }, [getCurrentUserEmployeeId, fetchUserHierarchy, user?.email])
+  }, [getCurrentUserEmployeeId, fetchUserHierarchy, user?.email, canViewAllEmployees])
   
   // Filter employees based on hierarchy and project teams
   const filteredEmployees = useMemo(() => {
+    // If user has permission to view all employees, return all active employees only
+    if (canViewAllEmployees) {
+      return allEmployees.filter(emp => 
+        (emp.employee_status || emp.status) === 'Active' && 
+        emp.id !== getCurrentUserEmployeeId
+      )
+    }
+    
     // Combine hierarchy and project team employee IDs
     const allowedEmployeeIds = new Set([
       ...hierarchyEmployeeIds,
@@ -162,9 +174,12 @@ const EvaluateTab = () => {
       filtered = []
     }
     
-    // Apply status filter (only active employees)
-    return filtered.filter(emp => emp.employee_status !== 'Inactive')
-  }, [allEmployees, hierarchyEmployeeIds, projectTeamEmployeeIds])
+    // Apply status filter (only active employees) and exclude current user
+    return filtered.filter(emp => 
+      (emp.employee_status || emp.status) === 'Active' && 
+      emp.id !== getCurrentUserEmployeeId
+    )
+  }, [allEmployees, hierarchyEmployeeIds, projectTeamEmployeeIds, canViewAllEmployees, getCurrentUserEmployeeId])
 
   // Filter employees for search dropdown
   const searchableEmployees = useMemo(() => {
@@ -832,7 +847,9 @@ const EvaluateTab = () => {
                   </div>
                 ) : searchableEmployees.length === 0 ? (
                   <div className="px-3 py-2 text-sm text-slate-500">
-                    {hierarchyEmployeeIds.size === 0 && projectTeamEmployeeIds.size === 0 && getCurrentUserEmployeeId
+                    {canViewAllEmployees
+                      ? 'No employees found'
+                      : hierarchyEmployeeIds.size === 0 && projectTeamEmployeeIds.size === 0 && getCurrentUserEmployeeId
                       ? 'No employees found in your hierarchy or project teams. You can only view performance evaluations for employees who report to you or are in your project teams.'
                       : 'No employees found'}
                   </div>
