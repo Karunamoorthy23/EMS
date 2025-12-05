@@ -569,10 +569,10 @@ const AnalyticsTab = ({ onNavigateToView }) => {
                       className="hover:bg-slate-50 transition-colors"
                     >
                       <td className="p-3">
-                        <div className="font-semibold text-slate-900">{evaluation.employee_name}</div>
+                        <div className="font-semibold text-slate-900 text-sm">{evaluation.employee_name}</div>
                         <div className="text-xs text-slate-500">{evaluation.employee_role}</div>
                       </td>
-                      <td className="p-3 text-slate-700">{evaluation.employee_department}</td>
+                      <td className="p-3 text-slate-700 text-sm">{evaluation.employee_department}</td>
                       <td className="p-3 text-center">
                         <span className={getScoreColor(evaluation.overall_score)}>
                           {evaluation.overall_score !== null ? evaluation.overall_score.toFixed(2) : '—'}
@@ -588,7 +588,7 @@ const AnalyticsTab = ({ onNavigateToView }) => {
                       <td className="p-3 text-center text-slate-700">
                         {evaluation.role_effectiveness_score !== null ? evaluation.role_effectiveness_score.toFixed(2) : '—'}
                       </td>
-                      <td className="p-3 text-center text-slate-700">
+                      <td className="p-3 text-center text-slate-700"> 
                         {evaluation.values_score !== null ? evaluation.values_score.toFixed(2) : '—'}
                       </td>
                       <td className="p-3 text-center text-slate-700">

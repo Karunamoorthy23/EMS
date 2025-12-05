@@ -26,7 +26,7 @@ const CRITERIA_DEFINITIONS = [
   { name: 'Building for Scale', category: 'Growth & Leadership', description: 'Creates systems, not just solutions' },
 ]
 
-const EvaluateTab = () => {
+const EvaluateTab = ({ editData }) => {
   const { getAllEmployees } = useEmployees()
   const allEmployees = getAllEmployees()
   const { hasPermission } = usePermissions()
@@ -438,6 +438,26 @@ const EvaluateTab = () => {
       setCalendarView({ year: parseInt(year), month: parseInt(month) - 1 })
     }
   }, [selectedPeriod])
+  
+  // Handle editData prop - pre-fill employee and period when navigating from View tab
+  useEffect(() => {
+    if (editData && editData.employeeId && editData.period) {
+      const emp = filteredEmployees.find(e => e.id === editData.employeeId)
+      if (emp) {
+        setSelectedEmployee(emp)
+        setEmployeeSearchTerm(`${emp.first_name} ${emp.last_name}`)
+      }
+      setSelectedPeriod(editData.period)
+      // Update period search term
+      const period = availablePeriods.find(p => p.value === editData.period)
+      if (period) {
+        setPeriodSearchTerm(period.label)
+      }
+      // Update calendar view
+      const [year, month] = editData.period.split('-')
+      setCalendarView({ year: parseInt(year), month: parseInt(month) - 1 })
+    }
+  }, [editData, filteredEmployees, availablePeriods])
   
   // Fetch and load existing ratings when employee/period changes
   useEffect(() => {

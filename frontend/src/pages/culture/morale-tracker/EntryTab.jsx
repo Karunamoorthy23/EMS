@@ -1,17 +1,189 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react'
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { getAccessibleEmployees, getPeerQuestions, saveEntry, getEntry } from '../../../utils/moraleApi.js'
 import LoadingSpinner from '../../../components/LoadingSpinner.jsx'
 import apiClient from '../../../utils/auth.js'
+import { usePermissions } from '../../../context/PermissionContext.jsx'
+import { useEmployees } from '../../../context/EmployeeContext.jsx'
+import { useAuth } from '../../../context/AuthContext.jsx'
+import { getCookie } from '../../../utils/helpers.js'
+import { TOKEN, getApiBaseUrl } from '../../../utils/constants.js'
 
-const EntryTab = ({ onNavigateToView }) => {
-  const [employees, setEmployees] = useState([])
-  const [allEmployees, setAllEmployees] = useState([]) // For dropdown
+const EntryTab = ({ onNavigateToView, editData }) => {
+  const { getAllEmployees } = useEmployees()
+  const allEmployeesList = getAllEmployees()
+  const { hasPermission } = usePermissions()
+  const { user } = useAuth()
+  const [hierarchyEmployeeIds, setHierarchyEmployeeIds] = useState(new Set())
+  const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set())
+  const [hierarchyLoading, setHierarchyLoading] = useState(false)
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('')
   const [selectedEmployee, setSelectedEmployee] = useState(null)
   const [employeeSearchTerm, setEmployeeSearchTerm] = useState('')
   const [showEmployeeDropdown, setShowEmployeeDropdown] = useState(false)
-  const [employeesLoading, setEmployeesLoading] = useState(true)
   const employeeDropdownRef = useRef(null)
+  
+  // Get current user's employee ID from email
+  const getCurrentUserEmployeeId = useMemo(() => {
+    if (!user?.email) return null
+    const employee = allEmployeesList.find(emp => emp.email === user.email)
+    return employee?.id || null
+  }, [user?.email, allEmployeesList])
+  
+  // Extract all employee IDs from hierarchy tree recursively
+  const extractEmployeeIdsFromTree = (node) => {
+    if (!node) return []
+    const ids = [node.id]
+    if (node.children && node.children.length > 0) {
+      node.children.forEach(child => {
+        ids.push(...extractEmployeeIdsFromTree(child))
+      })
+    }
+    return ids
+  }
+  
+  // Fetch current user's hierarchy to get all employees under them
+  const fetchUserHierarchy = useCallback(async (employeeId) => {
+    if (!employeeId) return
+    
+    setHierarchyLoading(true)
+    try {
+      const token = getCookie(TOKEN)
+      const baseUrl = getApiBaseUrl()
+      
+      // Fetch hierarchy employees
+      const hierarchyResponse = await fetch(`${baseUrl}/api/employee-tree/employee/${employeeId}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      let hierarchyIds = new Set()
+      if (hierarchyResponse.ok) {
+        const data = await hierarchyResponse.json()
+        if (data.success && data.tree) {
+          // Extract all employee IDs from the tree (including the root employee)
+          const employeeIds = extractEmployeeIdsFromTree(data.tree)
+          hierarchyIds = new Set(employeeIds)
+          setHierarchyEmployeeIds(hierarchyIds)
+        }
+      } else {
+        console.warn('Failed to fetch user hierarchy')
+      }
+      
+      // Fetch project team employees (employees from projects where user is PM)
+      const projectTeamResponse = await fetch(`${baseUrl}/api/employee-tree/project-team-employees/${employeeId}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      let projectTeamIds = new Set()
+      if (projectTeamResponse.ok) {
+        const projectData = await projectTeamResponse.json()
+        if (projectData.success && projectData.employee_ids) {
+          projectTeamIds = new Set(projectData.employee_ids)
+          setProjectTeamEmployeeIds(projectTeamIds)
+        }
+      } else {
+        console.warn('Failed to fetch project team employees')
+      }
+      
+    } catch (err) {
+      console.error('Error fetching user hierarchy or project team:', err)
+      // If fetch fails, set empty sets (will rely on permission check)
+      setHierarchyEmployeeIds(new Set())
+      setProjectTeamEmployeeIds(new Set())
+    } finally {
+      setHierarchyLoading(false)
+    }
+  }, [])
+  
+  // Check if user has permission to view all employees
+  const canViewAllEmployees = hasPermission('culture-morale-view-all')
+  
+  // Fetch user hierarchy and project team when component mounts or when employee ID changes
+  useEffect(() => {
+    const employeeId = getCurrentUserEmployeeId
+    
+    // Only fetch hierarchy and project team if user doesn't have permission to view all employees
+    // If they have permission to view all, we don't need to fetch hierarchy/project teams
+    if (employeeId && !canViewAllEmployees) {
+      fetchUserHierarchy(employeeId)
+    }
+  }, [getCurrentUserEmployeeId, fetchUserHierarchy, user?.email, canViewAllEmployees])
+  
+  // Filter employees based on hierarchy and project teams
+  const filteredEmployees = useMemo(() => {
+    // If user has permission to view all employees, return all active employees only
+    if (canViewAllEmployees) {
+      return allEmployeesList.filter(emp => 
+        (emp.employee_status || emp.status) === 'Active' && 
+        emp.id !== getCurrentUserEmployeeId
+      )
+    }
+    
+    // Combine hierarchy and project team employee IDs
+    const allowedEmployeeIds = new Set([
+      ...hierarchyEmployeeIds,
+      ...projectTeamEmployeeIds
+    ])
+    
+    let filtered = allEmployeesList
+    
+    // Filter to show only employees in current user's hierarchy or project teams
+    if (allowedEmployeeIds.size > 0) {
+      filtered = filtered.filter(emp => {
+        return allowedEmployeeIds.has(emp.id)
+      })
+    } else {
+      // If hierarchy/project teams haven't loaded yet, show empty list (will show loading state)
+      filtered = []
+    }
+    
+    // Apply status filter (only active employees) and exclude current user
+    return filtered.filter(emp => 
+      (emp.employee_status || emp.status) === 'Active' && 
+      emp.id !== getCurrentUserEmployeeId
+    )
+  }, [allEmployeesList, hierarchyEmployeeIds, projectTeamEmployeeIds, canViewAllEmployees, getCurrentUserEmployeeId])
+  
+  // Convert filtered employees to the format expected by the component
+  const employees = useMemo(() => {
+    return filteredEmployees.map(emp => ({
+      id: emp.id,
+      name: `${emp.first_name || ''} ${emp.last_name || ''}`.trim(),
+      role: emp.designation || emp.zoho_role || 'N/A',
+      department: emp.department || 'N/A'
+    }))
+  }, [filteredEmployees])
+  
+  // For dropdown - use all employees if view-all permission, otherwise use filtered
+  const allEmployees = useMemo(() => {
+    if (canViewAllEmployees) {
+      return allEmployeesList.filter(emp => 
+        (emp.employee_status || emp.status) === 'Active'
+      ).map(emp => ({
+        id: emp.id,
+        first_name: emp.first_name,
+        last_name: emp.last_name,
+        name: `${emp.first_name || ''} ${emp.last_name || ''}`.trim(),
+        designation: emp.designation,
+        zoho_role: emp.zoho_role,
+        department: emp.department
+      }))
+    }
+    return filteredEmployees.map(emp => ({
+      id: emp.id,
+      first_name: emp.first_name,
+      last_name: emp.last_name,
+      name: `${emp.first_name || ''} ${emp.last_name || ''}`.trim(),
+      designation: emp.designation,
+      zoho_role: emp.zoho_role,
+      department: emp.department
+    }))
+  }, [allEmployeesList, filteredEmployees, canViewAllEmployees])
   const [selectedPeriod, setSelectedPeriod] = useState('')
   const [periodSearchTerm, setPeriodSearchTerm] = useState('')
   const [showPeriodDropdown, setShowPeriodDropdown] = useState(false)
@@ -34,6 +206,7 @@ const EntryTab = ({ onNavigateToView }) => {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const [success, setSuccess] = useState(null)
+  const errorRef = useRef(null)
 
   // Generate list of periods (last 24 months)
   const availablePeriods = useMemo(() => {
@@ -61,9 +234,12 @@ const EntryTab = ({ onNavigateToView }) => {
       const value = `${calendarView.year}-${monthStr}`
       const isSelected = selectedPeriod === value
       const isCurrentMonth = calendarView.year === new Date().getFullYear() && month === new Date().getMonth() + 1
+      // Format label to include month and year (e.g., "November 2025")
+      const date = new Date(calendarView.year, month - 1, 1)
+      const label = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
       months.push({ 
         value, 
-        label: monthNames[i], 
+        label, 
         month, 
         year: calendarView.year,
         isSelected,
@@ -95,11 +271,16 @@ const EntryTab = ({ onNavigateToView }) => {
     }
   }, [selectedPeriod, availablePeriods])
 
-  // Update calendar view when selected period changes
+  // Update calendar view and period search term when selected period changes
   useEffect(() => {
     if (selectedPeriod) {
       const [year, month] = selectedPeriod.split('-')
       setCalendarView({ year: parseInt(year), month: parseInt(month) - 1 })
+      
+      // Ensure periodSearchTerm always includes year
+      const date = new Date(parseInt(year), parseInt(month) - 1, 1)
+      const formattedLabel = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+      setPeriodSearchTerm(formattedLabel) 
     }
   }, [selectedPeriod])
 
@@ -128,25 +309,7 @@ const EntryTab = ({ onNavigateToView }) => {
     setShowPeriodDropdown(false)
   }
 
-  // Fetch accessible employees and all employees for dropdown
-  useEffect(() => {
-    const fetchData = async () => {
-      setEmployeesLoading(true)
-      try {
-        const [accessible, allEmps] = await Promise.all([
-          getAccessibleEmployees(),
-          apiClient.get('/api/employees?status=Active').then(r => r.data.employees || [])
-        ])
-        setEmployees(accessible)
-        setAllEmployees(allEmps)
-      } catch (err) {
-        setError('Failed to load employees')
-      } finally {
-        setEmployeesLoading(false)
-      }
-    }
-    fetchData()
-  }, [])
+  // Note: employees are now filtered from EmployeeContext based on permissions
 
   // Fetch peer questions and randomize
   useEffect(() => {
@@ -211,6 +374,26 @@ const EntryTab = ({ onNavigateToView }) => {
     setPeerResponses(responses)
   }
 
+  // Handle editData prop - pre-fill employee and period when navigating from View tab
+  useEffect(() => {
+    if (editData && editData.employeeId && editData.period) {
+      const emp = employees.find(e => e.id === editData.employeeId)
+      if (emp) {
+        setSelectedEmployeeId(editData.employeeId)
+        setSelectedEmployee(emp)
+        setEmployeeSearchTerm(emp.name)
+      }
+      setSelectedPeriod(editData.period)
+      // Update period search term
+      const [year, month] = editData.period.split('-')
+      const date = new Date(parseInt(year), parseInt(month) - 1, 1)
+      const formattedLabel = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+      setPeriodSearchTerm(formattedLabel)
+      // Update calendar view
+      setCalendarView({ year: parseInt(year), month: parseInt(month) - 1 })
+    }
+  }, [editData, employees])
+  
   // Load existing entry if employee+period exists
   useEffect(() => {
     if (selectedEmployeeId && selectedPeriod) {
@@ -333,8 +516,8 @@ const EntryTab = ({ onNavigateToView }) => {
     setShowEmployeeDropdown(false)
   }
 
-  // Filter employees based on search term
-  const filteredEmployees = useMemo(() => {
+  // Filter employees based on search term for dropdown
+  const searchableEmployees = useMemo(() => {
     if (!employeeSearchTerm.trim()) {
       return employees
     }
@@ -431,11 +614,21 @@ const EntryTab = ({ onNavigateToView }) => {
       })
       
       setSuccess('Entry saved successfully!')
+      
+      // Clear success message after 5 seconds
+      setTimeout(() => setSuccess(null), 5000)
+      
       setTimeout(() => {
         if (onNavigateToView) onNavigateToView()
       }, 1500)
     } catch (err) {
-      setError(err.response?.data?.error || 'Failed to save entry')
+      console.error('Error saving entry:', err)
+      const errorMessage = err.response?.data?.error || err.response?.data?.details || err.message || 'Failed to save entry'
+      setError(errorMessage)
+      // Auto-scroll to error
+      setTimeout(() => {
+        errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 100)
     } finally {
       setSaving(false)
     }
@@ -457,8 +650,55 @@ const EntryTab = ({ onNavigateToView }) => {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
+  // Auto-scroll to error when it appears
+  useEffect(() => {
+    if (error && errorRef.current) {
+      errorRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [error])
+
   return (
     <div className="space-y-6">
+      {error && (
+        <div 
+          ref={errorRef}
+          className="fixed top-4 right-4 z-[9999] bg-white border-2 border-red-300 text-red-700 px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 max-w-md"
+        >
+          <svg className="w-5 h-5 flex-shrink-0 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <span className="text-sm font-medium flex-1">{error}</span>
+          <button
+            onClick={() => setError(null)}
+            className="text-red-500 hover:text-red-700 flex-shrink-0"
+            type="button"
+            aria-label="Close error"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+      )}
+      
+      {success && (
+        <div className="fixed top-4 right-4 z-[9999] bg-white border-2 border-green-300 text-green-700 px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 max-w-md">
+          <svg className="w-5 h-5 flex-shrink-0 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <span className="text-sm font-medium flex-1">{success}</span>
+          <button
+            onClick={() => setSuccess(null)}
+            className="text-green-500 hover:text-green-700 flex-shrink-0"
+            type="button"
+            aria-label="Close notification"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+      )}
       {/* Loading spinner for questions */}
       {questionsLoading && (
         <div className="text-center py-12">
@@ -514,17 +754,21 @@ const EntryTab = ({ onNavigateToView }) => {
                 {/* Dropdown */}
                 {showEmployeeDropdown && (
                   <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-md shadow-lg max-h-60 overflow-auto">
-                    {employeesLoading ? (
+                    {hierarchyLoading ? (
                       <div className="px-3 py-4 text-sm text-slate-500 text-center flex items-center justify-left gap-2">
                         <div className="w-4 h-4 border-2 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
                         <span>Loading employees...</span>
                       </div>
-                    ) : filteredEmployees.length === 0 ? (
+                    ) : searchableEmployees.length === 0 ? (
                       <div className="px-3 py-4 text-sm text-slate-500 text-center">
-                        No employees found
+                        {canViewAllEmployees
+                          ? 'No employees found'
+                          : hierarchyEmployeeIds.size === 0 && projectTeamEmployeeIds.size === 0 && getCurrentUserEmployeeId
+                          ? 'No employees found in your hierarchy or project teams. You can only record morale entries for employees who report to you or are in your project teams.'
+                          : 'No employees found'}
                       </div>
                     ) : (
-                      filteredEmployees.map(emp => (
+                      searchableEmployees.map(emp => (
                         <button
                           key={emp.id}
                           type="button"
@@ -952,17 +1196,7 @@ const EntryTab = ({ onNavigateToView }) => {
           </div>
         </div>
 
-              {/* Error/Success Messages */}
-              {error && (
-                <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
-                  {error}
-                </div>
-              )}
-              {success && (
-                <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg">
-                  {success}
-                </div>
-              )}
+              {/* Error/Success Messages - Removed inline messages, using fixed position notifications below */}
 
               {/* Submit Button */}
               <div className="flex justify-end gap-3">

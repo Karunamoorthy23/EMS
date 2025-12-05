@@ -1,36 +1,57 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
-import { getAccessibleEmployees, getAnalytics, exportToCSV } from '../../../utils/moraleApi.js'
-import LoadingSpinner from '../../../components/LoadingSpinner.jsx'
+import { getAnalytics } from '../../../utils/moraleApi.js'
+import apiClient from '../../../utils/auth.js'
 
 const AnalyticsTab = ({ onNavigateToView }) => {
-  const [employees, setEmployees] = useState([])
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState('')
-  const [selectedEmployee, setSelectedEmployee] = useState(null)
-  const [employeeSearchTerm, setEmployeeSearchTerm] = useState('')
-  const [showEmployeeDropdown, setShowEmployeeDropdown] = useState(false)
-  const employeeDropdownRef = useRef(null)
+  const [allAnalyticsData, setAllAnalyticsData] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+  const [exporting, setExporting] = useState(false)
+  const [filters, setFilters] = useState({
+    name: '',
+    department: ''
+  })
+  const [departments, setDepartments] = useState([])
   const [selectedPeriod, setSelectedPeriod] = useState('')
   const [periodSearchTerm, setPeriodSearchTerm] = useState('')
   const [showPeriodDropdown, setShowPeriodDropdown] = useState(false)
   const [calendarView, setCalendarView] = useState({ year: new Date().getFullYear(), month: new Date().getMonth() })
   const periodDropdownRef = useRef(null)
-  const [analytics, setAnalytics] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [exporting, setExporting] = useState(false)
-  const [error, setError] = useState(null)
 
-  // Fetch accessible employees
+  // Load analytics data when period changes
   useEffect(() => {
-    const fetchEmployees = async () => {
+    const loadAnalytics = async () => {
+      if (!selectedPeriod) return // Wait for default period to be set
+      
+      setLoading(true)
+      setError(null)
+      
       try {
-        const data = await getAccessibleEmployees()
-        setEmployees(data)
+        const [year, month] = selectedPeriod.split('-')
+        const params = {
+          period_month: parseInt(month),
+          period_year: parseInt(year)
+        }
+        
+        const data = await getAnalytics(params)
+        setAllAnalyticsData(data)
       } catch (err) {
-        setError('Failed to load employees')
+        console.error('Error loading analytics:', err)
+        setError(err.response?.data?.error || 'Failed to load analytics')
+      } finally {
+        setLoading(false)
       }
     }
-    fetchEmployees()
-  }, [])
+    loadAnalytics()
+  }, [selectedPeriod])
+  
+  // Update departments list when analytics data changes
+  useEffect(() => {
+    if (allAnalyticsData?.entries) {
+      const depts = [...new Set(allAnalyticsData.entries.map(e => e.employee_department).filter(Boolean).filter(d => d !== 'N/A'))].sort()
+      setDepartments(depts)
+    }
+  }, [allAnalyticsData])
 
   // Generate list of periods (last 24 months)
   const availablePeriods = useMemo(() => {
@@ -51,16 +72,18 @@ const AnalyticsTab = ({ onNavigateToView }) => {
   // Generate calendar months for the current view year
   const calendarMonths = useMemo(() => {
     const months = []
-    const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
     for (let i = 0; i < 12; i++) {
       const month = i + 1
       const monthStr = String(month).padStart(2, '0')
       const value = `${calendarView.year}-${monthStr}`
       const isSelected = selectedPeriod === value
       const isCurrentMonth = calendarView.year === new Date().getFullYear() && month === new Date().getMonth() + 1
+      // Format label to include month and year (e.g., "November 2025")
+      const date = new Date(calendarView.year, month - 1, 1)
+      const label = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
       months.push({ 
         value, 
-        label: monthNames[i], 
+        label, 
         month, 
         year: calendarView.year,
         isSelected,
@@ -77,6 +100,42 @@ const AnalyticsTab = ({ onNavigateToView }) => {
       year: prev.year + direction
     }))
   }
+
+  // Set default period to current month
+  useEffect(() => {
+    if (!selectedPeriod) {
+      const now = new Date()
+      const defaultPeriod = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+      setSelectedPeriod(defaultPeriod)
+      const period = availablePeriods.find(p => p.value === defaultPeriod)
+      if (period) {
+        setPeriodSearchTerm(period.label)
+      }
+    } else {
+      // Update search term when period changes externally
+      const period = availablePeriods.find(p => p.value === selectedPeriod)
+      if (period) {
+        setPeriodSearchTerm(period.label)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Update period search term when selectedPeriod changes
+  useEffect(() => {
+    if (selectedPeriod) {
+      const period = availablePeriods.find(p => p.value === selectedPeriod)
+      if (period) {
+        setPeriodSearchTerm(period.label)
+      } else {
+        // If not found in availablePeriods, format from selectedPeriod directly
+        const [year, month] = selectedPeriod.split('-')
+        const date = new Date(parseInt(year), parseInt(month) - 1, 1)
+        const formattedLabel = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+        setPeriodSearchTerm(formattedLabel)
+      }
+    }
+  }, [selectedPeriod, availablePeriods])
 
   // Update calendar view when selected period changes
   useEffect(() => {
@@ -100,121 +159,125 @@ const AnalyticsTab = ({ onNavigateToView }) => {
   }
 
   const clearPeriodSelection = () => {
-    setSelectedPeriod('')
-    setPeriodSearchTerm('')
+    const now = new Date()
+    const defaultPeriod = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    setSelectedPeriod(defaultPeriod)
+    const period = availablePeriods.find(p => p.value === defaultPeriod)
+    if (period) {
+      setPeriodSearchTerm(period.label)
+    }
+    setCalendarView({ year: now.getFullYear(), month: now.getMonth() })
     setShowPeriodDropdown(false)
   }
 
-  // Fetch analytics when filters change
-  useEffect(() => {
-    if (employees.length > 0) {
-      fetchAnalytics()
-    }
-  }, [selectedEmployeeId, selectedPeriod])
-
-  const fetchAnalytics = async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const filters = {}
-      if (selectedEmployeeId) filters.employee_id = selectedEmployeeId
-      if (selectedPeriod) {
-        const [year, month] = selectedPeriod.split('-')
-        filters.period_month = parseInt(month)
-        filters.period_year = parseInt(year)
-      }
-      
-      const data = await getAnalytics(filters)
-      setAnalytics(data)
-    } catch (err) {
-      setError('Failed to load analytics')
-      console.error(err)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleExport = async () => {
-    setExporting(true)
-    try {
-      const filters = {}
-      if (selectedEmployeeId) filters.employee_id = selectedEmployeeId
-      if (selectedPeriod) {
-        const [year, month] = selectedPeriod.split('-')
-        filters.period_month = parseInt(month)
-        filters.period_year = parseInt(year)
-      }
-      
-      const data = await exportToCSV(filters)
-      
-      // Create blob and download
-      const blob = new Blob([data.csv_data], { type: 'text/csv' })
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = data.filename || 'morale_export.csv'
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      window.URL.revokeObjectURL(url)
-    } catch (err) {
-      setError('Failed to export data')
-      console.error(err)
-    } finally {
-      setExporting(false)
-    }
-  }
-
-  // Handle employee search and selection
-  const handleEmployeeSearchChange = (value) => {
-    setEmployeeSearchTerm(value)
-    setShowEmployeeDropdown(true)
-    if (!value.trim()) {
-      setSelectedEmployeeId('')
-      setSelectedEmployee(null)
-    }
-  }
-
-  const handleEmployeeSelect = (emp) => {
-    setSelectedEmployeeId(emp.id)
-    setSelectedEmployee(emp)
-    setEmployeeSearchTerm(`${emp.name}`)
-    setShowEmployeeDropdown(false)
-  }
-
-  const clearEmployeeSelection = () => {
-    setSelectedEmployeeId('')
-    setSelectedEmployee(null)
-    setEmployeeSearchTerm('')
-    setShowEmployeeDropdown(false)
-  }
-
-  // Filter employees based on search term
-  const filteredEmployees = useMemo(() => {
-    if (!employeeSearchTerm.trim()) {
-      return employees
-    }
-    const term = employeeSearchTerm.toLowerCase()
-    return employees.filter(emp => 
-      emp.name.toLowerCase().includes(term) ||
-      emp.role?.toLowerCase().includes(term) ||
-      emp.department?.toLowerCase().includes(term)
-    )
-  }, [employees, employeeSearchTerm])
-
-  // Close dropdowns on outside click
+  // Handle click outside to close dropdowns
   useEffect(() => {
     const handleClickOutside = (event) => {
-      if (employeeDropdownRef.current && !employeeDropdownRef.current.contains(event.target)) {
-        setShowEmployeeDropdown(false)
-      }
       if (periodDropdownRef.current && !periodDropdownRef.current.contains(event.target)) {
         setShowPeriodDropdown(false)
       }
     }
+
     document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
   }, [])
+  
+  // Filter analytics data client-side
+  const analyticsData = useMemo(() => {
+    if (!allAnalyticsData) return null
+    
+    let filteredEntries = [...(allAnalyticsData.entries || [])]
+    
+    // Apply name filter
+    if (filters.name) {
+      const searchLower = filters.name.toLowerCase()
+      filteredEntries = filteredEntries.filter(e => 
+        e.employee_name?.toLowerCase().includes(searchLower) ||
+        e.employee_role?.toLowerCase().includes(searchLower)
+      )
+    }
+    
+    // Apply department filter
+    if (filters.department) {
+      filteredEntries = filteredEntries.filter(e => 
+        e.employee_department === filters.department || 
+        (filters.department === 'N/A' && (!e.employee_department || e.employee_department === 'N/A'))
+      )
+    }
+    
+    // Recalculate statistics based on filtered data
+    const totalEntries = filteredEntries.length
+    const avgMorale = filteredEntries.length > 0
+      ? filteredEntries.reduce((sum, e) => sum + (e.morale_score || 0), 0) / filteredEntries.length
+      : 0
+    const avgEngagement = filteredEntries.length > 0
+      ? filteredEntries.reduce((sum, e) => sum + (e.engagement_score || 0), 0) / filteredEntries.length
+      : 0
+    const avgEnps = filteredEntries.length > 0
+      ? filteredEntries.reduce((sum, e) => sum + (e.enps_score || 0), 0) / filteredEntries.length
+      : 0
+    
+    return {
+      ...allAnalyticsData,
+      entries: filteredEntries,
+      total_entries: totalEntries,
+      avg_morale: avgMorale,
+      avg_engagement: avgEngagement,
+      avg_enps: avgEnps
+    }
+  }, [allAnalyticsData, filters])
+  
+  const handleFilterChange = (key, value) => {
+    setFilters(prev => ({ ...prev, [key]: value }))
+  }
+  
+  const clearFilters = () => {
+    setFilters({
+      name: '',
+      department: ''
+    })
+  }
+  
+  const exportToCSVHandler = async () => {
+    setExporting(true)
+    setError(null)
+    
+    try {
+      // Note: Backend only supports period filter for export
+      // Name and department filters are client-side only
+      const params = {}
+      
+      // Add period filter
+      if (selectedPeriod) {
+        const [year, month] = selectedPeriod.split('-')
+        params.period_month = parseInt(month)
+        params.period_year = parseInt(year)
+      }
+      
+      // Call API directly with blob response type
+      const response = await apiClient.get('/api/culture/morale-entries/export', {
+        params,
+        responseType: 'blob'
+      })
+      
+      // Create blob and download
+      const url = window.URL.createObjectURL(new Blob([response.data]))
+      const link = document.createElement('a')
+      link.href = url
+      link.setAttribute('download', `morale_entries_export_${new Date().toISOString().split('T')[0]}.csv`)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(url)
+    } catch (err) {
+      console.error('Error exporting:', err)
+      setError('Failed to export data')
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const getScoreColor = (score, maxScore) => {
     if (maxScore === 5) {
@@ -229,90 +292,73 @@ const AnalyticsTab = ({ onNavigateToView }) => {
     }
     return 'text-slate-600'
   }
-
+  
+  const hasActiveFilters = Object.values(filters).some(v => v !== '')
+  
   return (
-    <div className="space-y-6">
-      {/* Filters */}
-      <div className="bg-white border border-slate-200 rounded-lg p-5">
-        <h3 className="text-sm font-semibold text-slate-900 mb-4">Filters</h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 uppercase mb-2">
-              Employee
-            </label>
-            <div className="relative" ref={employeeDropdownRef}>
-              <div className="relative">
-                <input
-                  type="text"
-                  value={employeeSearchTerm}
-                  onChange={(e) => handleEmployeeSearchChange(e.target.value)}
-                  onFocus={() => setShowEmployeeDropdown(true)}
-                  placeholder="All Employees"
-                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
-                />
-                {employeeSearchTerm && (
-                  <button
-                    type="button"
-                    onClick={clearEmployeeSelection}
-                    className="absolute inset-y-0 right-6 flex items-center text-slate-400 hover:text-slate-600"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
-                    </svg>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowEmployeeDropdown(!showEmployeeDropdown)}
-                  className="absolute inset-y-0 right-0 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none"
-                  style={{ paddingRight: '6px' }}
-                >
-                  <svg className={`w-4 h-4 transition-transform duration-200 ${showEmployeeDropdown ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
-                  </svg>
-                </button>
-              </div>
-              
-              {/* Dropdown */}
-              {showEmployeeDropdown && (
-                <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-md shadow-lg max-h-60 overflow-auto">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearEmployeeSelection()
-                      setShowEmployeeDropdown(false)
-                    }}
-                    className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 focus:bg-slate-50 focus:outline-none font-medium text-slate-700"
-                  >
-                    All Employees
-                  </button>
-                  {filteredEmployees.length === 0 ? (
-                    <div className="px-3 py-4 text-sm text-slate-500 text-center">
-                      No employees found
-                    </div>
-                  ) : (
-                    filteredEmployees.map(emp => (
-                      <button
-                        key={emp.id}
-                        type="button"
-                        onClick={() => handleEmployeeSelect(emp)}
-                        className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
-                      >
-                        <div className="font-medium text-slate-900">
-                          {emp.name}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {emp.department || 'N/A'} • {emp.role || 'N/A'}
-                        </div>
-                      </button>
-                    ))
-                  )}
-                </div>
-              )}
+    <div>
+      {/* Statistics Cards */}
+      {analyticsData && (
+        <div className="grid grid-cols-4 gap-4 mb-6">
+          <div className="bg-white border border-slate-200 rounded-lg p-5 text-center">
+            <div className="text-3xl font-bold text-slate-900 mb-1">
+              {analyticsData.total_entries || 0}
             </div>
+            <div className="text-xs uppercase text-slate-600">Total Entries</div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-lg p-5 text-center">
+            <div className={`text-3xl font-bold mb-1 ${getScoreColor(analyticsData.avg_morale || 0, 5)}`}>
+              {analyticsData.avg_morale ? analyticsData.avg_morale.toFixed(2) : '0.00'}
+            </div>
+            <div className="text-xs uppercase text-slate-600">Avg Morale</div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-lg p-5 text-center">
+            <div className={`text-3xl font-bold mb-1 ${getScoreColor(analyticsData.avg_engagement || 0, 5)}`}>
+              {analyticsData.avg_engagement ? analyticsData.avg_engagement.toFixed(2) : '0.00'}
+            </div>
+            <div className="text-xs uppercase text-slate-600">Avg Engagement</div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-lg p-5 text-center">
+            <div className={`text-3xl font-bold mb-1 ${getScoreColor(analyticsData.avg_enps || 0, 10)}`}>
+              {analyticsData.avg_enps ? analyticsData.avg_enps.toFixed(2) : '0.00'}
+            </div>
+            <div className="text-xs uppercase text-slate-600">Avg eNPS</div>
+          </div>
+        </div>
+      )}
+      
+      {/* Filter Bar */}
+      <div className="bg-white border border-slate-200 rounded-lg p-4 mb-6">
+        <div className="flex gap-3 items-end flex-wrap">
+          <div className="flex-1 min-w-[200px]">
+            <label className="block text-xs font-semibold text-slate-600 uppercase mb-2">
+              Search by Name
+            </label>
+            <input
+              type="text"
+              value={filters.name}
+              onChange={(e) => handleFilterChange('name', e.target.value)}
+              placeholder="Search by name or role..."
+              className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+            />
+          </div>
+          <div className="min-w-[150px]">
+            <label className="block text-xs font-semibold text-slate-600 uppercase mb-2">
+              Department
+            </label>
+            <select
+              value={filters.department}
+              onChange={(e) => handleFilterChange('department', e.target.value)}
+              className="w-full px-3 py-1.5 border border-slate-300 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+            >
+              <option value="">All Departments</option>
+              {departments.map(dept => (
+                <option key={dept} value={dept}>{dept}</option>
+              ))}
+            </select>
           </div>
 
-          <div>
+          <div className="min-w-[200px]">
             <label className="block text-xs font-semibold text-slate-600 uppercase mb-2">
               Evaluation Period
             </label>
@@ -324,8 +370,8 @@ const AnalyticsTab = ({ onNavigateToView }) => {
                   readOnly
                   onClick={handlePeriodInputClick}
                   onFocus={() => setShowPeriodDropdown(true)}
-                  placeholder="All Periods"
-                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 cursor-pointer bg-white"
+                  placeholder="Select period..."
+                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 cursor-pointer bg-white"
                 />
                 {periodSearchTerm && (
                   <button
@@ -360,16 +406,6 @@ const AnalyticsTab = ({ onNavigateToView }) => {
               {showPeriodDropdown && (
                 <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-md shadow-lg">
                   <div className="p-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        clearPeriodSelection()
-                        setShowPeriodDropdown(false)
-                      }}
-                      className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 focus:bg-slate-50 focus:outline-none font-medium text-slate-700 border-b border-slate-200 mb-2"
-                    >
-                      All Periods
-                    </button>
                     {/* Year Navigation */}
                     <div className="flex items-center justify-between mb-3">
                       <button
@@ -416,141 +452,144 @@ const AnalyticsTab = ({ onNavigateToView }) => {
               )}
             </div>
           </div>
-
-          <div className="flex items-end">
+          <div className="flex gap-2">
+            {hasActiveFilters && (
+              <button
+                onClick={clearFilters}
+                className="px-4 py-1 bg-slate-100 text-slate-700 text-sm rounded-lg hover:bg-slate-200 flex items-center gap-2"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+                Clear Filters
+              </button>
+            )}
             <button
-              onClick={handleExport}
+              onClick={exportToCSVHandler}
               disabled={exporting}
-              className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-1.5 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
-              {exporting ? 'Exporting...' : 'Export CSV'}
+              {exporting ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                  Exporting...
+                </>
+              ) : (
+                <>
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                  </svg>
+                  Export CSV
+                </>
+              )}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Error Message */}
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+        <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-red-800">
           {error}
         </div>
       )}
-
-      {/* Loading State */}
-      {loading && <LoadingSpinner message="Loading analytics..." fullScreen={false} />}
-
-      {/* Stats Grid */}
-      {!loading && analytics && (
-        <>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="bg-white border border-slate-200 rounded-lg p-5 text-center">
-              <div className="text-3xl font-bold text-slate-900">{analytics.total_entries || 0}</div>
-              <div className="text-xs uppercase text-slate-600 mt-1">Total Entries</div>
-            </div>
-            <div className="bg-white border border-slate-200 rounded-lg p-5 text-center">
-              <div className={`text-3xl font-bold ${getScoreColor(analytics.avg_morale || 0, 5)}`}>
-                {analytics.avg_morale ? analytics.avg_morale.toFixed(2) : '0.00'}
-              </div>
-              <div className="text-xs uppercase text-slate-600 mt-1">Avg Morale</div>
-            </div>
-            <div className="bg-white border border-slate-200 rounded-lg p-5 text-center">
-              <div className={`text-3xl font-bold ${getScoreColor(analytics.avg_engagement || 0, 5)}`}>
-                {analytics.avg_engagement ? analytics.avg_engagement.toFixed(2) : '0.00'}
-              </div>
-              <div className="text-xs uppercase text-slate-600 mt-1">Avg Engagement</div>
-            </div>
-            <div className="bg-white border border-slate-200 rounded-lg p-5 text-center">
-              <div className={`text-3xl font-bold ${getScoreColor(analytics.avg_enps || 0, 10)}`}>
-                {analytics.avg_enps ? analytics.avg_enps.toFixed(2) : '0.00'}
-              </div>
-              <div className="text-xs uppercase text-slate-600 mt-1">Avg eNPS</div>
-            </div>
+      
+      {loading && (
+        <div className="text-center py-12">
+          <div className="flex items-center justify-center gap-3">
+            <div className="w-4 h-4 border-2 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
+            <p className="text-slate-600 text-sm">Loading analytics...</p>
           </div>
-
-          {/* Entries Table */}
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200">
-              <h3 className="font-semibold text-slate-900">All Entries</h3>
+        </div>
+      )}
+      
+      {!loading && analyticsData && (
+        <>
+          {analyticsData.entries.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-lg p-16 text-center">
+              <svg className="w-16 h-16 text-slate-400 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+              </svg>
+              <h3 className="text-lg font-semibold text-slate-900 mb-2">No Entries Found</h3>
+              <p className="text-slate-600">
+                {hasActiveFilters 
+                  ? 'No entries match your current filters. Try adjusting your search criteria.'
+                  : 'No entries have been created yet.'}
+              </p>
             </div>
-            <div className="overflow-x-auto">
+          ) : (
+            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
               <table className="w-full">
-                <thead className="bg-slate-50">
+                <thead className="bg-green-600 text-white">
                   <tr>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Employee</th>
-                    <th className="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase">Period</th>
-                    <th className="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase">Morale</th>
-                    <th className="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase">Engagement</th>
-                    <th className="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase">eNPS</th>
-                    <th className="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase">1:1</th>
-                    <th className="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase">Skip-Level</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Notes Preview</th>
+                    <th className="text-left p-3 text-xs font-semibold uppercase">Employee</th>
+                    <th className="text-left p-3 text-xs font-semibold uppercase">Department</th>
+                    <th className="text-center p-3 text-xs font-semibold uppercase">Period</th>
+                    <th className="text-center p-3 text-xs font-semibold uppercase">Morale</th>
+                    <th className="text-center p-3 text-xs font-semibold uppercase">Engagement</th>
+                    <th className="text-center p-3 text-xs font-semibold uppercase">eNPS</th>
+                    <th className="text-center p-3 text-xs font-semibold uppercase">1:1</th>
+                    <th className="text-center p-3 text-xs font-semibold uppercase">Skip-Level</th>
+                    <th className="text-left p-3 text-xs font-semibold uppercase">Notes Preview</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {analytics.entries && analytics.entries.length > 0 ? (
-                    analytics.entries.map((entry, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50 cursor-pointer" onClick={() => {
+                  {analyticsData.entries.map((entry, idx) => (
+                    <tr
+                      key={idx}
+                      className="hover:bg-slate-50 transition-colors cursor-pointer"
+                      onClick={() => {
                         if (onNavigateToView) {
-                          // Navigate to view tab with this employee selected
                           onNavigateToView()
                         }
-                      }}>
-                        <td className="px-4 py-3 text-sm text-slate-900">{entry.employee_name}</td>
-                        <td className="px-4 py-3 text-sm text-center text-slate-700">
-                          {new Date(entry.period_year, entry.period_month - 1).toLocaleString('default', { month: 'short', year: 'numeric' })}
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full font-semibold text-sm ${getScoreColor(entry.morale_score, 5)} bg-slate-50`}>
-                            {entry.morale_score}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full font-semibold text-sm ${getScoreColor(entry.engagement_score, 5)} bg-slate-50`}>
-                            {entry.engagement_score}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full font-semibold text-sm ${getScoreColor(entry.enps_score, 10)} bg-slate-50`}>
-                            {entry.enps_score}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <span className={`text-sm ${entry.one_on_one_occurred ? 'text-green-600' : 'text-slate-400'}`}>
-                            {entry.one_on_one_occurred ? '✓' : '—'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <span className={`text-sm ${entry.skip_level_occurred ? 'text-green-600' : 'text-slate-400'}`}>
-                            {entry.skip_level_occurred ? '✓' : '—'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-sm text-slate-600">{entry.assessment_notes || '—'}</td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan="8" className="px-4 py-8 text-center text-slate-500">
-                        No entries found
+                      }}
+                    >
+                      <td className="p-3">
+                        <div className="font-semibold text-sm text-slate-900">{entry.employee_name}</div>
+                        <div className="text-xs text-slate-500">{entry.employee_role}</div>
                       </td>
+                      <td className="p-3 text-sm text-slate-700">{entry.employee_department || '—'}</td>
+                      <td className="p-3 text-center text-slate-600 text-sm">
+                        {new Date(entry.period_year, entry.period_month - 1).toLocaleString('default', { month: 'short', year: 'numeric' })}
+                      </td>
+                      <td className="p-3 text-center">
+                        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full font-semibold text-sm ${getScoreColor(entry.morale_score, 5)} bg-slate-50`}>
+                          {entry.morale_score}
+                        </span>
+                      </td>
+                      <td className="p-3 text-center">
+                        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full font-semibold text-sm ${getScoreColor(entry.engagement_score, 5)} bg-slate-50`}>
+                          {entry.engagement_score}
+                        </span>
+                      </td>
+                      <td className="p-3 text-center">
+                        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full font-semibold text-sm ${getScoreColor(entry.enps_score, 10)} bg-slate-50`}>
+                          {entry.enps_score}
+                        </span>
+                      </td>
+                      <td className="p-3 text-center">
+                        <span className={`text-sm ${entry.one_on_one_occurred ? 'text-green-600' : 'text-slate-400'}`}>
+                          {entry.one_on_one_occurred ? '✓' : '—'}
+                        </span>
+                      </td>
+                      <td className="p-3 text-center">
+                        <span className={`text-sm ${entry.skip_level_occurred ? 'text-green-600' : 'text-slate-400'}`}>
+                          {entry.skip_level_occurred ? '✓' : '—'}
+                        </span>
+                      </td>
+                      <td className="p-3 text-sm text-slate-600">{entry.assessment_notes || '—'}</td>
                     </tr>
-                  )}
+                  ))}
                 </tbody>
               </table>
             </div>
-          </div>
+          )}
         </>
-      )}
-
-      {/* Empty State */}
-      {!loading && !analytics && (
-        <div className="bg-white border border-slate-200 rounded-lg p-8 text-center">
-          <p className="text-slate-500">No analytics data available.</p>
-        </div>
       )}
     </div>
   )
 }
 
 export default AnalyticsTab
+
 
 

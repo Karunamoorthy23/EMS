@@ -5,6 +5,20 @@ import AnalyticsTab from './tabs/AnalyticsTab.jsx'
 
 const PerformanceEvaluator = () => {
   const [activeTab, setActiveTab] = useState('view')
+  const [editData, setEditData] = useState(null) // { employeeId, period }
+  
+  const handleNavigateToEvaluate = (employeeId, period) => {
+    setEditData({ employeeId, period })
+    setActiveTab('evaluate')
+  }
+  
+  // Clear edit data when switching away from evaluate tab
+  const handleTabChange = (tab) => {
+    setActiveTab(tab)
+    if (tab !== 'evaluate') {
+      setEditData(null)
+    }
+  }
   
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200">
@@ -12,7 +26,7 @@ const PerformanceEvaluator = () => {
       <div className="border-b rounded-t-xl border-slate-200 bg-slate-50">
         <nav className="-mb-px flex space-x-8 px-6">
           <button
-            onClick={() => setActiveTab('view')}
+            onClick={() => handleTabChange('view')}
             className={`py-3 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
               activeTab === 'view'
                 ? 'border-green-800 text-green-800'
@@ -28,7 +42,7 @@ const PerformanceEvaluator = () => {
             </div>
           </button>
           <button
-            onClick={() => setActiveTab('evaluate')}
+            onClick={() => handleTabChange('evaluate')}
             className={`py-3 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
               activeTab === 'evaluate'
                 ? 'border-green-800 text-green-800'
@@ -43,7 +57,7 @@ const PerformanceEvaluator = () => {
             </div>
           </button>
           <button
-            onClick={() => setActiveTab('analytics')}
+            onClick={() => handleTabChange('analytics')}
             className={`py-3 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
               activeTab === 'analytics'
                 ? 'border-green-800 text-green-800'
@@ -62,9 +76,9 @@ const PerformanceEvaluator = () => {
       
       {/* Tab Content */}
       <div className="p-6">
-        {activeTab === 'view' && <ViewTab />}
-        {activeTab === 'evaluate' && <EvaluateTab />}
-        {activeTab === 'analytics' && <AnalyticsTab onNavigateToView={() => setActiveTab('view')} />}
+        {activeTab === 'view' && <ViewTab onNavigateToEvaluate={handleNavigateToEvaluate} />}
+        {activeTab === 'evaluate' && <EvaluateTab editData={editData} />}
+        {activeTab === 'analytics' && <AnalyticsTab onNavigateToView={() => handleTabChange('view')} />}
       </div>
     </div>
   )

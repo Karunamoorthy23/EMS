@@ -5,6 +5,20 @@ import AnalyticsTab from './AnalyticsTab.jsx'
 
 const MoraleTracker = () => {
   const [activeTab, setActiveTab] = useState('view')
+  const [editData, setEditData] = useState(null) // { employeeId, period }
+  
+  const handleNavigateToEntry = (employeeId, period) => {
+    setEditData({ employeeId, period })
+    setActiveTab('entry')
+  }
+  
+  // Clear edit data when switching away from entry tab
+  const handleTabChange = (tab) => {
+    setActiveTab(tab)
+    if (tab !== 'entry') {
+      setEditData(null)
+    }
+  }
   
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200">
@@ -12,7 +26,7 @@ const MoraleTracker = () => {
       <div className="border-b rounded-t-xl border-slate-200 bg-slate-50">
         <nav className="-mb-px flex space-x-8 px-6">
           <button
-            onClick={() => setActiveTab('view')}
+            onClick={() => handleTabChange('view')}
             className={`py-3 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
               activeTab === 'view'
                 ? 'border-green-800 text-green-800'
@@ -28,7 +42,7 @@ const MoraleTracker = () => {
             </div>
           </button>
           <button
-            onClick={() => setActiveTab('entry')}
+            onClick={() => handleTabChange('entry')}
             className={`py-3 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
               activeTab === 'entry'
                 ? 'border-green-800 text-green-800'
@@ -43,7 +57,7 @@ const MoraleTracker = () => {
             </div>
           </button>
           <button
-            onClick={() => setActiveTab('analytics')}
+            onClick={() => handleTabChange('analytics')}
             className={`py-3 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
               activeTab === 'analytics'
                 ? 'border-green-800 text-green-800'
@@ -62,9 +76,9 @@ const MoraleTracker = () => {
       
       {/* Tab Content */}
       <div className="p-6">
-        {activeTab === 'view' && <ViewTab />}
-        {activeTab === 'entry' && <EntryTab onNavigateToView={() => setActiveTab('view')} />}
-        {activeTab === 'analytics' && <AnalyticsTab onNavigateToView={() => setActiveTab('view')} />}
+        {activeTab === 'view' && <ViewTab onNavigateToEntry={handleNavigateToEntry} />}
+        {activeTab === 'entry' && <EntryTab onNavigateToView={() => handleTabChange('view')} editData={editData} />}
+        {activeTab === 'analytics' && <AnalyticsTab onNavigateToView={() => handleTabChange('view')} />}
       </div>
     </div>
   )

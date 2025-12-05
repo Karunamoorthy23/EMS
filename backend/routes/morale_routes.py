@@ -18,6 +18,7 @@ from utils.morale_utils import (
     get_accessible_employee_ids
 )
 from utils.audit_utils import log_audit_action
+from utils.auth_utils import get_user_permissions_from_role
 from middlewares.permission_middleware import require_permission, get_current_user
 
 logger = logging.getLogger(__name__)
@@ -28,7 +29,7 @@ peer_questions_bp = Blueprint('peer_questions', __name__)
 @morale_bp.route('/accessible-employees', methods=['GET'])
 @jwt_required()
 def get_accessible_employees():
-    """Get list of employees user can record entries for"""
+    """Get list of employees user can record entries for - returns all active employees if user has culture-morale-read permission"""
     try:
         # Get email from JWT claims
         claims = get_jwt()
@@ -51,14 +52,33 @@ def get_accessible_employees():
                 'message': 'Your email does not match an employee record. Please contact your administrator.'
             }), 403
         
-        # Get accessible employee IDs
+        if not current_employee.user_role:
+            logger.warning(f'Employee {user_email} exists but has no user_role assigned')
+            return jsonify({
+                'employees': [],
+                'message': 'Your account does not have a role assigned. Please contact your administrator.'
+            }), 403
+        
+        # Check if user has culture-morale-read permission (required to access the page)
+        # Note: get_user_permissions_from_role requires an employee record to exist
+        user_permissions = get_user_permissions_from_role(user_email)
+        logger.debug(f'User {user_email} has permissions: {user_permissions}')
+        
+        if 'culture-morale-read' not in user_permissions:
+            logger.warning(f'User {user_email} (employee_id: {current_employee.id}, role_id: {current_employee.user_role}) does not have culture-morale-read permission. Available permissions: {user_permissions}')
+            return jsonify({
+                'employees': [],
+                'message': 'You do not have permission to view employees. Please contact your administrator to request the culture-morale-read permission.'
+            }), 403
+        
+        # Get accessible employee IDs (hierarchy + project teams only)
         accessible_employee_ids = get_accessible_employee_ids(current_employee)
         
         if not accessible_employee_ids:
             logger.warning(f'User {user_email} (employee_id: {current_employee.id}) has no accessible employees')
             return jsonify({
                 'employees': [],
-                'message': 'No employees found in your direct reports. You can only record morale entries for employees who report to you.'
+                'message': 'No employees found in your hierarchy or project teams. You can only view morale records for employees who report to you or are in your project teams.'
             }), 200
         
         # Get employee records for accessible IDs
@@ -67,7 +87,7 @@ def get_accessible_employees():
             Employee.employee_status != 'Inactive'
         ).all()
         
-        logger.info(f'User {user_email} can access {len(employees)} employees for morale entries')
+        logger.info(f'User {user_email} can access {len(employees)} employees from hierarchy and project teams')
         
         return jsonify({
             'employees': [
@@ -391,6 +411,71 @@ def create_or_update_entry():
         db.session.rollback()
         logger.error(f'Error creating/updating entry: {str(e)}', exc_info=True)
         return jsonify({'error': 'Error saving entry', 'details': str(e)}), 500
+
+
+@morale_bp.route('/<int:entry_id>', methods=['DELETE'])
+@jwt_required()
+@require_permission('culture-morale-delete')
+def delete_entry(entry_id):
+    """Delete a morale entry"""
+    try:
+        # Get current user's employee record
+        claims = get_jwt()
+        user_email = claims.get('email') if claims else get_jwt_identity()
+        
+        if not user_email:
+            return jsonify({'error': 'User not authenticated'}), 401
+        
+        current_employee = get_current_user_employee(user_email)
+        if not current_employee:
+            return jsonify({'error': 'Employee record not found'}), 404
+        
+        entry = MoraleEntry.query.get(entry_id)
+        if not entry:
+            return jsonify({'error': 'Entry not found'}), 404
+        
+        # Check access
+        if not can_access_employee(current_employee, entry.employee_id):
+            return jsonify({'error': 'Access denied'}), 403
+        
+        # Store old values for audit
+        old_values = entry.to_dict()
+        employee_name = f'{entry.employee.first_name} {entry.employee.last_name}'
+        
+        # Delete related peer response and employee mentions
+        peer_response = PeerResponse.query.filter_by(entry_id=entry_id).first()
+        if peer_response:
+            PeerResponseEmployee.query.filter_by(response_id=peer_response.id).delete()
+            db.session.delete(peer_response)
+        
+        # Delete the entry
+        db.session.delete(entry)
+        db.session.commit()
+        
+        # Log audit action
+        try:
+            user_info = get_current_user()
+            log_audit_action(
+                action_page='Morale Tracker',
+                action_performed='DELETE',
+                entity_id=entry_id,
+                entity_name=f'Morale Entry for {employee_name} - {old_values.get("period_month")}/{old_values.get("period_year")}',
+                old_values=old_values,
+                new_values=None,
+                user_name=current_employee.first_name + ' ' + current_employee.last_name,
+                user_email=current_employee.email
+            )
+        except Exception as audit_error:
+            logger.error(f'Error logging audit action: {str(audit_error)}')
+        
+        return jsonify({
+            'message': 'Entry deleted successfully',
+            'deleted_entry_id': entry_id
+        }), 200
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error deleting entry: {str(e)}', exc_info=True)
+        return jsonify({'error': 'Error deleting entry', 'details': str(e)}), 500
 
 
 @morale_bp.route('/analytics', methods=['GET'])
