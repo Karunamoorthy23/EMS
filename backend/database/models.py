@@ -1128,6 +1128,7 @@ class EmployeeProgramParticipation(db.Model):
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
             'created_by': self.created_by,
             'last_modified_by': self.last_modified_by
+        }
 # =============================================
 # PERFORMANCE EVALUATION MODELS
 # =============================================
