@@ -537,11 +537,6 @@ const AnalyticsTab = ({ onNavigateToView }) => {
                     <tr
                       key={idx}
                       className="hover:bg-slate-50 transition-colors cursor-pointer"
-                      onClick={() => {
-                        if (onNavigateToView) {
-                          onNavigateToView()
-                        }
-                      }}
                     >
                       <td className="p-3">
                         <div className="font-semibold text-sm text-slate-900">{entry.employee_name}</div>
