@@ -7,7 +7,7 @@ import logging
 from collections import defaultdict
 
 from database.models import db, Employee, Project, ProjectAllocation
-from middlewares.permission_middleware import require_permission
+from middlewares.permission_middleware import require_permission, require_any_permission
 from utils.audit_utils import log_employee_tree_action
 
 logger = logging.getLogger(__name__)
@@ -188,9 +188,14 @@ def get_employee_tree():
 
 @employee_tree_bp.route('/employee-tree/employee/<int:employee_id>', methods=['GET'])
 @jwt_required()
-@require_permission('view-employee-tree')
+@require_any_permission(['view-employee-tree', 'kra-assign-view'])
 def get_employee_subtree(employee_id):
-    """Get subtree starting from a specific employee based on reporting_manager_name"""
+    """Get subtree starting from a specific employee based on reporting_manager_name
+    
+    Accessible to:
+    - Users with 'view-employee-tree' permission (full access to Employee Tree page)
+    - Users with KRA permissions (kra-assign-view, kra-assign, kra-view) for KRA assignment purposes
+    """
     try:
         employee = Employee.query.get(employee_id)
         if not employee:
