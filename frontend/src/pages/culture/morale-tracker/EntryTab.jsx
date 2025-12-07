@@ -682,14 +682,14 @@ const EntryTab = ({ onNavigateToView, editData }) => {
       )}
       
       {success && (
-        <div className="fixed top-4 right-4 z-[9999] bg-white border-2 border-green-300 text-green-700 px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 max-w-md">
-          <svg className="w-5 h-5 flex-shrink-0 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div className="fixed top-4 right-4 z-[9999] bg-white border-2 border-green-200 text-green-700 px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 max-w-md">
+          <svg className="w-5 h-5 flex-shrink-0 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
           </svg>
           <span className="text-sm font-medium flex-1">{success}</span>
           <button
             onClick={() => setSuccess(null)}
-            className="text-green-500 hover:text-green-700 flex-shrink-0"
+            className="text-green-700 hover:text-green-800 flex-shrink-0"
             type="button"
             aria-label="Close notification"
           >
@@ -869,7 +869,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                             onClick={() => handlePeriodSelect(month)}
                             className={`px-3 py-2 text-xs font-medium rounded-md transition-colors ${
                               month.isSelected
-                                ? 'bg-green-600 text-white'
+                                ? 'bg-green-700 text-white'
                                 : month.isCurrentMonth
                                 ? 'bg-green-50 text-green-700 border border-green-200'
                                 : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -901,7 +901,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
             <>
               {/* Core Metrics */}
         <div className={`border border-slate-300 rounded-lg mb-6 ${!selectedEmployeeId ? 'opacity-50 pointer-events-none' : ''}`}>
-          <div className="bg-gradient-to-r from-green-600 to-green-700 text-white p-4 rounded-t-lg">
+          <div className="bg-green-700 text-white p-4 rounded-t-lg">
             <h3 className="text-sm font-semibold uppercase">Core Metrics</h3>
             </div>
           <div className="p-4 bg-slate-50/50">
@@ -932,7 +932,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                           !selectedEmployeeId 
                             ? 'opacity-50 cursor-not-allowed'
                             : moraleScore === score
-                            ? 'bg-green-600 text-white border-green-600 shadow-md scale-105'
+                            ? 'bg-green-700 text-white border-green-700 shadow-md scale-105'
                             : 'bg-white text-slate-900 border-slate-300 hover:border-green-500 hover:shadow-sm'
                         }`}
                       >
@@ -972,7 +972,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                           !selectedEmployeeId 
                             ? 'opacity-50 cursor-not-allowed'
                             : engagementScore === score
-                            ? 'bg-green-600 text-white border-green-600 shadow-md scale-105'
+                            ? 'bg-green-700 text-white border-green-700 shadow-md scale-105'
                             : 'bg-white text-slate-900 border-slate-300 hover:border-green-500 hover:shadow-sm'
                         }`}
                       >
@@ -1017,7 +1017,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                           !selectedEmployeeId 
                             ? 'opacity-50 cursor-not-allowed'
                             : enpsScore === score
-                            ? 'bg-green-600 text-white border-green-600 shadow-md scale-105'
+                            ? 'bg-green-700 text-white border-green-700 shadow-md scale-105'
                             : `${getNpsClass(score)} text-slate-900 border-slate-300 hover:border-green-500`
                         }`}
                       >
@@ -1029,7 +1029,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                 <div className="flex gap-6 text-[10px] mt-2 font-semibold">
                   <span className="text-red-600">Detractors (0-6)</span>
                   <span className="text-yellow-600">Passives (7-8)</span>
-                  <span className="text-green-600">Promoters (9-10)</span>
+                  <span className="text-green-700">Promoters (9-10)</span>
                 </div>
               </div>
             </div>
@@ -1038,7 +1038,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
 
         {/* Assessment Notes */}
         <div className={`border border-slate-300 rounded-lg mb-6 ${!selectedEmployeeId ? 'opacity-50 pointer-events-none' : ''}`}>
-          <div className="bg-gradient-to-r from-green-600 to-green-700 text-white p-4 rounded-t-lg">
+          <div className="bg-green-700 text-white p-4 rounded-t-lg">
             <h3 className="text-sm font-semibold uppercase">Reviewer's Assessment Notes</h3>
           </div>
           <div className="p-4">
@@ -1059,7 +1059,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
 
         {/* Session Notes */}
         <div className={`border border-slate-300 rounded-lg mb-6 ${!selectedEmployeeId ? 'opacity-50 pointer-events-none' : ''}`}>
-          <div className="bg-gradient-to-r from-green-600 to-green-700 text-white p-4 rounded-t-lg">
+          <div className="bg-green-700 text-white p-4 rounded-t-lg">
             <h3 className="text-sm font-semibold uppercase">Session Notes</h3>
           </div>
           <div className="p-4">
@@ -1079,7 +1079,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
 
         {/* Meeting Compliance */}
         <div className={`border border-slate-300 rounded-lg mb-6 ${!selectedEmployeeId ? 'opacity-50 pointer-events-none' : ''}`}>
-          <div className="bg-gradient-to-r from-green-600 to-green-700 text-white p-4 rounded-t-lg">
+          <div className="bg-green-700 text-white p-4 rounded-t-lg">
             <h3 className="text-sm font-semibold uppercase">Meeting Compliance</h3>
           </div>
           <div className="p-4 bg-slate-50/50">
@@ -1095,7 +1095,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                 checked={oneOnOneOccurred}
                 onChange={(e) => setOneOnOneOccurred(e.target.checked)}
                   disabled={!selectedEmployeeId}
-                  className="w-4 h-4 mt-0.5 text-green-600 border-slate-300 rounded focus:ring-green-500 focus:ring-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-4 h-4 mt-0.5 text-green-700 border-slate-300 rounded focus:ring-green-500 focus:ring-1 disabled:opacity-50 disabled:cursor-not-allowed"
               />
                 <div className="flex-1">
                   <div className="font-semibold text-sm text-slate-900 mb-1">1:1 with Direct Manager</div>
@@ -1110,7 +1110,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                 checked={skipLevelOccurred}
                 onChange={(e) => setSkipLevelOccurred(e.target.checked)}
                   disabled={!selectedEmployeeId}
-                  className="w-4 h-4 mt-0.5 text-green-600 border-slate-300 rounded focus:ring-green-500 focus:ring-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-4 h-4 mt-0.5 text-green-700 border-slate-300 rounded focus:ring-green-500 focus:ring-1 disabled:opacity-50 disabled:cursor-not-allowed"
               />
                 <div className="flex-1">
                   <div className="font-semibold text-sm text-slate-900 mb-1">Skip-Level Meeting</div>
@@ -1123,7 +1123,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
 
         {/* Peer Recognition Questions */}
         <div className={`border border-slate-300 rounded-lg mb-6 ${!selectedEmployeeId ? 'opacity-50 pointer-events-none' : ''}`}>
-          <div className="bg-gradient-to-r from-green-600 to-green-700 text-white p-4 rounded-t-lg">
+          <div className="bg-green-700 text-white p-4 rounded-t-lg">
             <h3 className="text-sm font-semibold uppercase">Peer Recognition Questions</h3>
           </div>
           <div className="p-4">
@@ -1217,7 +1217,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                 <button
                   type="submit"
                   disabled={saving || loading || !selectedEmployeeId || moraleScore === null || engagementScore === null || enpsScore === null}
-                  className="px-4 py-1.5 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                  className="px-4 py-1.5 bg-green-700 text-white text-sm rounded-lg hover:bg-green-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                 >
                   {saving ? (
                     <>
@@ -1312,7 +1312,7 @@ const EmployeeMultiSelect = ({ allEmployees, selectedIds, onChange, questionNumb
                   e.stopPropagation()
                   toggleEmployee(emp.id)
                 }}
-                className="text-green-600 hover:text-green-800"
+                className="text-green-700 hover:text-green-800"
               >
                 ×
               </button>
@@ -1359,7 +1359,7 @@ const EmployeeMultiSelect = ({ allEmployees, selectedIds, onChange, questionNumb
                       type="checkbox"
                       checked={isSelected}
                       onChange={() => {}}
-                      className="w-4 h-4 text-green-600 border-slate-300 rounded focus:ring-green-500"
+                      className="w-4 h-4 text-green-700 border-slate-300 rounded focus:ring-green-500"
                     />
                     <div>
                       <div className="font-medium">{`${emp.first_name} ${emp.last_name}`}</div>

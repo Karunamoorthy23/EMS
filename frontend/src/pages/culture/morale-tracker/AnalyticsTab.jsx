@@ -281,12 +281,12 @@ const AnalyticsTab = ({ onNavigateToView }) => {
 
   const getScoreColor = (score, maxScore) => {
     if (maxScore === 5) {
-      if (score >= 4) return 'text-green-600'
+      if (score >= 4) return 'text-green-700'
       if (score === 3) return 'text-yellow-600'
       return 'text-red-600'
     }
     if (maxScore === 10) {
-      if (score >= 9) return 'text-green-600'
+      if (score >= 9) return 'text-green-700'
       if (score >= 7) return 'text-yellow-600'
       return 'text-red-600'
     }
@@ -437,7 +437,7 @@ const AnalyticsTab = ({ onNavigateToView }) => {
                           onClick={() => handlePeriodSelect(month)}
                           className={`px-3 py-2 text-xs font-medium rounded-md transition-colors ${
                             month.isSelected
-                              ? 'bg-green-600 text-white'
+                              ? 'bg-green-700 text-white'
                               : month.isCurrentMonth
                               ? 'bg-green-50 text-green-700 border border-green-200'
                               : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -467,7 +467,7 @@ const AnalyticsTab = ({ onNavigateToView }) => {
             <button
               onClick={exportToCSVHandler}
               disabled={exporting}
-              className="px-4 py-1.5 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              className="px-4 py-1.5 text-sm bg-green-700 text-white rounded-lg hover:bg-green-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {exporting ? (
                 <>
@@ -519,7 +519,7 @@ const AnalyticsTab = ({ onNavigateToView }) => {
           ) : (
             <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
               <table className="w-full">
-                <thead className="bg-green-600 text-white">
+                <thead className="bg-green-700 text-white">
                   <tr>
                     <th className="text-left p-3 text-xs font-semibold uppercase">Employee</th>
                     <th className="text-left p-3 text-xs font-semibold uppercase">Department</th>
@@ -562,12 +562,12 @@ const AnalyticsTab = ({ onNavigateToView }) => {
                         </span>
                       </td>
                       <td className="p-3 text-center">
-                        <span className={`text-sm ${entry.one_on_one_occurred ? 'text-green-600' : 'text-slate-400'}`}>
+                        <span className={`text-sm ${entry.one_on_one_occurred ? 'text-green-700' : 'text-slate-400'}`}>
                           {entry.one_on_one_occurred ? '✓' : '—'}
                         </span>
                       </td>
                       <td className="p-3 text-center">
-                        <span className={`text-sm ${entry.skip_level_occurred ? 'text-green-600' : 'text-slate-400'}`}>
+                        <span className={`text-sm ${entry.skip_level_occurred ? 'text-green-700' : 'text-slate-400'}`}>
                           {entry.skip_level_occurred ? '✓' : '—'}
                         </span>
                       </td>

@@ -292,7 +292,7 @@ const AnalyticsTab = ({ onNavigateToView }) => {
     if (score === null || score === undefined) return 'text-slate-400'
     if (score >= 4.5) return 'text-yellow-600 font-semibold'
     if (score >= 3.8) return 'text-blue-600 font-semibold'
-    if (score >= 3.0) return 'text-green-600 font-semibold'
+    if (score >= 3.0) return 'text-green-700 font-semibold'
     return 'text-red-600 font-semibold'
   }
   
@@ -334,7 +334,7 @@ const AnalyticsTab = ({ onNavigateToView }) => {
             <div className="text-xs uppercase text-slate-600">High Potential</div>
           </div>
           <div className="bg-white border border-slate-200 rounded-lg p-5 text-center">
-            <div className="text-3xl font-bold text-green-600 mb-1">
+            <div className="text-3xl font-bold text-green-700 mb-1">
               {analyticsData.statistics.completion_percentage}%
             </div>
             <div className="text-xs uppercase text-slate-600">Completion</div>
@@ -467,7 +467,7 @@ const AnalyticsTab = ({ onNavigateToView }) => {
                           onClick={() => handlePeriodSelect(month)}
                           className={`px-3 py-2 text-xs font-medium rounded-md transition-colors ${
                             month.isSelected
-                              ? 'bg-green-600 text-white'
+                              ? 'bg-green-700 text-white'
                               : month.isCurrentMonth
                               ? 'bg-green-50 text-green-700 border border-green-200'
                               : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -497,7 +497,7 @@ const AnalyticsTab = ({ onNavigateToView }) => {
             <button
               onClick={exportToCSV}
               disabled={exporting}
-              className="px-4 py-1.5 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              className="px-4 py-1.5 text-sm bg-green-700 text-white rounded-lg hover:bg-green-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {exporting ? (
                 <>
@@ -549,7 +549,7 @@ const AnalyticsTab = ({ onNavigateToView }) => {
           ) : (
             <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
               <table className="w-full">
-                <thead className="bg-green-600 text-white">
+                <thead className="bg-green-700 text-white">
                   <tr>
                     <th className="text-left p-3 text-xs font-semibold uppercase">Employee</th>
                     <th className="text-left p-3 text-xs font-semibold uppercase">Department</th>

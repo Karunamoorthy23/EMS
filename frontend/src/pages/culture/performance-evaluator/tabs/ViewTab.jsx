@@ -467,7 +467,7 @@ const ViewTab = ({ onNavigateToEvaluate }) => {
   
   const getScoreColor = (score) => {
     if (score === null) return 'text-slate-400'
-    if (score >= 4) return 'text-green-600 font-semibold'
+    if (score >= 4) return 'text-green-700 font-semibold'
     if (score >= 3) return 'text-yellow-600 font-semibold'
     if (score >= 2) return 'text-orange-600 font-semibold'
     return 'text-red-600 font-semibold'
@@ -774,7 +774,7 @@ const ViewTab = ({ onNavigateToEvaluate }) => {
             <button
               onClick={exportToCSV}
               disabled={exporting}
-              className="px-4 py-2 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              className="px-4 py-2 bg-green-700 text-white text-sm rounded-lg hover:bg-green-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {exporting ? (
                 <>
