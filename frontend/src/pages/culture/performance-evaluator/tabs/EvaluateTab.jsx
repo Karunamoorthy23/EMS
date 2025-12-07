@@ -581,7 +581,7 @@ const EvaluateTab = ({ editData }) => {
   
   const getScoreColor = (score) => {
     if (score === null || score === undefined) return 'text-slate-400'
-    if (score >= 4) return 'text-green-600'
+    if (score >= 4) return 'text-green-700'
     if (score >= 3) return 'text-yellow-600'
     if (score >= 2) return 'text-orange-600'
     return 'text-red-600'
@@ -687,7 +687,7 @@ const EvaluateTab = ({ editData }) => {
     
     return (
       <div className="border border-slate-300 rounded-lg mb-6">
-        <div className="bg-gradient-to-r from-green-600 to-green-700 text-white p-4 flex items-center justify-between rounded-t-lg">
+        <div className="bg-green-700 text-white p-4 flex items-center justify-between rounded-t-lg">
           <div className="flex items-center gap-3">
             <div className="w-5 h-5 flex-shrink-0">
               {icon}
@@ -984,7 +984,7 @@ const EvaluateTab = ({ editData }) => {
                         onClick={() => handlePeriodSelect(month)}
                         className={`px-3 py-2 text-xs font-medium rounded-md transition-colors ${
                           month.isSelected
-                            ? 'bg-green-600 text-white'
+                            ? 'bg-green-700 text-white'
                             : month.isCurrentMonth
                             ? 'bg-green-50 text-green-700 border border-green-200'
                             : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -1024,8 +1024,8 @@ const EvaluateTab = ({ editData }) => {
       )}
       
       {success && (
-        <div className="fixed top-4 right-4 z-[9999] bg-white border-2 border-green-300 text-green-700 px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 max-w-md">
-          <svg className="w-5 h-5 flex-shrink-0 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div className="fixed top-4 right-4 z-[9999] bg-white border-2 border-green-200 text-green-700 px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 max-w-md">
+          <svg className="w-5 h-5 flex-shrink-0 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
           </svg>
           <span className="text-sm font-medium flex-1">{success}</span>
@@ -1078,7 +1078,7 @@ const EvaluateTab = ({ editData }) => {
           <div className="border-2 border-green-600 rounded-lg p-6 bg-green-50 mb-6">
             <h3 className="text-sm font-semibold uppercase text-green-800 mb-4">Evaluation Summary</h3>
             <div className="grid grid-cols-5 gap-4">
-              <div className="bg-green-600 text-white p-5 rounded-lg text-center">
+              <div className="bg-green-700 text-white p-5 rounded-lg text-center">
                 <div className="text-3xl font-bold mb-1">
                   {overallScore !== null ? overallScore.toFixed(2) : '—'}
                 </div>
@@ -1090,25 +1090,25 @@ const EvaluateTab = ({ editData }) => {
                 )}
               </div>
               <div className="bg-white p-5 rounded-lg text-center border border-slate-200">
-                <div className="text-3xl font-bold text-green-600 mb-1">
+                <div className="text-3xl font-bold text-green-700 mb-1">
                   {sectionAverages['Role Effectiveness'] !== null ? sectionAverages['Role Effectiveness'].toFixed(2) : '—'}
                 </div>
                 <div className="text-xs uppercase text-slate-600">Role (20%)</div>
               </div>
               <div className="bg-white p-5 rounded-lg text-center border border-slate-200">
-                <div className="text-3xl font-bold text-green-600 mb-1">
+                <div className="text-3xl font-bold text-green-700 mb-1">
                   {sectionAverages['Core Values & Work Ethic'] !== null ? sectionAverages['Core Values & Work Ethic'].toFixed(2) : '—'}
                 </div>
                 <div className="text-xs uppercase text-slate-600">Values (35%)</div>
               </div>
               <div className="bg-white p-5 rounded-lg text-center border border-slate-200">
-                <div className="text-3xl font-bold text-green-600 mb-1">
+                <div className="text-3xl font-bold text-green-700 mb-1">
                   {sectionAverages['SquareShift DNA'] !== null ? sectionAverages['SquareShift DNA'].toFixed(2) : '—'}
                 </div>
                 <div className="text-xs uppercase text-slate-600">DNA (30%)</div>
               </div>
               <div className="bg-white p-5 rounded-lg text-center border border-slate-200">
-                <div className="text-3xl font-bold text-green-600 mb-1">
+                <div className="text-3xl font-bold text-green-700 mb-1">
                   {sectionAverages['Growth & Leadership'] !== null ? sectionAverages['Growth & Leadership'].toFixed(2) : '—'}
                 </div>
                 <div className="text-xs uppercase text-slate-600">Leadership (15%)</div>
@@ -1121,7 +1121,7 @@ const EvaluateTab = ({ editData }) => {
             <button
               onClick={handleSave}
               disabled={saving || !selectedEmployeeId || !selectedPeriod}
-              className="px-4 py-1.5 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              className="px-4 py-1.5 bg-green-700 text-white text-sm rounded-lg hover:bg-green-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {saving ? (
                 <>

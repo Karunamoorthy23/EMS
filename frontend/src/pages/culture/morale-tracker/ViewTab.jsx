@@ -287,12 +287,12 @@ const ViewTab = ({ onNavigateToEntry }) => {
   // Get score color
   const getScoreColor = (score, maxScore) => {
     if (maxScore === 5) {
-      if (score >= 4) return 'text-green-600 bg-green-50'
+      if (score >= 4) return 'text-green-700 bg-green-50'
       if (score === 3) return 'text-yellow-600 bg-yellow-50'
       return 'text-red-600 bg-red-50'
     }
     if (maxScore === 10) {
-      if (score >= 9) return 'text-green-600 bg-green-50'
+      if (score >= 9) return 'text-green-700 bg-green-50'
       if (score >= 7) return 'text-yellow-600 bg-yellow-50'
       return 'text-red-600 bg-red-50'
     }
@@ -489,7 +489,7 @@ const ViewTab = ({ onNavigateToEntry }) => {
             <button
               onClick={handleExportCSV}
               disabled={exporting}
-              className="px-4 py-1.5 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              className="px-4 py-1.5 text-sm bg-green-700 text-white rounded-lg hover:bg-green-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
               type="button"
             >
               {exporting ? (
@@ -590,7 +590,7 @@ const ViewTab = ({ onNavigateToEntry }) => {
         <div className="space-y-6">
           {/* Core Metrics Table */}
           <div className="border border-slate-300 rounded-lg overflow-hidden">
-            <div className="bg-gradient-to-r from-green-600 to-green-700 text-white p-4">
+            <div className="bg-green-700 text-white p-4">
               <h3 className="text-sm font-semibold uppercase">Core Metrics (4-Month View)</h3>
             </div>
             <div className="overflow-x-auto bg-white">
@@ -610,7 +610,7 @@ const ViewTab = ({ onNavigateToEntry }) => {
                                 {canEdit && (
                                   <button
                                     onClick={() => handleEdit(item.period_year, item.period_month)}
-                                    className="p-1 text-green-600 hover:text-green-700 hover:bg-green-50 rounded transition-colors"
+                                    className="p-1 text-green-700 hover:text-green-800 hover:bg-green-50 rounded transition-colors"
                                     title="Edit entry"
                                     type="button"
                                   >
@@ -726,7 +726,7 @@ const ViewTab = ({ onNavigateToEntry }) => {
 
           {/* Notes Table */}
           <div className="border border-slate-300 rounded-lg overflow-hidden">
-            <div className="bg-gradient-to-r from-green-600 to-green-700 text-white p-4">
+            <div className="bg-green-700 text-white p-4">
               <h3 className="text-sm font-semibold uppercase">Reviewer Notes & Session Notes</h3>
             </div>
             <div className="overflow-x-auto bg-white">
@@ -768,7 +768,7 @@ const ViewTab = ({ onNavigateToEntry }) => {
 
           {/* Peer Recognition Questions */}
           <div className="border border-slate-300 rounded-lg overflow-hidden">
-            <div className="bg-gradient-to-r from-green-600 to-green-700 text-white p-4">
+            <div className="bg-green-700 text-white p-4">
               <h3 className="text-sm font-semibold uppercase">Peer Recognition Questions</h3>
             </div>
             <div className="p-4 bg-white">
@@ -886,7 +886,7 @@ const ViewTab = ({ onNavigateToEntry }) => {
       {/* Empty State */}
       {!loading && !historyData && selectedEmployeeId && (
         <div className="border border-slate-300 rounded-lg overflow-hidden">
-          <div className="bg-gradient-to-r from-green-600 to-green-700 text-white p-4">
+          <div className="bg-green-700 text-white p-4">
             <h3 className="text-sm font-semibold uppercase">History</h3>
           </div>
           <div className="bg-white p-8 text-center">
