@@ -131,11 +131,10 @@ const ViewTab = ({ onNavigateToEvaluate }) => {
   
   // Filter employees based on hierarchy and project teams
   const filteredEmployees = useMemo(() => {
-    // If user has permission to view all employees, return all active employees only
+    // If user has permission to view all employees, return all active employees (including themselves)
     if (canViewAllEmployees) {
       return allEmployees.filter(emp => 
-        (emp.employee_status || emp.status) === 'Active' && 
-        emp.id !== getCurrentUserEmployeeId
+        (emp.employee_status || emp.status) === 'Active'
       )
     }
     
@@ -163,6 +162,17 @@ const ViewTab = ({ onNavigateToEvaluate }) => {
       emp.id !== getCurrentUserEmployeeId
     )
   }, [allEmployees, hierarchyEmployeeIds, projectTeamEmployeeIds, canViewAllEmployees, getCurrentUserEmployeeId])
+
+  // Get empty state message
+  const getEmptyStateMessage = () => {
+    if (canViewAllEmployees) {
+      return 'No employees found'
+    }
+    if (hierarchyEmployeeIds.size === 0 && projectTeamEmployeeIds.size === 0 && getCurrentUserEmployeeId) {
+      return 'No employees found in your hierarchy or project teams. You can only view performance evaluations for employees who report to you or are in your project teams.'
+    }
+    return 'No employees found'
+  }
 
   // Filter employees for search dropdown
   const searchableEmployees = useMemo(() => {
@@ -560,11 +570,7 @@ const ViewTab = ({ onNavigateToEvaluate }) => {
                     </div>
                   ) : searchableEmployees.length === 0 ? (
                     <div className="px-3 py-2 text-sm text-slate-500">
-                      {canViewAllEmployees
-                        ? 'No employees found'
-                        : hierarchyEmployeeIds.size === 0 && projectTeamEmployeeIds.size === 0 && getCurrentUserEmployeeId
-                        ? 'No employees found in your hierarchy or project teams. You can only view performance evaluations for employees who report to you or are in your project teams.'
-                        : 'No employees found'}
+                      {getEmptyStateMessage()}
                     </div>
                   ) : (
                     <>
@@ -705,11 +711,7 @@ const ViewTab = ({ onNavigateToEvaluate }) => {
                   </div>
                 ) : searchableEmployees.length === 0 ? (
                   <div className="px-3 py-2 text-sm text-slate-500">
-                    {canViewAllEmployees
-                      ? 'No employees found'
-                      : hierarchyEmployeeIds.size === 0 && projectTeamEmployeeIds.size === 0 && getCurrentUserEmployeeId
-                      ? 'No employees found in your hierarchy or project teams. You can only view performance evaluations for employees who report to you or are in your project teams.'
-                      : 'No employees found'}
+                    {getEmptyStateMessage()}
                   </div>
                 ) : (
                   <>
