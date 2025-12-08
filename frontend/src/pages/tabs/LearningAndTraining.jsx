@@ -39,6 +39,10 @@ const LearningAndTraining = () => {
   const [editingCommentText, setEditingCommentText] = useState('')
   const [isAddingComment, setIsAddingComment] = useState(false)
   const [deletingComment, setDeletingComment] = useState(null)
+  // State for base date editing
+  const [editingBaseDate, setEditingBaseDate] = useState(null) // Format: "participantId" or null
+  const [baseDateChanges, setBaseDateChanges] = useState({}) // Format: "participantId": { "moduleIndex": { startDate, endDate }, ... }
+  const [savingBaseDates, setSavingBaseDates] = useState(null) // Track which participant's base dates are being saved
 
   // Fetch programs from API
   useEffect(() => {
@@ -208,13 +212,15 @@ const LearningAndTraining = () => {
                   startDate: module.start_date, // Map from database format
                   endDate: module.end_date, // Map from database format
                   change_count: module.change_count || 0, // Preserve change_count from database
+                  base_dates: module.base_dates || null, // Include base dates from database
                   submodules: (module.submodules || []).map(sub => ({
                     ...sub,
                     name: sub.submodule_name,
                     startDate: sub.start_date, // Map from database format
                     endDate: sub.end_date, // Map from database format
                     progress: sub.progress || 0,
-                    change_count: sub.change_count || 0 // Preserve change_count from database
+                    change_count: sub.change_count || 0, // Preserve change_count from database
+                    base_dates: sub.base_dates || null // Include base dates from database
                   }))
                 }))
                 console.log(`Participant ${participantKey} - Using module_data from employee_program_participation, modules:`, modules)
@@ -252,6 +258,7 @@ const LearningAndTraining = () => {
                 change_count: participant.total_change_count || 0,
                 has_modules: modules && modules.length > 0,
                 modules: modules,
+                base_date: participant.base_date || {},
                 comments: participant.comments || []
               }
             })
@@ -979,6 +986,79 @@ const LearningAndTraining = () => {
     }
     
     return ''
+  }
+
+  // Helper to get base date for a submodule
+  const getSubmoduleBaseDate = (submodule, participantId, moduleIdx, subIdx, baseDateChanges, participantBaseDate, module) => {
+    // Check if we have edited base dates for this submodule (in-memory changes take priority)
+    // baseDateChanges uses indices for easier editing
+    const participantBaseDates = baseDateChanges[participantId] || {}
+    const moduleBaseDates = participantBaseDates[moduleIdx] || {}
+    const submoduleBaseDates = moduleBaseDates[subIdx]
+    
+    if (submoduleBaseDates) {
+      return {
+        startDate: submoduleBaseDates.startDate || '',
+        endDate: submoduleBaseDates.endDate || ''
+      }
+    }
+
+    // Check if participant has base_date from database column (uses IDs)
+    if (participantBaseDate && module && module.module_id && submodule.submodule_id) {
+      const moduleId = module.module_id
+      const submoduleId = submodule.submodule_id
+      if (participantBaseDate[moduleId] && participantBaseDate[moduleId][submoduleId]) {
+        const dbBaseDate = participantBaseDate[moduleId][submoduleId]
+        return {
+          startDate: dbBaseDate.startDate || '',
+          endDate: dbBaseDate.endDate || ''
+        }
+      }
+    }
+
+    // Fallback: use submodule's startDate and endDate as base dates
+    return {
+      startDate: submodule.startDate || '',
+      endDate: submodule.endDate || ''
+    }
+  }
+
+  // Helper to get base dates for a module (from first submodule base start to last submodule base end)
+  const getModuleBaseDates = (module, participantId, moduleIdx, submoduleChanges, baseDateChanges, participantBaseDate) => {
+    if (!module || !module.submodules || module.submodules.length === 0) {
+      return { startDate: '', endDate: '' }
+    }
+
+    // Calculate from first and last submodules' base dates
+    const firstSubmodule = module.submodules[0]
+    const lastSubmodule = module.submodules[module.submodules.length - 1]
+    
+    const firstSubmoduleBaseDates = getSubmoduleBaseDate(firstSubmodule, participantId, moduleIdx, 0, baseDateChanges, participantBaseDate, module)
+    const lastSubmoduleBaseDates = getSubmoduleBaseDate(lastSubmodule, participantId, moduleIdx, module.submodules.length - 1, baseDateChanges, participantBaseDate, module)
+    
+    return {
+      startDate: firstSubmoduleBaseDates.startDate || '',
+      endDate: lastSubmoduleBaseDates.endDate || ''
+    }
+  }
+
+  // Helper to get overall base dates for a participant (first module start to last module end)
+  const getParticipantOverallBaseDates = (participant, submoduleChanges, baseDateChanges) => {
+    if (!participant || !participant.modules || participant.modules.length === 0) {
+      return { startDate: '', endDate: '' }
+    }
+
+    const participantBaseDate = participant.base_date || {}
+    const firstModule = participant.modules[0]
+    const lastModule = participant.modules[participant.modules.length - 1]
+    
+    const firstModuleBaseDates = getModuleBaseDates(firstModule, participant.id, 0, submoduleChanges, baseDateChanges, participantBaseDate)
+    const lastModuleBaseDates = getModuleBaseDates(lastModule, participant.id, participant.modules.length - 1, submoduleChanges, baseDateChanges, participantBaseDate)
+    
+    return {
+      startDate: firstModuleBaseDates.startDate || '',
+      endDate: lastModuleBaseDates.endDate || ''
+    }
   }
 
   // Helper to validate sequential submodule dates (shows alerts but doesn't prevent updates)
@@ -1813,6 +1893,216 @@ const LearningAndTraining = () => {
     }
   }
 
+  // Handle starting base date edit mode
+  const handleStartBaseDateEdit = (participantId) => {
+    const participant = participants.find(p => p.id === participantId)
+    if (!participant || !participant.modules) return
+
+    // Initialize base date changes with current submodule base dates
+    const initialChanges = {}
+    const participantBaseDate = participant.base_date || {}
+    participant.modules.forEach((module, moduleIdx) => {
+      if (module.submodules) {
+        initialChanges[moduleIdx] = {}
+        module.submodules.forEach((submodule, subIdx) => {
+          const baseDates = getSubmoduleBaseDate(submodule, participantId, moduleIdx, subIdx, {}, participantBaseDate, module)
+          initialChanges[moduleIdx][subIdx] = {
+            startDate: baseDates.startDate || '',
+            endDate: baseDates.endDate || ''
+          }
+        })
+      }
+    })
+
+    setBaseDateChanges(prev => ({
+      ...prev,
+      [participantId]: initialChanges
+    }))
+    setEditingBaseDate(participantId)
+  }
+
+  // Handle canceling base date edit
+  const handleCancelBaseDateEdit = (participantId) => {
+    setEditingBaseDate(null)
+    setBaseDateChanges(prev => {
+      const newChanges = { ...prev }
+      delete newChanges[participantId]
+      return newChanges
+    })
+  }
+
+  // Handle updating a submodule's base date
+  const handleUpdateSubmoduleBaseDate = (participantId, moduleIdx, subIdx, field, value) => {
+    setBaseDateChanges(prev => {
+      const participantChanges = prev[participantId] || {}
+      const moduleChanges = participantChanges[moduleIdx] || {}
+      const submoduleChanges = moduleChanges[subIdx] || {}
+      
+      return {
+        ...prev,
+        [participantId]: {
+          ...participantChanges,
+          [moduleIdx]: {
+            ...moduleChanges,
+            [subIdx]: {
+              ...submoduleChanges,
+              [field]: value
+            }
+          }
+        }
+      }
+    })
+  }
+
+  // Handle saving base dates
+  const handleSaveBaseDates = async (participantId) => {
+    if (!selectedProgram) return
+
+    const participant = participants.find(p => p.id === participantId)
+    if (!participant || !participant.modules) return
+
+    const participantBaseDates = baseDateChanges[participantId]
+    if (!participantBaseDates) return
+
+    try {
+      setSavingBaseDates(participantId)
+      const programId = selectedProgram.program_id || selectedProgram.id
+      const token = getCookie(TOKEN)
+
+      // Prepare base dates data for all submodules
+      // Convert indices to IDs for backend (backend expects: {moduleId: {submoduleId: {...}}})
+      const baseDatesData = {}
+      Object.keys(participantBaseDates).forEach(moduleIdxStr => {
+        const moduleIdx = parseInt(moduleIdxStr)
+        const module = participant.modules[moduleIdx]
+        if (!module || !module.module_id) return
+        
+        const moduleBaseDates = participantBaseDates[moduleIdx]
+        if (moduleBaseDates && typeof moduleBaseDates === 'object') {
+          const moduleId = module.module_id
+          baseDatesData[moduleIdxStr] = {} // Still use index as key for backend compatibility during transition
+          
+          Object.keys(moduleBaseDates).forEach(subIdxStr => {
+            const subIdx = parseInt(subIdxStr)
+            const submodule = module.submodules && module.submodules[subIdx]
+            if (!submodule || !submodule.submodule_id) return
+            
+            const submoduleBaseDates = moduleBaseDates[subIdx]
+            if (submoduleBaseDates) {
+              // Backend will convert indices to IDs, but we send with indices for now
+              // The backend code handles the conversion
+              baseDatesData[moduleIdxStr][subIdxStr] = {
+                startDate: submoduleBaseDates.startDate || null,
+                endDate: submoduleBaseDates.endDate || null
+              }
+            }
+          })
+        }
+      })
+
+      const payload = {
+        baseDates: baseDatesData,
+        updatedAt: new Date().toISOString()
+      }
+
+      const response = await fetch(`${getApiBaseUrl()}/api/programs/${programId}/participants/${participant.employee_id}/base-dates`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(payload)
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json()
+        throw new Error(errorData.error || 'Failed to save base dates')
+      }
+
+      // Refresh participant data
+      const refreshResponse = await fetch(`${getApiBaseUrl()}/api/programs/${programId}/participants`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      })
+
+      if (refreshResponse.ok) {
+        const data = await refreshResponse.json()
+        const participantsList = data.participants || []
+        
+        const mappedParticipants = participantsList.map(p => {
+          const participantKey = p.id || `${programId}-${p.employee_id}`
+          
+          let modules = []
+          if (p.module_data && p.module_data.length > 0) {
+            modules = p.module_data.map(m => ({
+              ...m,
+              name: m.module_name,
+              startDate: m.start_date,
+              endDate: m.end_date,
+              change_count: m.change_count || 0,
+              base_dates: m.base_dates || null, // Include base dates from database
+              submodules: (m.submodules || []).map(s => ({
+                ...s,
+                name: s.submodule_name,
+                startDate: s.start_date,
+                endDate: s.end_date,
+                progress: s.progress || 0,
+                change_count: s.change_count || 0,
+                base_dates: s.base_dates || null // Include base dates from database
+              }))
+            }))
+          }
+          
+          let employeeStartDate = p.start_date || ''
+          let employeeEndDate = p.end_date || ''
+          if (modules && modules.length > 0) {
+            const moduleStartDates = modules.map(m => m.startDate).filter(d => d)
+            const moduleEndDates = modules.map(m => m.endDate).filter(d => d)
+            if (moduleStartDates.length > 0) {
+              employeeStartDate = moduleStartDates.reduce((min, d) => d < min ? d : min, moduleStartDates[0])
+            }
+            if (moduleEndDates.length > 0) {
+              employeeEndDate = moduleEndDates.reduce((max, d) => d > max ? d : max, moduleEndDates[0])
+            }
+          }
+          
+          return {
+            id: participantKey,
+            employee_id: p.employee_id,
+            employee_name: p.employee_name,
+            employee_title: p.employee_title,
+            start_date: employeeStartDate,
+            end_date: employeeEndDate,
+            progress: p.progress || 0,
+            status: p.status || 'Not Started',
+            change_count: p.total_change_count || 0,
+            has_modules: modules && modules.length > 0,
+            modules: modules,
+            base_date: p.base_date || {}
+          }
+        })
+        
+        setParticipants(mappedParticipants)
+      }
+
+      // Clear editing state
+      setEditingBaseDate(null)
+      setBaseDateChanges(prev => {
+        const newChanges = { ...prev }
+        delete newChanges[participantId]
+        return newChanges
+      })
+
+      alert('Base dates saved successfully!')
+    } catch (error) {
+      console.error('Error saving base dates:', error)
+      alert(`Failed to save base dates: ${error.message}`)
+    } finally {
+      setSavingBaseDates(null)
+    }
+  }
+
   if (loading) {
     return <LoadingSpinner />
   }
@@ -1892,16 +2182,17 @@ const LearningAndTraining = () => {
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-0 mb-6">
         
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
+            <table className="w-full border-collapse" style={{ minWidth: '1000px' }}>
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50">
                   <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase tracking-wider" style={{ width: '20%' }}>Participant</th>
+                  <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase tracking-wider" style={{ width: '18%' }}>Base Date</th>
                   <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase tracking-wider" style={{ width: '12%' }}>Start Date</th>
                   <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase tracking-wider" style={{ width: '12%' }}>End Date</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase tracking-wider" style={{ width: '15%' }}>Progress</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase tracking-wider" style={{ width: '10%' }}>Status</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase tracking-wider" style={{ width: '8%' }}>Changes</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase tracking-wider" style={{ width: '13%' }}>Actions</th>
+                  <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase tracking-wider" style={{ width: '12%' }}>Progress</th>
+                  <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase tracking-wider" style={{ width: '8%' }}>Status</th>
+                  <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase tracking-wider" style={{ width: '6%' }}>Changes</th>
+                  <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase tracking-wider" style={{ width: '10%' }}>Actions</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-slate-200">
@@ -1952,6 +2243,24 @@ const LearningAndTraining = () => {
                               </div>
                             </td>
                             <td className="px-4 py-3 text-sm text-slate-900">
+                              {(() => {
+                                // Always show calculated overall base date (never editable)
+                                const overallBaseDates = getParticipantOverallBaseDates(participant, submoduleChanges, baseDateChanges)
+                                const displayStart = overallBaseDates.startDate ? formatDateForDisplay(overallBaseDates.startDate) : '-'
+                                const displayEnd = overallBaseDates.endDate ? formatDateForDisplay(overallBaseDates.endDate) : '-'
+                                
+                                if (displayStart !== '-' && displayEnd !== '-') {
+                                  return `${displayStart} to ${displayEnd}`
+                                } else if (displayStart !== '-') {
+                                  return displayStart
+                                } else if (displayEnd !== '-') {
+                                  return displayEnd
+                                } else {
+                                  return '-'
+                                }
+                              })()}
+                            </td>
+                            <td className="px-4 py-3 text-sm text-slate-900">
                               {employeeDates.startDate ? formatDateForDisplay(employeeDates.startDate) : '-'}
                             </td>
                             <td className="px-4 py-3 text-sm text-slate-900">
@@ -1972,7 +2281,7 @@ const LearningAndTraining = () => {
                               </div>
                             </td>
                             <td className="px-4 py-3">
-                              <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusBadgeClass(employeeStatus)}`}>
+                              <span className={`whitespace-nowrap px-2 py-1 text-xs font-semibold rounded-full ${getStatusBadgeClass(employeeStatus)}`}>
                                 {employeeStatus}
                               </span>
                             </td>
@@ -2024,22 +2333,63 @@ const LearningAndTraining = () => {
                                 )}
                               </div>
                             </td>
-                            <td className="px-4 py-3">
-                              <div className="flex items-center gap-3">
-                                <svg 
-                                  className="w-6 h-6 text-slate-400 hover:text-blue-600 cursor-pointer" 
-                                  fill="none" 
-                                  stroke="currentColor" 
-                                  viewBox="0 0 24 24"
-                                  title="Comments"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setSelectedParticipantForComment(participant)
-                                    setShowCommentModal(true)
-                                  }}
-                                >
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
-                                </svg>
+                            <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                              <div className="flex items-center gap-2">
+                                {editingBaseDate === participant.id ? (
+                                  <>
+                                    <button
+                                      onClick={() => handleSaveBaseDates(participant.id)}
+                                      disabled={savingBaseDates === participant.id}
+                                      className="px-2 py-1 text-xs border border-green-300 text-green-600 rounded hover:bg-green-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                                      title="Update base dates"
+                                    >
+                                      {savingBaseDates === participant.id ? (
+                                        <>
+                                          <svg className="animate-spin h-3 w-3" fill="none" viewBox="0 0 24 24">
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                          </svg>
+                                          <span>Updating...</span>
+                                        </>
+                                      ) : (
+                                        'Update'
+                                      )}
+                                    </button>
+                                    <button
+                                      onClick={() => handleCancelBaseDateEdit(participant.id)}
+                                      className="px-2 py-1 text-xs border border-red-300 text-red-600 rounded hover:bg-red-50 transition-colors"
+                                      title="Cancel editing"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </>
+                                ) : (
+                                  <>
+                                    {participant.has_modules && isOwner && (
+                                      <button
+                                        onClick={() => handleStartBaseDateEdit(participant.id)}
+                                        className="px-2 py-1 text-xs border border-blue-300 text-blue-600 rounded hover:bg-blue-50 transition-colors"
+                                        title="Edit base dates"
+                                      >
+                                        Edit
+                                      </button>
+                                    )}
+                                    <svg 
+                                      className="w-6 h-6 text-slate-400 hover:text-blue-600 cursor-pointer" 
+                                      fill="none" 
+                                      stroke="currentColor" 
+                                      viewBox="0 0 24 24"
+                                      title="Comments"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        setSelectedParticipantForComment(participant)
+                                        setShowCommentModal(true)
+                                      }}
+                                    >
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+                                    </svg>
+                                  </>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -2077,6 +2427,25 @@ const LearningAndTraining = () => {
                                   <span className="font-medium">{module.name}</span>
                                 </div>
                               </td>
+                              <td className="px-4 py-2 text-xs text-slate-700">
+                                {(() => {
+                                  // Always show calculated module base date (never editable)
+                                  const participantBaseDate = participant.base_date || {}
+                                  const baseDates = getModuleBaseDates(module, participant.id, moduleIdx, submoduleChanges, baseDateChanges, participantBaseDate)
+                                  const displayStart = baseDates.startDate ? formatDateForDisplay(baseDates.startDate) : '-'
+                                  const displayEnd = baseDates.endDate ? formatDateForDisplay(baseDates.endDate) : '-'
+                                  
+                                  if (displayStart !== '-' && displayEnd !== '-') {
+                                    return `${displayStart} to ${displayEnd}`
+                                  } else if (displayStart !== '-') {
+                                    return displayStart
+                                  } else if (displayEnd !== '-') {
+                                    return displayEnd
+                                  } else {
+                                    return '-'
+                                  }
+                                })()}
+                              </td>
                               <td className="px-4 py-2">
                                 <span className="text-xs text-slate-600">
                                   {moduleDates.startDate ? formatDateForDisplay(moduleDates.startDate) : '-'}
@@ -2102,7 +2471,7 @@ const LearningAndTraining = () => {
                                 </div>
                               </td>
                               <td className="px-4 py-2">
-                                <span className={`px-2 py-0.5 text-xs font-semibold rounded-full ${getStatusBadgeClass(moduleStatus)}`}>
+                                <span className={`whitespace-nowrap px-2 py-0.5 text-xs font-semibold rounded-full ${getStatusBadgeClass(moduleStatus)}`}>
                                   {moduleStatus}
                                 </span>
                               </td>
@@ -2162,6 +2531,54 @@ const LearningAndTraining = () => {
                                     <div className="flex items-center gap-2 text-xs text-slate-600">
                                       <span>{submodule.name}</span>
                                     </div>
+                                  </td>
+                                  <td className="px-4 py-2 text-xs text-slate-700" onClick={(e) => e.stopPropagation()}>
+                                    {(() => {
+                                      const isEditingBaseDate = editingBaseDate === participant.id
+                                      
+                                      if (isEditingBaseDate) {
+                                        // Show editable inputs for submodule base dates
+                                        const participantBaseDates = baseDateChanges[participant.id] || {}
+                                        const moduleBaseDates = participantBaseDates[moduleIdx] || {}
+                                        const submoduleBaseDates = moduleBaseDates[subIdx] || {}
+                                        const participantBaseDate = participant.base_date || {}
+                                        const currentBaseDates = getSubmoduleBaseDate(submodule, participant.id, moduleIdx, subIdx, {}, participantBaseDate, module)
+                                        
+                                        return (
+                                          <div className="flex items-center gap-1">
+                                            <DateInput
+                                              value={submoduleBaseDates.startDate !== undefined ? submoduleBaseDates.startDate : (currentBaseDates.startDate || '')}
+                                              onChange={(dateValue) => handleUpdateSubmoduleBaseDate(participant.id, moduleIdx, subIdx, 'startDate', dateValue)}
+                                              className="input-field text-xs py-1 w-32"
+                                              placeholder="dd-mm-yyyy"
+                                            />
+                                            <span className="text-slate-400">to</span>
+                                            <DateInput
+                                              value={submoduleBaseDates.endDate !== undefined ? submoduleBaseDates.endDate : (currentBaseDates.endDate || '')}
+                                              onChange={(dateValue) => handleUpdateSubmoduleBaseDate(participant.id, moduleIdx, subIdx, 'endDate', dateValue)}
+                                              className="input-field text-xs py-1 w-32"
+                                              placeholder="dd-mm-yyyy"
+                                            />
+                                          </div>
+                                        )
+                                      } else {
+                                        // Show individual submodule base date (read-only)
+                                        const participantBaseDate = participant.base_date || {}
+                                        const submoduleBaseDates = getSubmoduleBaseDate(submodule, participant.id, moduleIdx, subIdx, baseDateChanges, participantBaseDate, module)
+                                        const displayStart = submoduleBaseDates.startDate ? formatDateForDisplay(submoduleBaseDates.startDate) : '-'
+                                        const displayEnd = submoduleBaseDates.endDate ? formatDateForDisplay(submoduleBaseDates.endDate) : '-'
+                                        
+                                        if (displayStart !== '-' && displayEnd !== '-') {
+                                          return `${displayStart} to ${displayEnd}`
+                                        } else if (displayStart !== '-') {
+                                          return displayStart
+                                        } else if (displayEnd !== '-') {
+                                          return displayEnd
+                                        } else {
+                                          return '-'
+                                        }
+                                      }
+                                    })()}
                                   </td>
                                   <td className="px-4 py-2">
                                     {isSubmoduleEditing ? (
@@ -2311,7 +2728,7 @@ const LearningAndTraining = () => {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="7" className="px-4 py-8 text-center text-sm text-slate-500 italic">
+                    <td colSpan="8" className="px-4 py-8 text-center text-sm text-slate-500 italic">
                       No participants found. Click "Add Participant" to enroll someone in this program.
                     </td>
                   </tr>
@@ -2520,4 +2937,5 @@ const LearningAndTraining = () => {
 }
 
 export default LearningAndTraining
+
 

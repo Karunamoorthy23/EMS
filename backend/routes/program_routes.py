@@ -960,6 +960,7 @@ def get_program_participants(program_id):
                     'status': participation.status,
                     'total_change_count': participation.total_change_count,
                     'module_data': module_data,
+                    'base_date': participation.base_date if participation.base_date else {},
                     'has_modules': bool(module_data and len(module_data) > 0),
                     'comments': participation.comment if participation.comment else []
                 })
@@ -1158,6 +1159,8 @@ def update_participant(program_id, employee_id):
                         # Update with changed values
                         # ALWAYS update dates in module_data if provided, regardless of whether they changed
                         if 'startDate' in changed_submodule and changed_submodule['startDate'] is not None:
+                            # Compare against original_start_date (baseline set by program owner via base dates)
+                            original_value = normalize_date_to_iso(submodule.get('original_start_date')) or normalize_date_to_iso(submodule.get('start_date')) or submodule.get('start_date')
                             old_value = normalize_date_to_iso(submodule.get('start_date')) or submodule.get('start_date')
                             new_value = normalize_date_to_iso(changed_submodule['startDate']) or changed_submodule['startDate']
                             
@@ -1166,8 +1169,9 @@ def update_participant(program_id, employee_id):
                             submodule['last_modified'] = datetime.utcnow().isoformat()
                             submodule['modified_by'] = current_user_id
                             
-                            # Only add to history and increment change_count if value actually changed
-                            if old_value != new_value:
+                            # Only add to history and increment change_count if value actually changed from the original baseline
+                            # This ensures base date updates don't increment change_count, but employee edits do
+                            if original_value and new_value and normalize_date_to_iso(original_value) != normalize_date_to_iso(new_value):
                                 # Add to history
                                 history_entry = {
                                     'id': f"{datetime.utcnow().isoformat()}-{module_idx}-{sub_idx}",
@@ -1179,7 +1183,7 @@ def update_participant(program_id, employee_id):
                                     'submodule_name': submodule.get('submodule_name'),
                                     'submodule_index': sub_idx,
                                     'field': 'Start Date',
-                                    'old_value': old_value,
+                                    'old_value': original_value,  # Use original baseline value
                                     'new_value': new_value,
                                     'changed_by': current_user_id,
                                     'changed_by_name': f"{employee.first_name or ''} {employee.last_name or ''}".strip()
@@ -1191,6 +1195,8 @@ def update_participant(program_id, employee_id):
                                 submodule['change_count'] = submodule.get('change_count', 0) + 1
                         
                         if 'endDate' in changed_submodule and changed_submodule['endDate'] is not None:
+                            # Compare against original_end_date (baseline set by program owner via base dates)
+                            original_value = normalize_date_to_iso(submodule.get('original_end_date')) or normalize_date_to_iso(submodule.get('end_date')) or submodule.get('end_date')
                             old_value = normalize_date_to_iso(submodule.get('end_date')) or submodule.get('end_date')
                             new_value = normalize_date_to_iso(changed_submodule['endDate']) or changed_submodule['endDate']
                             
@@ -1201,8 +1207,9 @@ def update_participant(program_id, employee_id):
                             submodule['last_modified'] = datetime.utcnow().isoformat()
                             submodule['modified_by'] = current_user_id
                             
-                            # Only add to history and increment change_count if value actually changed
-                            if old_value != new_value:
+                            # Only add to history and increment change_count if value actually changed from the original baseline
+                            # This ensures base date updates don't increment change_count, but employee edits do
+                            if original_value and new_value and normalize_date_to_iso(original_value) != normalize_date_to_iso(new_value):
                                 logger.info(f'Date changed, adding to history and incrementing change_count')
                                 # Add to history
                                 history_entry = {
@@ -1215,7 +1222,7 @@ def update_participant(program_id, employee_id):
                                     'submodule_name': submodule.get('submodule_name'),
                                     'submodule_index': sub_idx,
                                     'field': 'End Date',
-                                    'old_value': old_value,
+                                    'old_value': original_value,  # Use original baseline value
                                     'new_value': new_value,
                                     'changed_by': current_user_id,
                                     'changed_by_name': f"{employee.first_name or ''} {employee.last_name or ''}".strip()
@@ -1415,6 +1422,202 @@ def update_participant(program_id, employee_id):
         logger.error(f'Error updating participant: {str(e)}')
         return jsonify({
             'error': 'Error updating participant',
+            'code': 'UPDATE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+
+@program_bp.route('/<int:program_id>/participants/<int:employee_id>/base-dates', methods=['PUT'])
+@jwt_required()
+@require_permission('view-learning-and-training')
+def update_participant_base_dates(program_id, employee_id):
+    """Update base dates for modules in participant's module_data"""
+    try:
+        data = request.get_json()
+        
+        # Get current user
+        jwt_identity = get_jwt_identity()
+        jwt_claims = get_jwt()
+        user_email = jwt_claims.get('email', jwt_identity)
+        employee = Employee.query.filter_by(email=user_email).first()
+        if not employee:
+            return jsonify({
+                'error': 'Employee not found',
+                'code': 'EMPLOYEE_NOT_FOUND'
+            }), 404
+        current_user_id = employee.id
+        
+        # Get participation record
+        participation = EmployeeProgramParticipation.query.filter_by(
+            program_id=program_id,
+            employee_id=employee_id
+        ).first()
+        
+        if not participation:
+            return jsonify({
+                'error': 'Participation record not found',
+                'code': 'PARTICIPATION_NOT_FOUND'
+            }), 404
+        
+        # Get base dates from request
+        base_dates = data.get('baseDates', {})
+        if not base_dates:
+            return jsonify({
+                'error': 'Base dates are required',
+                'code': 'BASE_DATES_REQUIRED'
+            }), 400
+        
+        # Update base_date column directly (separate from module_data)
+        # Structure: {moduleId: {submoduleId: {startDate, endDate}, ...}, ...}
+        import copy
+        base_date_data = copy.deepcopy(participation.base_date) if participation.base_date else {}
+        module_data = copy.deepcopy(participation.module_data) if participation.module_data else []
+        
+        # Create a map of module_idx to module_id and submodule_idx to submodule_id for lookup
+        module_id_map = {}  # {module_idx: module_id}
+        submodule_id_map = {}  # {module_idx: {sub_idx: submodule_id}}
+        
+        for module_idx, module in enumerate(module_data):
+            module_id = module.get('module_id')
+            if module_id:
+                module_id_map[module_idx] = module_id
+                submodule_id_map[module_idx] = {}
+                if module.get('submodules'):
+                    for sub_idx, submodule in enumerate(module['submodules']):
+                        submodule_id = submodule.get('submodule_id')
+                        if submodule_id:
+                            submodule_id_map[module_idx][sub_idx] = submodule_id
+        
+        # Update base_dates for each submodule AND update submodule start/end dates
+        for module_idx_str, module_base_dates in base_dates.items():
+            try:
+                module_idx = int(module_idx_str)
+                if module_idx < len(module_data) and isinstance(module_base_dates, dict):
+                    module = module_data[module_idx]
+                    module_id = module_id_map.get(module_idx)
+                    
+                    if not module_id:
+                        logger.warning(f'Module at index {module_idx} has no module_id, skipping')
+                        continue
+                    
+                    if module_id not in base_date_data:
+                        base_date_data[module_id] = {}
+                    
+                    if module.get('submodules'):
+                        for sub_idx_str, submodule_base_dates in module_base_dates.items():
+                            try:
+                                sub_idx = int(sub_idx_str)
+                                if sub_idx < len(module['submodules']):
+                                    submodule = module['submodules'][sub_idx]
+                                    submodule_id = submodule_id_map.get(module_idx, {}).get(sub_idx)
+                                    
+                                    if not submodule_id:
+                                        logger.warning(f'Submodule at index {sub_idx} in module {module_idx} has no submodule_id, skipping')
+                                        continue
+                                    
+                                    # Store base dates using IDs
+                                    base_date_data[module_id][submodule_id] = {
+                                        'startDate': submodule_base_dates.get('startDate'),
+                                        'endDate': submodule_base_dates.get('endDate')
+                                    }
+                                    
+                                    # Update submodule start_date and end_date from base dates (without incrementing change_count)
+                                    # This is the initial setting by program owner, so we update both current and original dates
+                                    new_start_date = submodule_base_dates.get('startDate')
+                                    new_end_date = submodule_base_dates.get('endDate')
+                                    
+                                    if new_start_date:
+                                        submodule['start_date'] = new_start_date
+                                        submodule['original_start_date'] = new_start_date  # Set as new baseline
+                                    if new_end_date:
+                                        submodule['end_date'] = new_end_date
+                                        submodule['original_end_date'] = new_end_date  # Set as new baseline
+                                    
+                                    # Reset change_count to 0 since this is initial setting, not a change by employee
+                                    submodule['change_count'] = 0
+                                    
+                                    logger.info(f'Updated base dates and submodule dates for module_id {module_id}, submodule_id {submodule_id}: startDate={new_start_date}, endDate={new_end_date}')
+                            except (ValueError, KeyError) as e:
+                                logger.warning(f'Invalid submodule index or base date data: {sub_idx_str}, error: {str(e)}')
+                                continue
+                    
+                    # Recalculate module dates from submodules
+                    if module.get('submodules'):
+                        start_dates = [s.get('start_date') for s in module['submodules'] if s.get('start_date')]
+                        end_dates = [s.get('end_date') for s in module['submodules'] if s.get('end_date')]
+                        if start_dates:
+                            module['start_date'] = min(start_dates)
+                            module['original_start_date'] = min(start_dates)
+                        if end_dates:
+                            module['end_date'] = max(end_dates)
+                            module['original_end_date'] = max(end_dates)
+                        # Reset module change_count
+                        module['change_count'] = 0
+            except (ValueError, KeyError) as e:
+                logger.warning(f'Invalid module index or base date data: {module_idx_str}, error: {str(e)}')
+                continue
+        
+        # Recalculate employee-level dates from modules
+        if module_data:
+            all_start_dates = [m.get('start_date') for m in module_data if m.get('start_date')]
+            all_end_dates = [m.get('end_date') for m in module_data if m.get('end_date')]
+            if all_start_dates:
+                participation.start_date = min(all_start_dates)
+            if all_end_dates:
+                participation.end_date = max(all_end_dates)
+            # Reset total_change_count
+            participation.total_change_count = 0
+        
+        # Update base_date column and module_data
+        participation.base_date = base_date_data
+        participation.module_data = module_data
+        flag_modified(participation, 'base_date')
+        flag_modified(participation, 'module_data')
+        participation.last_modified_by = current_user_id
+        participation.updated_at = datetime.utcnow()
+        
+        db.session.commit()
+        
+        # Get program and participant employee info for audit log
+        program = Program.query.get(program_id)
+        participant_employee = Employee.query.get(employee_id)
+        
+        # Prepare audit log data
+        audit_changes = {
+            'base_dates_updated': base_dates
+        }
+        
+        program_name = program.program_name if program else f'Program {program_id}'
+        participant_name = f'{participant_employee.first_name} {participant_employee.last_name}'.strip() if participant_employee else f'Employee {employee_id}'
+        user_name = f'{employee.first_name} {employee.last_name}'.strip() if employee else user_email
+        audit_user_email = user_email
+        
+        entity_name = f"{program_name} - {participant_name}"
+        
+        try:
+            log_audit_action(
+                action_page="Learning & Training",
+                action_performed="EDIT",
+                entity_id=participation.id,
+                entity_name=entity_name,
+                user_name=user_name,
+                user_email=audit_user_email,
+                old_values=None,
+                new_values=audit_changes
+            )
+        except Exception as audit_error:
+            logger.error(f'Error logging audit action: {str(audit_error)}')
+        
+        return jsonify({
+            'message': 'Base dates updated successfully',
+            'participation': participation.to_dict()
+        }), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error updating base dates: {str(e)}')
+        return jsonify({
+            'error': 'Error updating base dates',
             'code': 'UPDATE_ERROR',
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500
