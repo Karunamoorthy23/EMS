@@ -609,6 +609,13 @@ def delete_evaluation(evaluation_id):
 def get_analytics():
     """Get team analytics with filtering"""
     try:
+        # Get current user's employee record
+        claims = get_jwt()
+        user_email = claims.get('email') if claims else get_jwt_identity()
+        
+        if not user_email:
+            return jsonify({'error': 'User not authenticated'}), 401
+        
         current_employee = get_current_user_employee()
         if not current_employee:
             return jsonify({'error': 'Employee record not found'}), 404
@@ -620,8 +627,22 @@ def get_analytics():
         period_month = request.args.get('period_month', type=int)
         period_year = request.args.get('period_year', type=int)
         
+        # Check if user has view-all permission
+        user_permissions = get_user_permissions_from_role(user_email)
+        has_view_all = 'culture-performance-view-all' in user_permissions
+        
         # Get accessible employee IDs
-        accessible_ids = get_accessible_employee_ids(current_employee)
+        if has_view_all:
+            # If user has view-all permission, get all active employees
+            all_employees = Employee.query.filter(
+                Employee.employee_status != 'Inactive'
+            ).all()
+            accessible_ids = [emp.id for emp in all_employees]
+            logger.info(f'User {user_email} has culture-performance-view-all permission - accessing all {len(accessible_ids)} active employees')
+        else:
+            # Otherwise, use hierarchy-based access
+            accessible_ids = get_accessible_employee_ids(current_employee)
+            logger.info(f'User {user_email} accessing {len(accessible_ids)} employees from hierarchy and project teams')
         
         if not accessible_ids:
             return jsonify({
@@ -717,6 +738,13 @@ def get_analytics():
 def export_evaluations():
     """Export evaluations to CSV"""
     try:
+        # Get current user's employee record
+        claims = get_jwt()
+        user_email = claims.get('email') if claims else get_jwt_identity()
+        
+        if not user_email:
+            return jsonify({'error': 'User not authenticated'}), 401
+        
         current_employee = get_current_user_employee()
         if not current_employee:
             return jsonify({'error': 'Employee record not found'}), 404
@@ -728,8 +756,22 @@ def export_evaluations():
         period_month = request.args.get('period_month', type=int)
         period_year = request.args.get('period_year', type=int)
         
+        # Check if user has view-all permission
+        user_permissions = get_user_permissions_from_role(user_email)
+        has_view_all = 'culture-performance-view-all' in user_permissions
+        
         # Get accessible employee IDs
-        accessible_ids = get_accessible_employee_ids(current_employee)
+        if has_view_all:
+            # If user has view-all permission, get all active employees
+            all_employees = Employee.query.filter(
+                Employee.employee_status != 'Inactive'
+            ).all()
+            accessible_ids = [emp.id for emp in all_employees]
+            logger.info(f'User {user_email} has culture-performance-view-all permission - exporting all {len(accessible_ids)} active employees')
+        else:
+            # Otherwise, use hierarchy-based access
+            accessible_ids = get_accessible_employee_ids(current_employee)
+            logger.info(f'User {user_email} exporting {len(accessible_ids)} employees from hierarchy and project teams')
         
         # Build query similar to analytics
         query = db.session.query(PerformanceEvaluation).join(

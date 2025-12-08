@@ -180,8 +180,8 @@ const AnalyticsTab = ({ onNavigateToView }) => {
   const analyticsData = useMemo(() => {
     if (!allAnalyticsData) return null
     
-    // Preserve the original total_employees count (all accessible employees)
-    const originalTotalEmployees = allAnalyticsData.statistics?.total_employees || 0
+    // Preserve the original statistics (for dashboard cards - these should not change with filters)
+    const originalStatistics = allAnalyticsData.statistics || {}
     
     let filteredEvaluations = [...allAnalyticsData.evaluations]
     
@@ -208,22 +208,13 @@ const AnalyticsTab = ({ onNavigateToView }) => {
       )
     }
     
-    // Recalculate statistics based on filtered data
-    // Keep original total_employees (all accessible employees), not just filtered evaluations
-    const evaluated = filteredEvaluations.filter(e => e.overall_score !== null).length
-    const stars = filteredEvaluations.filter(e => e.talent_segment === 'Star').length
-    const highPotential = filteredEvaluations.filter(e => e.talent_segment === 'High Potential').length
-    const completionPercentage = originalTotalEmployees > 0 ? Math.round((evaluated / originalTotalEmployees) * 100) : 0
-    
+    // Keep original statistics for dashboard cards (don't recalculate based on filters)
+    // Only filter the evaluations array for the table display
     return {
       ...allAnalyticsData,
       evaluations: filteredEvaluations,
       statistics: {
-        total_employees: originalTotalEmployees, // Keep original count of all accessible employees
-        evaluated,
-        stars,
-        high_potential: highPotential,
-        completion_percentage: completionPercentage
+        ...originalStatistics // Keep all original statistics unchanged
       }
     }
   }, [allAnalyticsData, filters])

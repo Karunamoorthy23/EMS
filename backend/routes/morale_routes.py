@@ -11,11 +11,11 @@ from datetime import datetime
 from sqlalchemy import and_, or_, func
 from database.models import (
     db, MoraleEntry, PeerResponse, PeerResponseEmployee, 
-    PeerQuestion, PeerCategory, Employee
+    PeerQuestion, PeerCategory, Employee, Project, ProjectAllocation
 )
 from utils.morale_utils import (
     get_current_user_employee, can_access_employee, 
-    get_accessible_employee_ids
+    get_accessible_employee_ids, get_direct_reports
 )
 from utils.audit_utils import log_audit_action
 from utils.auth_utils import get_user_permissions_from_role
@@ -499,8 +499,41 @@ def get_analytics():
         period_month = request.args.get('period_month', type=int)
         period_year = request.args.get('period_year', type=int)
         
+        # Check if user has view-all permission
+        user_permissions = get_user_permissions_from_role(user_email)
+        has_view_all = 'culture-morale-view-all' in user_permissions
+        
         # Get accessible employee IDs
-        accessible_ids = get_accessible_employee_ids(current_employee)
+        if has_view_all:
+            # If user has view-all permission, get all active employees
+            all_employees = Employee.query.filter(
+                Employee.employee_status != 'Inactive'
+            ).all()
+            accessible_ids = [emp.id for emp in all_employees]
+            logger.info(f'User {user_email} has culture-morale-view-all permission - accessing all {len(accessible_ids)} active employees')
+        else:
+            # Otherwise, use hierarchy + project team employees
+            # Get hierarchy employee IDs (direct reports) - call get_direct_reports directly
+            # to bypass super admin check in get_accessible_employee_ids
+            hierarchy_ids = get_direct_reports(current_employee.id)
+            
+            # Get project team employee IDs (employees from projects where user is PM)
+            project_team_ids = []
+            try:
+                projects = Project.query.filter_by(project_manager_id=current_employee.id).all()
+                if projects:
+                    project_ids = [project.id for project in projects]
+                    allocations = ProjectAllocation.query.filter(
+                        ProjectAllocation.project_id.in_(project_ids),
+                        ProjectAllocation.status == 'Active'
+                    ).all()
+                    project_team_ids = list(set([allocation.employee_id for allocation in allocations if allocation.employee_id]))
+            except Exception as e:
+                logger.error(f'Error getting project team employees: {str(e)}', exc_info=True)
+            
+            # Combine hierarchy and project team employee IDs
+            accessible_ids = list(set(hierarchy_ids + project_team_ids))
+            logger.info(f'User {user_email} accessing {len(accessible_ids)} employees ({len(hierarchy_ids)} from hierarchy, {len(project_team_ids)} from project teams)')
         
         if not accessible_ids:
             return jsonify({
@@ -589,8 +622,41 @@ def export_entries():
         period_month = request.args.get('period_month', type=int)
         period_year = request.args.get('period_year', type=int)
         
+        # Check if user has view-all permission
+        user_permissions = get_user_permissions_from_role(user_email)
+        has_view_all = 'culture-morale-view-all' in user_permissions
+        
         # Get accessible employee IDs
-        accessible_ids = get_accessible_employee_ids(current_employee)
+        if has_view_all:
+            # If user has view-all permission, get all active employees
+            all_employees = Employee.query.filter(
+                Employee.employee_status != 'Inactive'
+            ).all()
+            accessible_ids = [emp.id for emp in all_employees]
+            logger.info(f'User {user_email} has culture-morale-view-all permission - exporting all {len(accessible_ids)} active employees')
+        else:
+            # Otherwise, use hierarchy + project team employees
+            # Get hierarchy employee IDs (direct reports) - call get_direct_reports directly
+            # to bypass super admin check in get_accessible_employee_ids
+            hierarchy_ids = get_direct_reports(current_employee.id)
+            
+            # Get project team employee IDs (employees from projects where user is PM)
+            project_team_ids = []
+            try:
+                projects = Project.query.filter_by(project_manager_id=current_employee.id).all()
+                if projects:
+                    project_ids = [project.id for project in projects]
+                    allocations = ProjectAllocation.query.filter(
+                        ProjectAllocation.project_id.in_(project_ids),
+                        ProjectAllocation.status == 'Active'
+                    ).all()
+                    project_team_ids = list(set([allocation.employee_id for allocation in allocations if allocation.employee_id]))
+            except Exception as e:
+                logger.error(f'Error getting project team employees: {str(e)}', exc_info=True)
+            
+            # Combine hierarchy and project team employee IDs
+            accessible_ids = list(set(hierarchy_ids + project_team_ids))
+            logger.info(f'User {user_email} exporting {len(accessible_ids)} employees ({len(hierarchy_ids)} from hierarchy, {len(project_team_ids)} from project teams)')
         
         # Build query similar to analytics
         query = db.session.query(MoraleEntry).join(
