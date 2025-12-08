@@ -116,11 +116,10 @@ const EntryTab = ({ onNavigateToView, editData }) => {
   
   // Filter employees based on hierarchy and project teams
   const filteredEmployees = useMemo(() => {
-    // If user has permission to view all employees, return all active employees only
+    // If user has permission to view all employees, return all active employees (including themselves)
     if (canViewAllEmployees) {
       return allEmployeesList.filter(emp => 
-        (emp.employee_status || emp.status) === 'Active' && 
-        emp.id !== getCurrentUserEmployeeId
+        (emp.employee_status || emp.status) === 'Active'
       )
     }
     
