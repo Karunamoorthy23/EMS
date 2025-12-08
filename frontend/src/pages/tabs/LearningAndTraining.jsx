@@ -32,6 +32,13 @@ const LearningAndTraining = () => {
   const [selectedParticipantForHistory, setSelectedParticipantForHistory] = useState(null)
   const [fetchedHistory, setFetchedHistory] = useState([]) // History fetched from API
   const [loadingHistory, setLoadingHistory] = useState(false) // Loading state for history
+  const [showCommentModal, setShowCommentModal] = useState(false)
+  const [selectedParticipantForComment, setSelectedParticipantForComment] = useState(null)
+  const [newComment, setNewComment] = useState('')
+  const [editingCommentId, setEditingCommentId] = useState(null)
+  const [editingCommentText, setEditingCommentText] = useState('')
+  const [isAddingComment, setIsAddingComment] = useState(false)
+  const [deletingComment, setDeletingComment] = useState(null)
 
   // Fetch programs from API
   useEffect(() => {
@@ -244,7 +251,8 @@ const LearningAndTraining = () => {
                 status: participant.status || 'Not Started',
                 change_count: participant.total_change_count || 0,
                 has_modules: modules && modules.length > 0,
-                modules: modules
+                modules: modules,
+                comments: participant.comments || []
               }
             })
             
@@ -973,10 +981,10 @@ const LearningAndTraining = () => {
     return ''
   }
 
-  // Helper to validate sequential submodule dates
+  // Helper to validate sequential submodule dates (shows alerts but doesn't prevent updates)
   const validateSubmoduleDateOrder = (participant, moduleIndex, submoduleIndex, field, value, submoduleChanges) => {
     const module = participant.modules[moduleIndex]
-    if (!module || !module.submodules) return true
+    if (!module || !module.submodules) return
     
     // Ensure submoduleChanges is an object
     const safeSubmoduleChanges = submoduleChanges || {}
@@ -996,7 +1004,7 @@ const LearningAndTraining = () => {
         // Compare as date strings (YYYY-MM-DD format)
         if (currentStartDate > currentEndDate) {
           alert('Start date must be before or equal to end date')
-          return false
+          return // Show alert but don't prevent update
         }
       }
     }
@@ -1033,7 +1041,7 @@ const LearningAndTraining = () => {
                 comparison: `${normalizedValue} > ${normalizedNextDate} = ${comparison}`
               })
               alert(`End date (${formatDateForDisplay(normalizedValue)}) must be less than or equal to the next submodule's start date (${formatDateForDisplay(normalizedNextDate)})`)
-              return false
+              return // Show alert but don't prevent update
             }
           }
         }
@@ -1064,19 +1072,17 @@ const LearningAndTraining = () => {
             // "2025-07-14" < "2025-07-10" = false (correct, 14 > 10)
             if (normalizedValue < normalizedPrevDate) {
               alert(`Start date (${formatDateForDisplay(normalizedValue)}) must be greater than or equal to the previous submodule's end date (${formatDateForDisplay(normalizedPrevDate)})`)
-              return false
+              return // Show alert but don't prevent update
             }
           }
         }
       }
     }
-    
-    return true
   }
 
-  // Helper to validate sequential module dates
+  // Helper to validate sequential module dates (shows alerts but doesn't prevent updates)
   const validateModuleDateOrder = (participant, moduleIndex, newModuleDates, moduleChanges, submoduleChangesForValidation) => {
-    if (!participant || !participant.modules) return true
+    if (!participant || !participant.modules) return
     
     // Ensure moduleChanges and submoduleChanges are objects
     const safeModuleChanges = moduleChanges || {}
@@ -1118,7 +1124,7 @@ const LearningAndTraining = () => {
               comparison: `${normalizedEndDate} > ${normalizedNextStartDate} = ${comparison}`
             })
             alert(`Module end date must be less than or equal to the next module's start date (${formatDateForDisplay(normalizedNextStartDate)})`)
-            return false
+            return // Show alert but don't prevent update
           }
         }
       }
@@ -1151,14 +1157,12 @@ const LearningAndTraining = () => {
             // Compare as date strings (YYYY-MM-DD format) - string comparison works for ISO dates
             if (normalizedStartDate < normalizedPrevEndDate) {
               alert(`Module start date must be greater than or equal to the previous module's end date (${formatDateForDisplay(normalizedPrevEndDate)})`)
-              return false
+              return // Show alert but don't prevent update
             }
           }
         }
       }
     }
-    
-    return true
   }
 
   const handleUpdateSubmoduleField = (participantId, moduleIndex, submoduleIndex, field, value) => {
@@ -1191,7 +1195,7 @@ const LearningAndTraining = () => {
         }
       }
       
-      // Get previous value BEFORE updating (for change count calculation)
+      // Get previous value BEFORE updating (for change count calculation and revert)
       // If submodule already has changes, use the current value from changes, otherwise use original
       const previousValue = newChanges[submoduleKey]?.[field] !== undefined 
         ? newChanges[submoduleKey][field] 
@@ -1208,12 +1212,11 @@ const LearningAndTraining = () => {
       }
       tempNewChanges[submoduleKey][field] = value
       
-      // Validate date order for submodules (using tempNewChanges that includes the new value)
+      // Validate date order for submodules (shows alerts but always applies the date)
       if (field === 'startDate' || field === 'endDate') {
-        if (!validateSubmoduleDateOrder(participant, moduleIndex, submoduleIndex, field, value, tempNewChanges)) {
-          // Return unchanged state if validation fails - don't update anything
-          return prevChanges
-        }
+        // Run validation to show alerts if invalid, but don't prevent the update
+        validateSubmoduleDateOrder(participant, moduleIndex, submoduleIndex, field, value, tempNewChanges)
+        // Always continue with the update regardless of validation result
       }
       
       // Don't increment change_count during editing - only on save
@@ -1247,10 +1250,9 @@ const LearningAndTraining = () => {
           }
         }
         
-        if (!validateModuleDateOrder(participant, moduleIndex, updatedModuleDates, tempModuleChanges, tempNewChanges)) {
-          // Revert the submodule change if module validation fails
-          return prevChanges
-        }
+        // Validate module date order (shows alerts but always applies the date)
+        validateModuleDateOrder(participant, moduleIndex, updatedModuleDates, tempModuleChanges, tempNewChanges)
+        // Always continue with the update regardless of validation result
       }
       
       // All validations passed, use tempNewChanges as the final newChanges
@@ -1559,22 +1561,256 @@ const LearningAndTraining = () => {
     return 'bg-slate-200 text-slate-700 border-slate-300'
   }
 
+  // Check if current user is a program owner
+  const isProgramOwner = () => {
+    if (!selectedProgram || !selectedProgram.owners) return false
+    const currentUserEmployeeId = getCurrentUserEmployeeId()
+    if (!currentUserEmployeeId) return false
+    
+    // Check if owners array contains the current user's employee ID
+    const ownerIds = selectedProgram.owners.map(owner => {
+      // Handle both object format {id, name} and direct ID format
+      return typeof owner === 'object' ? (owner.id || owner.employee_id) : owner
+    })
+    
+    return ownerIds.includes(currentUserEmployeeId)
+  }
+
+  // Calculate permission checks once (outside filter for efficiency)
+  const currentUserEmployeeId = getCurrentUserEmployeeId()
+  const hasViewAllPermission = hasPermission('view-all-participants')
+  const isOwner = isProgramOwner()
+
+  // Filter participants based on permissions
   const filteredParticipants = participants.filter(p => {
-    if (statusFilter === 'all') return true
-    if (statusFilter === 'completed') return p.status === 'Completed'
-    if (statusFilter === 'in-progress') return p.status === 'In Progress'
-    if (statusFilter === 'not-started') return p.status === 'Not Started'
-    return true
+    // If user has 'view-all-participants' permission, show all participants
+    if (hasViewAllPermission) {
+      // Apply status filter
+      if (statusFilter === 'all') return true
+      if (statusFilter === 'completed') return p.status === 'Completed'
+      if (statusFilter === 'in-progress') return p.status === 'In Progress'
+      if (statusFilter === 'not-started') return p.status === 'Not Started'
+      return true
+    }
+    
+    // If user is a program owner, show all participants in this program
+    if (isOwner) {
+      // Apply status filter
+      if (statusFilter === 'all') return true
+      if (statusFilter === 'completed') return p.status === 'Completed'
+      if (statusFilter === 'in-progress') return p.status === 'In Progress'
+      if (statusFilter === 'not-started') return p.status === 'Not Started'
+      return true
+    }
+    
+    // Otherwise, show only the current user's own participation
+    if (currentUserEmployeeId && p.employee_id === currentUserEmployeeId) {
+      // Apply status filter
+      if (statusFilter === 'all') return true
+      if (statusFilter === 'completed') return p.status === 'Completed'
+      if (statusFilter === 'in-progress') return p.status === 'In Progress'
+      if (statusFilter === 'not-started') return p.status === 'Not Started'
+      return true
+    }
+    
+    // Hide other participants
+    return false
   })
 
+  // Calculate stats based on filtered participants (for display purposes)
+  // But use all participants for owners/users with view-all-participants permission
+  const statsParticipants = hasViewAllPermission || isOwner 
+    ? participants 
+    : filteredParticipants
+
   const stats = {
-    total: participants.length,
-    completed: participants.filter(p => p.status === 'Completed').length,
-    inProgress: participants.filter(p => p.status === 'In Progress').length,
-    notStarted: participants.filter(p => p.status === 'Not Started').length,
-    averageProgress: participants.length > 0 
-      ? Math.round(participants.reduce((sum, p) => sum + p.progress, 0) / participants.length)
+    total: statsParticipants.length,
+    completed: statsParticipants.filter(p => p.status === 'Completed').length,
+    inProgress: statsParticipants.filter(p => p.status === 'In Progress').length,
+    notStarted: statsParticipants.filter(p => p.status === 'Not Started').length,
+    averageProgress: statsParticipants.length > 0 
+      ? Math.round(statsParticipants.reduce((sum, p) => sum + p.progress, 0) / statsParticipants.length)
       : 0
+  }
+
+  // Helper function to get username from employee ID
+  const getUsername = (employeeId) => {
+    if (!employeeId) return 'Unknown User'
+    const employee = employees.find(emp => emp.id === employeeId)
+    if (employee) {
+      return `${employee.first_name || ''} ${employee.last_name || ''}`.trim() || employee.email || 'Unknown User'
+    }
+    return 'Unknown User'
+  }
+
+  // Format timestamp for display
+  const formatTimestamp = (timestamp) => {
+    if (!timestamp) return ''
+    const date = new Date(timestamp)
+    return date.toLocaleString('en-US', {
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    })
+  }
+
+  // Handle adding a comment
+  const handleAddComment = async () => {
+    if (!newComment.trim() || !selectedParticipantForComment || !selectedProgram) return
+    
+    setIsAddingComment(true)
+    try {
+      const token = getCookie(TOKEN)
+      const programId = selectedProgram.program_id || selectedProgram.id
+      const response = await fetch(`${getApiBaseUrl()}/api/programs/${programId}/participants/${selectedParticipantForComment.employee_id}/comments`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          comment_text: newComment.trim()
+        })
+      })
+      
+      if (response.ok) {
+        const comment = await response.json()
+        
+        // Update participants state
+        setParticipants(prev => prev.map(p => 
+          p.employee_id === selectedParticipantForComment.employee_id
+            ? { ...p, comments: [...(p.comments || []), comment] }
+            : p
+        ))
+        
+        // Update selected participant
+        setSelectedParticipantForComment(prev => ({
+          ...prev,
+          comments: [...(prev.comments || []), comment]
+        }))
+        
+        setNewComment('')
+      } else {
+        const errorData = await response.json()
+        alert(errorData.error || 'Failed to add comment')
+      }
+    } catch (error) {
+      console.error('Error adding comment:', error)
+      alert('Failed to add comment')
+    } finally {
+      setIsAddingComment(false)
+    }
+  }
+
+  // Handle editing a comment
+  const handleEditComment = async (commentId, newText) => {
+    if (!newText.trim() || !selectedParticipantForComment || !selectedProgram) return
+    
+    try {
+      const token = getCookie(TOKEN)
+      const programId = selectedProgram.program_id || selectedProgram.id
+      const response = await fetch(`${getApiBaseUrl()}/api/programs/${programId}/participants/${selectedParticipantForComment.employee_id}/comments/${commentId}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          comment_text: newText.trim()
+        })
+      })
+      
+      if (response.ok) {
+        const updatedComment = await response.json()
+        
+        // Update participants state
+        setParticipants(prev => prev.map(p => 
+          p.employee_id === selectedParticipantForComment.employee_id
+            ? { 
+                ...p, 
+                comments: (p.comments || []).map(c => c.id === commentId ? updatedComment : c)
+              }
+            : p
+        ))
+        
+        // Update selected participant
+        setSelectedParticipantForComment(prev => ({
+          ...prev,
+          comments: (prev.comments || []).map(c => c.id === commentId ? updatedComment : c)
+        }))
+        
+        setEditingCommentId(null)
+        setEditingCommentText('')
+      } else {
+        const errorData = await response.json()
+        alert(errorData.error || 'Failed to update comment')
+      }
+    } catch (error) {
+      console.error('Error updating comment:', error)
+      alert('Failed to update comment')
+    }
+  }
+
+  // Handle deleting a comment
+  const handleDeleteComment = async (commentId) => {
+    if (!selectedParticipantForComment || !selectedProgram) return
+    
+    // Check if user is the comment owner or has learning-comment-delete permission
+    const comment = (selectedParticipantForComment.comments || []).find(c => c.id === commentId)
+    const currentUserEmployeeId = getCurrentUserEmployeeId()
+    const isOwner = comment && comment.author_id === currentUserEmployeeId
+    const hasDeletePermission = hasPermission('learning-comment-delete')
+    
+    if (!isOwner && !hasDeletePermission) {
+      alert('You can only delete your own comments or need learning-comment-delete permission')
+      return
+    }
+    
+    if (deletingComment === commentId) return
+    
+    if (window.confirm('Are you sure you want to delete this comment?')) {
+      setDeletingComment(commentId)
+      try {
+        const token = getCookie(TOKEN)
+        const programId = selectedProgram.program_id || selectedProgram.id
+        const response = await fetch(`${getApiBaseUrl()}/api/programs/${programId}/participants/${selectedParticipantForComment.employee_id}/comments/${commentId}`, {
+          method: 'DELETE',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+        
+        if (response.ok) {
+          // Update participants state
+          setParticipants(prev => prev.map(p => 
+            p.employee_id === selectedParticipantForComment.employee_id
+              ? { 
+                  ...p, 
+                  comments: (p.comments || []).filter(c => c.id !== commentId)
+                }
+              : p
+          ))
+          
+          // Update selected participant
+          setSelectedParticipantForComment(prev => ({
+            ...prev,
+            comments: (prev.comments || []).filter(c => c.id !== commentId)
+          }))
+        } else {
+          const errorData = await response.json()
+          alert(errorData.error || 'Failed to delete comment')
+        }
+      } catch (error) {
+        console.error('Error deleting comment:', error)
+        alert('Failed to delete comment')
+      } finally {
+        setDeletingComment(null)
+      }
+    }
   }
 
   if (loading) {
@@ -1699,7 +1935,7 @@ const LearningAndTraining = () => {
                               <div className="flex items-center gap-2">
                                 {participant.has_modules && (
                                   <svg 
-                                    className={`w-4 h-4 text-slate-400 transition-transform ${expandedParticipants.has(participant.id) ? 'rotate-90' : ''}`}
+                                    className={`w-5 h-5 text-slate-400 transition-transform flex-shrink-0 ${expandedParticipants.has(participant.id) ? 'rotate-90' : ''}`}
                                     fill="currentColor" 
                                     viewBox="0 0 24 24"
                                   >
@@ -1747,7 +1983,7 @@ const LearningAndTraining = () => {
                                 </span>
                                 {totalChangeCount > 0 && (
                                   <svg 
-                                    className="w-4 h-4 text-slate-400 hover:text-slate-600 cursor-pointer" 
+                                    className="w-6 h-6 text-slate-400 hover:text-slate-600 cursor-pointer" 
                                     fill="currentColor" 
                                     viewBox="0 0 24 24" 
                                     title="View History"
@@ -1790,8 +2026,19 @@ const LearningAndTraining = () => {
                             </td>
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-3">
-                                <svg className="w-4 h-4 text-slate-400 hover:text-slate-600 cursor-pointer" fill="currentColor" viewBox="0 0 24 24" title="View Details">
-                                  <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>
+                                <svg 
+                                  className="w-6 h-6 text-slate-400 hover:text-blue-600 cursor-pointer" 
+                                  fill="none" 
+                                  stroke="currentColor" 
+                                  viewBox="0 0 24 24"
+                                  title="Comments"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setSelectedParticipantForComment(participant)
+                                    setShowCommentModal(true)
+                                  }}
+                                >
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
                                 </svg>
                               </div>
                             </td>
@@ -1820,7 +2067,7 @@ const LearningAndTraining = () => {
                                 <div className="flex items-center gap-2 text-xs text-slate-700">
                                   {moduleSubmodules.length > 0 && (
                                     <svg 
-                                      className={`w-4 h-4 text-slate-400 transition-transform ${isModuleExpanded ? 'rotate-90' : ''}`}
+                                      className={`w-5 h-5 text-slate-400 transition-transform flex-shrink-0 ${isModuleExpanded ? 'rotate-90' : ''}`}
                                       fill="currentColor" 
                                       viewBox="0 0 24 24"
                                     >
@@ -1869,7 +2116,7 @@ const LearningAndTraining = () => {
                               <td className="px-4 py-2">
                                 <div className="flex items-center gap-3">
                                   <svg 
-                                    className="w-4 h-4 text-slate-400 hover:text-slate-600 cursor-pointer" 
+                                    className="w-6 h-6 text-slate-400 hover:text-slate-600 cursor-pointer" 
                                     fill="currentColor" 
                                     viewBox="0 0 24 24" 
                                     title="View Details"
@@ -2034,13 +2281,13 @@ const LearningAndTraining = () => {
                                           className="text-slate-400 hover:text-slate-600 cursor-pointer"
                                           title="Edit Submodule"
                                         >
-                                          <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                                          <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
                                             <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
                                           </svg>
                                         </button>
                                       ) : (
                                         <svg 
-                                          className="w-4 h-4 text-slate-400 hover:text-slate-600 cursor-pointer" 
+                                          className="w-6 h-6 text-slate-400 hover:text-slate-600 cursor-pointer" 
                                           fill="currentColor" 
                                           viewBox="0 0 24 24" 
                                           title="View Details"
@@ -2092,6 +2339,182 @@ const LearningAndTraining = () => {
         history={fetchedHistory}
         loading={loadingHistory}
       />
+
+      {/* Comment Modal */}
+      {showCommentModal && selectedParticipantForComment && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={() => {
+          setShowCommentModal(false)
+          setSelectedParticipantForComment(null)
+          setNewComment('')
+          setEditingCommentId(null)
+          setEditingCommentText('')
+        }}>
+          <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full mx-4 max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center">
+              <h2 className="text-lg font-semibold text-slate-900">
+                Comments - {selectedParticipantForComment.employee_name}
+              </h2>
+              <button
+                onClick={() => {
+                  setShowCommentModal(false)
+                  setSelectedParticipantForComment(null)
+                  setNewComment('')
+                  setEditingCommentId(null)
+                  setEditingCommentText('')
+                }}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              </button>
+            </div>
+
+            {/* Comments List */}
+            <div className="flex-1 overflow-y-auto px-6 py-4">
+              {(!selectedParticipantForComment.comments || selectedParticipantForComment.comments.length === 0) ? (
+                <p className="text-sm text-slate-500 text-center py-8">No comments yet</p>
+              ) : (
+                <div className="space-y-4">
+                  {selectedParticipantForComment.comments.map((comment) => {
+                    const currentUserEmployeeId = getCurrentUserEmployeeId()
+                    const isOwner = comment.author_id === currentUserEmployeeId
+                    const hasDeletePermission = hasPermission('learning-comment-delete')
+                    const canEdit = isOwner
+                    const canDelete = isOwner || hasDeletePermission
+                    const isEditing = editingCommentId === comment.id
+
+                    return (
+                      <div key={comment.id} className="flex items-start gap-3 pb-4 border-b border-slate-100 last:border-0">
+                        <div className="w-1 h-4 mt-1 bg-blue-500 rounded-full"></div>
+                        <div className="flex-1">
+                          <div className="flex items-center justify-between mb-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-medium text-slate-900">
+                                {comment.author_name || getUsername(comment.author_id)}
+                              </span>
+                              <span className="text-xs text-slate-500">
+                                {formatTimestamp(comment.created_at)}
+                              </span>
+                            </div>
+                            {(canEdit || canDelete) && (
+                              <div className="flex items-center gap-2">
+                                {canEdit && (
+                                  <button
+                                    onClick={() => {
+                                      if (isEditing) {
+                                        handleEditComment(comment.id, editingCommentText)
+                                      } else {
+                                        setEditingCommentId(comment.id)
+                                        setEditingCommentText(comment.text)
+                                      }
+                                    }}
+                                    className="p-1 text-blue-500 hover:text-blue-700 hover:bg-blue-50 rounded transition-colors"
+                                    title={isEditing ? 'Save' : 'Edit comment'}
+                                  >
+                                    {isEditing ? (
+                                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
+                                      </svg>
+                                    ) : (
+                                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                                      </svg>
+                                    )}
+                                  </button>
+                                )}
+                                {canDelete && (
+                                  <button
+                                    onClick={() => handleDeleteComment(comment.id)}
+                                    disabled={deletingComment === comment.id}
+                                    className={`p-1 rounded transition-colors ${
+                                      deletingComment === comment.id
+                                        ? 'text-red-300 cursor-not-allowed'
+                                        : 'text-red-500 hover:text-red-700 hover:bg-red-50'
+                                    }`}
+                                    title={deletingComment === comment.id ? 'Deleting...' : 'Delete comment'}
+                                  >
+                                    {deletingComment === comment.id ? (
+                                      <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                      </svg>
+                                    ) : (
+                                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                      </svg>
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                          {isEditing ? (
+                            <div className="flex gap-2 mt-2">
+                              <input
+                                type="text"
+                                value={editingCommentText}
+                                onChange={(e) => setEditingCommentText(e.target.value)}
+                                className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                onKeyPress={(e) => {
+                                  if (e.key === 'Enter') {
+                                    handleEditComment(comment.id, editingCommentText)
+                                  } else if (e.key === 'Escape') {
+                                    setEditingCommentId(null)
+                                    setEditingCommentText('')
+                                  }
+                                }}
+                                autoFocus
+                              />
+                              <button
+                                onClick={() => {
+                                  setEditingCommentId(null)
+                                  setEditingCommentText('')
+                                }}
+                                className="px-3 py-2 text-sm text-slate-600 hover:text-slate-800"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <p className="text-sm text-slate-700">{comment.text}</p>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Add Comment Input */}
+            <div className="px-6 py-4 border-t border-slate-200">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newComment}
+                  onChange={(e) => setNewComment(e.target.value)}
+                  placeholder="Add a comment..."
+                  className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  onKeyPress={(e) => {
+                    if (e.key === 'Enter' && !isAddingComment) {
+                      handleAddComment()
+                    }
+                  }}
+                />
+                <button
+                  onClick={handleAddComment}
+                  disabled={!newComment.trim() || isAddingComment}
+                  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isAddingComment ? 'Adding...' : 'Add'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }
