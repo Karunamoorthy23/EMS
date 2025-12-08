@@ -44,6 +44,21 @@ const EditProgram = ({ program, employees, onCancel, onSubmit, onDelete, onPrevi
   const [moduleImportErrors, setModuleImportErrors] = useState([])
   // Store original values when entering edit mode to restore on cancel
   const originalEditValuesRef = useRef(null)
+  // State for add submodule modal
+  const [showAddSubmoduleModal, setShowAddSubmoduleModal] = useState(false)
+  const [addSubmoduleModuleIndex, setAddSubmoduleModuleIndex] = useState(null)
+  const [newSubmodule, setNewSubmodule] = useState({
+    name: '',
+    startDate: '',
+    endDate: '',
+    url: ''
+  })
+  // State for add module modal
+  const [showAddModuleModal, setShowAddModuleModal] = useState(false)
+  const [newModule, setNewModule] = useState({
+    name: '',
+    submodules: []
+  })
 
   // Helper function to generate unique IDs for modules and submodules
   const generateModuleId = () => {
@@ -441,7 +456,7 @@ const EditProgram = ({ program, employees, onCancel, onSubmit, onDelete, onPrevi
           if (processedModules.length > 0) {
             setFormData(prev => ({
               ...prev,
-              modules: [...prev.modules, ...processedModules]
+              modules: processedModules
             }))
             // Clear file input and close modal
             if (fileInputRef.current) {
@@ -702,6 +717,162 @@ const EditProgram = ({ program, employees, onCancel, onSubmit, onDelete, onPrevi
     }
   }
 
+  // Handle opening add submodule modal
+  const handleOpenAddSubmoduleModal = (moduleIndex, e) => {
+    if (e) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    setAddSubmoduleModuleIndex(moduleIndex)
+    setNewSubmodule({
+      name: '',
+      startDate: '',
+      endDate: '',
+      url: ''
+    })
+    setShowAddSubmoduleModal(true)
+  }
+
+  // Handle closing add submodule modal
+  const handleCloseAddSubmoduleModal = () => {
+    setShowAddSubmoduleModal(false)
+    setAddSubmoduleModuleIndex(null)
+    setNewSubmodule({
+      name: '',
+      startDate: '',
+      endDate: '',
+      url: ''
+    })
+  }
+
+  // Handle adding submodule to a module
+  const handleAddSubmodule = () => {
+    if (!newSubmodule.name.trim()) {
+      alert('Submodule name is required')
+      return
+    }
+
+    if (addSubmoduleModuleIndex !== null) {
+      setFormData(prev => {
+        const updatedModules = [...prev.modules]
+        if (updatedModules[addSubmoduleModuleIndex]) {
+          updatedModules[addSubmoduleModuleIndex] = {
+            ...updatedModules[addSubmoduleModuleIndex],
+            submodules: [
+              ...(updatedModules[addSubmoduleModuleIndex].submodules || []),
+              {
+                submodule_id: generateSubmoduleId(),
+                name: newSubmodule.name.trim(),
+                startDate: newSubmodule.startDate || '',
+                endDate: newSubmodule.endDate || '',
+                url: newSubmodule.url || ''
+              }
+            ]
+          }
+        }
+        return {
+          ...prev,
+          modules: updatedModules
+        }
+      })
+      handleCloseAddSubmoduleModal()
+    }
+  }
+
+  // Handle opening add module modal
+  const handleOpenAddModuleModal = () => {
+    setNewModule({
+      name: '',
+      submodules: []
+    })
+    setShowAddModuleModal(true)
+  }
+
+  // Handle closing add module modal
+  const handleCloseAddModuleModal = () => {
+    setShowAddModuleModal(false)
+    setNewModule({
+      name: '',
+      submodules: []
+    })
+  }
+
+  // Handle adding a submodule to the new module
+  const handleAddSubmoduleToNewModule = () => {
+    const tempSubmodule = {
+      name: '',
+      startDate: '',
+      endDate: '',
+      url: ''
+    }
+    setNewModule(prev => ({
+      ...prev,
+      submodules: [...prev.submodules, tempSubmodule]
+    }))
+  }
+
+  // Handle updating a submodule in the new module
+  const handleUpdateSubmoduleInNewModule = (index, field, value) => {
+    setNewModule(prev => {
+      const updatedSubmodules = [...prev.submodules]
+      updatedSubmodules[index] = {
+        ...updatedSubmodules[index],
+        [field]: value
+      }
+      return {
+        ...prev,
+        submodules: updatedSubmodules
+      }
+    })
+  }
+
+  // Handle removing a submodule from the new module
+  const handleRemoveSubmoduleFromNewModule = (index) => {
+    setNewModule(prev => ({
+      ...prev,
+      submodules: prev.submodules.filter((_, i) => i !== index)
+    }))
+  }
+
+  // Handle adding the complete module
+  const handleAddModule = () => {
+    if (!newModule.name.trim()) {
+      alert('Module name is required')
+      return
+    }
+
+    // Filter out submodules with empty names
+    const validSubmodules = newModule.submodules
+      .filter(sub => sub.name && sub.name.trim())
+      .map(sub => ({
+        submodule_id: generateSubmoduleId(),
+        name: sub.name.trim(),
+        startDate: sub.startDate || '',
+        endDate: sub.endDate || '',
+        url: sub.url || ''
+      }))
+
+    // Require at least one valid submodule
+    if (validSubmodules.length === 0) {
+      alert('At least one submodule is required. Please add at least one submodule with a name.')
+      return
+    }
+
+    setFormData(prev => ({
+      ...prev,
+      modules: [
+        ...prev.modules,
+        {
+          module_id: generateModuleId(),
+          name: newModule.name.trim(),
+          submodules: validSubmodules
+        }
+      ]
+    }))
+
+    handleCloseAddModuleModal()
+  }
+
   // Show spinner while loading fresh program data
   if (loadingProgram) {
     return (
@@ -881,16 +1052,28 @@ const EditProgram = ({ program, employees, onCancel, onSubmit, onDelete, onPrevi
                   <div className="p-5 rounded-b-xl">
                     <div className="flex items-center justify-between mb-4">
                       <label className="block text-sm font-semibold text-slate-700">Program Modules</label>
-                      <button
-                        type="button"
-                        onClick={() => setShowModuleImportModal(true)}
-                        className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-semibold transition-all duration-200 flex items-center gap-2 border border-slate-300"
-                      >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                        </svg>
-                        Import Excel
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleOpenAddModuleModal}
+                          className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm font-semibold transition-all duration-200 flex items-center gap-2"
+                        >
+                          <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+                          </svg>
+                          Add Module
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowModuleImportModal(true)}
+                          className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-semibold transition-all duration-200 flex items-center gap-2 border border-slate-300"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                          </svg>
+                          Import Excel
+                        </button>
+                      </div>
                     </div>
 
                     {/* Modules Table */}
@@ -969,6 +1152,16 @@ const EditProgram = ({ program, employees, onCancel, onSubmit, onDelete, onPrevi
                                             </div>
                                           ) : (
                                             <div className="flex items-center gap-2 flex-shrink-0 mt-1">
+                                              <button
+                                                type="button"
+                                                onClick={(e) => handleOpenAddSubmoduleModal(moduleIndex, e)}
+                                                className="text-blue-600 hover:text-blue-800 transition-colors"
+                                                title="Add Submodule"
+                                              >
+                                                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                                                  <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+                                                </svg>
+                                              </button>
                                               <button
                                                 type="button"
                                                 onClick={(e) => handleEditModule(moduleIndex, e)}
@@ -1440,6 +1633,284 @@ const EditProgram = ({ program, employees, onCancel, onSubmit, onDelete, onPrevi
                         className="px-6 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
                       >
                         Close
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Add Module Modal */}
+              {showAddModuleModal && (
+                <div 
+                  className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) {
+                      handleCloseAddModuleModal()
+                    }
+                  }}
+                >
+                  <div 
+                    className="bg-white rounded-xl shadow-xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {/* Header */}
+                    <div className="flex items-center justify-between p-6 border-b border-slate-200">
+                      <div>
+                        <h3 className="text-xl font-bold text-slate-900">Add Module</h3>
+                        <p className="text-slate-600 mt-1">Create a new module with submodules</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleCloseAddModuleModal}
+                        className="text-slate-400 hover:text-slate-600 transition-colors p-1"
+                        title="Close modal"
+                      >
+                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                      </button>
+                    </div>
+
+                    {/* Form Body */}
+                    <div className="p-6 overflow-y-auto flex-1">
+                      <div className="space-y-6">
+                        {/* Module Name */}
+                        <div>
+                          <label className="block text-sm font-semibold text-slate-700 mb-2">
+                            Module Name <span className="text-red-500">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={newModule.name}
+                            onChange={(e) => setNewModule({...newModule, name: e.target.value})}
+                            className="input-field"
+                            placeholder="Enter module name"
+                            required
+                          />
+                        </div>
+
+                        {/* Submodules Section */}
+                        <div>
+                          <div className="flex items-center justify-between mb-3">
+                            <label className="block text-sm font-semibold text-slate-700">
+                              Submodules
+                            </label>
+                            <button
+                              type="button"
+                              onClick={handleAddSubmoduleToNewModule}
+                              className="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+                            >
+                              <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                                <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+                              </svg>
+                              Add Submodule
+                            </button>
+                          </div>
+
+                          {/* Submodules List */}
+                          {newModule.submodules.length > 0 ? (
+                            <div className="space-y-4 border border-slate-200 rounded-xl p-4 bg-slate-50 max-h-[400px] overflow-y-auto">
+                              {newModule.submodules.map((submodule, index) => (
+                                <div key={index} className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+                                  <div className="flex items-center justify-between mb-2">
+                                    <span className="text-sm font-semibold text-slate-700">Submodule {index + 1}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveSubmoduleFromNewModule(index)}
+                                      className="text-red-600 hover:text-red-800 transition-colors"
+                                      title="Remove submodule"
+                                    >
+                                      <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                                        <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+                                      </svg>
+                                    </button>
+                                  </div>
+                                  <div className="grid grid-cols-1 gap-3">
+                                    <div>
+                                      <label className="block text-xs font-medium text-slate-600 mb-1">
+                                        Submodule Name
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={submodule.name || ''}
+                                        onChange={(e) => handleUpdateSubmoduleInNewModule(index, 'name', e.target.value)}
+                                        className="input-field text-sm"
+                                        placeholder="Enter submodule name"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-3">
+                                      <div>
+                                        <label className="block text-xs font-medium text-slate-600 mb-1">
+                                          Start Date
+                                        </label>
+                                        <DateInput
+                                          value={submodule.startDate || ''}
+                                          onChange={(dateValue) => handleUpdateSubmoduleInNewModule(index, 'startDate', dateValue)}
+                                          className="input-field text-sm"
+                                          placeholder="dd-mm-yyyy"
+                                        />
+                                      </div>
+                                      <div>
+                                        <label className="block text-xs font-medium text-slate-600 mb-1">
+                                          End Date
+                                        </label>
+                                        <DateInput
+                                          value={submodule.endDate || ''}
+                                          onChange={(dateValue) => handleUpdateSubmoduleInNewModule(index, 'endDate', dateValue)}
+                                          className="input-field text-sm"
+                                          placeholder="dd-mm-yyyy"
+                                        />
+                                      </div>
+                                    </div>
+                                    <div>
+                                      <label className="block text-xs font-medium text-slate-600 mb-1">
+                                        URL
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={submodule.url || ''}
+                                        onChange={(e) => handleUpdateSubmoduleInNewModule(index, 'url', e.target.value)}
+                                        className="input-field text-sm"
+                                        placeholder="https://example.com"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="border border-slate-200 rounded-xl p-8 text-center text-slate-500 italic bg-slate-50">
+                              No submodules added yet. Click "Add Submodule" to add one.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Footer */}
+                    <div className="flex items-center justify-end gap-3 p-6 border-t border-slate-200">
+                      <button
+                        type="button"
+                        onClick={handleCloseAddModuleModal}
+                        className="px-6 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleAddModule}
+                        className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Add Submodule Modal */}
+              {showAddSubmoduleModal && (
+                <div 
+                  className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) {
+                      handleCloseAddSubmoduleModal()
+                    }
+                  }}
+                >
+                  <div 
+                    className="bg-white rounded-xl shadow-xl max-w-md w-full"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {/* Header */}
+                    <div className="flex items-center justify-between p-6 border-b border-slate-200">
+                      <div>
+                        <h3 className="text-xl font-bold text-slate-900">Add Submodule</h3>
+                        <p className="text-slate-600 mt-1">Add a new submodule to this module</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleCloseAddSubmoduleModal}
+                        className="text-slate-400 hover:text-slate-600 transition-colors p-1"
+                        title="Close modal"
+                      >
+                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                      </button>
+                    </div>
+
+                    {/* Form Body */}
+                    <div className="p-6">
+                      <div className="space-y-4">
+                        <div>
+                          <label className="block text-sm font-semibold text-slate-700 mb-2">
+                            Submodule Name <span className="text-red-500">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={newSubmodule.name}
+                            onChange={(e) => setNewSubmodule({...newSubmodule, name: e.target.value})}
+                            className="input-field"
+                            placeholder="Enter submodule name"
+                            required
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-semibold text-slate-700 mb-2">
+                            Start Date
+                          </label>
+                          <DateInput
+                            value={newSubmodule.startDate}
+                            onChange={(dateValue) => setNewSubmodule({...newSubmodule, startDate: dateValue})}
+                            className="input-field"
+                            placeholder="dd-mm-yyyy"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-semibold text-slate-700 mb-2">
+                            End Date
+                          </label>
+                          <DateInput
+                            value={newSubmodule.endDate}
+                            onChange={(dateValue) => setNewSubmodule({...newSubmodule, endDate: dateValue})}
+                            className="input-field"
+                            placeholder="dd-mm-yyyy"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-semibold text-slate-700 mb-2">
+                            URL
+                          </label>
+                          <input
+                            type="text"
+                            value={newSubmodule.url}
+                            onChange={(e) => setNewSubmodule({...newSubmodule, url: e.target.value})}
+                            className="input-field"
+                            placeholder="https://example.com"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Footer */}
+                    <div className="flex items-center justify-end gap-3 p-6 border-t border-slate-200">
+                      <button
+                        type="button"
+                        onClick={handleCloseAddSubmoduleModal}
+                        className="px-6 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleAddSubmodule}
+                        className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+                      >
+                        Add
                       </button>
                     </div>
                   </div>

@@ -960,7 +960,8 @@ def get_program_participants(program_id):
                     'status': participation.status,
                     'total_change_count': participation.total_change_count,
                     'module_data': module_data,
-                    'has_modules': bool(module_data and len(module_data) > 0)
+                    'has_modules': bool(module_data and len(module_data) > 0),
+                    'comments': participation.comment if participation.comment else []
                 })
         
         return jsonify({
@@ -1450,6 +1451,248 @@ def get_participant_history(program_id, employee_id):
         return jsonify({
             'error': 'Error fetching participant history',
             'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+
+# =============================================
+# COMMENT MANAGEMENT ROUTES
+# =============================================
+
+@program_bp.route('/<int:program_id>/participants/<int:employee_id>/comments', methods=['POST'])
+@jwt_required()
+def add_participant_comment(program_id, employee_id):
+    """Add a comment to a participant's participation record"""
+    try:
+        data = request.get_json()
+        
+        # Validate required fields
+        if 'comment_text' not in data or not data['comment_text']:
+            return jsonify({'error': 'Comment text is required'}), 400
+        
+        # Get participation record
+        participation = EmployeeProgramParticipation.query.filter_by(
+            program_id=program_id,
+            employee_id=employee_id
+        ).first()
+        
+        if not participation:
+            return jsonify({
+                'error': 'Participation record not found',
+                'code': 'PARTICIPATION_NOT_FOUND'
+            }), 404
+        
+        # Get current user info
+        jwt_identity = get_jwt_identity()
+        jwt_claims = get_jwt()
+        user_email = jwt_claims.get('email', jwt_identity)
+        user_name = jwt_claims.get('name', user_email)
+        
+        # Get employee record for author_id
+        employee = Employee.query.filter_by(email=user_email).first()
+        if not employee:
+            return jsonify({
+                'error': 'Employee not found',
+                'code': 'EMPLOYEE_NOT_FOUND'
+            }), 404
+        
+        # Get comments array or initialize
+        comments = participation.comment if participation.comment else []
+        
+        # Generate new comment ID (use timestamp + random or max id + 1)
+        import time
+        new_comment_id = int(time.time() * 1000)  # Use timestamp as ID
+        
+        # Create new comment
+        new_comment = {
+            'id': new_comment_id,
+            'text': data['comment_text'].strip(),
+            'author_id': employee.id,
+            'author_name': user_name,
+            'created_at': datetime.utcnow().isoformat(),
+            'updated_at': datetime.utcnow().isoformat()
+        }
+        
+        # Add comment to array
+        comments.append(new_comment)
+        participation.comment = comments
+        flag_modified(participation, 'comment')
+        
+        db.session.commit()
+        
+        logger.info(f'Comment {new_comment_id} added to participation {participation.id}')
+        
+        return jsonify(new_comment), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error adding comment: {str(e)}')
+        return jsonify({
+            'error': 'Error adding comment',
+            'code': 'ADD_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+
+@program_bp.route('/<int:program_id>/participants/<int:employee_id>/comments/<int:comment_id>', methods=['PUT'])
+@jwt_required()
+def update_participant_comment(program_id, employee_id, comment_id):
+    """Update a comment (only by the comment owner)"""
+    try:
+        data = request.get_json()
+        
+        # Validate required fields
+        if 'comment_text' not in data or not data['comment_text']:
+            return jsonify({'error': 'Comment text is required'}), 400
+        
+        # Get participation record
+        participation = EmployeeProgramParticipation.query.filter_by(
+            program_id=program_id,
+            employee_id=employee_id
+        ).first()
+        
+        if not participation:
+            return jsonify({
+                'error': 'Participation record not found',
+                'code': 'PARTICIPATION_NOT_FOUND'
+            }), 404
+        
+        # Get current user info
+        jwt_identity = get_jwt_identity()
+        jwt_claims = get_jwt()
+        user_email = jwt_claims.get('email', jwt_identity)
+        
+        # Get employee record
+        employee = Employee.query.filter_by(email=user_email).first()
+        if not employee:
+            return jsonify({
+                'error': 'Employee not found',
+                'code': 'EMPLOYEE_NOT_FOUND'
+            }), 404
+        
+        # Get comments array
+        comments = participation.comment if participation.comment else []
+        
+        # Find comment
+        comment_index = None
+        for idx, comment in enumerate(comments):
+            if comment.get('id') == comment_id:
+                comment_index = idx
+                break
+        
+        if comment_index is None:
+            return jsonify({
+                'error': 'Comment not found',
+                'code': 'COMMENT_NOT_FOUND'
+            }), 404
+        
+        # Check if user is the comment owner
+        if comments[comment_index].get('author_id') != employee.id:
+            return jsonify({
+                'error': 'You can only edit your own comments',
+                'code': 'PERMISSION_DENIED'
+            }), 403
+        
+        # Update comment
+        comments[comment_index]['text'] = data['comment_text'].strip()
+        comments[comment_index]['updated_at'] = datetime.utcnow().isoformat()
+        
+        participation.comment = comments
+        flag_modified(participation, 'comment')
+        
+        db.session.commit()
+        
+        logger.info(f'Comment {comment_id} updated in participation {participation.id}')
+        
+        return jsonify(comments[comment_index]), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error updating comment: {str(e)}')
+        return jsonify({
+            'error': 'Error updating comment',
+            'code': 'UPDATE_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+
+@program_bp.route('/<int:program_id>/participants/<int:employee_id>/comments/<int:comment_id>', methods=['DELETE'])
+@jwt_required()
+def delete_participant_comment(program_id, employee_id, comment_id):
+    """Delete a comment (by owner or user with learning-comment-delete permission)"""
+    try:
+        from utils.auth_utils import get_user_permissions_from_role
+        
+        # Get participation record
+        participation = EmployeeProgramParticipation.query.filter_by(
+            program_id=program_id,
+            employee_id=employee_id
+        ).first()
+        
+        if not participation:
+            return jsonify({
+                'error': 'Participation record not found',
+                'code': 'PARTICIPATION_NOT_FOUND'
+            }), 404
+        
+        # Get current user info
+        jwt_identity = get_jwt_identity()
+        jwt_claims = get_jwt()
+        user_email = jwt_claims.get('email', jwt_identity)
+        
+        # Get employee record
+        employee = Employee.query.filter_by(email=user_email).first()
+        if not employee:
+            return jsonify({
+                'error': 'Employee not found',
+                'code': 'EMPLOYEE_NOT_FOUND'
+            }), 404
+        
+        # Get comments array
+        comments = participation.comment if participation.comment else []
+        
+        # Find comment
+        comment_index = None
+        for idx, comment in enumerate(comments):
+            if comment.get('id') == comment_id:
+                comment_index = idx
+                break
+        
+        if comment_index is None:
+            return jsonify({
+                'error': 'Comment not found',
+                'code': 'COMMENT_NOT_FOUND'
+            }), 404
+        
+        # Check permissions: user can delete if they are the owner OR have learning-comment-delete permission
+        is_owner = comments[comment_index].get('author_id') == employee.id
+        user_permissions = get_user_permissions_from_role(user_email)
+        has_delete_permission = 'learning-comment-delete' in user_permissions
+        
+        if not is_owner and not has_delete_permission:
+            return jsonify({
+                'error': 'You can only delete your own comments or need learning-comment-delete permission',
+                'code': 'PERMISSION_DENIED'
+            }), 403
+        
+        # Remove comment
+        deleted_comment = comments.pop(comment_index)
+        
+        participation.comment = comments
+        flag_modified(participation, 'comment')
+        
+        db.session.commit()
+        
+        logger.info(f'Comment {comment_id} deleted from participation {participation.id}')
+        
+        return jsonify({'message': 'Comment deleted successfully'}), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error deleting comment: {str(e)}')
+        return jsonify({
+            'error': 'Error deleting comment',
+            'code': 'DELETE_ERROR',
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500
 
