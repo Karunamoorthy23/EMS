@@ -1092,6 +1092,7 @@ class EmployeeProgramParticipation(db.Model):
     module_data = db.Column(db.JSON, nullable=False, default=list)  # Stores modules with submodules and changes
     date_change_history = db.Column(db.JSON, nullable=False, default=list)  # Stores date change history
     comment = db.Column(db.JSON, nullable=False, default=list)  # Stores comments: [{id, text, author_id, author_name, created_at, updated_at}, ...]
+    base_date = db.Column(db.JSON, nullable=True, default=dict)  # Stores base dates: {moduleId: {submoduleId: {startDate, endDate}, ...}, ...}
     
     # Metadata
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -1126,6 +1127,7 @@ class EmployeeProgramParticipation(db.Model):
             'module_data': self.module_data if self.module_data else [],
             'date_change_history': self.date_change_history if self.date_change_history else [],
             'comment': self.comment if self.comment else [],
+            'base_date': self.base_date if self.base_date else {},
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
             'created_by': self.created_by,
