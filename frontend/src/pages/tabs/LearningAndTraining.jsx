@@ -39,7 +39,6 @@ const LearningAndTraining = () => {
   const [editingCommentText, setEditingCommentText] = useState('')
   const [isAddingComment, setIsAddingComment] = useState(false)
   const [deletingComment, setDeletingComment] = useState(null)
-  const [dateInputResetKey, setDateInputResetKey] = useState({}) // Track reset keys for DateInput components
 
   // Fetch programs from API
   useEffect(() => {
@@ -982,10 +981,10 @@ const LearningAndTraining = () => {
     return ''
   }
 
-  // Helper to validate sequential submodule dates
+  // Helper to validate sequential submodule dates (shows alerts but doesn't prevent updates)
   const validateSubmoduleDateOrder = (participant, moduleIndex, submoduleIndex, field, value, submoduleChanges) => {
     const module = participant.modules[moduleIndex]
-    if (!module || !module.submodules) return true
+    if (!module || !module.submodules) return
     
     // Ensure submoduleChanges is an object
     const safeSubmoduleChanges = submoduleChanges || {}
@@ -996,25 +995,16 @@ const LearningAndTraining = () => {
     // Validate startDate <= endDate for the same submodule
     if (field === 'startDate' || field === 'endDate') {
       const submoduleKey = `${participant.id}-${moduleIndex}-${submoduleIndex}`
-      // Normalize the incoming value to YYYY-MM-DD format
-      const normalizedValue = value && value.match(/^\d{4}-\d{2}-\d{2}$/) 
-        ? value 
-        : (value ? parseDateToStorage(value) : '')
-      
-      // Use the normalized new value if it's the field being changed, otherwise get from changes
-      const currentStartDate = field === 'startDate' 
-        ? normalizedValue 
-        : getSubmoduleDate(submodule, submoduleKey, 'startDate', safeSubmoduleChanges)
-      const currentEndDate = field === 'endDate' 
-        ? normalizedValue 
-        : getSubmoduleDate(submodule, submoduleKey, 'endDate', safeSubmoduleChanges)
+      // Use the new value if it's the field being changed, otherwise get from changes
+      const currentStartDate = field === 'startDate' ? value : getSubmoduleDate(submodule, submoduleKey, 'startDate', safeSubmoduleChanges)
+      const currentEndDate = field === 'endDate' ? value : getSubmoduleDate(submodule, submoduleKey, 'endDate', safeSubmoduleChanges)
       
       // Only validate if both dates exist
       if (currentStartDate && currentEndDate) {
-        // Compare as date strings (YYYY-MM-DD format) - both should be normalized now
+        // Compare as date strings (YYYY-MM-DD format)
         if (currentStartDate > currentEndDate) {
           alert('Start date must be before or equal to end date')
-          return false
+          return // Show alert but don't prevent update
         }
       }
     }
@@ -1051,7 +1041,7 @@ const LearningAndTraining = () => {
                 comparison: `${normalizedValue} > ${normalizedNextDate} = ${comparison}`
               })
               alert(`End date (${formatDateForDisplay(normalizedValue)}) must be less than or equal to the next submodule's start date (${formatDateForDisplay(normalizedNextDate)})`)
-              return false
+              return // Show alert but don't prevent update
             }
           }
         }
@@ -1082,19 +1072,17 @@ const LearningAndTraining = () => {
             // "2025-07-14" < "2025-07-10" = false (correct, 14 > 10)
             if (normalizedValue < normalizedPrevDate) {
               alert(`Start date (${formatDateForDisplay(normalizedValue)}) must be greater than or equal to the previous submodule's end date (${formatDateForDisplay(normalizedPrevDate)})`)
-              return false
+              return // Show alert but don't prevent update
             }
           }
         }
       }
     }
-    
-    return true
   }
 
-  // Helper to validate sequential module dates
+  // Helper to validate sequential module dates (shows alerts but doesn't prevent updates)
   const validateModuleDateOrder = (participant, moduleIndex, newModuleDates, moduleChanges, submoduleChangesForValidation) => {
-    if (!participant || !participant.modules) return true
+    if (!participant || !participant.modules) return
     
     // Ensure moduleChanges and submoduleChanges are objects
     const safeModuleChanges = moduleChanges || {}
@@ -1136,7 +1124,7 @@ const LearningAndTraining = () => {
               comparison: `${normalizedEndDate} > ${normalizedNextStartDate} = ${comparison}`
             })
             alert(`Module end date must be less than or equal to the next module's start date (${formatDateForDisplay(normalizedNextStartDate)})`)
-            return false
+            return // Show alert but don't prevent update
           }
         }
       }
@@ -1169,14 +1157,12 @@ const LearningAndTraining = () => {
             // Compare as date strings (YYYY-MM-DD format) - string comparison works for ISO dates
             if (normalizedStartDate < normalizedPrevEndDate) {
               alert(`Module start date must be greater than or equal to the previous module's end date (${formatDateForDisplay(normalizedPrevEndDate)})`)
-              return false
+              return // Show alert but don't prevent update
             }
           }
         }
       }
     }
-    
-    return true
   }
 
   const handleUpdateSubmoduleField = (participantId, moduleIndex, submoduleIndex, field, value) => {
@@ -1226,29 +1212,11 @@ const LearningAndTraining = () => {
       }
       tempNewChanges[submoduleKey][field] = value
       
-      // Validate date order for submodules (using tempNewChanges that includes the new value)
+      // Validate date order for submodules (shows alerts but always applies the date)
       if (field === 'startDate' || field === 'endDate') {
-        if (!validateSubmoduleDateOrder(participant, moduleIndex, submoduleIndex, field, value, tempNewChanges)) {
-          // Validation failed - explicitly reset the field to previous value
-          const revertedChanges = { ...prevChanges }
-          if (revertedChanges[submoduleKey]) {
-            // Reset the field to previous value to ensure DateInput receives the correct value prop
-            revertedChanges[submoduleKey] = {
-              ...revertedChanges[submoduleKey],
-              [field]: previousValue
-            }
-          } else {
-            // If no changes exist for this submodule, ensure it's removed so it falls back to original
-            // This ensures the DateInput gets the original value from submodule[field]
-            delete revertedChanges[submoduleKey]
-          }
-          // Also trigger reset key to force DateInput remount as backup
-          setDateInputResetKey(prev => ({
-            ...prev,
-            [submoduleKey]: (prev[submoduleKey] || 0) + 1
-          }))
-          return revertedChanges
-        }
+        // Run validation to show alerts if invalid, but don't prevent the update
+        validateSubmoduleDateOrder(participant, moduleIndex, submoduleIndex, field, value, tempNewChanges)
+        // Always continue with the update regardless of validation result
       }
       
       // Don't increment change_count during editing - only on save
@@ -1282,29 +1250,9 @@ const LearningAndTraining = () => {
           }
         }
         
-        if (!validateModuleDateOrder(participant, moduleIndex, updatedModuleDates, tempModuleChanges, tempNewChanges)) {
-          // Module validation failed - explicitly reset the field to previous value
-          const previousValue = newChanges[submoduleKey]?.[field] !== undefined 
-            ? newChanges[submoduleKey][field] 
-            : oldValue
-          const revertedChanges = { ...prevChanges }
-          if (revertedChanges[submoduleKey]) {
-            // Reset the field to previous value to ensure DateInput receives the correct value prop
-            revertedChanges[submoduleKey] = {
-              ...revertedChanges[submoduleKey],
-              [field]: previousValue
-            }
-          } else {
-            // If no changes exist for this submodule, ensure it's removed so it falls back to original
-            delete revertedChanges[submoduleKey]
-          }
-          // Also trigger reset key to force DateInput remount as backup
-          setDateInputResetKey(prev => ({
-            ...prev,
-            [submoduleKey]: (prev[submoduleKey] || 0) + 1
-          }))
-          return revertedChanges
-        }
+        // Validate module date order (shows alerts but always applies the date)
+        validateModuleDateOrder(participant, moduleIndex, updatedModuleDates, tempModuleChanges, tempNewChanges)
+        // Always continue with the update regardless of validation result
       }
       
       // All validations passed, use tempNewChanges as the final newChanges
@@ -1987,7 +1935,7 @@ const LearningAndTraining = () => {
                               <div className="flex items-center gap-2">
                                 {participant.has_modules && (
                                   <svg 
-                                    className={`w-4 h-4 text-slate-400 transition-transform ${expandedParticipants.has(participant.id) ? 'rotate-90' : ''}`}
+                                    className={`w-5 h-5 text-slate-400 transition-transform flex-shrink-0 ${expandedParticipants.has(participant.id) ? 'rotate-90' : ''}`}
                                     fill="currentColor" 
                                     viewBox="0 0 24 24"
                                   >
@@ -2119,7 +2067,7 @@ const LearningAndTraining = () => {
                                 <div className="flex items-center gap-2 text-xs text-slate-700">
                                   {moduleSubmodules.length > 0 && (
                                     <svg 
-                                      className={`w-4 h-4 text-slate-400 transition-transform ${isModuleExpanded ? 'rotate-90' : ''}`}
+                                      className={`w-5 h-5 text-slate-400 transition-transform flex-shrink-0 ${isModuleExpanded ? 'rotate-90' : ''}`}
                                       fill="currentColor" 
                                       viewBox="0 0 24 24"
                                     >
@@ -2218,7 +2166,6 @@ const LearningAndTraining = () => {
                                   <td className="px-4 py-2">
                                     {isSubmoduleEditing ? (
                                       <DateInput
-                                        key={`startDate-${submoduleKey}-${dateInputResetKey[submoduleKey] || 0}`}
                                         value={displayStartDate || ''}
                                         onChange={(dateValue) => {
                                           handleUpdateSubmoduleField(participant.id, moduleIdx, subIdx, 'startDate', dateValue)
@@ -2235,7 +2182,6 @@ const LearningAndTraining = () => {
                                   <td className="px-4 py-2">
                                     {isSubmoduleEditing ? (
                                       <DateInput
-                                        key={`endDate-${submoduleKey}-${dateInputResetKey[submoduleKey] || 0}`}
                                         value={displayEndDate || ''}
                                         onChange={(dateValue) => {
                                           handleUpdateSubmoduleField(participant.id, moduleIdx, subIdx, 'endDate', dateValue)
