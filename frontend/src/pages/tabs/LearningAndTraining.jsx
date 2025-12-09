@@ -361,8 +361,13 @@ const LearningAndTraining = () => {
       
       let newChangeCount = currentChangeCount
       
+      // Track which dates actually changed to update originals
+      let startDateChanged = false
+      let endDateChanged = false
+      
       // Check if start date changed from original
       if (normalizedFinalStart && normalizedFinalStart.trim() !== '' && normalizedFinalStart !== normalizedOriginalStart) {
+        startDateChanged = true
         newChangeCount = newChangeCount + 1
         
         // Record date change history only on save
@@ -387,6 +392,7 @@ const LearningAndTraining = () => {
       
       // Check if end date changed from original
       if (normalizedFinalEnd && normalizedFinalEnd.trim() !== '' && normalizedFinalEnd !== normalizedOriginalEnd) {
+        endDateChanged = true
         newChangeCount = newChangeCount + 1
         
         // Record date change history only on save
@@ -409,14 +415,18 @@ const LearningAndTraining = () => {
         })
       }
       
-      // Update change count in submoduleChanges
-      if (newChangeCount !== currentChangeCount) {
+      // Update change count and original dates in submoduleChanges
+      // This prevents duplicate increments if save is called multiple times
+      if (newChangeCount !== currentChangeCount || startDateChanged || endDateChanged) {
         setSubmoduleChanges(prevChanges => {
           const updatedChanges = { ...prevChanges }
           if (updatedChanges[submoduleKey]) {
             updatedChanges[submoduleKey] = {
               ...updatedChanges[submoduleKey],
-              change_count: newChangeCount
+              change_count: newChangeCount,
+              // Update original dates to current values to prevent duplicate increments
+              original_startDate: startDateChanged ? normalizedFinalStart : updatedChanges[submoduleKey].original_startDate,
+              original_endDate: endDateChanged ? normalizedFinalEnd : updatedChanges[submoduleKey].original_endDate
             }
           }
           return updatedChanges
