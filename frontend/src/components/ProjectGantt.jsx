@@ -2429,58 +2429,6 @@ const ProjectGantt = ({ projectId, project }) => {
           visibility: hidden !important;
           opacity: 0 !important;
         }
-        /* Hide resize handles and disable pointer events on them */
-        .gantt .handle-group {
-          display: none !important;
-          pointer-events: none !important;
-        }
-        
-        /* Disable pointer events on the bar wrapper to prevent dragging */
-        /* We keep the wrapper visible for click events (highlighting) */
-        .gantt .bar-wrapper {
-          cursor: pointer !important;
-        }
-
-        /* Visual Enhancements for Bars */
-        .gantt .bar-group .bar {
-          rx: 4 !important;
-          ry: 4 !important;
-          fill: #10b981 !important; /* Emerald-500 */
-          filter: drop-shadow(0 2px 4px rgba(0,0,0,0.1));
-        }
-
-        .gantt .bar-group .bar-progress {
-          fill: #059669 !important; /* Emerald-600 */
-          rx: 4 !important;
-          ry: 4 !important;
-        }
-
-        /* Milestone Styling */
-        .gantt .bar-group.milestone .bar {
-          fill: #059669 !important; /* Emerald-600 */
-        }
-
-        /* Grid Styling */
-        .gantt .grid-header {
-          fill: #f8fafc !important; /* Slate-50 */
-          stroke: #e2e8f0 !important; /* Slate-200 */
-        }
-
-        .gantt .grid-row {
-          fill: #ffffff !important;
-          stroke: #f1f5f9 !important; /* Slate-100 */
-        }
-
-        .gantt .grid-row:nth-child(even) {
-          fill: #f8fafc !important; /* Slate-50/50 */
-        }
-
-        /* Today Line */
-        .gantt .today-highlight {
-          stroke: #f59e0b !important; /* Amber-500 */
-          stroke-width: 2px !important;
-          opacity: 0.5;
-        }
       `}</style>
       <div className="flex justify-between items-center">
         <div className="flex gap-2 items-center">
