@@ -69,14 +69,18 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
         <input
           type="number"
           value={tempValue}
-          onChange={(e) =>
-            setTempValue(
-              Math.max(min ?? 0, Math.min(max ?? 100, Number(e.target.value) || 0))
-            )
-          }
-          onBlur={handleSave}
+          onChange={(e) => setTempValue(e.target.value)}
+          onBlur={() => {
+            const val = Math.max(min ?? 0, Math.min(max ?? 100, Number(tempValue) || 0));
+            onChange(val);
+            setEditing(false);
+          }}
           onKeyDown={(e) => {
-            if (e.key === "Enter") handleSave();
+            if (e.key === "Enter") {
+              const val = Math.max(min ?? 0, Math.min(max ?? 100, Number(tempValue) || 0));
+              onChange(val);
+              setEditing(false);
+            }
             if (e.key === "Escape") handleCancel();
           }}
           className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -108,9 +112,8 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
   return (
     <div
       onClick={() => isEditMode && setEditing(true)}
-      className={`w-full h-full px-1 py-1 rounded text-[10px] ${
-        isEditMode ? "cursor-pointer hover:bg-gray-100" : "cursor-not-allowed opacity-75"
-      }`}
+      className={`w-full h-full px-1 py-1 rounded text-[10px] whitespace-nowrap overflow-hidden text-ellipsis ${isEditMode ? "cursor-pointer hover:bg-gray-100" : "cursor-not-allowed opacity-75"
+        }`}
     >
       {type === "number" ? `${value}${suffix ?? '%'}` : (
         type === "select" && Array.isArray(options) && options.length > 0

@@ -868,96 +868,96 @@ const ProjectGantt = ({ projectId, project }) => {
     return mapping
   }
 
-  // Handle updates from Gantt chart (bar drags, progress changes)
-  const handleGanttChartUpdate = (taskId, startDate, endDate, progress) => {
-    if (!aiPlan) return
+  // // Handle updates from Gantt chart (bar drags, progress changes)
+  // const handleGanttChartUpdate = (taskId, startDate, endDate, progress) => {
+  //   if (!aiPlan) return
 
-    // Set flag to prevent re-initialization loop
-    isUpdatingFromChart.current = true
+  //   // Set flag to prevent re-initialization loop
+  //   isUpdatingFromChart.current = true
 
-    const mapping = createTaskIdMapping(aiPlan)
-    const taskInfo = mapping[taskId]
-    if (!taskInfo) {
-      isUpdatingFromChart.current = false
-      return
-    }
+  //   const mapping = createTaskIdMapping(aiPlan)
+  //   const taskInfo = mapping[taskId]
+  //   if (!taskInfo) {
+  //     isUpdatingFromChart.current = false
+  //     return
+  //   }
 
-    const updatedPlan = { ...aiPlan }
-    let task = null
-    let milestone = updatedPlan.milestones[taskInfo.msIdx]
+  //   const updatedPlan = { ...aiPlan }
+  //   let task = null
+  //   let milestone = updatedPlan.milestones[taskInfo.msIdx]
 
-    if (taskInfo.type === 'milestone') {
-      task = milestone
-    } else if (taskInfo.type === 'task') {
-      task = milestone.tasks[taskInfo.tIdx]
-    } else if (taskInfo.type === 'subtask') {
-      task = milestone.tasks[taskInfo.tIdx].subtasks[taskInfo.sIdx]
-    }
+  //   if (taskInfo.type === 'milestone') {
+  //     task = milestone
+  //   } else if (taskInfo.type === 'task') {
+  //     task = milestone.tasks[taskInfo.tIdx]
+  //   } else if (taskInfo.type === 'subtask') {
+  //     task = milestone.tasks[taskInfo.tIdx].subtasks[taskInfo.sIdx]
+  //   }
 
-    if (!task) {
-      isUpdatingFromChart.current = false
-      return
-    }
+  //   if (!task) {
+  //     isUpdatingFromChart.current = false
+  //     return
+  //   }
 
-    // Update dates
-    if (startDate) {
-      task.start_date = startDate
-    }
-    if (endDate) {
-      task.end_date = endDate
-    }
-    if (progress !== undefined) {
-      task.completion = Math.round(progress * 100)
-    }
+  //   // Update dates
+  //   if (startDate) {
+  //     task.start_date = startDate
+  //   }
+  //   if (endDate) {
+  //     task.end_date = endDate
+  //   }
+  //   if (progress !== undefined) {
+  //     task.completion = Math.round(progress * 100)
+  //   }
 
-    // Recalculate duration
-    if (task.start_date && task.end_date) {
-      const start = new Date(task.start_date)
-      const end = new Date(task.end_date)
-      task.duration_days = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1
-    }
+  //   // Recalculate duration
+  //   if (task.start_date && task.end_date) {
+  //     const start = new Date(task.start_date)
+  //     const end = new Date(task.end_date)
+  //     task.duration_days = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1
+  //   }
 
-    // Update parent dates and completions
-    let newPlan = updateParentDates(updatedPlan)
-    newPlan = updateParentCompletions(newPlan)
+  //   // Update parent dates and completions
+  //   let newPlan = updateParentDates(updatedPlan)
+  //   newPlan = updateParentCompletions(newPlan)
 
-    // Update state
-    setAiPlan(newPlan)
-    const newGanttData = convertAiPlanToGantt(newPlan, project)
-    setGanttData(newGanttData)
+  //   // Update state
+  //   setAiPlan(newPlan)
+  //   const newGanttData = convertAiPlanToGantt(newPlan, project)
+  //   setGanttData(newGanttData)
 
-    // Update the chart directly without re-initializing
-    if (ganttInstance.current && svgRef.current) {
-      try {
-        // Find the task in the current chart and update it
-        const taskElement = svgRef.current.querySelector(`[data-task-id="${taskId}"]`) ||
-          svgRef.current.querySelector(`.bar-wrapper[data-id="${taskId}"]`)
+  //   // Update the chart directly without re-initializing
+  //   // if (ganttInstance.current && svgRef.current) {
+  //   //   try {
+  //   //     // Find the task in the current chart and update it
+  //   //     const taskElement = svgRef.current.querySelector(`[data-task-id="${taskId}"]`) ||
+  //   //       svgRef.current.querySelector(`.bar-wrapper[data-id="${taskId}"]`)
 
-        if (taskElement) {
-          // Update progress bar if progress changed
-          if (progress !== undefined) {
-            const barProgress = taskElement.querySelector('.bar-progress')
-            if (barProgress) {
-              const bar = taskElement.querySelector('.bar')
-              if (bar) {
-                const barWidth = parseFloat(bar.getAttribute('width') || bar.getBBox().width)
-                const progressWidth = (barWidth * progress)
-                barProgress.setAttribute('width', progressWidth)
-                barProgress.setAttribute('fill', '#166534') // Green-800
-              }
-            }
-          }
-        }
-      } catch (e) {
-        console.error('Error updating chart directly:', e)
-      }
-    }
+  //   //     if (taskElement) {
+  //   //       // Update progress bar if progress changed
+  //   //       if (progress !== undefined) {
+  //   //         const barProgress = taskElement.querySelector('.bar-progress')
+  //   //         if (barProgress) {
+  //   //           const bar = taskElement.querySelector('.bar')
+  //   //           if (bar) {
+  //   //             const barWidth = parseFloat(bar.getAttribute('width') || bar.getBBox().width)
+  //   //             const progressWidth = (barWidth * progress)
+  //   //             barProgress.setAttribute('width', progressWidth)
+  //   //             barProgress.setAttribute('fill', '#166534') // Green-800
+  //   //           }
+  //   //         }
+  //   //       }
+  //   //     }
+  //   //   } catch (e) {
+  //   //     console.error('Error updating chart directly:', e)
+  //   //   }
+  //   // }
 
-    // Reset flag after a delay
-    setTimeout(() => {
-      isUpdatingFromChart.current = false
-    }, 100)
-  }
+  //   // // Reset flag after a delay
+  //   // setTimeout(() => {
+  //   //   isUpdatingFromChart.current = false
+  //   // }, 100)
+  // }
 
   // ✅ ---- CRUD Handlers for Milestones, Tasks, Subtasks ----
   const handleAddMilestone = () => {
@@ -1493,7 +1493,8 @@ const ProjectGantt = ({ projectId, project }) => {
   const handleCancelEdit = () => {
     // Reload the saved plan from project to discard changes
     if (project && project.ai_plan && project.ai_plan_status === 'completed') {
-      const savedPlan = project.ai_plan
+      // Deep copy to ensure we get a fresh state without any mutations
+      const savedPlan = JSON.parse(JSON.stringify(project.ai_plan))
       setAiPlan(savedPlan)
       const convertedData = convertAiPlanToGantt(savedPlan, project)
       // Reset last data ref to force re-initialization
@@ -1557,9 +1558,9 @@ const ProjectGantt = ({ projectId, project }) => {
     }
 
     // Clean up previous event listeners
-    barEventListenersRef.current.forEach(({ element, event, handler }) => {
+    barEventListenersRef.current.forEach(({ element, event, handler, options }) => {
       try {
-        element.removeEventListener(event, handler)
+        element.removeEventListener(event, handler, options)
       } catch (e) {
         // Ignore errors during cleanup
       }
@@ -1660,7 +1661,7 @@ const ProjectGantt = ({ projectId, project }) => {
         header_height: 60,
         column_width: 20,
         view_modes: ['Day', 'Week', 'Month'],
-        bar_height: milestoneRowHeight, // Use milestone height for all bars (now 50px)
+        bar_height: 22, // Reduced to 22px so total height (22+11) matches table row (33px)
         padding: 11,
         view_mode: 'Week',
         date_format: 'YYYY-MM-DD',
@@ -1668,6 +1669,7 @@ const ProjectGantt = ({ projectId, project }) => {
         arrow_curve: 5,
         start_date: windowStart,
         end_date: windowEnd,
+        readonly: true,
         custom_popup_html: task => `
         <div class="p-">
           <strong>${task.name}</strong><br/>
@@ -1750,9 +1752,11 @@ const ProjectGantt = ({ projectId, project }) => {
     // Add event listeners for highlighting (with proper cleanup tracking)
     if (svgRef.current) {
       const bars = svgRef.current.querySelectorAll('.bar')
-      bars.forEach((bar, index) => {
-        const taskId = displayTasks[index]?.id
-        if (taskId === 'window_start' || taskId === 'window_end') return
+      bars.forEach((bar) => {
+        const wrapper = bar.closest('.bar-wrapper')
+        const taskId = wrapper?.getAttribute('data-id')
+
+        if (!taskId || taskId === 'window_start' || taskId === 'window_end') return
 
         // Mouse enter handler
         const handleMouseEnter = () => {
@@ -1775,6 +1779,29 @@ const ProjectGantt = ({ projectId, project }) => {
         bar.addEventListener('mouseenter', handleMouseEnter)
         bar.addEventListener('mouseleave', handleMouseLeave)
         bar.addEventListener('click', handleClick)
+
+        // stop mousedown propagation
+        const handleMouseDown = (e) => {
+          e.stopPropagation()
+          e.stopImmediatePropagation() // Stop other listeners on the same element
+          // e.preventDefault() // Optional: might interfere with click? Let's test without first, or keep it if clicks are handled separately.
+          // Clicks are handled by 'click' event which fires after mouseup. 
+          // If we preventDefault on mousedown, click might not fire.
+          // But we want to stop DRAGGING. Frappe-gantt starts drag on mousedown.
+        }
+        // Attach to wrapper to cover label and other elements
+        if (wrapper) {
+          // Use capture phase to intercept event BEFORE frappe-gantt sees it
+          const options = { capture: true }
+
+          wrapper.addEventListener('mousedown', handleMouseDown, options)
+          wrapper.addEventListener('pointerdown', handleMouseDown, options)
+
+          barEventListenersRef.current.push(
+            { element: wrapper, event: 'mousedown', handler: handleMouseDown, options },
+            { element: wrapper, event: 'pointerdown', handler: handleMouseDown, options }
+          )
+        }
 
         barEventListenersRef.current.push(
           { element: bar, event: 'mouseenter', handler: handleMouseEnter },
@@ -1856,8 +1883,8 @@ const ProjectGantt = ({ projectId, project }) => {
         )}
         <table className="w-full border-collapse" style={{ minWidth: '600px' }}>
           <thead className="sticky top-0 z-10 bg-slate-50">
-            <tr className="text-[10px] font-semibold border-b border-gray-200">
-              <th className="px-1 py-2 text-left" style={{ minWidth: '200px', width: '200px' }}>
+            <tr className="text-[10px] font-semibold border-b border-gray-200" style={{ height: '60px', maxHeight: '60px' }}>
+              <th className="px-1 text-left" style={{ minWidth: '140px', width: '140px', height: '60px', maxHeight: '60px' }}>
                 <EditableCell
                   value={headerLabels.milestoneTask}
                   type="text"
@@ -1946,12 +1973,12 @@ const ProjectGantt = ({ projectId, project }) => {
                     className={`text-[10px] font-semibold cursor-pointer transition-colors ${isMsSelected ? 'bg-blue-100 ring-2 ring-blue-300' :
                       isMsHovered ? 'bg-green-200' : 'bg-green-100'
                       }`}
-                    style={{ height: `${milestoneRowHeight}px` }}
+                    style={{ height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}
                     onClick={() => setSelectedRow(msRowId)}
                     onMouseEnter={() => setHoveredRow(msRowId)}
                     onMouseLeave={() => setHoveredRow(null)}
                   >
-                    <td className="px-1 py-1 align-middle text-[10px]" style={{ minWidth: '200px', width: '200px' }}>
+                    <td title={ms.title} className="px-1 align-middle text-[10px] whitespace-nowrap overflow-hidden text-ellipsis" style={{ minWidth: '140px', width: '140px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                       <EditableCell
                         value={ms.title}
                         type="text"
@@ -1960,11 +1987,11 @@ const ProjectGantt = ({ projectId, project }) => {
                       />
                     </td>
                     {viewMode !== 'high-level' && (
-                      <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '100px' }}>
+                      <td className="px-1 align-middle text-[10px]" style={{ width: '100px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
 
                       </td>
                     )}
-                    <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '30px' }}>
+                    <td className="px-1 align-middle text-[10px]" style={{ width: '30px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                       <EditableCell
                         value={ms.priority || 'High'}
                         type="select"
@@ -1972,7 +1999,7 @@ const ProjectGantt = ({ projectId, project }) => {
                         isEditMode={isEditMode}
                       />
                     </td>
-                    <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                    <td className="px-1 align-middle text-[10px]" style={{ width: '60px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                       <EditableCell
                         value={ms.start_date || msStart || ''}
                         type="date"
@@ -1980,7 +2007,7 @@ const ProjectGantt = ({ projectId, project }) => {
                         isEditMode={isEditMode}
                       />
                     </td>
-                    <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                    <td className="px-1 align-middle text-[10px]" style={{ width: '60px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                       <EditableCell
                         value={ms.end_date || msEnd || ''}
                         type="date"
@@ -1988,7 +2015,7 @@ const ProjectGantt = ({ projectId, project }) => {
                         isEditMode={isEditMode}
                       />
                     </td>
-                    <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '20px' }}>
+                    <td className="px-1 align-middle text-[10px]" style={{ width: '20px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                       <EditableCell
                         value={ms.duration_days || (msStart && msEnd ? Math.ceil((new Date(msEnd) - new Date(msStart)) / (1000 * 60 * 60 * 24)) + 1 : '')}
                         type="number"
@@ -1999,24 +2026,26 @@ const ProjectGantt = ({ projectId, project }) => {
                         suffix={" days"}
                       />
                     </td>
-                    <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                    <td className="px-1 align-middle text-[10px]" style={{ width: '60px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                       <span className="text-slate-700">{ms.completion || 0}%</span>
                     </td>
-                    {isEditMode && <td className="px-1 py-1 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
+                    {isEditMode && <td className="px-1 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                       <div className="flex gap-1 justify-center">
                         <button
                           onClick={() => handleAddTask(idx)}
-                          className="text-[9px] text-blue-600 hover:underline"
+                          className="text-[10px] text-blue-600 hover:underline"
                           title="Add Task"
                         >
                           + Task
                         </button>
                         <button
                           onClick={() => handleDeleteMilestone(idx)}
-                          className="text-[9px] text-red-600 hover:underline"
+                          className="text-red-500 hover:text-red-700 transition-colors"
                           title="Delete Milestone"
                         >
-                          🗑
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                          </svg>
                         </button>
                       </div>
                     </td>}
@@ -2033,12 +2062,12 @@ const ProjectGantt = ({ projectId, project }) => {
                           className={`text-[10px] cursor-pointer transition-colors ${isTaskSelected ? 'bg-blue-100 ring-2 ring-blue-300' :
                             isTaskHovered ? 'bg-blue-50' : 'bg-white'
                             }`}
-                          style={{ height: `${milestoneRowHeight}px` }}
+                          style={{ height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}
                           onClick={() => setSelectedRow(taskRowId)}
                           onMouseEnter={() => setHoveredRow(taskRowId)}
                           onMouseLeave={() => setHoveredRow(null)}
                         >
-                          <td className="px-1 py-1 align-middle text-[10px] font-medium" style={{ minWidth: '200px', width: '200px' }}>
+                          <td title={t.title} className="px-1 align-middle text-[10px] font-medium whitespace-nowrap overflow-hidden text-ellipsis" style={{ minWidth: '140px', width: '140px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                             <EditableCell
                               value={t.title}
                               type="text"
@@ -2047,7 +2076,7 @@ const ProjectGantt = ({ projectId, project }) => {
                             />
                           </td>
                           {viewMode !== 'high-level' && (
-                            <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '100px' }}>
+                            <td className="px-1 align-middle text-[10px]" style={{ width: '100px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                               <SearchableDropdown
                                 value={t.assigned_employee_id || ''}
                                 options={(employeeOptions && employeeOptions.length > 0)
@@ -2060,7 +2089,7 @@ const ProjectGantt = ({ projectId, project }) => {
                               />
                             </td>
                           )}
-                          <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '30px' }}>
+                          <td className="px-1 align-middle text-[10px]" style={{ width: '30px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                             <EditableCell
                               value={t.priority || 'Medium'}
                               type="select"
@@ -2068,7 +2097,7 @@ const ProjectGantt = ({ projectId, project }) => {
                               isEditMode={isEditMode}
                             />
                           </td>
-                          <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                          <td className="px-1 align-middle text-[10px]" style={{ width: '60px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                             <EditableCell
                               value={t.start_date}
                               type="date"
@@ -2076,7 +2105,7 @@ const ProjectGantt = ({ projectId, project }) => {
                               isEditMode={isEditMode}
                             />
                           </td>
-                          <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                          <td className="px-1 align-middle text-[10px]" style={{ width: '60px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                             <EditableCell
                               value={t.end_date}
                               type="date"
@@ -2084,7 +2113,7 @@ const ProjectGantt = ({ projectId, project }) => {
                               isEditMode={isEditMode}
                             />
                           </td>
-                          <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '20px' }}>
+                          <td className="px-1 align-middle text-[10px]" style={{ width: '20px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                             <EditableCell
                               value={t.duration_days || (t.start_date && t.end_date ? Math.ceil((new Date(t.end_date) - new Date(t.start_date)) / (1000 * 60 * 60 * 24)) + 1 : '')}
                               type="number"
@@ -2095,24 +2124,26 @@ const ProjectGantt = ({ projectId, project }) => {
                               suffix={" days"}
                             />
                           </td>
-                          <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                          <td className="px-1 align-middle text-[10px]" style={{ width: '60px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                             <span className="text-slate-700">{t.completion || 0}%</span>
                           </td>
-                          {isEditMode && <td className="px-1 py-1 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
+                          {isEditMode && <td className="px-1 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                             <div className="flex gap-1 justify-center">
                               <button
                                 onClick={() => handleAddSubtask(idx, tIdx)}
-                                className="text-[9px] text-blue-600 hover:underline"
+                                className="text-[10px] text-blue-600 hover:underline"
                                 title="Add Subtask"
                               >
                                 + Subtask
                               </button>
                               <button
                                 onClick={() => handleDeleteTask(idx, tIdx)}
-                                className="text-[9px] text-red-600 hover:underline"
+                                className="text-red-500 hover:text-red-700 transition-colors"
                                 title="Delete Task"
                               >
-                                🗑
+                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
                               </button>
                             </div>
                           </td>}
@@ -2129,12 +2160,12 @@ const ProjectGantt = ({ projectId, project }) => {
                               className={`text-[10px] cursor-pointer transition-colors ${isSubtaskSelected ? 'bg-blue-100 ring-2 ring-blue-300' :
                                 isSubtaskHovered ? 'bg-blue-50' : 'bg-slate-50'
                                 }`}
-                              style={{ height: `${milestoneRowHeight}px` }}
+                              style={{ height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}
                               onClick={() => setSelectedRow(subtaskRowId)}
                               onMouseEnter={() => setHoveredRow(subtaskRowId)}
                               onMouseLeave={() => setHoveredRow(null)}
                             >
-                              <td className="px-1 py-1 align-middle text-[10px] text-slate-700" style={{ minWidth: '200px', width: '200px' }}>
+                              <td title={st.title} className="px-1 align-middle text-[10px] text-slate-700 whitespace-nowrap overflow-hidden text-ellipsis" style={{ minWidth: '140px', width: '140px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                                 <EditableCell
                                   value={st.title}
                                   type="text"
@@ -2143,7 +2174,7 @@ const ProjectGantt = ({ projectId, project }) => {
                                 />
                               </td>
                               {viewMode !== 'high-level' && (
-                                <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '100px' }}>
+                                <td className="px-1 align-middle text-[10px]" style={{ width: '100px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                                   <SearchableDropdown
                                     value={st.assigned_employee_id || ''}
                                     options={(employeeOptions && employeeOptions.length > 0)
@@ -2157,7 +2188,7 @@ const ProjectGantt = ({ projectId, project }) => {
                                 </td>
                               )}
 
-                              <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '30px' }}>
+                              <td className="px-1 align-middle text-[10px]" style={{ width: '30px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                                 <EditableCell
                                   value={st.priority || 'Medium'}
                                   type="select"
@@ -2165,7 +2196,7 @@ const ProjectGantt = ({ projectId, project }) => {
                                   isEditMode={isEditMode}
                                 />
                               </td>
-                              <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                              <td className="px-1 align-middle text-[10px]" style={{ width: '60px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                                 <EditableCell
                                   value={st.start_date}
                                   type="date"
@@ -2173,7 +2204,7 @@ const ProjectGantt = ({ projectId, project }) => {
                                   isEditMode={isEditMode}
                                 />
                               </td>
-                              <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                              <td className="px-1 align-middle text-[10px]" style={{ width: '60px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                                 <EditableCell
                                   value={st.end_date}
                                   type="date"
@@ -2181,7 +2212,7 @@ const ProjectGantt = ({ projectId, project }) => {
                                   isEditMode={isEditMode}
                                 />
                               </td>
-                              <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '20px' }}>
+                              <td className="px-1 align-middle text-[10px]" style={{ width: '20px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                                 <EditableCell
                                   value={st.duration_days || (st.start_date && st.end_date ? Math.ceil((new Date(st.end_date) - new Date(st.start_date)) / (1000 * 60 * 60 * 24)) + 1 : '')}
                                   type="number"
@@ -2192,7 +2223,7 @@ const ProjectGantt = ({ projectId, project }) => {
                                   suffix={" days"}
                                 />
                               </td>
-                              <td className="px-1 py-1 align-middle text-[10px]" style={{ width: '60px' }}>
+                              <td className="px-1 align-middle text-[10px]" style={{ width: '60px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                                 <EditableCell
                                   value={st.completion || 0}
                                   type="number"
@@ -2202,14 +2233,16 @@ const ProjectGantt = ({ projectId, project }) => {
                                   isEditMode={isEditMode}
                                 />
                               </td>
-                              {isEditMode && <td className="px-1 py-1 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px' }}>
+                              {isEditMode && <td className="px-1 align-middle text-[10px] text-center" style={{ minWidth: '80px', width: '80px', height: `${milestoneRowHeight}px`, maxHeight: `${milestoneRowHeight}px` }}>
                                 <div className="flex gap-1 justify-center">
                                   <button
                                     onClick={() => handleDeleteSubtask(idx, tIdx, sIdx)}
-                                    className="text-[9px] text-red-600 hover:underline"
+                                    className="text-red-500 hover:text-red-700 transition-colors"
                                     title="Delete Subtask"
                                   >
-                                    🗑
+                                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                    </svg>
                                   </button>
                                 </div>
                               </td>}
@@ -2241,7 +2274,8 @@ const ProjectGantt = ({ projectId, project }) => {
       setAiPlanStatus(normalized)
 
       if (project.ai_plan && (normalized === 'completed' || normalized === 'in_progress')) {
-        const savedPlan = project.ai_plan
+        // Deep copy to prevent mutation of the prop
+        const savedPlan = JSON.parse(JSON.stringify(project.ai_plan))
         setAiPlan(savedPlan)
         const convertedData = convertAiPlanToGantt(savedPlan, project)
         lastGanttDataRef.current = convertedData
@@ -2384,6 +2418,70 @@ const ProjectGantt = ({ projectId, project }) => {
 
   return (
     <div className="space-y-4 h-full">
+      <style>{`
+        .gantt .handle {
+          display: none !important;
+          visibility: hidden !important;
+          pointer-events: none !important;
+          opacity: 0 !important;
+        }
+        .gantt .bar-wrapper:hover .handle {
+          visibility: hidden !important;
+          opacity: 0 !important;
+        }
+        /* Hide resize handles and disable pointer events on them */
+        .gantt .handle-group {
+          display: none !important;
+          pointer-events: none !important;
+        }
+        
+        /* Disable pointer events on the bar wrapper to prevent dragging */
+        /* We keep the wrapper visible for click events (highlighting) */
+        .gantt .bar-wrapper {
+          cursor: pointer !important;
+        }
+
+        /* Visual Enhancements for Bars */
+        .gantt .bar-group .bar {
+          rx: 4 !important;
+          ry: 4 !important;
+          fill: #10b981 !important; /* Emerald-500 */
+          filter: drop-shadow(0 2px 4px rgba(0,0,0,0.1));
+        }
+
+        .gantt .bar-group .bar-progress {
+          fill: #059669 !important; /* Emerald-600 */
+          rx: 4 !important;
+          ry: 4 !important;
+        }
+
+        /* Milestone Styling */
+        .gantt .bar-group.milestone .bar {
+          fill: #059669 !important; /* Emerald-600 */
+        }
+
+        /* Grid Styling */
+        .gantt .grid-header {
+          fill: #f8fafc !important; /* Slate-50 */
+          stroke: #e2e8f0 !important; /* Slate-200 */
+        }
+
+        .gantt .grid-row {
+          fill: #ffffff !important;
+          stroke: #f1f5f9 !important; /* Slate-100 */
+        }
+
+        .gantt .grid-row:nth-child(even) {
+          fill: #f8fafc !important; /* Slate-50/50 */
+        }
+
+        /* Today Line */
+        .gantt .today-highlight {
+          stroke: #f59e0b !important; /* Amber-500 */
+          stroke-width: 2px !important;
+          opacity: 0.5;
+        }
+      `}</style>
       <div className="flex justify-between items-center">
         <div className="flex gap-2 items-center">
           {/* View Toggle Buttons */}
@@ -2509,8 +2607,8 @@ const ProjectGantt = ({ projectId, project }) => {
                         style={{
                           left: `${position}%`,
                           width: `${width}%`,
-                          textAlign: 'center',
-                          transform: 'translateX(-50%)'
+                          textAlign: 'left',
+                          transform: 'translateX(0%)'
                         }}
                       >
                         {month.label}
@@ -2527,7 +2625,7 @@ const ProjectGantt = ({ projectId, project }) => {
                       style={{ width: `${completedPercent}%` }}
                     >
                       {completedPercent >= 10 && (
-                        <span className="text-xs font-medium text-white">
+                        <span className="text-xs font-medium text-black">
                           {Math.round(completedPercent)}%
                         </span>
                       )}
@@ -2569,7 +2667,8 @@ const ProjectGantt = ({ projectId, project }) => {
                     <span
                       className="absolute text-xs font-medium text-green-700"
                       style={{
-                        left: `${Math.max(completedPercent + 1, 1)}%`,
+                        color: 'black',
+                        left: `${Math.max(completedPercent / 2, 1)}%`,
                         top: '50%',
                         transform: 'translateY(-50%)'
                       }}
@@ -2581,6 +2680,7 @@ const ProjectGantt = ({ projectId, project }) => {
                     <span
                       className="absolute text-xs font-medium text-yellow-700"
                       style={{
+                        color: 'black',
                         left: `${Math.max(completedPercent + inProgressPercent + 1, completedPercent + 1)}%`,
                         top: '50%',
                         transform: 'translateY(-50%)'
@@ -2593,6 +2693,7 @@ const ProjectGantt = ({ projectId, project }) => {
                     <span
                       className="absolute text-xs font-medium text-red-700"
                       style={{
+                        color: 'black',
                         left: `${Math.max(completedPercent + inProgressPercent + notStartedPercent + 1, completedPercent + inProgressPercent + 1)}%`,
                         top: '50%',
                         transform: 'translateY(-50%)'

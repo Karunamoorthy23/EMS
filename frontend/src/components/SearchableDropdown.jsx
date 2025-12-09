@@ -93,8 +93,8 @@ const SearchableDropdown = ({
   }
 
   return (
-    <div className={`relative ${className}`} ref={dropdownRef}>
-      <div className="relative">
+    <div className={`relative h-full ${className}`} ref={dropdownRef}>
+      <div className="relative h-full">
         <input
           ref={inputRef}
           type="text"
@@ -104,49 +104,50 @@ const SearchableDropdown = ({
           onFocus={handleInputFocus}
           placeholder={placeholder}
           disabled={disabled}
-          className={`w-full px-3 py-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800 ${
-            disabled ? 'bg-slate-100 cursor-not-allowed' : ''
-          }`}
+          className={`w-full h-full px-1 py-0 text-[10px] border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-green-800 focus:border-green-800 whitespace-nowrap overflow-hidden text-ellipsis ${disabled ? 'bg-slate-100 cursor-not-allowed' : ''
+            }`}
         />
-        <div className="absolute inset-y-0 right-0 flex items-center pr-3">
-          {value && (
+        {!disabled && (
+          <div className="absolute inset-y-0 right-0 flex items-center pr-3">
+            {value && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleClearSelection()
+                }}
+                className="mr-2 p-1 text-slate-400 hover:text-slate-600 transition-colors"
+                title="Clear selection"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            )}
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation()
-                handleClearSelection()
+                setIsOpen(!isOpen)
+                if (!isOpen && inputRef.current) {
+                  inputRef.current.focus()
+                }
               }}
-              className="mr-2 p-1 text-slate-400 hover:text-slate-600 transition-colors"
-              title="Clear selection"
+              className="p-1 text-slate-400 hover:text-slate-600 transition-colors"
+              title={isOpen ? "Close dropdown" : "Open dropdown"}
+              disabled={disabled}
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+              <svg
+                className={`w-4 h-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
               </svg>
             </button>
-          )}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              setIsOpen(!isOpen)
-              if (!isOpen && inputRef.current) {
-                inputRef.current.focus()
-              }
-            }}
-            className="p-1 text-slate-400 hover:text-slate-600 transition-colors"
-            title={isOpen ? "Close dropdown" : "Open dropdown"}
-            disabled={disabled}
-          >
-            <svg 
-              className={`w-4 h-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
-              fill="none" 
-              stroke="currentColor" 
-              viewBox="0 0 24 24"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
-            </svg>
-          </button>
-        </div>
+          </div>
+        )}
       </div>
 
       {isOpen && (
