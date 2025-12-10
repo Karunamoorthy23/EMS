@@ -832,6 +832,16 @@ const ProjectsTab = memo(({
       return
     }
 
+    // Validate budget constraints
+    const totalBudget = newProject.budget ? parseFloat(newProject.budget) : 0
+    const spentBudget = newProject.spent_budget ? parseFloat(newProject.spent_budget) : 0
+    
+    // Check if total budget is less than spent budget
+    if (totalBudget > 0 && spentBudget > 0 && totalBudget < spentBudget) {
+      alert('Total Budget ($) must always be higher than or equal to Spent Budget ($). Please adjust your budget values.')
+      return
+    }
+
     const token = getCookie(TOKEN)
     if (!token) {
       console.error('Authentication token not found')
@@ -1488,8 +1498,13 @@ const ProjectsTab = memo(({
     
     // Additional filters - fix the filter logic
     const matchesDepartment = !filters.department || project.department === filters.department
-    const matchesProjectManager = !filters.project_manager || 
-      (project.project_manager_id && project.project_manager_id === parseInt(filters.project_manager))
+    const matchesProjectManager = !filters.selected_project_managers_projects || 
+      filters.selected_project_managers_projects.length === 0 ||
+      (project.project_manager_id && filters.selected_project_managers_projects.some(managerId => 
+        managerId === project.project_manager_id || 
+        managerId === parseInt(project.project_manager_id) ||
+        parseInt(managerId) === project.project_manager_id
+      ))
     
     // Status filter from filters object (different from statusFilter)
     const matchesFilterStatus = !filters.status || project.status === filters.status
@@ -2077,25 +2092,45 @@ const ProjectsTab = memo(({
                     Project Manager <span className="text-slate-400 text-sm">(Optional)</span>
                   </label>
                   <div className="relative project-manager-dropdown-container">
-                    <input
-                      type="text"
-                      value={projectManagerSearchTerm !== null && projectManagerSearchTerm !== undefined 
-                        ? projectManagerSearchTerm 
-                        : (newProject.project_manager_id ? getEmployeeName(newProject.project_manager_id) : '')}
-                      onChange={(e) => handleProjectManagerSearchChange(e.target.value)}
-                      onFocus={() => setShowProjectManagerDropdown(true)}
-                      onKeyDown={(e) => {
-                        // Allow clearing with backspace/delete when showing selected name
-                        if ((e.key === 'Backspace' || e.key === 'Delete') && 
-                            (projectManagerSearchTerm === null || projectManagerSearchTerm === '') && 
-                            newProject.project_manager_id) {
-                          setNewProject({...newProject, project_manager_id: null})
-                          setProjectManagerSearchTerm('')
-                        }
-                      }}
-                      placeholder="Search project managers..."
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
-                    />
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={projectManagerSearchTerm !== null && projectManagerSearchTerm !== undefined 
+                          ? projectManagerSearchTerm 
+                          : (newProject.project_manager_id ? getEmployeeName(newProject.project_manager_id) : '')}
+                        onChange={(e) => handleProjectManagerSearchChange(e.target.value)}
+                        onFocus={() => setShowProjectManagerDropdown(true)}
+                        onKeyDown={(e) => {
+                          // Allow clearing with backspace/delete when showing selected name
+                          if ((e.key === 'Backspace' || e.key === 'Delete') && 
+                              (projectManagerSearchTerm === null || projectManagerSearchTerm === '') && 
+                              newProject.project_manager_id) {
+                            setNewProject({...newProject, project_manager_id: null})
+                            setProjectManagerSearchTerm('')
+                          }
+                        }}
+                        placeholder="Search project managers..."
+                        className="w-full px-3 py-2 pr-8 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                      />
+                      {/* Clear button */}
+                      {newProject.project_manager_id && (projectManagerSearchTerm === null || projectManagerSearchTerm === '') && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setNewProject({...newProject, project_manager_id: null})
+                            setProjectManagerSearchTerm('')
+                            setShowProjectManagerDropdown(false)
+                          }}
+                          className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 transition-colors"
+                          title="Clear selection"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                          </svg>
+                        </button>
+                      )}
+                    </div>
                     {showProjectManagerDropdown && (
                       <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 hover:scrollbar-thumb-gray-400">
                         {getFilteredEmployees().length > 0 ? (
@@ -2145,16 +2180,36 @@ const ProjectsTab = memo(({
                         Customer Name <span className="text-red-500">*</span>
                       </label>
                       <div className="relative customer-dropdown-container">
-                        <input
-                          type="text"
-                          value={customerSearchTerm !== '' ? customerSearchTerm : (newProject.customer_id ? getCustomerName(newProject.customer_id) : '')}
-                          onChange={(e) => handleCustomerSearchChange(e.target.value)}
-                          onKeyDown={handleCustomerKeyDown}
-                          onFocus={() => setShowCustomerDropdown(true)}
-                          placeholder="Search customers..."
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
-                          required
-                        />
+                        <div className="relative">
+                          <input
+                            type="text"
+                            value={customerSearchTerm !== '' ? customerSearchTerm : (newProject.customer_id ? getCustomerName(newProject.customer_id) : '')}
+                            onChange={(e) => handleCustomerSearchChange(e.target.value)}
+                            onKeyDown={handleCustomerKeyDown}
+                            onFocus={() => setShowCustomerDropdown(true)}
+                            placeholder="Search customers..."
+                            className="w-full px-3 py-2 pr-8 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                            required
+                          />
+                          {/* Clear button */}
+                          {newProject.customer_id && customerSearchTerm === '' && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setNewProject({...newProject, customer_id: null})
+                                setCustomerSearchTerm('')
+                                setShowCustomerDropdown(false)
+                              }}
+                              className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 transition-colors"
+                              title="Clear selection"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                              </svg>
+                            </button>
+                          )}
+                        </div>
                         {showCustomerDropdown && (
                           <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 hover:scrollbar-thumb-gray-400">
                             {getFilteredCustomers().length > 0 ? (
@@ -2591,8 +2646,20 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
   const [selectedFile, setSelectedFile] = useState(null)
   // File input ref to clear it
   const fileInputRef = useRef(null)
+  // Budget validation error state
+  const [budgetError, setBudgetError] = useState('')
 
   const handleSave = () => {
+    // Validate budget constraints
+    const totalBudget = editData.budget ? parseFloat(editData.budget) : 0
+    const spentBudget = editData.spent_budget ? parseFloat(editData.spent_budget) : 0
+    
+    // Check if total budget is less than spent budget
+    if (totalBudget > 0 && spentBudget > 0 && totalBudget < spentBudget) {
+      alert('Total Budget ($) must always be higher than or equal to Spent Budget ($). Please adjust your budget values.')
+      return
+    }
+    
     // Include file deletion and new file in editData when saving
     const dataToSave = {
       ...editData,
@@ -2769,16 +2836,36 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                   Customer Name <span className="text-red-500">*</span>
                 </label>
                 <div className="relative customer-dropdown-container">
-                  <input
-                    type="text"
-                    value={customerSearchTerm !== '' ? customerSearchTerm : (editData.customer_id ? getCustomerName(editData.customer_id) : '')}
-                    onChange={(e) => handleCustomerSearchChange(e.target.value)}
-                    onKeyDown={handleCustomerKeyDown}
-                    onFocus={() => setShowCustomerDropdown(true)}
-                    placeholder="Search customers..."
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
-                    required
-                  />
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={customerSearchTerm !== '' ? customerSearchTerm : (editData.customer_id ? getCustomerName(editData.customer_id) : '')}
+                      onChange={(e) => handleCustomerSearchChange(e.target.value)}
+                      onKeyDown={handleCustomerKeyDown}
+                      onFocus={() => setShowCustomerDropdown(true)}
+                      placeholder="Search customers..."
+                      className="w-full px-3 py-2 pr-8 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                      required
+                    />
+                    {/* Clear button */}
+                    {editData.customer_id && customerSearchTerm === '' && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setEditData({...editData, customer_id: null})
+                          setCustomerSearchTerm('')
+                          setShowCustomerDropdown(false)
+                        }}
+                        className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 transition-colors"
+                        title="Clear selection"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                      </button>
+                    )}
+                  </div>
                   {showCustomerDropdown && (
                     <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 hover:scrollbar-thumb-gray-400">
                       {getFilteredCustomers().length > 0 ? (
@@ -2908,8 +2995,20 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                 min="0"
                 step="0.01"
                 value={editData.budget || ''}
-                onChange={(e) => setEditData({...editData, budget: parseFloat(e.target.value) || ''})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
+                onChange={(e) => {
+                  const newBudget = parseFloat(e.target.value) || ''
+                  setEditData({...editData, budget: newBudget})
+                  // Validate budget constraint
+                  const spentBudget = editData.spent_budget ? parseFloat(editData.spent_budget) : 0
+                  if (newBudget > 0 && spentBudget > 0 && newBudget < spentBudget) {
+                    setBudgetError('Total Budget ($) must always be higher than or equal to Spent Budget ($)')
+                  } else {
+                    setBudgetError('')
+                  }
+                }}
+                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
+                  budgetError ? 'border-red-300 focus:ring-red-500' : 'border-slate-300 focus:ring-green-800'
+                }`}
                 placeholder="Enter total budget"
               />
             </div>
@@ -2920,12 +3019,34 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                 min="0"
                 step="0.01"
                 value={editData.spent_budget || ''}
-                onChange={(e) => setEditData({...editData, spent_budget: parseFloat(e.target.value) || 0})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
+                onChange={(e) => {
+                  const newSpentBudget = parseFloat(e.target.value) || 0
+                  setEditData({...editData, spent_budget: newSpentBudget})
+                  // Validate budget constraint
+                  const totalBudget = editData.budget ? parseFloat(editData.budget) : 0
+                  if (totalBudget > 0 && newSpentBudget > 0 && totalBudget < newSpentBudget) {
+                    setBudgetError('Total Budget ($) must always be higher than or equal to Spent Budget ($)')
+                  } else {
+                    setBudgetError('')
+                  }
+                }}
+                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
+                  budgetError ? 'border-red-300 focus:ring-red-500' : 'border-slate-300 focus:ring-green-800'
+                }`}
                 placeholder="Enter spent amount"
               />
             </div>
           </div>
+          {budgetError && (
+            <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+              <div className="flex items-start gap-2">
+                <svg className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                <p className="text-sm text-red-800 font-medium">{budgetError}</p>
+              </div>
+            </div>
+          )}
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Project File</label>
             <input
@@ -3019,7 +3140,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
             </button>
             <button
               onClick={handleSave}
-              disabled={updatingProject}
+              disabled={updatingProject || budgetError !== ''}
               className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {updatingProject ? (

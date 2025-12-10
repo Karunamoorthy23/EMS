@@ -13,7 +13,7 @@ const CreateEmployee = () => {
     lastName: '',
     email: '',
     phone: '',
-    title: '',
+    dateOfBirth: '',
     parentDepartment: '',
     department: '',
     role: '',
@@ -222,7 +222,6 @@ const CreateEmployee = () => {
     if (!formData.lastName.trim()) newErrors.lastName = 'Last name is required'
     if (!formData.email.trim()) newErrors.email = 'Email is required'
     if (!formData.phone.trim()) newErrors.phone = 'Phone is required'
-    if (!formData.title.trim()) newErrors.title = 'Job title is required'
     if (!formData.parentDepartment) newErrors.parentDepartment = 'Parent department is required'
     if (!formData.department) newErrors.department = 'Department is required'
     if (!formData.role) newErrors.role = 'Role is required'
@@ -385,6 +384,16 @@ const CreateEmployee = () => {
               />
               {errors.phone && <p className="text-red-500 text-xs mt-1">{errors.phone}</p>}
             </div>
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-2">Date of Birth</label>
+              <input 
+                type="date" 
+                name="dateOfBirth"
+                value={formData.dateOfBirth}
+                onChange={handleInputChange}
+                className="input-field"
+              />
+            </div>
           </div>
 
           {/* Job Information Section */}
@@ -399,20 +408,6 @@ const CreateEmployee = () => {
             </h3>
           </div>
           <div className="px-6 py-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                Job Title <span className="text-red-500">*</span>
-              </label>
-              <input 
-                type="text" 
-                name="title"
-                value={formData.title}
-                onChange={handleInputChange}
-                className={`input-field ${errors.title ? 'border-red-300 focus:ring-red-500' : ''}`}
-                placeholder="Enter job title"
-              />
-              {errors.title && <p className="text-red-500 text-xs mt-1">{errors.title}</p>}
-            </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">
                 Parent Department <span className="text-red-500">*</span>

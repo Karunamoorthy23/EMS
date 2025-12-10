@@ -132,39 +132,26 @@ const LOCATION_OPTIONS = [
   { value: 'Others', label: 'Others' }
 ]
 
-// Helper function to get manager options from employees
+// Helper function to get all active employees for account manager selection
 const getManagerOptions = (employees) => {
   if (!employees || !Array.isArray(employees)) {
     return []
   }
 
-  // Filter employees who have manager roles and are active
-  const managers = employees.filter(employee => {
+  // Filter to show only active employees
+  const activeEmployees = employees.filter(employee => {
     if (!employee) return false
-    
-    // Filter to show only active employees
     const isActive = (employee.employee_status || 'Active') === 'Active'
-    if (!isActive) return false
-    
-    // Check designation field for manager-related roles
-    const designation = employee.designation?.toLowerCase() || ''
-    const roleName = employee.role?.role_name?.toLowerCase() || ''
-    
-    // Check if designation or role contains manager-related keywords
-    const managerKeywords = ['manager', 'lead', 'director', 'head', 'supervisor', 'principal']
-    
-    return managerKeywords.some(keyword => 
-      designation.includes(keyword) || roleName.includes(keyword)
-    )
+    return isActive
   })
 
   // Convert to options format - use employee ID as value to ensure uniqueness
   // Store the full name in a separate property for reference
-  return managers.map(manager => ({
-    value: manager.id, // Use unique employee ID
-    label: `${manager.first_name} ${manager.last_name}${manager.designation ? ` (${manager.designation})` : ''}`,
-    name: `${manager.first_name} ${manager.last_name}` // Store name separately for submission
-  }))
+  return activeEmployees.map(employee => ({
+    value: employee.id, // Use unique employee ID
+    label: `${employee.first_name || ''} ${employee.last_name || ''}${employee.designation || employee.title ? ` - ${employee.designation || employee.title}` : ''}`.trim(),
+    name: `${employee.first_name || ''} ${employee.last_name || ''}`.trim() // Store name separately for submission
+  })).sort((a, b) => a.name.localeCompare(b.name)) // Sort alphabetically by name
 }
 
 // SearchableDropdown Component
@@ -508,22 +495,22 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
 
   const [errors, setErrors] = useState({})
 
-  // Helper function to find manager ID by name
+  // Helper function to find employee ID by name
   const findManagerIdByName = (managerName) => {
     if (!managerName || !employees || !Array.isArray(employees)) return ''
     
-    const managerOptions = getManagerOptions(employees)
-    // Find first matching manager by name (in case of duplicates)
-    const matchingOption = managerOptions.find(option => option.name === managerName)
+    const employeeOptions = getManagerOptions(employees)
+    // Find first matching employee by name (in case of duplicates)
+    const matchingOption = employeeOptions.find(option => option.name === managerName)
     return matchingOption ? matchingOption.value : ''
   }
 
-  // Helper function to get manager name by ID
-  const getManagerNameById = (managerId) => {
-    if (!managerId || !employees || !Array.isArray(employees)) return ''
+  // Helper function to get employee name by ID
+  const getManagerNameById = (employeeId) => {
+    if (!employeeId || !employees || !Array.isArray(employees)) return ''
     
-    const managerOptions = getManagerOptions(employees)
-    const matchingOption = managerOptions.find(option => option.value === managerId)
+    const employeeOptions = getManagerOptions(employees)
+    const matchingOption = employeeOptions.find(option => option.value === employeeId)
     return matchingOption ? matchingOption.name : ''
   }
 
@@ -795,15 +782,15 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     options={getManagerOptions(employees)}
                     value={formData.account_manager_id}
                     onChange={(selectedId) => {
-                      // Convert selected ID to manager name
-                      const managerName = getManagerNameById(selectedId)
+                      // Convert selected ID to employee name
+                      const employeeName = getManagerNameById(selectedId)
                       setFormData(prev => ({ 
                         ...prev, 
                         account_manager_id: selectedId,
-                        account_manager_name: managerName
+                        account_manager_name: employeeName
                       }))
                     }}
-                    placeholder="Search manager..."
+                    placeholder="Search employee..."
                     className={`${errors.account_manager_name ? 'border-red-300' : ''}`}
                   />
                   {errors.account_manager_name && (

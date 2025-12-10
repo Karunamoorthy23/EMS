@@ -95,6 +95,7 @@ export const EmployeeProvider = ({ children }) => {
           last_name: employeeData.lastName,
           email: employeeData.email,
           mobile_number: employeeData.phone || null,
+          date_of_birth: employeeData.dateOfBirth || null,
           designation: employeeData.role || employeeData.title || null,
           parent_department: employeeData.parentDepartment || null,
           department: employeeData.department || null,

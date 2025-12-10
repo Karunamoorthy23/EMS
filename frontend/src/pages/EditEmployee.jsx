@@ -426,7 +426,7 @@ const EditEmployee = () => {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-2">
-                    Email <span className="text-red-500">*</span>
+                    Email Address <span className="text-red-500">*</span>
                   </label>
                   <input 
                     type="email" 
@@ -439,7 +439,7 @@ const EditEmployee = () => {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-2">
-                    Phone <span className="text-red-500">*</span>
+                     Phone Number <span className="text-red-500">*</span>
                   </label>
                   <input 
                     type="tel" 
