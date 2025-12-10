@@ -1,13 +1,15 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
+import { usePermissions } from '../context/PermissionContext.jsx'
 import Header from '../components/Header.jsx'
 import SearchableDropdown from '../components/SearchableDropdown.jsx'
 
 const EditEmployee = () => {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { getEmployeeById, updateEmployee, loading, getAllEmployees } = useEmployees()
+  const { getEmployeeById, updateEmployee, loading, getAllEmployees, getAllEmployeesForManager } = useEmployees()
+  const { hasPermission } = usePermissions()
   
   const [formData, setFormData] = useState({
     firstName: '',
@@ -19,12 +21,14 @@ const EditEmployee = () => {
     title: '',
     parentDepartment: '',
     department: '',
+    role: '',
     location: '',
     manager: '',
     employmentType: 'Full-time',
     hireDate: '',
     salary: '',
-    employeeStatus: 'Active'
+    employeeStatus: 'Active',
+    employeeId: ''
   })
 
   const [errors, setErrors] = useState({})
@@ -34,28 +38,76 @@ const EditEmployee = () => {
   // Get unique values for dropdowns from existing employees - memoized to prevent infinite loops
   const allEmployees = getAllEmployees()
   const parentDepartments = useMemo(() => 
-    [...new Set(allEmployees.map(emp => emp.parent_department).filter(Boolean))],
+    [...new Set(allEmployees.map(emp => emp.parent_department).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
     [allEmployees]
   )
-  const departments = useMemo(() => 
-    [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))],
-    [allEmployees]
-  )
+  
+  // Get departments based on selected parent department (cascading filter)
+  const getFilteredDepartments = useMemo(() => {
+    if (!formData.parentDepartment) {
+      // If no parent department selected, show all departments
+      return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+    } else {
+      // Only show departments that belong to selected parent department
+      return [...new Set(allEmployees
+        .filter(emp => 
+          emp.parent_department && 
+          emp.parent_department === formData.parentDepartment &&
+          emp.department
+        )
+        .map(emp => emp.department)
+        .filter(Boolean)
+      )].sort((a, b) => a.localeCompare(b))
+    }
+  }, [allEmployees, formData.parentDepartment])
+  
+  // Get roles/designations based on selected parent department and department (cascading filter)
+  const getFilteredRoles = useMemo(() => {
+    return [...new Set(allEmployees
+      .filter(emp => {
+        // If parent department is selected, filter by parent department first
+        if (formData.parentDepartment) {
+          const matchesParentDept = emp.parent_department && 
+            emp.parent_department === formData.parentDepartment
+          
+          // If department is also selected, further filter by department
+          if (formData.department) {
+            return matchesParentDept && 
+                   emp.department && 
+                   emp.department === formData.department &&
+                   (emp.designation || emp.title)
+          } else {
+            // Only parent department selected, show roles from departments within parent department
+            return matchesParentDept && (emp.designation || emp.title)
+          }
+        } else {
+          // No parent department selected
+          // If department is selected, filter by department
+          if (formData.department) {
+            return emp.department && 
+                   emp.department === formData.department &&
+                   (emp.designation || emp.title)
+          } else {
+            // No filters, show all roles
+            return emp.designation || emp.title
+          }
+        }
+      })
+      .map(emp => emp.designation || emp.title)
+      .filter(Boolean)
+    )].sort((a, b) => a.localeCompare(b))
+  }, [allEmployees, formData.parentDepartment, formData.department])
+  
   const locations = useMemo(() => 
     [...new Set(allEmployees.map(emp => emp.location || emp.city).filter(Boolean))],
     [allEmployees]
   )
-  const managers = useMemo(() => 
-    allEmployees.filter(emp => {
-      // Filter to show only active employees
-      const isActive = (emp.employee_status || 'Active') === 'Active'
-      if (!isActive) return false
-      
-      const title = emp.title || emp.designation || ''
-      return title.includes('Manager') || title.includes('Director') || title.includes('VP')
-    }),
-    [allEmployees]
-  )
+  // Managers list - reactive to employees array, updates automatically when employees load
+  // Using allEmployees.length as dependency to avoid unnecessary recalculations
+  const managers = useMemo(() => {
+    // This will automatically update when employees are loaded
+    return getAllEmployeesForManager()
+  }, [getAllEmployeesForManager, allEmployees.length])
 
   useEffect(() => {
     // Only initialize form data once per employee ID
@@ -80,18 +132,14 @@ const EditEmployee = () => {
       let matchedManagerName = storedManagerName
       if (storedManagerName && managers.length > 0) {
         const matchedManager = managers.find(mgr => {
-          const mgrFirstName = mgr.firstName || mgr.first_name || ''
-          const mgrLastName = mgr.lastName || mgr.last_name || ''
-          const mgrFullName = normalizeManagerName(`${mgrFirstName} ${mgrLastName}`)
-          return normalizeManagerName(mgrFullName) === storedManagerName || 
-                 mgrFullName.includes(storedManagerName) ||
-                 storedManagerName.includes(mgrFullName)
+          const mgrName = normalizeManagerName(mgr.name || '')
+          return mgrName === storedManagerName || 
+                 mgrName.includes(storedManagerName) ||
+                 storedManagerName.includes(mgrName)
         })
         
         if (matchedManager) {
-          const mgrFirstName = matchedManager.firstName || matchedManager.first_name || ''
-          const mgrLastName = matchedManager.lastName || matchedManager.last_name || ''
-          matchedManagerName = normalizeManagerName(`${mgrFirstName} ${mgrLastName}`)
+          matchedManagerName = matchedManager.name
         }
       }
       
@@ -127,12 +175,14 @@ const EditEmployee = () => {
         title: emp.title || emp.designation || '',
         parentDepartment: emp.parent_department || '',
         department: emp.department || '',
+        role: emp.designation || emp.title || '',
         location: emp.location || emp.city || '',
         manager: matchedManagerName, // Use matched manager name
         employmentType: emp.employmentType || emp.employment_type || '',
         hireDate: formatDateForInput(emp.hireDate || emp.date_of_joining || ''),
         salary: emp.salary || '',
-        employeeStatus: emp.employee_status || 'Active'
+        employeeStatus: emp.employee_status || 'Active',
+        employeeId: emp.employee_id || emp.employeeId || emp.id || ''
       })
       setInitializedEmployeeId(id)
     } else {
@@ -176,10 +226,22 @@ const EditEmployee = () => {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }))
+    setFormData(prev => {
+      const newData = { ...prev, [name]: value }
+      
+      // Cascading logic: when parent department changes, clear department and role
+      if (name === 'parentDepartment') {
+        newData.department = ''
+        newData.role = ''
+      }
+      
+      // Cascading logic: when department changes, clear role
+      if (name === 'department') {
+        newData.role = ''
+      }
+      
+      return newData
+    })
     
     // Clear error when user starts typing
     if (errors[name]) {
@@ -198,9 +260,9 @@ const EditEmployee = () => {
     if (!formData.lastName.trim()) newErrors.lastName = 'Last name is required'
     if (!formData.email.trim()) newErrors.email = 'Email is required'
     if (!formData.phone.trim()) newErrors.phone = 'Phone is required'
-    if (!formData.title.trim()) newErrors.title = 'Job title is required'
     if (!formData.parentDepartment) newErrors.parentDepartment = 'Parent department is required'
     if (!formData.department) newErrors.department = 'Department is required'
+    if (!formData.role) newErrors.role = 'Role is required'
     if (!formData.location) newErrors.location = 'Location is required'
     // Hire date is now optional - removed validation
     
@@ -217,6 +279,22 @@ const EditEmployee = () => {
       return emp.email === formData.email && empId !== currentId
     })) {
       newErrors.email = 'An employee with this email already exists'
+    }
+
+    // Employee ID validation (only if user has permission to edit it)
+    if (hasPermission('edit-emp-id-workforce')) {
+      if (!formData.employeeId.trim()) {
+        newErrors.employeeId = 'Employee ID is required'
+      } else {
+        // Check for duplicate employee ID (excluding current employee)
+        if (allEmployees.some(emp => {
+          const empId = emp.id || emp.employee_id || emp.employeeId
+          const currentId = parseInt(id)
+          return (emp.employee_id === formData.employeeId || emp.employeeId === formData.employeeId) && empId !== currentId
+        })) {
+          newErrors.employeeId = 'An employee with this ID already exists'
+        }
+      }
     }
 
     setErrors(newErrors)
@@ -237,7 +315,7 @@ const EditEmployee = () => {
       email: formData.email,
       mobile_number: formData.phone,
       date_of_birth: formData.dateOfBirth,
-      designation: formData.title,
+      designation: formData.role || formData.title,
       parent_department: formData.parentDepartment,
       department: formData.department,
       city: formData.location,
@@ -245,6 +323,11 @@ const EditEmployee = () => {
       date_of_joining: formData.hireDate,
       reporting_manager_name: formData.manager || null,
       employee_status: formData.employeeStatus
+    }
+
+    // Include employee_id only if user has permission to edit it
+    if (hasPermission('edit-emp-id-workforce') && formData.employeeId) {
+      backendData.employee_id = formData.employeeId
     }
 
     console.log('Updating employee with data:', backendData)
@@ -299,7 +382,7 @@ const EditEmployee = () => {
             </div>
             <div className="flex items-center gap-2 text-sm">
               <span className="text-slate-500 font-medium">Employee ID:</span>
-              <span className="text-slate-900 font-semibold font-mono">{employee.employee_id}</span>
+              <span className="text-slate-900 font-semibold font-mono">{formData.employeeId || employee.employee_id}</span>
             </div>
           </div>
           
@@ -402,26 +485,21 @@ const EditEmployee = () => {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-2">Employee ID</label>
-                  <input 
-                    type="text" 
-                    value={employee.employee_id}
-                    className="input-field bg-slate-100 font-mono font-semibold text-slate-600" 
-                    disabled 
-                  />
-                </div>
-                <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-2">
-                    Role <span className="text-red-500">*</span>
+                    Employee ID {hasPermission('edit-emp-id-workforce') && <span className="text-red-500">*</span>}
                   </label>
                   <input 
                     type="text" 
-                    name="title"
-                    value={formData.title}
+                    name="employeeId"
+                    value={formData.employeeId || employee.employee_id}
                     onChange={handleInputChange}
-                    className={`input-field ${errors.title ? 'border-red-300 focus:ring-red-500' : ''}`}
+                    className={`input-field font-mono font-semibold ${hasPermission('edit-emp-id-workforce') 
+                      ? (errors.employeeId ? 'border-red-300 focus:ring-red-500' : '') 
+                      : 'bg-slate-100 text-slate-600'
+                    }`}
+                    disabled={!hasPermission('edit-emp-id-workforce')}
                   />
-                  {errors.title && <p className="text-red-500 text-xs mt-1">{errors.title}</p>}
+                  {errors.employeeId && <p className="text-red-500 text-xs mt-1">{errors.employeeId}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-2">
@@ -441,23 +519,33 @@ const EditEmployee = () => {
                     Department <span className="text-red-500">*</span>
                   </label>
                   <SearchableDropdown
-                    options={departments.map(dept => ({ value: dept, label: dept }))}
+                    options={getFilteredDepartments.map(dept => ({ value: dept, label: dept }))}
                     value={formData.department}
                     onChange={(value) => handleInputChange({ target: { name: 'department', value } })}
-                    placeholder="Search department..."
+                    placeholder={formData.parentDepartment ? "Search department..." : "Select parent department first"}
                     className={`${errors.department ? 'border-red-300' : ''}`}
+                    disabled={!formData.parentDepartment}
                   />
                   {errors.department && <p className="text-red-500 text-xs mt-1">{errors.department}</p>}
                 </div>
                 <div>
+                  <label className="block text-sm font-semibold text-slate-700 mb-2">
+                    Role <span className="text-red-500">*</span>
+                  </label>
+                  <SearchableDropdown
+                    options={getFilteredRoles.map(role => ({ value: role, label: role }))}
+                    value={formData.role}
+                    onChange={(value) => handleInputChange({ target: { name: 'role', value } })}
+                    placeholder={formData.parentDepartment ? (formData.department ? "Search role..." : "Select department first") : "Select parent department first"}
+                    className={`${errors.role ? 'border-red-300' : ''}`}
+                    disabled={!formData.parentDepartment}
+                  />
+                  {errors.role && <p className="text-red-500 text-xs mt-1">{errors.role}</p>}
+                </div>
+                <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-2">Manager</label>
                   <SearchableDropdown
-                    options={managers.map(manager => {
-                      const firstName = manager.firstName || manager.first_name || ''
-                      const lastName = manager.lastName || manager.last_name || ''
-                      const fullName = `${firstName} ${lastName}`.trim()
-                      return { value: fullName, label: fullName }
-                    })}
+                    options={managers.map(manager => ({ value: manager.name, label: `${manager.name} - ${manager.title}` }))}
                     value={formData.manager}
                     onChange={(value) => handleInputChange({ target: { name: 'manager', value } })}
                     placeholder="Search manager..."
