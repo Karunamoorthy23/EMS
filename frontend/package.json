@@ -16,6 +16,8 @@
     "axios": "^1.9.0",
     "chart.js": "^4.4.0",
     "frappe-gantt": "^0.6.1",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^3.0.4",
     "papaparse": "^5.5.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",

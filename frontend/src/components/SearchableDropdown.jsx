@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react'
 
 const SearchableDropdown = ({
   options,
@@ -6,6 +6,7 @@ const SearchableDropdown = ({
   onChange,
   placeholder = "Search...",
   className = "",
+  inputClassName = "",
   disabled = false
 }) => {
   const [isOpen, setIsOpen] = useState(false)
@@ -13,6 +14,9 @@ const SearchableDropdown = ({
   const [filteredOptions, setFilteredOptions] = useState(options || [])
   const dropdownRef = useRef(null)
   const inputRef = useRef(null)
+  const dropdownMenuRef = useRef(null)
+  const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0, width: 200 })
+  const justOpenedRef = useRef(false)
 
   useEffect(() => {
     if (!Array.isArray(options)) {
@@ -34,20 +38,86 @@ const SearchableDropdown = ({
   }, [searchTerm, options])
 
   useEffect(() => {
+    if (!isOpen) return
+    
     const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsOpen(false)
-        setSearchTerm('')
+      // Don't close if we just opened (prevent immediate closing on first click)
+      if (justOpenedRef.current) {
+        return
+      }
+      // Don't close if clicking on the input field or its container
+      if (inputRef.current && (inputRef.current === event.target || inputRef.current.contains(event.target))) {
+        return
+      }
+      // Don't close if clicking on the dropdown menu
+      if (dropdownMenuRef.current && dropdownMenuRef.current.contains(event.target)) {
+        return
+      }
+      // Don't close if clicking on the dropdown container
+      if (dropdownRef.current && dropdownRef.current.contains(event.target)) {
+        return
+      }
+      // Close if clicking outside all of the above
+      setIsOpen(false)
+      setSearchTerm('')
+    }
+    // Use click event instead of mousedown to avoid conflicts with focus events
+    document.addEventListener('click', handleClickOutside, true)
+    
+    return () => {
+      document.removeEventListener('click', handleClickOutside, true)
+    }
+  }, [isOpen])
+
+  // Update dropdown position on scroll/resize when open
+  useEffect(() => {
+    if (isOpen) {
+      const updatePosition = () => {
+        calculateAndSetPosition()
+      }
+      
+      window.addEventListener('scroll', updatePosition, true)
+      window.addEventListener('resize', updatePosition)
+      return () => {
+        window.removeEventListener('scroll', updatePosition, true)
+        window.removeEventListener('resize', updatePosition)
       }
     }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
+  }, [isOpen])
+
+  // Helper function to calculate and set dropdown position synchronously
+  const calculateAndSetPosition = () => {
+    if (inputRef.current) {
+      const rect = inputRef.current.getBoundingClientRect()
+      // Make dropdown wider to show full employee names (minimum 250px, or input width if larger)
+      const minWidth = 250
+      setDropdownPosition({
+        top: rect.bottom + 4,
+        left: rect.left,
+        width: Math.max(minWidth, rect.width)
+      })
+    }
+  }
+
+  // Calculate position synchronously before browser paints when dropdown opens
+  useLayoutEffect(() => {
+    if (isOpen) {
+      calculateAndSetPosition()
+    } else {
+      // Clear search term when dropdown closes to ensure selected value displays
+      setSearchTerm('')
+      // Reset the just opened flag
+      justOpenedRef.current = false
+    }
+  }, [isOpen])
 
   const handleOptionSelect = (option) => {
-    onChange(option.value)
-    setIsOpen(false)
+    // Clear search term first to ensure selected value displays
     setSearchTerm('')
+    // Then update the value
+    onChange(option.value)
+    // Close dropdown
+    setIsOpen(false)
   }
 
   const handleClearSelection = () => {
@@ -59,7 +129,14 @@ const SearchableDropdown = ({
   }
 
   const handleInputFocus = () => {
+    // Calculate position synchronously before opening
+    calculateAndSetPosition()
     setIsOpen(true)
+    // Set flag to prevent immediate closing
+    justOpenedRef.current = true
+    setTimeout(() => {
+      justOpenedRef.current = false
+    }, 100)
     if (inputRef.current) {
       inputRef.current.focus()
     }
@@ -69,7 +146,14 @@ const SearchableDropdown = ({
     const newSearchTerm = e.target.value
     setSearchTerm(newSearchTerm)
     if (!isOpen) {
+      // Calculate position synchronously before opening
+      calculateAndSetPosition()
       setIsOpen(true)
+      // Set flag to prevent immediate closing
+      justOpenedRef.current = true
+      setTimeout(() => {
+        justOpenedRef.current = false
+      }, 100)
     }
   }
 
@@ -81,13 +165,22 @@ const SearchableDropdown = ({
   }
 
   const getDisplayValue = () => {
+    // If user is typing, show the search term
     if (searchTerm !== '') {
       return searchTerm
     }
-    if (value && Array.isArray(options)) {
+    // If we have a value and options, find and display the selected option's label
+    if (value !== null && value !== undefined && value !== '' && Array.isArray(options) && options.length > 0) {
       // Use string comparison to handle type mismatches (e.g. number vs string IDs)
-      const selectedOption = options.find(option => option && String(option.value) === String(value))
-      return selectedOption ? selectedOption.label || '' : ''
+      const selectedOption = options.find(option => 
+        option && 
+        option.value !== null && 
+        option.value !== undefined && 
+        String(option.value) === String(value)
+      )
+      if (selectedOption) {
+        return selectedOption.label || ''
+      }
     }
     return ''
   }
@@ -104,8 +197,7 @@ const SearchableDropdown = ({
           onFocus={handleInputFocus}
           placeholder={placeholder}
           disabled={disabled}
-          className={`w-full h-full px-1 py-0 text-[10px] border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-green-800 focus:border-green-800 whitespace-nowrap overflow-hidden text-ellipsis ${disabled ? 'bg-slate-100 cursor-not-allowed' : ''
-            }`}
+          className={`w-full h-full ${inputClassName || 'px-2 py-1 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent'} whitespace-nowrap overflow-hidden text-ellipsis transition-all duration-300 ${disabled ? 'bg-slate-100 cursor-not-allowed' : ''}`}
         />
         {!disabled && (
           <div className="absolute inset-y-0 right-0 flex items-center pr-3">
@@ -128,6 +220,15 @@ const SearchableDropdown = ({
               type="button"
               onClick={(e) => {
                 e.stopPropagation()
+                if (!isOpen) {
+                  // Calculate position synchronously before opening
+                  calculateAndSetPosition()
+                  // Set flag to prevent immediate closing
+                  justOpenedRef.current = true
+                  setTimeout(() => {
+                    justOpenedRef.current = false
+                  }, 100)
+                }
                 setIsOpen(!isOpen)
                 if (!isOpen && inputRef.current) {
                   inputRef.current.focus()
@@ -151,7 +252,16 @@ const SearchableDropdown = ({
       </div>
 
       {isOpen && (
-        <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-hidden">
+        <div 
+          ref={dropdownMenuRef}
+          className="fixed bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-hidden" 
+          style={{ 
+            zIndex: 9999,
+            top: `${dropdownPosition.top}px`,
+            left: `${dropdownPosition.left}px`,
+            width: `${dropdownPosition.width}px`
+          }}
+        >
           <div className="max-h-60 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 hover:scrollbar-thumb-gray-400">
             {value && (
               <button

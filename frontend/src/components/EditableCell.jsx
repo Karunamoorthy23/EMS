@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 
-const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, options }) => {
+const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, options, disabled = false }) => {
   const [editing, setEditing] = useState(false);
   const [tempValue, setTempValue] = useState(value);
 
@@ -33,7 +33,7 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
             if (e.key === "Enter") handleSave();
             if (e.key === "Escape") handleCancel();
           }}
-          className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
           autoFocus
         >
           {Array.isArray(options) && options.length > 0 ? (
@@ -60,7 +60,7 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
             if (e.key === "Enter") handleSave();
             if (e.key === "Escape") handleCancel();
           }}
-          className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
           autoFocus
         />
       );
@@ -83,7 +83,7 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
             }
             if (e.key === "Escape") handleCancel();
           }}
-          className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
           min={min}
           max={max}
           autoFocus
@@ -101,7 +101,7 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
             if (e.key === "Enter") handleSave();
             if (e.key === "Escape") handleCancel();
           }}
-          className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
           autoFocus
         />
       );
@@ -111,9 +111,10 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
   // 🧱 Default display mode (click to enter edit mode)
   return (
     <div
-      onClick={() => isEditMode && setEditing(true)}
-      className={`w-full h-full px-1 py-1 rounded text-[10px] whitespace-nowrap overflow-hidden text-ellipsis ${isEditMode ? "cursor-pointer hover:bg-gray-100" : "cursor-not-allowed opacity-75"
+      onClick={() => isEditMode && !disabled && setEditing(true)}
+      className={`w-full h-full px-1 py-1 rounded text-xs whitespace-nowrap overflow-hidden text-ellipsis flex items-center justify-start ${disabled ? "cursor-not-allowed opacity-60 bg-gray-50" : isEditMode ? "cursor-pointer hover:bg-gray-100" : "cursor-pointer opacity-75"
         }`}
+      title={disabled ? "This field is auto-calculated and cannot be edited" : ""}
     >
       {type === "number" ? `${value}${suffix ?? '%'}` : (
         type === "select" && Array.isArray(options) && options.length > 0
