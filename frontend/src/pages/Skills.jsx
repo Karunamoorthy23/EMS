@@ -13,6 +13,8 @@ import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
 import { getCookie } from '../utils/helpers.js'
 import LearningManagement from './tabs/LearningManagement.jsx'
 import LearningAndTraining from './tabs/LearningAndTraining.jsx'
+import SkillsAnalysis from './SkillsAnalysis.jsx'
+import CertificateAnalysis from './CertificateAnalysis.jsx'
 
 // CSS for animations
 const animationStyles = `
@@ -533,6 +535,9 @@ const Skills = () => {
   
   // Tab state
   const [activeTab, setActiveTab] = useState('skills-management')
+  
+  // Analysis tab state
+  const [analysisType, setAnalysisType] = useState('skills') // 'skills' or 'certificate'
   
   // Filter visibility state
   const [showFilters, setShowFilters] = useState(false)
@@ -3051,7 +3056,8 @@ const Skills = () => {
   const hasAnyPermission = hasPermission('view-skills-management') || 
                           hasPermission('view-certificate-management') || 
                           hasPermission('view-skills-matrix') || 
-                          hasPermission('view-certificate-matrix')
+                          hasPermission('view-certificate-matrix') ||
+                          hasPermission('view-skills-Certify-Analysis')
 
   if (!hasAnyPermission) {
     return (
@@ -3111,7 +3117,7 @@ const Skills = () => {
         </div>
 
         {/* Tab Navigation */}
-        <div className="mb-6 animate-fade-in">
+        <div className=" animate-fade-in">
           <div className="border-b border-slate-200">
             <nav className="-mb-px flex space-x-8">
               {hasPermission('view-skills-management') && (
@@ -3227,6 +3233,27 @@ const Skills = () => {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
                     </svg>
                     Learning & Training
+                  </div>
+                </button>
+              )}
+              {hasPermission('view-skills-Certify-Analysis') && (
+                <button
+                  onClick={() => {
+                    setActiveTab('analysis')
+                    setShowAIFilter(false)
+                    setError(null) // Clear errors when switching tabs
+                  }}
+                  className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
+                    activeTab === 'analysis'
+                      ? 'border-green-800 text-green-800'
+                      : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                    </svg>
+                    Analysis
                   </div>
                 </button>
               )}
@@ -5305,6 +5332,65 @@ const Skills = () => {
               </div>
             )}
             <LearningAndTraining />
+          </div>
+        )}
+
+        {/* Analysis Tab */}
+        {activeTab === 'analysis' && hasPermission('view-skills-Certify-Analysis') && (
+          <div className="animate-fade-in">
+            {/* Analysis Content */}
+            {analysisType === 'skills' && (
+              <SkillsAnalysis
+                skills={skills}
+                employeeSkills={employeeSkills}
+                employees={employees}
+                analysisType={analysisType}
+                setAnalysisType={setAnalysisType}
+                parentSkillCategories={parentSkillCategories}
+                departments={departments.filter(dept => dept !== 'All Departments')}
+                uniqueLocations={uniqueLocations}
+                getFilteredSkillsForMatrix={getFilteredSkillsForMatrix}
+                skillsMatrixSkillsParentCategoryFilter={skillsMatrixSkillsParentCategoryFilter}
+                setSkillsMatrixSkillsParentCategoryFilter={setSkillsMatrixSkillsParentCategoryFilter}
+                skillsMatrixSkillsFilter={skillsMatrixSkillsFilter}
+                setSkillsMatrixSkillsFilter={setSkillsMatrixSkillsFilter}
+                skillsMatrixSkillLevelFilter={skillsMatrixSkillLevelFilter}
+                setSkillsMatrixSkillLevelFilter={setSkillsMatrixSkillLevelFilter}
+                skillsMatrixCertifiedFilter={skillsMatrixCertifiedFilter}
+                setSkillsMatrixCertifiedFilter={setSkillsMatrixCertifiedFilter}
+                skillsMatrixDepartmentFilter={skillsMatrixDepartmentFilter}
+                setSkillsMatrixDepartmentFilter={setSkillsMatrixDepartmentFilter}
+                skillsMatrixLocationFilter={skillsMatrixLocationFilter}
+                setSkillsMatrixLocationFilter={setSkillsMatrixLocationFilter}
+                skillsMatrixStatusFilter={skillsMatrixStatusFilter}
+                setSkillsMatrixStatusFilter={setSkillsMatrixStatusFilter}
+              />
+            )}
+            {analysisType === 'certificate' && (
+              <CertificateAnalysis
+                certificates={certificates}
+                employeeCertificates={employeeCertificateAssignments}
+                employees={employees}
+                analysisType={analysisType}
+                setAnalysisType={setAnalysisType}
+                parentCertificateCategories={parentCertificateCategories}
+                departments={departments.filter(dept => dept !== 'All Departments')}
+                uniqueLocations={uniqueLocations}
+                getFilteredCertificatesForMatrix={getFilteredCertificatesForMatrix}
+                certificateMatrixCertificateParentCategoryFilter={certificateMatrixCertificateParentCategoryFilter}
+                setCertificateMatrixCertificateParentCategoryFilter={setCertificateMatrixCertificateParentCategoryFilter}
+                certificateMatrixCertificatesFilter={certificateMatrixCertificatesFilter}
+                setCertificateMatrixCertificatesFilter={setCertificateMatrixCertificatesFilter}
+                certificateMatrixCertificateStatusFilter={certificateMatrixCertificateStatusFilter}
+                setCertificateMatrixCertificateStatusFilter={setCertificateMatrixCertificateStatusFilter}
+                certificateMatrixDepartmentFilter={certificateMatrixDepartmentFilter}
+                setCertificateMatrixDepartmentFilter={setCertificateMatrixDepartmentFilter}
+                certificateMatrixLocationFilter={certificateMatrixLocationFilter}
+                setCertificateMatrixLocationFilter={setCertificateMatrixLocationFilter}
+                certificateMatrixStatusFilter={certificateMatrixStatusFilter}
+                setCertificateMatrixStatusFilter={setCertificateMatrixStatusFilter}
+              />
+            )}
           </div>
         )}
 

@@ -469,27 +469,42 @@ const EmployeeDirectory = ({
     }
   }, [allEmployees, filters.parentDepartment])
   
-  // Get designations/roles based on selected departments (cascading filter)
+  // Get designations/roles based on selected parent departments and departments (cascading filter)
   const getFilteredRoles = useMemo(() => {
-    if (filters.department.length === 0) {
-      // If no department selected, show all designations
-      return [...new Set(allEmployees
-        .map(emp => emp.designation || emp.title)
-        .filter(Boolean)
-      )]
-    } else {
-      // Only show designations that belong to selected departments
-      return [...new Set(allEmployees
-        .filter(emp => 
-          emp.department && 
-          filters.department.includes(emp.department) &&
-          (emp.designation || emp.title)
-        )
-        .map(emp => emp.designation || emp.title)
-        .filter(Boolean)
-      )]
-    }
-  }, [allEmployees, filters.department])
+    return [...new Set(allEmployees
+      .filter(emp => {
+        // If parent department is selected, filter by parent department first
+        if (filters.parentDepartment.length > 0) {
+          const matchesParentDept = emp.parent_department && 
+            filters.parentDepartment.includes(emp.parent_department)
+          
+          // If department is also selected, further filter by department
+          if (filters.department.length > 0) {
+            return matchesParentDept && 
+                   emp.department && 
+                   filters.department.includes(emp.department) &&
+                   (emp.designation || emp.title)
+          } else {
+            // Only parent department selected, show roles from departments within parent department
+            return matchesParentDept && (emp.designation || emp.title)
+          }
+        } else {
+          // No parent department selected
+          // If department is selected, filter by department
+          if (filters.department.length > 0) {
+            return emp.department && 
+                   filters.department.includes(emp.department) &&
+                   (emp.designation || emp.title)
+          } else {
+            // No filters, show all roles
+            return emp.designation || emp.title
+          }
+        }
+      })
+      .map(emp => emp.designation || emp.title)
+      .filter(Boolean)
+    )]
+  }, [allEmployees, filters.parentDepartment, filters.department])
   
   const uniqueLocations = [...new Set(allEmployees.map(emp => emp.city || emp.location).filter(Boolean))]
 
@@ -1348,13 +1363,14 @@ const EmployeeDirectory = ({
                         options={uniqueParentDepartments.map(dept => ({ value: dept, label: dept }))}
                         selectedValues={filters.parentDepartment}
                         onSelectionChange={(values) => {
-                          // When parent department changes, filter departments and clear invalid selections
+                          // When parent department changes, filter departments and roles
                           const newFilters = { ...filters, parentDepartment: values }
                           
                           // If parent department is cleared, keep all departments but remove invalid selections
                           if (values.length === 0) {
                             // No parent department selected, allow all departments
                             // But remove any department selections that don't exist
+                            // Also clear role filter if it has invalid roles (but keep valid ones)
                             setFilters(newFilters)
                           } else {
                             // Parent department selected, filter departments
@@ -1368,18 +1384,27 @@ const EmployeeDirectory = ({
                             })
                             newFilters.department = validDepartments
                             
-                            // Also update role filter based on new department filter
-                            if (validDepartments.length > 0) {
-                              const validRoles = filters.role.filter(role => {
-                                return allEmployees.some(emp => 
-                                  (emp.designation === role || emp.title === role) &&
-                                  validDepartments.includes(emp.department)
-                                )
+                            // Update role filter based on parent department (and department if selected)
+                            // Filter roles to only show those from departments within selected parent departments
+                            const validRoles = filters.role.filter(role => {
+                              return allEmployees.some(emp => {
+                                const roleMatches = (emp.designation === role || emp.title === role)
+                                const parentDeptMatches = emp.parent_department && 
+                                  values.includes(emp.parent_department)
+                                
+                                // If department is also selected, further filter by department
+                                if (validDepartments.length > 0) {
+                                  return roleMatches && 
+                                         parentDeptMatches && 
+                                         emp.department && 
+                                         validDepartments.includes(emp.department)
+                                } else {
+                                  // Only parent department selected, show roles from any department within parent
+                                  return roleMatches && parentDeptMatches
+                                }
                               })
-                              newFilters.role = validRoles
-                            } else {
-                              newFilters.role = []
-                            }
+                            })
+                            newFilters.role = validRoles
                           }
                           setFilters(newFilters)
                         }}
@@ -1395,27 +1420,70 @@ const EmployeeDirectory = ({
                         onSelectionChange={(values) => {
                           // When department changes, clear role filter if selected roles are no longer valid
                           const newFilters = { ...filters, department: values }
+                          
+                          // Update role filter considering both parent department and department filters
                           if (values.length === 0 || 
                               filters.role.length === 0 || 
                               filters.role.some(role => {
-                                // Check if this role still exists in the new department filter
-                                const roleExists = allEmployees.some(emp => 
-                                  (emp.designation === role || emp.title === role) &&
-                                  (values.length === 0 || values.includes(emp.department))
-                                )
+                                // Check if this role still exists considering parent department and department filters
+                                const roleExists = allEmployees.some(emp => {
+                                  const roleMatches = (emp.designation === role || emp.title === role)
+                                  
+                                  // If parent department is selected, check parent department match
+                                  if (filters.parentDepartment.length > 0) {
+                                    const parentDeptMatches = emp.parent_department && 
+                                      filters.parentDepartment.includes(emp.parent_department)
+                                    
+                                    // If department is also selected, check both
+                                    if (values.length > 0) {
+                                      return roleMatches && 
+                                             parentDeptMatches && 
+                                             emp.department && 
+                                             values.includes(emp.department)
+                                    } else {
+                                      // Only parent department selected
+                                      return roleMatches && parentDeptMatches
+                                    }
+                                  } else {
+                                    // No parent department, just check department
+                                    return roleMatches && 
+                                           (values.length === 0 || (emp.department && values.includes(emp.department)))
+                                  }
+                                })
                                 return !roleExists
                               })) {
                             // Keep valid roles, remove invalid ones
-                            if (values.length > 0) {
+                            if (values.length > 0 || filters.parentDepartment.length > 0) {
                               const validRoles = filters.role.filter(role => {
-                                return allEmployees.some(emp => 
-                                  (emp.designation === role || emp.title === role) &&
-                                  values.includes(emp.department)
-                                )
+                                return allEmployees.some(emp => {
+                                  const roleMatches = (emp.designation === role || emp.title === role)
+                                  
+                                  // If parent department is selected, check parent department match
+                                  if (filters.parentDepartment.length > 0) {
+                                    const parentDeptMatches = emp.parent_department && 
+                                      filters.parentDepartment.includes(emp.parent_department)
+                                    
+                                    // If department is also selected, check both
+                                    if (values.length > 0) {
+                                      return roleMatches && 
+                                             parentDeptMatches && 
+                                             emp.department && 
+                                             values.includes(emp.department)
+                                    } else {
+                                      // Only parent department selected
+                                      return roleMatches && parentDeptMatches
+                                    }
+                                  } else {
+                                    // No parent department, just check department
+                                    return roleMatches && 
+                                           emp.department && 
+                                           values.includes(emp.department)
+                                  }
+                                })
                               })
                               newFilters.role = validRoles
                             } else {
-                              // If no departments selected, keep all roles
+                              // If no departments or parent departments selected, keep all roles
                             }
                           }
                           setFilters(newFilters)
