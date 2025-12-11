@@ -38,8 +38,12 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
       return (
         <select
           value={tempValue}
-          onChange={(e) => setTempValue(e.target.value)}
-          onBlur={handleSave}
+          onChange={(e) => {
+            const newValue = e.target.value;
+            setTempValue(newValue);
+            onChange(newValue); // Save immediately on change
+            setEditing(false); // Exit editing mode after selection
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") handleSave();
             if (e.key === "Escape") handleCancel();
