@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { useDepartments } from '../hooks/useKRAs.js'
 import { useEmployees } from '../context/EmployeeContext.jsx'
+import MultiSelect from './MultiSelect.jsx'
 
 const KRAForm = ({ 
   isOpen, 
@@ -12,8 +13,9 @@ const KRAForm = ({
 }) => {
   const [formData, setFormData] = useState({
     kra_title: '',
-    department_id: '',
-    role: '',
+    department_id: [], // Numeric IDs when available
+    department_names: [], // Department names from employees
+    role: [], // Roles array
     impact: 'Low',
     year: new Date().getFullYear().toString(), // Set current year as default
     description: '',
@@ -21,14 +23,6 @@ const KRAForm = ({
   })
 
   const [errors, setErrors] = useState({})
-  const [departmentSearch, setDepartmentSearch] = useState('')
-  const [roleSearch, setRoleSearch] = useState('')
-  const [showDepartmentDropdown, setShowDepartmentDropdown] = useState(false)
-  const [showRoleDropdown, setShowRoleDropdown] = useState(false)
-  const [departmentEditMode, setDepartmentEditMode] = useState(false)
-  const [roleEditMode, setRoleEditMode] = useState(false)
-  const departmentRef = useRef(null)
-  const roleRef = useRef(null)
 
   // Get employees for dynamic department and role options
   const { getAllEmployees } = useEmployees()
@@ -42,62 +36,101 @@ const KRAForm = ({
     fetchDepartments
   } = useDepartments()
 
-  // Only fetch departments once per session (avoid refetching on every form open/close)
+  // Fetch departments when modal opens and list is empty
   useEffect(() => {
-    // Check if departments have been fetched in this session
-    const departmentsFetched = sessionStorage.getItem('kra_departments_fetched') === 'true'
-    
-    // Only fetch if:
-    // 1. Form is open
-    // 2. Departments are empty (not already loaded)
-    // 3. Not currently loading
-    // 4. Haven't been fetched in this session (to prevent refetching on every form open)
-    if (isOpen && departments.length === 0 && !departmentsLoading && !departmentsFetched) {
-      fetchDepartments().then(() => {
-        // Mark as fetched in session storage after successful fetch
-        sessionStorage.setItem('kra_departments_fetched', 'true')
-      }).catch(() => {
-        // Don't mark as fetched if there was an error - allow retry
+    if (isOpen && departments.length === 0 && !departmentsLoading) {
+      fetchDepartments().catch(() => {
+        // allow retry on reopen
       })
     }
   }, [isOpen, departments.length, departmentsLoading, fetchDepartments])
 
-  // Get unique departments from employees
-  const employeeDepartments = useMemo(() => {
-    return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort()
-  }, [allEmployees])
+  // Get departments from departments table; fallback to employee departments if empty
+  const departmentOptions = useMemo(() => {
+    const deptList = (departments || [])
+      .filter(dept => dept.department_name)
+      .map(dept => ({
+        value: dept.department_name,
+        label: dept.department_name,
+        id: dept.department_id
+      }))
+    if (deptList.length > 0) {
+      return deptList.sort((a, b) => a.label.localeCompare(b.label))
+    }
+    // fallback to employee departments (names only) if departments table empty
+    return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))]
+      .map(name => ({ value: name, label: name }))
+      .sort((a, b) => a.label.localeCompare(b.label))
+  }, [departments, allEmployees])
 
-  // Get roles filtered by selected department (cascading)
-  const availableRoles = useMemo(() => {
-    const selectedDeptName = departmentSearch.trim()
+  // Get roles filtered by selected departments (cascading)
+  const roleOptions = useMemo(() => {
+    const selectedDeptNames = formData.department_names || []
     
-    if (!selectedDeptName) {
-      // If no department selected, show all roles
+    if (selectedDeptNames.length === 0) {
+      // If no departments selected, show all roles
       return [...new Set(allEmployees
         .map(emp => emp.designation || emp.title)
         .filter(Boolean)
-      )].sort()
+      )].sort().map(role => ({ value: role, label: role }))
     } else {
-      // Only show roles that belong to the selected department
+      // Only show roles that belong to the selected departments
       return [...new Set(allEmployees
         .filter(emp => 
           emp.department && 
-          emp.department === selectedDeptName &&
+          selectedDeptNames.includes(emp.department) &&
           (emp.designation || emp.title)
         )
         .map(emp => emp.designation || emp.title)
         .filter(Boolean)
-      )].sort()
+      )].sort().map(role => ({ value: role, label: role }))
     }
-  }, [allEmployees, departmentSearch])
+  }, [allEmployees, formData.department_id, departments])
 
   // Initialize form data when editing or when modal opens
   useEffect(() => {
     if (editingKRA) {
+      // Resolve department names and IDs from editingKRA
+      let departmentNames = []
+      if (editingKRA.departments && Array.isArray(editingKRA.departments)) {
+        departmentNames = editingKRA.departments.filter(Boolean)
+      } else if (editingKRA.department) {
+        departmentNames = [editingKRA.department]
+      } else if (editingKRA.department_id) {
+        // Try to resolve names from IDs
+        const rawIds = Array.isArray(editingKRA.department_id) ? editingKRA.department_id : [editingKRA.department_id]
+        departmentNames = rawIds.map(id => {
+          if (typeof id === 'number') {
+            const deptObj = departments.find(dept => dept.department_id === id)
+            return deptObj ? deptObj.department_name : null
+          }
+          if (typeof id === 'string') return id
+          return null
+        }).filter(Boolean)
+      }
+
+      // Resolve numeric IDs when possible
+      const departmentIds = departmentNames.map(name => {
+        const deptObj = departments.find(dept => dept.department_name === name)
+        return deptObj ? deptObj.department_id : null
+      }).filter(id => id !== null)
+      
+      // Handle role - convert to array if needed
+      let roles = []
+      if (editingKRA.role) {
+        if (Array.isArray(editingKRA.role)) {
+          roles = editingKRA.role
+        } else {
+          // Single value - convert to array for backward compatibility
+          roles = [editingKRA.role]
+        }
+      }
+      
       setFormData({
         kra_title: editingKRA.kra_title || editingKRA.kraTitle || '',
-        department_id: editingKRA.department_id || '',
-        role: editingKRA.role || '',
+        department_id: departmentIds,
+        department_names: departmentNames,
+        role: roles,
         impact: editingKRA.impact || 'Low',
         year: editingKRA.year || new Date().getFullYear().toString(), // Default to current year if empty
         description: editingKRA.description || '',
@@ -105,59 +138,23 @@ const KRAForm = ({
           ? editingKRA.expectations 
           : ['']
       })
-      // Set department search to department name for display
-      // Try to get from editingKRA.department first (string), then from departments hook
-      const deptName = editingKRA.department || (editingKRA.department_id ? departments.find(dept => dept.department_id === editingKRA.department_id)?.department_name : '')
-      setDepartmentSearch(deptName || '')
-      setRoleSearch(editingKRA.role || '')
     } else {
       // Reset form for new KRA only when modal first opens (not when departments change)
       setFormData({
         kra_title: '',
-        department_id: '',
-        role: '',
+        department_id: [],
+        department_names: [],
+        role: [],
         impact: 'Low',
         year: new Date().getFullYear().toString(), // Set current year as default
         description: '',
         expectations: ['']
       })
-      setDepartmentSearch('')
-      setRoleSearch('')
     }
     setErrors({})
-    setShowDepartmentDropdown(false)
-    setShowRoleDropdown(false)
-    setDepartmentEditMode(false)
-    setRoleEditMode(false)
-  }, [editingKRA, isOpen])
-
-  // Update department search when departments list changes (for editing mode)
-  useEffect(() => {
-    if (editingKRA && editingKRA.department_id && departments.length > 0) {
-      const deptName = editingKRA.department || departments.find(dept => dept.department_id === editingKRA.department_id)?.department_name
-      if (deptName) {
-        setDepartmentSearch(prev => prev !== deptName ? deptName : prev)
-      }
-    }
-  }, [departments, editingKRA])
+  }, [editingKRA, isOpen, departments])
 
 
-  // Close dropdowns when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (departmentRef.current && !departmentRef.current.contains(event.target)) {
-        setShowDepartmentDropdown(false)
-      }
-      if (roleRef.current && !roleRef.current.contains(event.target)) {
-        setShowRoleDropdown(false)
-      }
-    }
-
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-    }
-  }, [])
 
   const impacts = ['Low', 'Medium', 'High']
 
@@ -278,59 +275,49 @@ const KRAForm = ({
     )
   }
 
-  // Filtered options based on search - using employee departments
-  const filteredDepartments = employeeDepartments.filter(dept => 
-    dept.toLowerCase().includes(departmentSearch.toLowerCase())
-  )
-
-  // Filtered roles based on search - using available roles (already filtered by department)
-  const filteredRoles = availableRoles.filter(role => 
-    role.toLowerCase().includes(roleSearch.toLowerCase())
-  )
-
-  // Search handlers
-  const handleDepartmentSearch = (value) => {
-    setDepartmentSearch(value)
-    setFormData(prev => ({ ...prev, department_id: '', role: '' })) // Clear department_id and role when searching
-    setRoleSearch('') // Clear role search when department changes
-    setShowDepartmentDropdown(true)
-  }
-
-  const handleRoleSearch = (value) => {
-    setRoleSearch(value)
-    setFormData(prev => ({ ...prev, role: value }))
-    setShowRoleDropdown(true)
-  }
-
-  // Handle department input focus - show dropdown with current value
-  const handleDepartmentFocus = () => {
-    setShowDepartmentDropdown(true)
-    setDepartmentEditMode(true)
-  }
-
-  // Handle role input focus - show dropdown with current value
-  const handleRoleFocus = () => {
-    setShowRoleDropdown(true)
-    setRoleEditMode(true)
-  }
-
-  const selectDepartment = (deptName) => {
-    // Find department_id from departments hook if it exists, otherwise use empty string
-    const deptObj = departments.find(dept => dept.department_name === deptName)
-    const deptId = deptObj ? deptObj.department_id : ''
+  // Handle department selection change (department names from employees)
+  const handleDepartmentChange = (selectedDeptNames) => {
+    setFormData(prev => {
+      const newData = { ...prev, department_names: selectedDeptNames }
+      
+      // Resolve numeric department IDs when available
+      const resolvedIds = selectedDeptNames.map(name => {
+        const deptObj = departments.find(dept => dept.department_name === name)
+        return deptObj ? deptObj.department_id : null
+      }).filter(id => id !== null)
+      newData.department_id = resolvedIds
+      
+      // Clear roles that are no longer valid for selected departments
+      if (selectedDeptNames.length === 0) {
+        newData.role = []
+      } else {
+        // Filter roles to only keep those valid for selected departments
+        const validRoles = prev.role.filter(role => {
+          return allEmployees.some(emp => {
+            const empRole = emp.designation || emp.title
+            if (empRole !== role) return false
+            return emp.department && selectedDeptNames.includes(emp.department)
+          })
+        })
+        newData.role = validRoles
+      }
+      return newData
+    })
     
-    setFormData(prev => ({ ...prev, department_id: deptId, role: '' })) // Clear role when department changes
-    setDepartmentSearch(deptName)
-    setRoleSearch('') // Clear role search when department changes
-    setShowDepartmentDropdown(false)
-    setDepartmentEditMode(false)
+    // Clear error when user makes selection
+    if (errors.department) {
+      setErrors(prev => ({ ...prev, department: '' }))
+    }
   }
 
-  const selectRole = (role) => {
-    setFormData(prev => ({ ...prev, role: role }))
-    setRoleSearch(role)
-    setShowRoleDropdown(false)
-    setRoleEditMode(false)
+  // Handle role selection change
+  const handleRoleChange = (selectedRoles) => {
+    setFormData(prev => ({ ...prev, role: selectedRoles }))
+    
+    // Clear error when user makes selection
+    if (errors.role) {
+      setErrors(prev => ({ ...prev, role: '' }))
+    }
   }
 
 
@@ -341,12 +328,12 @@ const KRAForm = ({
       newErrors.kra_title = 'KRA Title is required'
     }
 
-    if (!departmentSearch.trim()) {
-      newErrors.department = 'Department is required'
+    if (!formData.department_names || formData.department_names.length === 0) {
+      newErrors.department = 'At least one department is required'
     }
 
-    if (!formData.role || !formData.role.trim()) {
-      newErrors.role = 'Role is required'
+    if (!formData.role || formData.role.length === 0) {
+      newErrors.role = 'At least one role is required'
     }
 
     if (!formData.description.trim()) {
@@ -373,9 +360,20 @@ const KRAForm = ({
     // Filter out empty expectations
     const validExpectations = formData.expectations.filter(exp => exp.trim() !== '')
     
+    // Department names selected from employees
+    const departmentNames = formData.department_names || []
+
+    // Resolve numeric department IDs when available (for backend convenience)
+    const resolvedDepartmentIds = departmentNames.map(name => {
+      const deptObj = departments.find(dept => dept.department_name === name)
+      return deptObj ? deptObj.department_id : null
+    }).filter(id => id !== null)
+    
     const kraData = {
       ...formData,
-      department: departmentSearch.trim(), // Include department name
+      department_id: resolvedDepartmentIds, // numeric IDs when available
+      department_names: departmentNames, // names from departments table
+      department: departmentNames.length > 0 ? departmentNames[0] : '', // backward compatibility
       expectations: validExpectations
     }
 
@@ -480,76 +478,14 @@ const KRAForm = ({
           {/* Department and Role */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Department *
-              </label>
-              <div className="relative" ref={departmentRef}>
-                <input
-                  type="text"
-                  value={departmentSearch || ''}
-                  onChange={(e) => handleDepartmentSearch(e.target.value)}
-                  onFocus={handleDepartmentFocus}
-                  placeholder="Search or type department..."
-                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 ${
-                    errors.department ? 'border-red-300' : 'border-slate-300'
-                  }`}
-                  disabled={loading}
-                />
-                <div className="absolute right-3 top-1/2 transform -translate-y-1/2 flex items-center gap-1">
-                  {departmentSearch && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDepartmentSearch('')
-                        setFormData(prev => ({ ...prev, department_id: '', role: '' }))
-                        setRoleSearch('') // Clear role when department is cleared
-                      }}
-                      className="text-slate-400 hover:text-slate-600"
-                      disabled={loading}
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
-                      </svg>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowDepartmentDropdown(!showDepartmentDropdown)}
-                    className="text-slate-400 hover:text-slate-600"
-                    disabled={loading}
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
-                    </svg>
-                  </button>
-                </div>
-                
-                {showDepartmentDropdown && (
-                  <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-48 overflow-y-auto">
-                    {departmentsLoading ? (
-                      <div className="px-3 py-2 text-slate-500 text-sm flex items-center gap-2">
-                        <div className="w-4 h-4 border-2 border-slate-300 border-t-green-700 rounded-full animate-spin"></div>
-                        Loading departments...
-                      </div>
-                    ) : filteredDepartments.length > 0 ? (
-                      filteredDepartments.map(dept => (
-                        <button
-                          key={dept}
-                          type="button"
-                          onClick={() => selectDepartment(dept)}
-                          className="w-full px-3 py-2 text-left hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
-                        >
-                          {dept}
-                        </button>
-                      ))
-                    ) : (
-                      <div className="px-3 py-2 text-slate-500 text-sm">
-                        {employeeDepartments.length === 0 ? 'No departments available.' : 'No departments found'}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+              <MultiSelect
+                label="Department *"
+                options={departmentOptions}
+                selectedValues={formData.department_names || []}
+                onSelectionChange={handleDepartmentChange}
+                placeholder="Select departments..."
+                searchPlaceholder="Filter departments..."
+              />
               {errors.department && (
                 <p className="mt-1 text-sm text-red-600">{errors.department}</p>
               )}
@@ -559,74 +495,14 @@ const KRAForm = ({
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Role *
-              </label>
-              <div className="relative" ref={roleRef}>
-                <input
-                  type="text"
-                  value={roleSearch || ''}
-                  onChange={(e) => handleRoleSearch(e.target.value)}
-                  onFocus={handleRoleFocus}
-                  placeholder="Search or type role..."
-                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 ${
-                    errors.role ? 'border-red-300' : 'border-slate-300'
-                  }`}
-                  disabled={loading}
-                />
-                <div className="absolute right-3 top-1/2 transform -translate-y-1/2 flex items-center gap-1">
-                  {roleSearch && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRoleSearch('')
-                        setFormData(prev => ({ ...prev, role: '' }))
-                      }}
-                      className="text-slate-400 hover:text-slate-600"
-                      disabled={loading}
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
-                      </svg>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowRoleDropdown(!showRoleDropdown)}
-                    className="text-slate-400 hover:text-slate-600"
-                    disabled={loading}
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
-                    </svg>
-                  </button>
-                </div>
-                
-                {showRoleDropdown && (
-                  <div className="absolute z-10 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-48 overflow-y-auto">
-                    {filteredRoles.length > 0 ? (
-                      filteredRoles.map(role => (
-                        <button
-                          key={role}
-                          type="button"
-                          onClick={() => selectRole(role)}
-                          className="w-full px-3 py-2 text-left hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
-                        >
-                          {role}
-                        </button>
-                      ))
-                    ) : (
-                      <div className="px-3 py-2 text-slate-500 text-sm">
-                        {availableRoles.length === 0 
-                          ? (departmentSearch.trim() 
-                              ? 'No roles available for this department.' 
-                              : 'No roles available.')
-                          : 'No roles found'}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+              <MultiSelect
+                label="Role *"
+                options={roleOptions}
+                selectedValues={formData.role || []}
+                onSelectionChange={handleRoleChange}
+                placeholder={(formData.department_names || []).length > 0 ? "Filtered by Departments" : "Select roles..."}
+                searchPlaceholder="Filter roles..."
+              />
               {errors.role && (
                 <p className="mt-1 text-sm text-red-600">{errors.role}</p>
               )}

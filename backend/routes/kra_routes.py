@@ -20,8 +20,8 @@ kra_bp = Blueprint('kras', __name__)
 def get_kras():
     """Get all KRAs"""
     try:
-        # Get all KRAs with department information
-        kras = db.session.query(KRA).join(Department).order_by(KRA.kra_title).all()
+        # Get all KRAs (no join needed since department_id is now an array)
+        kras = db.session.query(KRA).order_by(KRA.kra_title).all()
         
         # Convert to dictionary format
         kras_data = [kra.to_dict() for kra in kras]
@@ -40,15 +40,34 @@ def create_kra():
     try:
         data = request.get_json()
         
-        # Validate required fields - accept either 'department' (string) or 'department_id' (int)
+        # Validate required fields
         required_fields = ['kra_title', 'role', 'impact']
         for field in required_fields:
             if field not in data or not data[field]:
                 return jsonify({'error': f'Missing required field: {field}'}), 400
         
-        # Validate department - accept either 'department' (string) or 'department_id' (int)
-        department_id = None
-        if 'department' in data and data['department']:
+        # Validate and process department_id - accept array or single value (for backward compatibility)
+        department_ids = []
+        if 'department_id' in data and data['department_id']:
+            raw_ids = data['department_id'] if isinstance(data['department_id'], list) else [data['department_id']]
+            
+            # Validate and convert all department IDs - ensure they are integers
+            for dept_id in raw_ids:
+                # If it's already an integer, use it directly
+                if isinstance(dept_id, int):
+                    department = Department.query.get(dept_id)
+                    if not department:
+                        return jsonify({'error': f'Department with ID {dept_id} not found'}), 400
+                    department_ids.append(dept_id)
+                # If it's a string, try to find the department by name and get its ID
+                elif isinstance(dept_id, str):
+                    department = Department.query.filter_by(department_name=dept_id).first()
+                    if not department:
+                        return jsonify({'error': f'Department "{dept_id}" not found'}), 400
+                    department_ids.append(department.department_id)
+                else:
+                    return jsonify({'error': f'Invalid department ID type: {type(dept_id).__name__}'}), 400
+        elif 'department' in data and data['department']:
             # Department provided as string - find or create it
             department_name = data['department'].strip()
             department = Department.query.filter_by(department_name=department_name).first()
@@ -57,15 +76,34 @@ def create_kra():
                 department = Department(department_name=department_name)
                 db.session.add(department)
                 db.session.flush()  # Get the ID without committing
-            department_id = department.department_id
-        elif 'department_id' in data and data['department_id']:
-            # Department ID provided directly
-            department_id = data['department_id']
-            department = Department.query.get(department_id)
-            if not department:
-                return jsonify({'error': 'Department not found'}), 400
+            department_ids = [department.department_id]
+        elif 'department_names' in data and data['department_names']:
+            # Multiple department names provided
+            department_names = data['department_names'] if isinstance(data['department_names'], list) else [data['department_names']]
+            for dept_name in department_names:
+                department = Department.query.filter_by(department_name=dept_name.strip()).first()
+                if not department:
+                    # Create new department if it doesn't exist
+                    department = Department(department_name=dept_name.strip())
+                    db.session.add(department)
+                    db.session.flush()
+                department_ids.append(department.department_id)
         else:
-            return jsonify({'error': 'Missing required field: department or department_id'}), 400
+            return jsonify({'error': 'Missing required field: department_id or department'}), 400
+        
+        if not department_ids:
+            return jsonify({'error': 'No valid department IDs provided'}), 400
+        
+        # Validate and process role - accept array or single value (for backward compatibility)
+        roles = []
+        if 'role' in data and data['role']:
+            if isinstance(data['role'], list):
+                roles = data['role']
+            else:
+                # Single value - convert to array for backward compatibility
+                roles = [data['role']]
+        else:
+            return jsonify({'error': 'Missing required field: role'}), 400
         
         # Validate impact value
         if data['impact'] not in ['Low', 'Medium', 'High']:
@@ -80,8 +118,8 @@ def create_kra():
         # Create new KRA (using snake_case)
         new_kra = KRA(
             kra_title=data['kra_title'],
-            department_id=department_id,
-            role=data['role'],
+            department_id=department_ids,
+            role=roles,
             impact=data['impact'],
             year=data.get('year'),  # Year is optional
             details=details,
@@ -147,8 +185,37 @@ def update_kra(kra_id):
         if 'impact' in data and data['impact'] not in ['Low', 'Medium', 'High']:
             return jsonify({'error': 'Impact must be Low, Medium, or High'}), 400
         
-        # Handle department update - accept either 'department' (string) or 'department_id' (int)
-        if 'department' in data and data['department']:
+        # Handle department update - accept array or single value (for backward compatibility)
+        if 'department_id' in data and data['department_id']:
+            department_ids = []
+            if isinstance(data['department_id'], list):
+                raw_ids = data['department_id']
+            else:
+                # Single value - convert to array for backward compatibility
+                raw_ids = [data['department_id']]
+            
+            # Validate and convert all department IDs - ensure they are integers
+            for dept_id in raw_ids:
+                # If it's already an integer, use it directly
+                if isinstance(dept_id, int):
+                    department = Department.query.get(dept_id)
+                    if not department:
+                        return jsonify({'error': f'Department with ID {dept_id} not found'}), 400
+                    department_ids.append(dept_id)
+                # If it's a string, try to find the department by name and get its ID
+                elif isinstance(dept_id, str):
+                    department = Department.query.filter_by(department_name=dept_id).first()
+                    if not department:
+                        return jsonify({'error': f'Department "{dept_id}" not found'}), 400
+                    department_ids.append(department.department_id)
+                else:
+                    return jsonify({'error': f'Invalid department ID type: {type(dept_id).__name__}'}), 400
+            
+            if not department_ids:
+                return jsonify({'error': 'No valid department IDs provided'}), 400
+            
+            kra.department_id = department_ids
+        elif 'department' in data and data['department']:
             # Department provided as string - find or create it
             department_name = data['department'].strip()
             department = Department.query.filter_by(department_name=department_name).first()
@@ -157,19 +224,31 @@ def update_kra(kra_id):
                 department = Department(department_name=department_name)
                 db.session.add(department)
                 db.session.flush()  # Get the ID without committing
-            kra.department_id = department.department_id
-        elif 'department_id' in data and data['department_id']:
-            # Department ID provided directly
-            department = Department.query.get(data['department_id'])
-            if not department:
-                return jsonify({'error': 'Department not found'}), 400
-            kra.department_id = data['department_id']
+            kra.department_id = [department.department_id]
+        elif 'department_names' in data and data['department_names']:
+            # Multiple department names provided
+            department_names = data['department_names'] if isinstance(data['department_names'], list) else [data['department_names']]
+            department_ids = []
+            for dept_name in department_names:
+                department = Department.query.filter_by(department_name=dept_name.strip()).first()
+                if not department:
+                    # Create new department if it doesn't exist
+                    department = Department(department_name=dept_name.strip())
+                    db.session.add(department)
+                    db.session.flush()
+                department_ids.append(department.department_id)
+            kra.department_id = department_ids
         
         # Update fields
         if 'kra_title' in data:
             kra.kra_title = data['kra_title']
         if 'role' in data:
-            kra.role = data['role']
+            # Handle role update - accept array or single value (for backward compatibility)
+            if isinstance(data['role'], list):
+                kra.role = data['role']
+            else:
+                # Single value - convert to array for backward compatibility
+                kra.role = [data['role']]
         if 'impact' in data:
             kra.impact = data['impact']
         if 'year' in data:
@@ -448,10 +527,28 @@ def process_kra_excel_data(df):
     # Process each row
     for index, row in df.iterrows():
         try:
+            # Get department value and support multiple departments separated by semicolon or comma
+            department_str = str(row['Department']).strip() if pd.notna(row['Department']) else ''
+            if ';' in department_str or ',' in department_str:
+                # Split by semicolon or comma
+                separator = ';' if ';' in department_str else ','
+                departments_list = [d.strip() for d in department_str.split(separator) if d.strip()]
+            else:
+                departments_list = [department_str] if department_str else []
+            
+            # Get role value and support multiple roles separated by semicolon or comma
+            role_str = str(row['Role']).strip() if pd.notna(row['Role']) else ''
+            if ';' in role_str or ',' in role_str:
+                # Split by semicolon or comma
+                separator = ';' if ';' in role_str else ','
+                roles_list = [r.strip() for r in role_str.split(separator) if r.strip()]
+            else:
+                roles_list = [role_str] if role_str else []
+            
             kra_data = {
                 'kra_title': str(row['KRA Title']).strip() if pd.notna(row['KRA Title']) else '',
-                'department_name': str(row['Department']).strip() if pd.notna(row['Department']) else '',
-                'role': str(row['Role']).strip() if pd.notna(row['Role']) else '',
+                'department_name': departments_list,  # Array of departments
+                'role': roles_list,  # Array of roles
                 'description': str(row['Description']).strip() if pd.notna(row['Description']) else '',
                 'impact': 'Low',  # Default value
                 'expectations': []
@@ -461,42 +558,53 @@ def process_kra_excel_data(df):
             if not kra_data['kra_title']:
                 validation_errors.append(f'Row {index + 2}: KRA Title is required')
                 continue
-            if not kra_data['department_name']:
+            if not kra_data['department_name'] or len(kra_data['department_name']) == 0:
                 validation_errors.append(f'Row {index + 2}: Department is required')
                 continue
-            if not kra_data['role']:
+            if not kra_data['role'] or len(kra_data['role']) == 0:
                 validation_errors.append(f'Row {index + 2}: Role is required')
                 continue
             if not kra_data['description']:
                 validation_errors.append(f'Row {index + 2}: Description is required')
                 continue
             
-            # Validate department exists in Employee table (check against employee.department string field)
+            # Validate all departments exist in Employee table (check against employee.department string field)
             # This matches the behavior in KRAForm.jsx which uses employee departments
-            department_name = kra_data['department_name']
-            # Use case-insensitive comparison to find matching department in Employee table
-            employee_with_dept = Employee.query.filter(
-                func.lower(Employee.department) == func.lower(department_name)
-            ).first()
+            invalid_departments = []
+            matching_depts = []
+            for dept_name in departments_list:
+                # Use case-insensitive comparison to find matching department in Employee table
+                employee_with_dept = Employee.query.filter(
+                    func.lower(Employee.department) == func.lower(dept_name)
+                ).first()
+                
+                if not employee_with_dept:
+                    invalid_departments.append(dept_name)
+                else:
+                    # Use the exact department name from Employee table (to match casing)
+                    matching_depts.append(employee_with_dept.department)
             
-            if not employee_with_dept:
-                validation_errors.append(f'Row {index + 2}: Department "{department_name}" not found')
+            if invalid_departments:
+                validation_errors.append(f'Row {index + 2}: Department(s) "{", ".join(invalid_departments)}" not found')
                 continue
             
-            # Use the exact department name from Employee table (to match casing)
-            matching_dept = employee_with_dept.department
+            # Use the matching departments from Employee table (to match casing)
+            # Get department IDs for all departments
+            department_ids = []
+            for dept_name in matching_depts:
+                # Find or create Department record
+                dept = Department.query.filter_by(department_name=dept_name).first()
+                if not dept:
+                    dept = Department(department_name=dept_name)
+                    db.session.add(dept)
+                    db.session.flush()
+                department_ids.append(dept.department_id)
             
-            # Find or create Department record (to get department_id for KRA table)
-            # Use the matching department name from Employee table to ensure consistency
-            # This matches the behavior in create_kra function
-            department = Department.query.filter_by(department_name=matching_dept).first()
-            if not department:
-                # Create new department if it doesn't exist in Department table
-                department = Department(department_name=matching_dept)
-                db.session.add(department)
-                db.session.flush()  # Get the ID without committing
+            if not department_ids:
+                validation_errors.append(f'Row {index + 2}: No valid departments found')
+                continue
             
-            kra_data['department_id'] = department.department_id
+            kra_data['department_id'] = department_ids
             
             # Handle optional fields
             # Handle Year field

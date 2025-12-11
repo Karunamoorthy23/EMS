@@ -1,4 +1,5 @@
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy.dialects.postgresql import ARRAY
 from datetime import datetime
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -628,8 +629,8 @@ class KRA(db.Model):
     
     id = db.Column(db.Integer, primary_key=True)
     kra_title = db.Column(db.String(255), nullable=False)
-    department_id = db.Column(db.Integer, db.ForeignKey('departments.department_id'), nullable=False)
-    role = db.Column(db.String(255), nullable=False)
+    department_id = db.Column(ARRAY(db.Integer), nullable=False)  # Changed to array of integers
+    role = db.Column(ARRAY(db.String(255)), nullable=False)  # Changed to array of strings
     impact = db.Column(db.String(20), nullable=False)
     year = db.Column(db.Integer, nullable=True)  # Year field for KRA batch
     details = db.Column(db.JSON, nullable=True)  # JSONB for description and expectations
@@ -638,8 +639,8 @@ class KRA(db.Model):
     created_by = db.Column(db.String(255), nullable=True)
     updated_by = db.Column(db.String(255), nullable=True)
     
-    # Relationships
-    department = db.relationship('Department', foreign_keys=[department_id], backref='kras')
+    # Note: Removed department relationship since we now have multiple departments
+    # If needed, we can add a many-to-many relationship or query departments separately
     
     # Constraints
     __table_args__ = (
@@ -647,12 +648,21 @@ class KRA(db.Model):
     )
     
     def to_dict(self):
+        # Get department names from department IDs
+        department_names = []
+        if self.department_id:
+            for dept_id in self.department_id:
+                dept = Department.query.get(dept_id)
+                if dept:
+                    department_names.append(dept.department_name)
+        
         return {
             'id': self.id,
             'kra_title': self.kra_title,
-            'department_id': self.department_id,
-            'department': self.department.department_name if self.department else None,
-            'role': self.role,
+            'department_id': self.department_id if self.department_id else [],
+            'department': department_names[0] if department_names else None,  # First department for backward compatibility
+            'departments': department_names,  # All department names
+            'role': self.role if self.role else [],
             'impact': self.impact,
             'year': self.year,
             'description': self.details.get('description') if self.details else None,
