@@ -11,6 +11,10 @@ import * as XLSX from 'xlsx'
 import { getApiBaseUrl, TOKEN } from '../utils/constants.js'
 import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
 import { getCookie } from '../utils/helpers.js'
+import LearningManagement from './tabs/LearningManagement.jsx'
+import LearningAndTraining from './tabs/LearningAndTraining.jsx'
+import SkillsAnalysis from './SkillsAnalysis.jsx'
+import CertificateAnalysis from './CertificateAnalysis.jsx'
 
 // CSS for animations
 const animationStyles = `
@@ -510,6 +514,13 @@ const Skills = () => {
   const [isAIDataFetched, setAIDataFetched] = useState(false);
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [errors, setErrors] = useState({
+    employees: null,
+    skills: null,
+    employeeSkills: null,
+    certificates: null,
+    employeeCertificates: null
+  })
   const [searchTerm, setSearchTerm] = useState('')
   const [departmentFilter, setDepartmentFilter] = useState([])
   const [skillLevelFilter, setSkillLevelFilter] = useState([])
@@ -524,6 +535,9 @@ const Skills = () => {
   
   // Tab state
   const [activeTab, setActiveTab] = useState('skills-management')
+  
+  // Analysis tab state
+  const [analysisType, setAnalysisType] = useState('skills') // 'skills' or 'certificate'
   
   // Filter visibility state
   const [showFilters, setShowFilters] = useState(false)
@@ -700,6 +714,8 @@ const Skills = () => {
   const TABLE_VIEW_MAPPING = {
     'skills-management' : 'skills',
     'certificate-management' : 'certificate_management',
+    'learning-management' : 'learning_management',
+    'learning-and-training' : 'learning_and_training',
   }
 
   const AI_FILER_ENABLED_VIEW  = Object.keys(TABLE_VIEW_MAPPING); 
@@ -815,55 +831,95 @@ const Skills = () => {
 
 
 
-  const fetchData = async (retryCount = 0) => {
+  // Helper function to retry API calls with exponential backoff
+  const retryApiCall = async (apiCall, maxRetries = 2, retryCount = 0) => {
+    try {
+      return await apiCall()
+    } catch (err) {
+      const isTimeout = err.code === 'ECONNABORTED' || err.message?.includes('timeout')
+      if (isTimeout && retryCount < maxRetries) {
+        const delay = Math.pow(2, retryCount) * 1000 // Exponential backoff: 1s, 2s, 4s
+        console.log(`Retrying API call in ${delay}ms... (attempt ${retryCount + 1}/${maxRetries})`)
+        await new Promise(resolve => setTimeout(resolve, delay))
+        return retryApiCall(apiCall, maxRetries, retryCount + 1)
+      }
+      throw err
+    }
+  }
+
+  const fetchData = async () => {
     setLoading(true)
     setError(null)
+    setErrors({
+      employees: null,
+      skills: null,
+      employeeSkills: null,
+      certificates: null,
+      employeeCertificates: null
+    })
+    
     try {
-      console.log(`Starting data fetch... (attempt ${retryCount + 1})`)
+      console.log('Starting data fetch...')
       
-      // Fetch all data in parallel with individual error handling
+      // Fetch all data in parallel with individual error handling and retry logic
       const [employeesResponse, skillsResponse, employeeSkillsResponse, certificatesResponse, employeeCertificatesResponse] = await Promise.allSettled([
-        apiClient.get('/api/employees'),
-        apiClient.get('/api/skills'),
-        apiClient.get('/api/employee-skills'),
-        apiClient.get('/api/certificates/management'),
-        apiClient.get('/api/certificates/employee-certificates')
+        retryApiCall(() => apiClient.get('/api/employees')),
+        retryApiCall(() => apiClient.get('/api/skills')),
+        retryApiCall(() => apiClient.get('/api/employee-skills')),
+        retryApiCall(() => apiClient.get('/api/certificates/management')),
+        retryApiCall(() => apiClient.get('/api/certificates/employee-certificates'))
       ])
       
       // Handle employees response
       if (employeesResponse.status === 'fulfilled') {
         console.log('Fetched employees:', employeesResponse.value.data.employees?.length || 0, 'employees')
         setEmployees(employeesResponse.value.data.employees || [])
+        setErrors(prev => ({ ...prev, employees: null }))
       } else {
+        const errorMsg = employeesResponse.reason?.code === 'ECONNABORTED' 
+          ? 'Request timed out. Please try again.' 
+          : 'Failed to load employees data'
         console.error('Failed to fetch employees:', employeesResponse.reason)
-        setError('Failed to load employees data')
+        setErrors(prev => ({ ...prev, employees: errorMsg }))
       }
       
       // Handle skills response
       if (skillsResponse.status === 'fulfilled') {
         console.log('Fetched skills:', skillsResponse.value.data.skills?.length || 0, 'skills')
         setSkills(skillsResponse.value.data.skills || [])
+        setErrors(prev => ({ ...prev, skills: null }))
       } else {
+        const errorMsg = skillsResponse.reason?.code === 'ECONNABORTED' 
+          ? 'Request timed out. Please try again.' 
+          : 'Failed to load skills data'
         console.error('Failed to fetch skills:', skillsResponse.reason)
-        setError('Failed to load skills data')
+        setErrors(prev => ({ ...prev, skills: errorMsg }))
       }
       
       // Handle employee skills response
       if (employeeSkillsResponse.status === 'fulfilled') {
         console.log('Fetched employee skills:', employeeSkillsResponse.value.data.employee_skills?.length || 0, 'employee skills')
         setEmployeeSkills(employeeSkillsResponse.value.data.employee_skills || [])
+        setErrors(prev => ({ ...prev, employeeSkills: null }))
       } else {
+        const errorMsg = employeeSkillsResponse.reason?.code === 'ECONNABORTED' 
+          ? 'Request timed out. Please try again.' 
+          : 'Failed to load employee skills data'
         console.error('Failed to fetch employee skills:', employeeSkillsResponse.reason)
-        setError('Failed to load employee skills data')
+        setErrors(prev => ({ ...prev, employeeSkills: errorMsg }))
       }
       
       // Handle certificates response
       if (certificatesResponse.status === 'fulfilled') {
         console.log('Fetched certificates:', certificatesResponse.value.data.certificates?.length || 0, 'certificates')
         setCertificates(certificatesResponse.value.data.certificates || [])
+        setErrors(prev => ({ ...prev, certificates: null }))
       } else {
+        const errorMsg = certificatesResponse.reason?.code === 'ECONNABORTED' 
+          ? 'Request timed out. Please try again.' 
+          : 'Failed to load certificates data'
         console.error('Failed to fetch certificates:', certificatesResponse.reason)
-        setError('Failed to load certificates data')
+        setErrors(prev => ({ ...prev, certificates: errorMsg }))
       }
       
       // Handle employee certificates response
@@ -882,26 +938,20 @@ const Skills = () => {
           certificateMap[assignment.emp_id][assignment.certificate_id] = true
         })
         setEmployeeCertificates(certificateMap)
+        setErrors(prev => ({ ...prev, employeeCertificates: null }))
       } else {
+        const errorMsg = employeeCertificatesResponse.reason?.code === 'ECONNABORTED' 
+          ? 'Request timed out. Please try again.' 
+          : 'Failed to load employee certificates data'
         console.error('Failed to fetch employee certificates:', employeeCertificatesResponse.reason)
-        setError('Failed to load employee certificates data')
+        setErrors(prev => ({ ...prev, employeeCertificates: errorMsg }))
       }
       
       console.log('Data fetch completed')
       
     } catch (err) {
       console.error('Error fetching data:', err)
-      
-      // Retry logic for timeout errors
-      if (retryCount < 2 && (err.code === 'ECONNABORTED' || err.message?.includes('timeout'))) {
-        console.log(`Retrying data fetch in 2 seconds... (attempt ${retryCount + 1})`)
-        setTimeout(() => {
-          fetchData(retryCount + 1)
-        }, 2000)
-        return
-      }
-      
-      setError('Failed to load skills data: ' + (err.message || 'Unknown error'))
+      setError('Failed to load data: ' + (err.message || 'Unknown error'))
     } finally {
       setLoading(false)
     }
@@ -3006,7 +3056,8 @@ const Skills = () => {
   const hasAnyPermission = hasPermission('view-skills-management') || 
                           hasPermission('view-certificate-management') || 
                           hasPermission('view-skills-matrix') || 
-                          hasPermission('view-certificate-matrix')
+                          hasPermission('view-certificate-matrix') ||
+                          hasPermission('view-skills-Certify-Analysis')
 
   if (!hasAnyPermission) {
     return (
@@ -3066,7 +3117,7 @@ const Skills = () => {
         </div>
 
         {/* Tab Navigation */}
-        <div className="mb-6 animate-fade-in">
+        <div className=" animate-fade-in">
           <div className="border-b border-slate-200">
             <nav className="-mb-px flex space-x-8">
               {hasPermission('view-skills-management') && (
@@ -3140,6 +3191,69 @@ const Skills = () => {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                     </svg>
                     Certificates
+                  </div>
+                </button>
+              )}
+              {hasPermission('learning-management-view') && (
+                <button
+                  onClick={() => {
+                    setActiveTab('learning-management')
+                    setShowAIFilter(false)
+                    setError(null) // Clear errors when switching tabs
+                  }}
+                  className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
+                    activeTab === 'learning-management'
+                      ? 'border-green-800 text-green-800'
+                      : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+                    </svg>
+                    Learning Management
+                  </div>
+                </button>
+              )}
+              {hasPermission('view-learning-and-training') && (
+                <button
+                  onClick={() => {
+                    setActiveTab('learning-and-training')
+                    setShowAIFilter(false)
+                    setError(null) // Clear errors when switching tabs
+                  }}
+                  className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
+                    activeTab === 'learning-and-training'
+                      ? 'border-green-800 text-green-800'
+                      : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                    </svg>
+                    Learning & Training
+                  </div>
+                </button>
+              )}
+              {hasPermission('view-skills-Certify-Analysis') && (
+                <button
+                  onClick={() => {
+                    setActiveTab('analysis')
+                    setShowAIFilter(false)
+                    setError(null) // Clear errors when switching tabs
+                  }}
+                  className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
+                    activeTab === 'analysis'
+                      ? 'border-green-800 text-green-800'
+                      : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                    </svg>
+                    Analysis
                   </div>
                 </button>
               )}
@@ -5176,6 +5290,107 @@ const Skills = () => {
             </div>
           </div>
         </div>
+          </div>
+        )}
+
+        {/* Learning Management Tab */}
+        {activeTab === 'learning-management' && hasPermission('learning-management-view') && (
+          <div className="animate-fade-in">
+            {/* Only show errors relevant to this tab */}
+            {(error && (error.includes('certificates') || error.includes('employees'))) && (
+              <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                <p className="text-yellow-800 text-sm">
+                  {error.includes('certificates') ? 'Note: Certificate data failed to load, but this tab does not require it.' : error}
+                </p>
+              </div>
+            )}
+            <LearningManagement />
+          </div>
+        )}
+        {activeTab === 'learning-management' && !hasPermission('learning-management-view') && (
+          <div className="card p-8 text-center">
+            <div className="text-slate-600 mb-2">
+              <svg className="w-16 h-16 mx-auto mb-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+              </svg>
+              <h3 className="text-lg font-semibold text-slate-900 mb-2">Access Denied</h3>
+              <p className="text-sm">You don't have permission to view Learning Management.</p>
+              <p className="text-xs text-slate-500 mt-2">Please contact your administrator to request access.</p>
+            </div>
+          </div>
+        )}
+
+        {/* Learning & Training Tab */}
+        {activeTab === 'learning-and-training' && hasPermission('view-learning-and-training') && (
+          <div className="animate-fade-in">
+            {/* Only show errors relevant to this tab */}
+            {(error && (error.includes('certificates') || error.includes('employees'))) && (
+              <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                <p className="text-yellow-800 text-sm">
+                  {error.includes('certificates') ? 'Note: Certificate data failed to load, but this tab does not require it.' : error}
+                </p>
+              </div>
+            )}
+            <LearningAndTraining />
+          </div>
+        )}
+
+        {/* Analysis Tab */}
+        {activeTab === 'analysis' && hasPermission('view-skills-Certify-Analysis') && (
+          <div className="animate-fade-in">
+            {/* Analysis Content */}
+            {analysisType === 'skills' && (
+              <SkillsAnalysis
+                skills={skills}
+                employeeSkills={employeeSkills}
+                employees={employees}
+                analysisType={analysisType}
+                setAnalysisType={setAnalysisType}
+                parentSkillCategories={parentSkillCategories}
+                departments={departments.filter(dept => dept !== 'All Departments')}
+                uniqueLocations={uniqueLocations}
+                getFilteredSkillsForMatrix={getFilteredSkillsForMatrix}
+                skillsMatrixSkillsParentCategoryFilter={skillsMatrixSkillsParentCategoryFilter}
+                setSkillsMatrixSkillsParentCategoryFilter={setSkillsMatrixSkillsParentCategoryFilter}
+                skillsMatrixSkillsFilter={skillsMatrixSkillsFilter}
+                setSkillsMatrixSkillsFilter={setSkillsMatrixSkillsFilter}
+                skillsMatrixSkillLevelFilter={skillsMatrixSkillLevelFilter}
+                setSkillsMatrixSkillLevelFilter={setSkillsMatrixSkillLevelFilter}
+                skillsMatrixCertifiedFilter={skillsMatrixCertifiedFilter}
+                setSkillsMatrixCertifiedFilter={setSkillsMatrixCertifiedFilter}
+                skillsMatrixDepartmentFilter={skillsMatrixDepartmentFilter}
+                setSkillsMatrixDepartmentFilter={setSkillsMatrixDepartmentFilter}
+                skillsMatrixLocationFilter={skillsMatrixLocationFilter}
+                setSkillsMatrixLocationFilter={setSkillsMatrixLocationFilter}
+                skillsMatrixStatusFilter={skillsMatrixStatusFilter}
+                setSkillsMatrixStatusFilter={setSkillsMatrixStatusFilter}
+              />
+            )}
+            {analysisType === 'certificate' && (
+              <CertificateAnalysis
+                certificates={certificates}
+                employeeCertificates={employeeCertificateAssignments}
+                employees={employees}
+                analysisType={analysisType}
+                setAnalysisType={setAnalysisType}
+                parentCertificateCategories={parentCertificateCategories}
+                departments={departments.filter(dept => dept !== 'All Departments')}
+                uniqueLocations={uniqueLocations}
+                getFilteredCertificatesForMatrix={getFilteredCertificatesForMatrix}
+                certificateMatrixCertificateParentCategoryFilter={certificateMatrixCertificateParentCategoryFilter}
+                setCertificateMatrixCertificateParentCategoryFilter={setCertificateMatrixCertificateParentCategoryFilter}
+                certificateMatrixCertificatesFilter={certificateMatrixCertificatesFilter}
+                setCertificateMatrixCertificatesFilter={setCertificateMatrixCertificatesFilter}
+                certificateMatrixCertificateStatusFilter={certificateMatrixCertificateStatusFilter}
+                setCertificateMatrixCertificateStatusFilter={setCertificateMatrixCertificateStatusFilter}
+                certificateMatrixDepartmentFilter={certificateMatrixDepartmentFilter}
+                setCertificateMatrixDepartmentFilter={setCertificateMatrixDepartmentFilter}
+                certificateMatrixLocationFilter={certificateMatrixLocationFilter}
+                setCertificateMatrixLocationFilter={setCertificateMatrixLocationFilter}
+                certificateMatrixStatusFilter={certificateMatrixStatusFilter}
+                setCertificateMatrixStatusFilter={setCertificateMatrixStatusFilter}
+              />
+            )}
           </div>
         )}
 

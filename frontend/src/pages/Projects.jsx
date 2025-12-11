@@ -892,6 +892,7 @@ const Projects = () => {
     selected_projects_projects: [],
     selected_project_types_projects: [],
     selected_practices_projects: [],
+    selected_project_managers_projects: [],
     // Multi-select filters for matrix view
     selected_projects_matrix: [],
     selected_project_types_matrix: [],
@@ -2082,24 +2083,23 @@ const Projects = () => {
                     </div>
 
 
-                    {/* Project Manager Filter */}
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Project Manager</label>
-                      <select 
-                        value={filters.project_manager}
-                        onChange={(e) => setFilters({...filters, project_manager: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
-                      >
-                        <option value="">All Managers</option>
-                        {employees
-                          .filter(emp => projects.some(project => project.project_manager_id === emp.id))
-                          .map(employee => (
-                            <option key={employee.id} value={employee.id}>
-                              {employee.first_name} {employee.last_name}
-                            </option>
-                          ))}
-                      </select>
-                    </div>
+                    {/* Project Manager Multi-Select Filter */}
+                    <MultiSelect
+                      label="Project Manager"
+                      options={Array.from(new Set(employees
+                        .filter(emp => projects.some(project => project.project_manager_id === emp.id))
+                        .map(emp => emp.id)))
+                        .map(empId => {
+                          const emp = employees.find(e => e.id === empId)
+                          return emp ? { value: emp.id, label: `${emp.first_name} ${emp.last_name}` } : null
+                        })
+                        .filter(Boolean)
+                        .sort((a, b) => a.label.localeCompare(b.label))}
+                      selectedValues={filters.selected_project_managers_projects || []}
+                      onSelectionChange={(values) => setFilters({...filters, selected_project_managers_projects: values})}
+                      placeholder="All Managers"
+                      searchPlaceholder="Filter project managers..."
+                    />
 
                     {/* Project Multi-Select Filter */}
                     <MultiSelect
@@ -2182,18 +2182,27 @@ const Projects = () => {
                           })
                           newFilters.selected_departments_forecast = validDepartments
                           
-                          // Also update role filter based on new department filter
-                          if (validDepartments.length > 0) {
-                            const validRoles = filters.selected_roles_forecast.filter(role => {
-                              return employees.some(emp => 
-                                emp.designation === role &&
-                                validDepartments.includes(emp.department)
-                              )
+                          // Also update role filter based on new parent department and department filter
+                          // Filter roles to only show those from departments within selected parent departments
+                          const validRoles = filters.selected_roles_forecast.filter(role => {
+                            return employees.some(emp => {
+                              const roleMatches = (emp.designation === role || emp.title === role)
+                              const parentDeptMatches = emp.parent_department && 
+                                values.includes(emp.parent_department)
+                              
+                              // If department is also selected, further filter by department
+                              if (validDepartments.length > 0) {
+                                return roleMatches && 
+                                       parentDeptMatches && 
+                                       emp.department && 
+                                       validDepartments.includes(emp.department)
+                              } else {
+                                // Only parent department selected, show roles from any department within parent
+                                return roleMatches && parentDeptMatches
+                              }
                             })
-                            newFilters.selected_roles_forecast = validRoles
-                          } else {
-                            newFilters.selected_roles_forecast = []
-                          }
+                          })
+                          newFilters.selected_roles_forecast = validRoles
                         }
                         setFilters(newFilters)
                       }}
@@ -2232,16 +2241,38 @@ const Projects = () => {
                               return !roleExists
                             })) {
                           // Keep valid roles, remove invalid ones
-                          if (values.length > 0) {
+                          // Consider both parent department and department filters
+                          if (values.length > 0 || filters.selected_parent_departments_forecast.length > 0) {
                             const validRoles = filters.selected_roles_forecast.filter(role => {
-                              return employees.some(emp => 
-                                emp.designation === role &&
-                                values.includes(emp.department)
-                              )
+                              return employees.some(emp => {
+                                const roleMatches = (emp.designation === role || emp.title === role)
+                                
+                                // If parent department is selected, check parent department match
+                                if (filters.selected_parent_departments_forecast.length > 0) {
+                                  const parentDeptMatches = emp.parent_department && 
+                                    filters.selected_parent_departments_forecast.includes(emp.parent_department)
+                                  
+                                  // If department is also selected, check both
+                                  if (values.length > 0) {
+                                    return roleMatches && 
+                                           parentDeptMatches && 
+                                           emp.department && 
+                                           values.includes(emp.department)
+                                  } else {
+                                    // Only parent department selected
+                                    return roleMatches && parentDeptMatches
+                                  }
+                                } else {
+                                  // No parent department, just check department
+                                  return roleMatches && 
+                                         emp.department && 
+                                         values.includes(emp.department)
+                                }
+                              })
                             })
                             newFilters.selected_roles_forecast = validRoles
                           } else {
-                            // If no departments selected, keep all roles
+                            // If no departments or parent departments selected, keep all roles
                           }
                         }
                         setFilters(newFilters)
@@ -2257,19 +2288,43 @@ const Projects = () => {
                         .filter(emp => {
                           // Only active employees
                           const isActive = (emp.employee_status || 'Active') === 'Active'
-                          // If departments are selected, only include employees from those departments
-                          const matchesDepartment = !filters.selected_departments_forecast || 
-                            filters.selected_departments_forecast.length === 0 || 
-                            filters.selected_departments_forecast.includes(emp.department)
-                          return isActive && matchesDepartment
+                          if (!isActive) return false
+                          
+                          // If parent department is selected, filter by parent department first
+                          if (filters.selected_parent_departments_forecast && filters.selected_parent_departments_forecast.length > 0) {
+                            const matchesParentDept = emp.parent_department && 
+                              filters.selected_parent_departments_forecast.includes(emp.parent_department)
+                            
+                            // If department is also selected, further filter by department
+                            if (filters.selected_departments_forecast && filters.selected_departments_forecast.length > 0) {
+                              return matchesParentDept && 
+                                     emp.department && 
+                                     filters.selected_departments_forecast.includes(emp.department) &&
+                                     (emp.designation || emp.title)
+                            } else {
+                              // Only parent department selected, show roles from departments within parent department
+                              return matchesParentDept && (emp.designation || emp.title)
+                            }
+                          } else {
+                            // No parent department selected
+                            // If department is selected, filter by department
+                            if (filters.selected_departments_forecast && filters.selected_departments_forecast.length > 0) {
+                              return emp.department && 
+                                     filters.selected_departments_forecast.includes(emp.department) &&
+                                     (emp.designation || emp.title)
+                            } else {
+                              // No filters, show all roles
+                              return emp.designation || emp.title
+                            }
+                          }
                         })
-                        .map(emp => emp.designation)
+                        .map(emp => emp.designation || emp.title)
                         .filter(Boolean)))
                         .sort()
                         .map(role => ({ value: role, label: role }))}
                       selectedValues={filters.selected_roles_forecast}
                       onSelectionChange={(values) => setFilters({...filters, selected_roles_forecast: values})}
-                      placeholder={filters.selected_departments_forecast.length > 0 ? "All Roles" : "All Roles"}
+                      placeholder={filters.selected_parent_departments_forecast.length > 0 || filters.selected_departments_forecast.length > 0 ? "All Roles" : "All Roles"}
                       searchPlaceholder="Filter roles..."
                     />
 
@@ -2418,18 +2473,27 @@ const Projects = () => {
                           })
                           newFilters.selected_departments = validDepartments
                           
-                          // Also update role filter based on new department filter
-                          if (validDepartments.length > 0) {
-                            const validRoles = filters.selected_roles.filter(role => {
-                              return employees.some(emp => 
-                                emp.designation === role &&
-                                validDepartments.includes(emp.department)
-                              )
+                          // Also update role filter based on new parent department and department filter
+                          // Filter roles to only show those from departments within selected parent departments
+                          const validRoles = filters.selected_roles.filter(role => {
+                            return employees.some(emp => {
+                              const roleMatches = (emp.designation === role || emp.title === role)
+                              const parentDeptMatches = emp.parent_department && 
+                                values.includes(emp.parent_department)
+                              
+                              // If department is also selected, further filter by department
+                              if (validDepartments.length > 0) {
+                                return roleMatches && 
+                                       parentDeptMatches && 
+                                       emp.department && 
+                                       validDepartments.includes(emp.department)
+                              } else {
+                                // Only parent department selected, show roles from any department within parent
+                                return roleMatches && parentDeptMatches
+                              }
                             })
-                            newFilters.selected_roles = validRoles
-                          } else {
-                            newFilters.selected_roles = []
-                          }
+                          })
+                          newFilters.selected_roles = validRoles
                         }
                         setFilters(newFilters)
                       }}
@@ -2468,16 +2532,38 @@ const Projects = () => {
                               return !roleExists
                             })) {
                           // Keep valid roles, remove invalid ones
-                          if (values.length > 0) {
+                          // Consider both parent department and department filters
+                          if (values.length > 0 || filters.selected_parent_departments.length > 0) {
                             const validRoles = filters.selected_roles.filter(role => {
-                              return employees.some(emp => 
-                                emp.designation === role &&
-                                values.includes(emp.department)
-                              )
+                              return employees.some(emp => {
+                                const roleMatches = (emp.designation === role || emp.title === role)
+                                
+                                // If parent department is selected, check parent department match
+                                if (filters.selected_parent_departments.length > 0) {
+                                  const parentDeptMatches = emp.parent_department && 
+                                    filters.selected_parent_departments.includes(emp.parent_department)
+                                  
+                                  // If department is also selected, check both
+                                  if (values.length > 0) {
+                                    return roleMatches && 
+                                           parentDeptMatches && 
+                                           emp.department && 
+                                           values.includes(emp.department)
+                                  } else {
+                                    // Only parent department selected
+                                    return roleMatches && parentDeptMatches
+                                  }
+                                } else {
+                                  // No parent department, just check department
+                                  return roleMatches && 
+                                         emp.department && 
+                                         values.includes(emp.department)
+                                }
+                              })
                             })
                             newFilters.selected_roles = validRoles
                           } else {
-                            // If no departments selected, keep all roles
+                            // If no departments or parent departments selected, keep all roles
                           }
                         }
                         setFilters(newFilters)
@@ -2493,19 +2579,43 @@ const Projects = () => {
                         .filter(emp => {
                           // Only active employees
                           const isActive = (emp.employee_status || 'Active') === 'Active'
-                          // If departments are selected, only include employees from those departments
-                          const matchesDepartment = !filters.selected_departments || 
-                            filters.selected_departments.length === 0 || 
-                            filters.selected_departments.includes(emp.department)
-                          return isActive && matchesDepartment
+                          if (!isActive) return false
+                          
+                          // If parent department is selected, filter by parent department first
+                          if (filters.selected_parent_departments && filters.selected_parent_departments.length > 0) {
+                            const matchesParentDept = emp.parent_department && 
+                              filters.selected_parent_departments.includes(emp.parent_department)
+                            
+                            // If department is also selected, further filter by department
+                            if (filters.selected_departments && filters.selected_departments.length > 0) {
+                              return matchesParentDept && 
+                                     emp.department && 
+                                     filters.selected_departments.includes(emp.department) &&
+                                     (emp.designation || emp.title)
+                            } else {
+                              // Only parent department selected, show roles from departments within parent department
+                              return matchesParentDept && (emp.designation || emp.title)
+                            }
+                          } else {
+                            // No parent department selected
+                            // If department is selected, filter by department
+                            if (filters.selected_departments && filters.selected_departments.length > 0) {
+                              return emp.department && 
+                                     filters.selected_departments.includes(emp.department) &&
+                                     (emp.designation || emp.title)
+                            } else {
+                              // No filters, show all roles
+                              return emp.designation || emp.title
+                            }
+                          }
                         })
-                        .map(emp => emp.designation)
+                        .map(emp => emp.designation || emp.title)
                         .filter(Boolean)))
                         .sort()
                         .map(role => ({ value: role, label: role }))}
                       selectedValues={filters.selected_roles}
                       onSelectionChange={(values) => setFilters({...filters, selected_roles: values})}
-                      placeholder={filters.selected_departments.length > 0 ? "All Roles" : "All Roles"}
+                      placeholder={filters.selected_parent_departments.length > 0 || filters.selected_departments.length > 0 ? "All Roles" : "All Roles"}
                       searchPlaceholder="Filter roles..."
                     />
 
@@ -2768,7 +2878,7 @@ const Projects = () => {
                     selected_parent_departments: [],
                     selected_utilization_ranges: [], custom_utilization_range: null,
                     selected_project_types_projects: [], selected_practices_projects: [],
-                    selected_projects_projects: [],
+                    selected_projects_projects: [], selected_project_managers_projects: [],
                     selected_projects_matrix: [], selected_project_types_matrix: [], selected_practices_matrix: [],
                     selected_parent_departments_forecast: [],
                     selected_departments_forecast: [], selected_roles_forecast: [],

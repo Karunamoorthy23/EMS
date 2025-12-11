@@ -1014,5 +1014,370 @@ class EmployeeHierarchy(db.Model):
         }
 
 
+class Program(db.Model):
+    __tablename__ = 'programs'
+    
+    program_id = db.Column(db.Integer, primary_key=True)
+    program_name = db.Column(db.String(255), nullable=False)
+    program_type = db.Column(db.String(50), nullable=False)  # 'Training' or 'Certification'
+    version = db.Column(db.String(50), nullable=True)  # Required when program_type = 'Certification'
+    certificate_id = db.Column(db.Integer, db.ForeignKey('certificate_management.certificate_id'), nullable=True)
+    description = db.Column(db.Text, nullable=True)
+    category_tags = db.Column(db.String(500), nullable=True)  # Comma-separated tags or single category
+    estimated_duration = db.Column(db.String(100), nullable=True)  # e.g., "6 weeks", "3 months"
+    modules = db.Column(db.JSON, nullable=True)  # JSONB: Stores modules with sub-modules, start dates, end dates, and URLs
+    owners = db.Column(db.JSON, nullable=True)  # JSONB: Array of owner employee IDs [10, 15, 20]
+    resources = db.Column(db.JSON, nullable=True)  # JSONB: Array of program-level resources
+    participants = db.Column(db.JSON, nullable=True)  # JSONB: Array of participant employee IDs (optional)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_by = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    last_modified_by = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
+    
+    # Relationships
+    certificate = db.relationship('CertificateManagement', foreign_keys=[certificate_id], backref='programs')
+    creator = db.relationship('Employee', foreign_keys=[created_by], backref='created_programs')
+    modifier = db.relationship('Employee', foreign_keys=[last_modified_by], backref='modified_programs')
+    
+    # Constraints
+    __table_args__ = (
+        db.CheckConstraint("program_type IN ('Training', 'Certification')", name='chk_program_type'),
+        db.CheckConstraint(
+            "(program_type = 'Certification' AND version IS NOT NULL) OR (program_type = 'Training' AND version IS NULL)",
+            name='chk_certification_version'
+        ),
+        db.CheckConstraint(
+            "(program_type = 'Certification' AND certificate_id IS NOT NULL) OR (program_type = 'Training' AND certificate_id IS NULL)",
+            name='chk_certification_certificate'
+        ),
+    )
+    
+    def to_dict(self):
+        """Convert program to dictionary for JSON serialization"""
+        return {
+            'program_id': self.program_id,
+            'program_name': self.program_name,
+            'program_type': self.program_type,
+            'version': self.version,
+            'certificate_id': self.certificate_id,
+            'description': self.description,
+            'category_tags': self.category_tags,
+            'estimated_duration': self.estimated_duration,
+            'modules': self.modules,
+            'owners': self.owners,
+            'resources': self.resources,
+            'participants': self.participants,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'created_by': self.created_by,
+            'last_modified_by': self.last_modified_by
+        }
+
+
+class EmployeeProgramParticipation(db.Model):
+    __tablename__ = 'employee_program_participation'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    program_id = db.Column(db.Integer, db.ForeignKey('programs.program_id', ondelete='CASCADE'), nullable=False)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id', ondelete='CASCADE'), nullable=False)
+    
+    # Calculated employee-level values (derived from modules/submodules)
+    start_date = db.Column(db.Date, nullable=True)
+    end_date = db.Column(db.Date, nullable=True)
+    progress = db.Column(db.Integer, default=0)  # 0-100
+    status = db.Column(db.String(20), default='Not Started')  # Derived from progress, but stored for quick access
+    total_change_count = db.Column(db.Integer, default=0)
+    
+    # JSONB columns for storing nested data
+    module_data = db.Column(db.JSON, nullable=False, default=list)  # Stores modules with submodules and changes
+    date_change_history = db.Column(db.JSON, nullable=False, default=list)  # Stores date change history
+    comment = db.Column(db.JSON, nullable=False, default=list)  # Stores comments: [{id, text, author_id, author_name, created_at, updated_at}, ...]
+    base_date = db.Column(db.JSON, nullable=True, default=dict)  # Stores base dates: {moduleId: {submoduleId: {startDate, endDate}, ...}, ...}
+    
+    # Metadata
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_by = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
+    last_modified_by = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
+    
+    # Relationships
+    program = db.relationship('Program', foreign_keys=[program_id], backref='participations')
+    employee = db.relationship('Employee', foreign_keys=[employee_id], backref='program_participations')
+    creator = db.relationship('Employee', foreign_keys=[created_by], backref='created_participations')
+    modifier = db.relationship('Employee', foreign_keys=[last_modified_by], backref='modified_participations')
+    
+    # Constraints
+    __table_args__ = (
+        db.UniqueConstraint('program_id', 'employee_id', name='unique_program_employee'),
+        db.CheckConstraint("progress >= 0 AND progress <= 100", name='chk_progress_range'),
+        db.CheckConstraint("status IN ('Not Started', 'In Progress', 'Completed')", name='chk_status_values'),
+    )
+    
+    def to_dict(self):
+        """Convert participation to dictionary for JSON serialization"""
+        return {
+            'id': self.id,
+            'program_id': self.program_id,
+            'employee_id': self.employee_id,
+            'start_date': self.start_date.isoformat() if self.start_date else None,
+            'end_date': self.end_date.isoformat() if self.end_date else None,
+            'progress': self.progress,
+            'status': self.status,
+            'total_change_count': self.total_change_count,
+            'module_data': self.module_data if self.module_data else [],
+            'date_change_history': self.date_change_history if self.date_change_history else [],
+            'comment': self.comment if self.comment else [],
+            'base_date': self.base_date if self.base_date else {},
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'created_by': self.created_by,
+            'last_modified_by': self.last_modified_by
+        }
+# =============================================
+# PERFORMANCE EVALUATION MODELS
+# =============================================
+
+class PerformanceEvaluation(db.Model):
+    __tablename__ = 'performance_evaluations'
+    
+    evaluation_id = db.Column(db.Integer, primary_key=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    evaluator_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    period_month = db.Column(db.Integer, nullable=False)
+    period_year = db.Column(db.Integer, nullable=False)
+    talent_segment = db.Column(db.String(50), nullable=False)
+    role_effectiveness_score = db.Column(db.Numeric(3, 2), nullable=True)
+    values_score = db.Column(db.Numeric(3, 2), nullable=True)
+    dna_score = db.Column(db.Numeric(3, 2), nullable=True)
+    leadership_score = db.Column(db.Numeric(3, 2), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    
+    # Relationships
+    employee = db.relationship('Employee', foreign_keys=[employee_id], backref='performance_evaluations')
+    evaluator = db.relationship('Employee', foreign_keys=[evaluator_id], backref='evaluations_created')
+    
+    # Constraints
+    __table_args__ = (
+        db.CheckConstraint('period_month >= 1 AND period_month <= 12', name='chk_period_month'),
+        db.CheckConstraint("talent_segment IN ('Star', 'High Potential', 'Core', 'Development Zone')", name='chk_talent_segment'),
+        db.UniqueConstraint('employee_id', 'period_month', 'period_year', name='uk_employee_period'),
+    )
+    
+    def to_dict(self):
+        """Convert evaluation to dictionary, calculating overall_score on-the-fly"""
+        # Calculate overall weighted score
+        overall_score = None
+        if all([self.role_effectiveness_score, self.values_score, self.dna_score, self.leadership_score]):
+            overall_score = float(
+                (float(self.role_effectiveness_score) * 0.20) +
+                (float(self.values_score) * 0.35) +
+                (float(self.dna_score) * 0.30) +
+                (float(self.leadership_score) * 0.15)
+            )
+        
+        return {
+            'evaluation_id': self.evaluation_id,
+            'employee_id': self.employee_id,
+            'evaluator_id': self.evaluator_id,
+            'period_month': self.period_month,
+            'period_year': self.period_year,
+            'overall_score': round(overall_score, 2) if overall_score else None,
+            'talent_segment': self.talent_segment,
+            'role_effectiveness_score': float(self.role_effectiveness_score) if self.role_effectiveness_score else None,
+            'values_score': float(self.values_score) if self.values_score else None,
+            'dna_score': float(self.dna_score) if self.dna_score else None,
+            'leadership_score': float(self.leadership_score) if self.leadership_score else None,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'employee': self.employee.to_dict() if self.employee else None,
+            'evaluator': self.evaluator.to_dict() if self.evaluator else None
+        }
+
+
+class EvaluationCriteria(db.Model):
+    __tablename__ = 'evaluation_criteria'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    evaluation_id = db.Column(db.Integer, db.ForeignKey('performance_evaluations.evaluation_id', ondelete='CASCADE'), nullable=False)
+    category = db.Column(db.String(50), nullable=False)
+    criterion_name = db.Column(db.String(100), nullable=False)
+    score = db.Column(db.Integer, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    
+    # Relationships
+    evaluation = db.relationship('PerformanceEvaluation', foreign_keys=[evaluation_id], backref='criteria')
+    
+    # Constraints
+    __table_args__ = (
+        db.CheckConstraint('score >= 1 AND score <= 5', name='chk_score_range'),
+        db.CheckConstraint("category IN ('Role Effectiveness', 'Core Values & Work Ethic', 'SquareShift DNA', 'Growth & Leadership')", name='chk_category'),
+        db.UniqueConstraint('evaluation_id', 'criterion_name', name='uk_evaluation_criterion'),
+    )
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'evaluation_id': self.evaluation_id,
+            'category': self.category,
+            'criterion_name': self.criterion_name,
+            'score': self.score,
+            'created_at': self.created_at.isoformat() if self.created_at else None
+        }
+
+
+# ============================================================================
+# MORALE TRACKER MODELS
+# ============================================================================
+
+class PeerCategory(db.Model):
+    """Reference table for 6 peer recognition question categories"""
+    __tablename__ = 'peer_categories'
+    
+    category_id = db.Column(db.Integer, primary_key=True)
+    category_name = db.Column(db.String(100), nullable=False)
+    
+    def to_dict(self):
+        return {
+            'category_id': self.category_id,
+            'category_name': self.category_name
+        }
+
+
+class PeerQuestion(db.Model):
+    """Reference table for 12 peer recognition questions"""
+    __tablename__ = 'peer_questions'
+    
+    question_id = db.Column(db.Integer, primary_key=True)
+    category_id = db.Column(db.Integer, db.ForeignKey('peer_categories.category_id'), nullable=False)
+    question_number = db.Column(db.String(10), nullable=False, unique=True)  # Q1-Q12
+    question_text = db.Column(db.Text, nullable=False)
+    is_red_flags = db.Column(db.Boolean, nullable=False, default=False)  # True for Q9, Q10, Q11
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    # Relationships
+    category = db.relationship('PeerCategory', backref='questions')
+    
+    def to_dict(self):
+        return {
+            'question_id': self.question_id,
+            'category_id': self.category_id,
+            'question_number': self.question_number,
+            'question_text': self.question_text,
+            'is_red_flags': self.is_red_flags,
+            'is_active': self.is_active,
+            'created_at': self.created_at.isoformat() if self.created_at else None
+        }
+
+
+class MoraleEntry(db.Model):
+    """Main entry table for morale tracker - one entry per employee per period"""
+    __tablename__ = 'morale_entries'
+    
+    entry_id = db.Column(db.Integer, primary_key=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id', ondelete='CASCADE'), nullable=False)
+    evaluator_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    period_month = db.Column(db.Integer, nullable=False)  # 1-12
+    period_year = db.Column(db.Integer, nullable=False)
+    morale_score = db.Column(db.Integer, nullable=False)  # 1-5
+    engagement_score = db.Column(db.Integer, nullable=False)  # 1-5
+    enps_score = db.Column(db.Integer, nullable=False)  # 0-10
+    assessment_notes = db.Column(db.Text, nullable=False)  # Required
+    session_notes = db.Column(db.Text, nullable=True)  # Optional
+    one_on_one_occurred = db.Column(db.Boolean, nullable=False, default=False)
+    skip_level_occurred = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    employee = db.relationship('Employee', foreign_keys=[employee_id], backref='morale_entries')
+    evaluator = db.relationship('Employee', foreign_keys=[evaluator_id])
+    
+    # Unique constraint: one entry per employee per period
+    __table_args__ = (
+        db.UniqueConstraint('employee_id', 'period_month', 'period_year', name='uk_employee_period'),
+    )
+    
+    def to_dict(self):
+        return {
+            'entry_id': self.entry_id,
+            'employee_id': self.employee_id,
+            'evaluator_id': self.evaluator_id,
+            'period_month': self.period_month,
+            'period_year': self.period_year,
+            'morale_score': self.morale_score,
+            'engagement_score': self.engagement_score,
+            'enps_score': self.enps_score,
+            'assessment_notes': self.assessment_notes,
+            'session_notes': self.session_notes,
+            'one_on_one_occurred': self.one_on_one_occurred,
+            'skip_level_occurred': self.skip_level_occurred,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
+class PeerResponse(db.Model):
+    """Stores peer recognition question responses in JSONB format - only 3 enabled questions per entry"""
+    __tablename__ = 'peer_responses'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    entry_id = db.Column(db.Integer, db.ForeignKey('morale_entries.entry_id', ondelete='CASCADE'), nullable=False, unique=True)
+    enabled_questions = db.Column(db.JSON, nullable=False)  # JSONB: {"Q1": {employee_ids: [], who_response: "", why_response: "..."}, ...}
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    entry = db.relationship('MoraleEntry', backref='peer_response')
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'entry_id': self.entry_id,
+            'enabled_questions': self.enabled_questions,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+    
+    def get_question_ids(self):
+        """Extract question_number keys from JSONB and map to question_id"""
+        if not self.enabled_questions:
+            return {}
+        question_numbers = list(self.enabled_questions.keys())
+        questions = PeerQuestion.query.filter(PeerQuestion.question_number.in_(question_numbers)).all()
+        return {qn.question_number: qn.question_id for qn in questions}
+
+
+class PeerResponseEmployee(db.Model):
+    """Junction table storing Employee IDs referenced in peer responses"""
+    __tablename__ = 'peer_response_employees'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    response_id = db.Column(db.Integer, db.ForeignKey('peer_responses.id', ondelete='CASCADE'), nullable=False)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id', ondelete='CASCADE'), nullable=False)
+    question_id = db.Column(db.Integer, db.ForeignKey('peer_questions.question_id', ondelete='CASCADE'), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    # Relationships
+    response = db.relationship('PeerResponse', backref='employee_mentions')
+    employee = db.relationship('Employee', backref='peer_mentions')
+    question = db.relationship('PeerQuestion', backref='employee_mentions')
+    
+    # Unique constraint: prevent duplicate employee mentions for same question in same response
+    __table_args__ = (
+        db.UniqueConstraint('response_id', 'employee_id', 'question_id', name='uk_response_employee_question'),
+    )
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'response_id': self.response_id,
+            'employee_id': self.employee_id,
+            'question_id': self.question_id,
+            'created_at': self.created_at.isoformat() if self.created_at else None
+        }
+
+
 
 

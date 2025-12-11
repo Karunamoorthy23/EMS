@@ -2936,11 +2936,27 @@ const AllocationEditModal = ({
   }
 
   // Filter projects based on search term
+  // Helper function to filter out archived and completed projects
+  const getActiveProjects = () => {
+    return projects.filter(project => {
+      // Exclude archived projects
+      if (project.project_tab === 'archive') {
+        return false
+      }
+      // Exclude completed projects
+      if (project.status === 'Completed') {
+        return false
+      }
+      return true
+    })
+  }
+
   const getFilteredProjects = () => {
+    const activeProjects = getActiveProjects()
     if (!projectSearchTerm.trim()) {
-      return projects
+      return activeProjects
     }
-    return projects.filter(project =>
+    return activeProjects.filter(project =>
       project.name.toLowerCase().includes(projectSearchTerm.toLowerCase())
     )
   }
@@ -3234,7 +3250,9 @@ const AllocationEditModal = ({
                   onChange={(e) => setEditForm({ ...editForm, project_id: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                 >
-                  {projects.map(project => (
+                  {projects.filter(project => 
+                    project.project_tab !== 'archive' && project.status !== 'Completed'
+                  ).map(project => (
                     <option key={project.id} value={project.id}>{project.name}</option>
                   ))}
                 </select>
@@ -3352,7 +3370,9 @@ const AllocationEditModal = ({
                   onChange={(e) => setEditForm({ ...editForm, project_id: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                 >
-                  {projects.map(project => (
+                  {projects.filter(project => 
+                    project.project_tab !== 'archive' && project.status !== 'Completed'
+                  ).map(project => (
                     <option key={project.id} value={project.id}>{project.name}</option>
                   ))}
                 </select>
@@ -5247,9 +5267,25 @@ const CurrentAllocationsEditModal = ({
   }
 
   // Helper function for partial edit project search
+  // Helper function to filter out archived and completed projects
+  const getActiveProjectsForPartial = () => {
+    return projects.filter(project => {
+      // Exclude archived projects
+      if (project.project_tab === 'archive') {
+        return false
+      }
+      // Exclude completed projects
+      if (project.status === 'Completed') {
+        return false
+      }
+      return true
+    })
+  }
+
   const getFilteredProjectsForPartial = () => {
-    if (!partialEditData.project_id) return projects
-    return projects.filter(p =>
+    const activeProjects = getActiveProjectsForPartial()
+    if (!partialEditData.project_id) return activeProjects
+    return activeProjects.filter(p =>
       p.name.toLowerCase().includes(partialEditData.project_id.toLowerCase())
     )
   }

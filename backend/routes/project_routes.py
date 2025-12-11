@@ -262,8 +262,12 @@ def update_project(project_id):
         else:
             data = request.get_json() or {}
         
-        # Handle file deletion
-        delete_file = data.get('delete_project_file', 'false').lower() == 'true'
+        # Handle file deletion - support both string and boolean values
+        delete_file_value = data.get('delete_project_file', False)
+        if isinstance(delete_file_value, bool):
+            delete_file = delete_file_value
+        else:
+            delete_file = str(delete_file_value).lower() == 'true'
         if delete_file and project.project_files:
             # Delete the old file from filesystem
             try:

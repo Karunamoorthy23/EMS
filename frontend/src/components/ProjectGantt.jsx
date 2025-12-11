@@ -18,6 +18,8 @@ import SearchableDropdown from './SearchableDropdown.jsx'
 import EditableCell from './EditableCell.jsx'
 import ResourceAssignmentModal from './ResourceAssignmentModal.jsx'
 import { useEmployees } from '../context/EmployeeContext.jsx'
+import Gantt from 'frappe-gantt'
+import 'frappe-gantt/dist/frappe-gantt.css'
 
 const ProjectGantt = ({ projectId, project }) => {
   const [ganttData, setGanttData] = useState([])
@@ -2236,8 +2238,6 @@ const ProjectGantt = ({ projectId, project }) => {
       }
     }
 
-    const GanttLib = (await import('frappe-gantt')).default
-
     const pidKey = `project_${projectId}`
     let filteredGanttData = ganttData.filter(i => i.start_date || i.end_date)
     if (viewMode === 'high-level') {
@@ -2311,7 +2311,7 @@ const ProjectGantt = ({ projectId, project }) => {
     const displayTasks = tasks.concat(anchorTasks)
 
     try {
-      ganttInstance.current = new GanttLib(svgRef.current, displayTasks, {
+      ganttInstance.current = new Gantt(svgRef.current, displayTasks, {
         header_height: 60,
         column_width: 20,
         view_modes: ['Day', 'Week', 'Month'],

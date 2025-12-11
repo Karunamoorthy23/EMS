@@ -13,9 +13,10 @@ const CreateEmployee = () => {
     lastName: '',
     email: '',
     phone: '',
-    title: '',
+    dateOfBirth: '',
     parentDepartment: '',
     department: '',
+    role: '',
     location: '',
     manager: '',
     managerName: '',
@@ -76,14 +77,81 @@ const CreateEmployee = () => {
     return getAllEmployeesForManager()
   }, [getAllEmployeesForManager, allEmployees.length])
   const parentDepartments = [...new Set(allEmployees.map(emp => emp.parent_department).filter(Boolean))].sort((a, b) => a.localeCompare(b))
-  const departments = [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  
+  // Get departments based on selected parent department (cascading filter)
+  const getFilteredDepartments = useMemo(() => {
+    if (!formData.parentDepartment) {
+      // If no parent department selected, show all departments
+      return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+    } else {
+      // Only show departments that belong to selected parent department
+      return [...new Set(allEmployees
+        .filter(emp => 
+          emp.parent_department && 
+          emp.parent_department === formData.parentDepartment &&
+          emp.department
+        )
+        .map(emp => emp.department)
+        .filter(Boolean)
+      )].sort((a, b) => a.localeCompare(b))
+    }
+  }, [allEmployees, formData.parentDepartment])
+  
+  // Get roles/designations based on selected parent department and department (cascading filter)
+  const getFilteredRoles = useMemo(() => {
+    return [...new Set(allEmployees
+      .filter(emp => {
+        // If parent department is selected, filter by parent department first
+        if (formData.parentDepartment) {
+          const matchesParentDept = emp.parent_department && 
+            emp.parent_department === formData.parentDepartment
+          
+          // If department is also selected, further filter by department
+          if (formData.department) {
+            return matchesParentDept && 
+                   emp.department && 
+                   emp.department === formData.department &&
+                   (emp.designation || emp.title)
+          } else {
+            // Only parent department selected, show roles from departments within parent department
+            return matchesParentDept && (emp.designation || emp.title)
+          }
+        } else {
+          // No parent department selected
+          // If department is selected, filter by department
+          if (formData.department) {
+            return emp.department && 
+                   emp.department === formData.department &&
+                   (emp.designation || emp.title)
+          } else {
+            // No filters, show all roles
+            return emp.designation || emp.title
+          }
+        }
+      })
+      .map(emp => emp.designation || emp.title)
+      .filter(Boolean)
+    )].sort((a, b) => a.localeCompare(b))
+  }, [allEmployees, formData.parentDepartment, formData.department])
 
   const handleInputChange = (e) => {
     const { name, value } = e.target
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }))
+    setFormData(prev => {
+      const newData = { ...prev, [name]: value }
+      
+      // Cascading logic: when parent department changes, clear department and role
+      if (name === 'parentDepartment') {
+        newData.department = ''
+        newData.role = ''
+      }
+      
+      // Cascading logic: when department changes, clear role
+      if (name === 'department') {
+        newData.role = ''
+      }
+      
+      return newData
+    })
     
     // Clear error when user starts typing
     if (errors[name]) {
@@ -154,9 +222,9 @@ const CreateEmployee = () => {
     if (!formData.lastName.trim()) newErrors.lastName = 'Last name is required'
     if (!formData.email.trim()) newErrors.email = 'Email is required'
     if (!formData.phone.trim()) newErrors.phone = 'Phone is required'
-    if (!formData.title.trim()) newErrors.title = 'Job title is required'
     if (!formData.parentDepartment) newErrors.parentDepartment = 'Parent department is required'
     if (!formData.department) newErrors.department = 'Department is required'
+    if (!formData.role) newErrors.role = 'Role is required'
     if (!formData.location) newErrors.location = 'Location is required'
     // Hire date is now optional
     // if (!formData.hireDate) newErrors.hireDate = 'Hire date is required'
@@ -316,6 +384,16 @@ const CreateEmployee = () => {
               />
               {errors.phone && <p className="text-red-500 text-xs mt-1">{errors.phone}</p>}
             </div>
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-2">Date of Birth</label>
+              <input 
+                type="date" 
+                name="dateOfBirth"
+                value={formData.dateOfBirth}
+                onChange={handleInputChange}
+                className="input-field"
+              />
+            </div>
           </div>
 
           {/* Job Information Section */}
@@ -330,20 +408,6 @@ const CreateEmployee = () => {
             </h3>
           </div>
           <div className="px-6 py-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                Job Title <span className="text-red-500">*</span>
-              </label>
-              <input 
-                type="text" 
-                name="title"
-                value={formData.title}
-                onChange={handleInputChange}
-                className={`input-field ${errors.title ? 'border-red-300 focus:ring-red-500' : ''}`}
-                placeholder="Enter job title"
-              />
-              {errors.title && <p className="text-red-500 text-xs mt-1">{errors.title}</p>}
-            </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">
                 Parent Department <span className="text-red-500">*</span>
@@ -362,13 +426,28 @@ const CreateEmployee = () => {
                 Department <span className="text-red-500">*</span>
               </label>
               <SearchableDropdown
-                options={departments.map(dept => ({ value: dept, label: dept }))}
+                options={getFilteredDepartments.map(dept => ({ value: dept, label: dept }))}
                 value={formData.department}
                 onChange={(value) => handleInputChange({ target: { name: 'department', value } })}
-                placeholder="Search department..."
+                placeholder={formData.parentDepartment ? "Search department..." : "Select parent department first"}
                 className={`${errors.department ? 'border-red-300' : ''}`}
+                disabled={!formData.parentDepartment}
               />
               {errors.department && <p className="text-red-500 text-xs mt-1">{errors.department}</p>}
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-2">
+                Role <span className="text-red-500">*</span>
+              </label>
+              <SearchableDropdown
+                options={getFilteredRoles.map(role => ({ value: role, label: role }))}
+                value={formData.role}
+                onChange={(value) => handleInputChange({ target: { name: 'role', value } })}
+                placeholder={formData.parentDepartment ? (formData.department ? "Search role..." : "Select department first") : "Select parent department first"}
+                className={`${errors.role ? 'border-red-300' : ''}`}
+                disabled={!formData.parentDepartment}
+              />
+              {errors.role && <p className="text-red-500 text-xs mt-1">{errors.role}</p>}
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">
