@@ -1,23 +1,34 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useRef } from 'react'
 
-const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, options }) => {
+const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, options, disabled = false }) => {
   const [editing, setEditing] = useState(false);
   const [tempValue, setTempValue] = useState(value);
+  const prevValueRef = useRef(value); // Track previous value to detect external changes
 
-  // Update tempValue when the external 'value' prop changes, but only if not actively editing
-  // This ensures that if the parent state updates (e.g., due to another field's change),
-  // the non-editing cells reflect the latest data.
+  // Update tempValue when the external 'value' prop changes from outside (not from our edit)
   useEffect(() => {
-    setTempValue(value);
-  }, [value]);
+    if (!editing) {
+      // Only update if value changed from outside (different from what we have)
+      // This handles external updates while preserving our edits until parent confirms
+      if (value !== prevValueRef.current && value !== tempValue) {
+        // Value changed from outside - update tempValue
+        setTempValue(value);
+      }
+      prevValueRef.current = value;
+    }
+  }, [value, editing, tempValue]);
 
   const handleSave = () => {
-    onChange(tempValue); // Call parent's onChange first
+    const valueToSave = tempValue;
+    onChange(valueToSave); // Call parent's onChange with the edited value
     setEditing(false);    // Then exit editing mode
+    // Keep tempValue as is - it will be the displayed value
+    // When parent updates value prop, useEffect will sync it if it's different
   };
 
   const handleCancel = () => {
-    setTempValue(value); // Revert to original value
+    setTempValue(value); // Revert to original value from props
+    prevValueRef.current = value; // Update ref to match
     setEditing(false);
   };
 
@@ -27,13 +38,17 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
       return (
         <select
           value={tempValue}
-          onChange={(e) => setTempValue(e.target.value)}
-          onBlur={handleSave}
+          onChange={(e) => {
+            const newValue = e.target.value;
+            setTempValue(newValue);
+            onChange(newValue); // Save immediately on change
+            setEditing(false); // Exit editing mode after selection
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") handleSave();
             if (e.key === "Escape") handleCancel();
           }}
-          className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
           autoFocus
         >
           {Array.isArray(options) && options.length > 0 ? (
@@ -60,7 +75,7 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
             if (e.key === "Enter") handleSave();
             if (e.key === "Escape") handleCancel();
           }}
-          className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
           autoFocus
         />
       );
@@ -69,17 +84,21 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
         <input
           type="number"
           value={tempValue}
-          onChange={(e) =>
-            setTempValue(
-              Math.max(min ?? 0, Math.min(max ?? 100, Number(e.target.value) || 0))
-            )
-          }
-          onBlur={handleSave}
+          onChange={(e) => setTempValue(e.target.value)}
+          onBlur={() => {
+            const val = Math.max(min ?? 0, Math.min(max ?? 100, Number(tempValue) || 0));
+            onChange(val);
+            setEditing(false);
+          }}
           onKeyDown={(e) => {
-            if (e.key === "Enter") handleSave();
+            if (e.key === "Enter") {
+              const val = Math.max(min ?? 0, Math.min(max ?? 100, Number(tempValue) || 0));
+              onChange(val);
+              setEditing(false);
+            }
             if (e.key === "Escape") handleCancel();
           }}
-          className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
           min={min}
           max={max}
           autoFocus
@@ -97,7 +116,7 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
             if (e.key === "Enter") handleSave();
             if (e.key === "Escape") handleCancel();
           }}
-          className="w-full px-1 py-1 text-[10px] border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
           autoFocus
         />
       );
@@ -105,17 +124,26 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
   }
 
   // 🧱 Default display mode (click to enter edit mode)
+  // Use tempValue for display to show the most recent edited value, even if parent hasn't updated yet
+  const displayValue = tempValue !== undefined && tempValue !== null ? tempValue : value;
+  
   return (
     <div
-      onClick={() => isEditMode && setEditing(true)}
-      className={`w-full h-full px-1 py-1 rounded text-[10px] ${
-        isEditMode ? "cursor-pointer hover:bg-gray-100" : "cursor-not-allowed opacity-75"
-      }`}
+      onClick={(e) => {
+        // Stop event propagation to prevent parent click handlers from interfering
+        e.stopPropagation()
+        if (isEditMode && !disabled) {
+          setEditing(true)
+        }
+      }}
+      className={`w-full h-full px-1 py-1 rounded text-xs whitespace-nowrap overflow-hidden text-ellipsis flex items-center justify-start ${disabled ? "cursor-not-allowed opacity-60 bg-gray-50" : isEditMode ? "cursor-pointer hover:bg-gray-100" : "cursor-pointer opacity-75"
+        }`}
+      title={disabled ? "This field is auto-calculated and cannot be edited" : ""}
     >
-      {type === "number" ? `${value}${suffix ?? '%'}` : (
+      {type === "number" ? `${displayValue}${suffix ?? '%'}` : (
         type === "select" && Array.isArray(options) && options.length > 0
-          ? (options.find(opt => String(opt.value) === String(value))?.label ?? '')
-          : value
+          ? (options.find(opt => String(opt.value) === String(displayValue))?.label ?? '')
+          : displayValue
       )}
     </div>
   );
