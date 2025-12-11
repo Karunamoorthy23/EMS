@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeeContext.jsx'
@@ -11,7 +12,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
   const { user } = useAuth()
   const { getAllEmployees } = useEmployees()
   const allEmployees = getAllEmployees()
-  
+
   const [searchTerm, setSearchTerm] = useState('')
   const [filters, setFilters] = useState({
     department: [],
@@ -29,7 +30,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
   const getFilteredDepartments = useMemo(() => {
     return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort()
   }, [allEmployees])
-  
+
   // Get designations/roles based on selected departments (cascading filter)
   const getFilteredRoles = useMemo(() => {
     if (filters.department.length === 0) {
@@ -41,8 +42,8 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     } else {
       // Only show designations that belong to selected departments
       return [...new Set(allEmployees
-        .filter(emp => 
-          emp.department && 
+        .filter(emp =>
+          emp.department &&
           filters.department.includes(emp.department) &&
           (emp.designation || emp.title)
         )
@@ -51,7 +52,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
       )].sort()
     }
   }, [allEmployees, filters.department])
-  
+
   // Impact options
   const impacts = ['Low', 'Medium', 'High']
 
@@ -63,14 +64,26 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
   // Filter KRAs based on search and filters (optimized with useMemo)
   const filteredKRAs = useMemo(() => {
     return kras.filter(kra => {
-      const matchesSearch = !searchTerm || 
+      const matchesSearch = !searchTerm ||
         kra.kra_title.toLowerCase().includes(searchTerm.toLowerCase()) ||
         kra.description?.toLowerCase().includes(searchTerm.toLowerCase())
-      
-      const matchesDepartment = filters.department.length === 0 || filters.department.includes(kra.department)
-      const matchesRole = filters.role.length === 0 || filters.role.includes(kra.role)
+
+      // Handle department matching - support both single value (backward compatibility) and array
+      const kraDepartments = Array.isArray(kra.department_id) ? kra.department_id : [kra.department_id]
+      const kraDepartmentNames = Array.isArray(kra.departments) ? kra.departments : (kra.department ? [kra.department] : [])
+      const matchesDepartment = filters.department.length === 0 ||
+        filters.department.some(filterDept =>
+          kraDepartmentNames.includes(filterDept) ||
+          (kra.department && kra.department === filterDept) // Backward compatibility
+        )
+
+      // Handle role matching - support both single value (backward compatibility) and array
+      const kraRoles = Array.isArray(kra.role) ? kra.role : [kra.role]
+      const matchesRole = filters.role.length === 0 ||
+        filters.role.some(filterRole => kraRoles.includes(filterRole))
+
       const matchesImpact = filters.impact.length === 0 || filters.impact.includes(kra.impact)
-      
+
       return matchesSearch && matchesDepartment && matchesRole && matchesImpact
     })
   }, [kras, searchTerm, filters])
@@ -175,8 +188,8 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
       'Year': kra.year || '',
       'Impact': kra.impact || 'Low',
       'Description': kra.description || '',
-      'Expectations': kra.expectations && kra.expectations.length > 0 
-        ? kra.expectations.join(';') 
+      'Expectations': kra.expectations && kra.expectations.length > 0
+        ? kra.expectations.join(';')
         : ''
     }))
 
@@ -184,7 +197,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     const headers = ['KRA Title', 'Department', 'Role', 'Year', 'Impact', 'Description', 'Expectations']
     const csvContent = [
       headers.join(','),
-      ...exportData.map(row => 
+      ...exportData.map(row =>
         headers.map(header => {
           const value = row[header] || ''
           // Escape quotes and wrap in quotes if contains comma, quote, or newline
@@ -208,7 +221,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-    
+
     // Clean up the URL object
     setTimeout(() => URL.revokeObjectURL(url), 100)
   }
@@ -218,7 +231,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     if (!hasEditPermission) {
       return 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
     }
-    
+
     switch (impact) {
       case 'High':
         return 'bg-red-100 text-red-700 border-red-200 hover:bg-red-200'
@@ -229,9 +242,118 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     }
   }
 
+  // Portal Dropdown Component
+  const PortalDropdown = ({ data, onMouseEnter, onMouseLeave }) => {
+    if (!data) return null
+
+    const { items, type, position } = data
+    const remainingCount = items.length - 1
+    const remainingItems = items.slice(1)
+
+    return createPortal(
+      <div
+        className="fixed z-[9999]"
+        style={{
+          top: `${position.top}px`,
+          left: `${position.left}px`,
+        }}
+        onMouseEnter={onMouseEnter}
+        onMouseLeave={onMouseLeave}
+      >
+        <div className="bg-white rounded-lg shadow-xl border border-slate-200 p-2 text-xs w-48 relative mt-2">
+          {/* Arrow - positioned relative to the dropdown box */}
+          <div className="absolute left-3 -top-1 w-2 h-2 bg-white border-t border-l border-slate-200 transform rotate-45"></div>
+
+          <div className="font-semibold text-slate-900 mb-1 pb-1 border-b border-slate-100 relative z-10 bg-white">
+            {remainingCount} more {type}{remainingCount > 1 ? 's' : ''}
+          </div>
+          <ul className="space-y-1 max-h-40 overflow-y-auto relative z-10 bg-white">
+            {remainingItems.map((item, idx) => (
+              <li key={idx} className="text-slate-700 px-1 py-0.5 hover:bg-slate-50 rounded">
+                {item}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>,
+      document.body
+    )
+  }
+
+  // State for portal dropdown
+  const [activeDropdown, setActiveDropdown] = useState(null)
+  const closeTimeoutRef = useRef(null)
+
+  const handleDropdownOpen = (event, items, type) => {
+    if (closeTimeoutRef.current) {
+      clearTimeout(closeTimeoutRef.current)
+      closeTimeoutRef.current = null
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect()
+    setActiveDropdown({
+      items,
+      type,
+      position: {
+        top: rect.bottom + window.scrollY,
+        left: rect.left + window.scrollX
+      }
+    })
+  }
+
+  const handleDropdownClose = () => {
+    closeTimeoutRef.current = setTimeout(() => {
+      setActiveDropdown(null)
+    }, 150) // Small delay to allow moving mouse to dropdown
+  }
+
+  const handleDropdownEnter = () => {
+    if (closeTimeoutRef.current) {
+      clearTimeout(closeTimeoutRef.current)
+      closeTimeoutRef.current = null
+    }
+  }
+
+  // Helper component for truncated list with hover
+  const TruncatedList = ({ items, type }) => {
+    if (!items || !Array.isArray(items) || items.length === 0) return <span className="text-slate-400 text-xs">N/A</span>
+
+    // Filter out empty/null values
+    const validItems = items.filter(Boolean)
+    if (validItems.length === 0) return <span className="text-slate-400 text-xs">N/A</span>
+
+    if (validItems.length === 1) {
+      return <span className="text-slate-700">{validItems[0]}</span>
+    }
+
+    const firstItem = validItems[0]
+    const remainingCount = validItems.length - 1
+
+    return (
+      <div className="flex items-center gap-1">
+        <span className="text-slate-700 truncate max-w-[150px]" title={firstItem}>
+          {firstItem}
+        </span>
+        <span
+          className="inline-flex items-center justify-center bg-green-100 text-green-700 text-xs font-bold px-1.5 py-0.5 rounded-full cursor-help hover:bg-green-200 transition-colors"
+          onMouseEnter={(e) => handleDropdownOpen(e, validItems, type)}
+          onMouseLeave={handleDropdownClose}
+        >
+          +{remainingCount}
+        </span>
+      </div>
+    )
+  }
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200">
+      {/* Portal Dropdown */}
+      <PortalDropdown
+        data={activeDropdown}
+        onMouseEnter={handleDropdownEnter}
+        onMouseLeave={handleDropdownClose}
+      />
+
       {/* Search and Filters Bar */}
       <div className="p-2 border-b border-slate-200">
         <div className="flex items-center justify-between">
@@ -239,14 +361,14 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
               <svg className="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
             </div>
-            <input 
-              type="text" 
+            <input
+              type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search KRAs..." 
+              placeholder="Search KRAs..."
               className="input-field pl-10 text-sm py-2 shadow-sm w-96"
             />
             {searchTerm && (
@@ -255,76 +377,74 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                 className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition-colors"
               >
                 <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             )}
           </div>
-          
+
           {/* Action Buttons */}
           <div className="flex gap-2">
             {/* Filters Button */}
-                   <button
-                     onClick={() => setShowFilters(!showFilters)}
-                     className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
-                       showFilters || activeFiltersCount > 0
-                         ? 'bg-green-800 text-white border-green-800'
-                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                     }`}
-                   >
-                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
-                     </svg>
-                     Filters
-                     {activeFiltersCount > 0 && (
-                       <span className="bg-white text-green-700 text-xs font-bold px-1.5 py-0.5 rounded-full">
-                         {activeFiltersCount}
-                       </span>
-                     )}
-                     <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
-                     </svg>
-                   </button>
-            
-           
-              <button 
-                onClick={handleImport}
-                className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                </svg>
-                Import
-              </button>
-            
+            <button
+              onClick={() => setShowFilters(!showFilters)}
+              className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${showFilters || activeFiltersCount > 0
+                ? 'bg-green-800 text-white border-green-800'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+              </svg>
+              Filters
+              {activeFiltersCount > 0 && (
+                <span className="bg-white text-green-700 text-xs font-bold px-1.5 py-0.5 rounded-full">
+                  {activeFiltersCount}
+                </span>
+              )}
+              <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+
+
+            <button
+              onClick={handleImport}
+              className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              Import
+            </button>
+
             {hasPermission('kra-export') && (
-              <button 
+              <button
                 onClick={handleExport}
                 className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
                 Export
               </button>
             )}
-            
-             
-              <button 
-                onClick={handleAdd}
-                disabled={!hasPermission('kra-add')}
-                className={`inline-flex items-center gap-1 px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                  hasPermission('kra-add')
-                    ? 'text-white bg-green-800 hover:bg-green-900'
-                    : 'text-slate-400 bg-slate-100 cursor-not-allowed'
+
+
+            <button
+              onClick={handleAdd}
+              disabled={!hasPermission('kra-add')}
+              className={`inline-flex items-center gap-1 px-3 py-2 text-sm font-medium rounded-lg transition-colors ${hasPermission('kra-add')
+                ? 'text-white bg-green-800 hover:bg-green-900'
+                : 'text-slate-400 bg-slate-100 cursor-not-allowed'
                 }`}
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
-                </svg>
-                Add KRA
-              </button>
-            
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              </svg>
+              Add KRA
+            </button>
+
           </div>
         </div>
 
@@ -338,7 +458,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                 className="text-slate-400 hover:text-slate-600 transition-colors"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             </div>
@@ -353,20 +473,20 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                     onSelectionChange={(values) => {
                       // When department changes, clear role filter if selected roles are no longer valid
                       const newFilters = { ...filters, department: values }
-                      if (values.length === 0 || 
-                          filters.role.length === 0 || 
-                          filters.role.some(role => {
-                            // Check if this role still exists in the new department filter
-                            const roleExists = allEmployees.some(emp => 
-                              (emp.designation === role || emp.title === role) &&
-                              (values.length === 0 || values.includes(emp.department))
-                            )
-                            return !roleExists
-                          })) {
+                      if (values.length === 0 ||
+                        filters.role.length === 0 ||
+                        filters.role.some(role => {
+                          // Check if this role still exists in the new department filter
+                          const roleExists = allEmployees.some(emp =>
+                            (emp.designation === role || emp.title === role) &&
+                            (values.length === 0 || values.includes(emp.department))
+                          )
+                          return !roleExists
+                        })) {
                         // Keep valid roles, remove invalid ones
                         if (values.length > 0) {
                           const validRoles = filters.role.filter(role => {
-                            return allEmployees.some(emp => 
+                            return allEmployees.some(emp =>
                               (emp.designation === role || emp.title === role) &&
                               values.includes(emp.department)
                             )
@@ -401,13 +521,13 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                     label="Impact"
                     options={impacts.map(impact => ({ value: impact, label: impact }))}
                     selectedValues={filters.impact}
-                    onSelectionChange={(values) => setFilters({...filters, impact: values})}
+                    onSelectionChange={(values) => setFilters({ ...filters, impact: values })}
                     placeholder="All Impact Levels"
                     searchPlaceholder="Filter impact levels..."
                   />
                 </div>
               </div>
-              
+
               {/* Clear Filters Button */}
               <div className="mt-3 flex justify-end">
                 <button
@@ -433,33 +553,32 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
         ) : filteredKRAs.length === 0 ? (
           <div className="text-center py-12">
             <svg className="mx-auto h-12 w-12 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
             <h3 className="mt-2 text-sm font-medium text-slate-900">No KRAs found</h3>
             <p className="mt-1 text-sm text-slate-500">
-              {searchTerm || Object.values(filters).some(f => f !== '') 
-                ? 'Try adjusting your search or filters.' 
+              {searchTerm || Object.values(filters).some(f => f !== '')
+                ? 'Try adjusting your search or filters.'
                 : 'Get started by adding your first KRA.'
               }
             </p>
-                   {!searchTerm && !Object.values(filters).some(f => f !== '') && hasPermission('kra-add') && (
-                     <div className="mt-6">
-                       <button
-                         onClick={handleAdd}
-                         disabled={!hasPermission('kra-add')}
-                         className={`inline-flex items-center gap-1 px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                           hasPermission('kra-add')
-                             ? 'text-white bg-green-700 hover:bg-green-800'
-                             : 'text-slate-400 bg-slate-100 cursor-not-allowed'
-                         }`}
-                       >
-                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
-                         </svg>
-                         Add KRA
-                       </button>
-                     </div>
-                   )}
+            {!searchTerm && !Object.values(filters).some(f => f !== '') && hasPermission('kra-add') && (
+              <div className="mt-6">
+                <button
+                  onClick={handleAdd}
+                  disabled={!hasPermission('kra-add')}
+                  className={`inline-flex items-center gap-1 px-3 py-2 text-sm font-medium rounded-lg transition-colors ${hasPermission('kra-add')
+                    ? 'text-white bg-green-700 hover:bg-green-800'
+                    : 'text-slate-400 bg-slate-100 cursor-not-allowed'
+                    }`}
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                  </svg>
+                  Add KRA
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <table className="w-full text-sm">
@@ -476,7 +595,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
             <tbody className="bg-white divide-y divide-slate-200">
               {filteredKRAs.map((kra) => (
                 <React.Fragment key={kra.id}>
-                  <tr 
+                  <tr
                     className="hover:bg-slate-50 transition-colors cursor-pointer"
                     onClick={() => toggleExpand(kra.id)}
                   >
@@ -490,20 +609,30 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                           className="text-slate-400 hover:text-slate-600 transition-colors p-1"
                           title={expandedKRA === kra.id ? 'Collapse details' : 'Expand details'}
                         >
-                          <svg 
-                            className={`w-4 h-4 transition-transform duration-200 ${expandedKRA === kra.id ? 'rotate-90' : ''}`} 
-                            fill="none" 
-                            stroke="currentColor" 
+                          <svg
+                            className={`w-4 h-4 transition-transform duration-200 ${expandedKRA === kra.id ? 'rotate-90' : ''}`}
+                            fill="none"
+                            stroke="currentColor"
                             viewBox="0 0 24 24"
                           >
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
                           </svg>
                         </button>
                         <span className="text-green-700 font-medium">{kra.kra_title}</span>
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-slate-700">{kra.department}</td>
-                    <td className="py-3 px-4 text-slate-700">{kra.role}</td>
+                    <td className="py-3 px-4 text-slate-700">
+                      <TruncatedList
+                        items={Array.isArray(kra.departments) ? kra.departments : (kra.department ? [kra.department] : [])}
+                        type="department"
+                      />
+                    </td>
+                    <td className="py-3 px-4 text-slate-700">
+                      <TruncatedList
+                        items={Array.isArray(kra.role) ? kra.role : (kra.role ? [kra.role] : [])}
+                        type="role"
+                      />
+                    </td>
                     <td className="py-3 px-4 text-slate-700">
                       {kra.year ? (
                         <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
@@ -514,7 +643,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                       )}
                     </td>
                     <td className="py-3 px-4">
-                      <select 
+                      <select
                         value={kra.impact}
                         onChange={(e) => {
                           e.stopPropagation()
@@ -531,42 +660,40 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                     </td>
                     <td className="py-3 px-4">
                       <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
-                        
-                          <button
-                            onClick={() => handleEdit(kra)}
-                            disabled={!hasPermission('kra-edit')}
-                            className={`p-1 transition-colors ${
-                              hasPermission('kra-edit')
-                                ? 'text-green-700 hover:text-green-800'
-                                : 'text-slate-400 cursor-not-allowed'
+
+                        <button
+                          onClick={() => handleEdit(kra)}
+                          disabled={!hasPermission('kra-edit')}
+                          className={`p-1 transition-colors ${hasPermission('kra-edit')
+                            ? 'text-green-700 hover:text-green-800'
+                            : 'text-slate-400 cursor-not-allowed'
                             }`}
-                            title={hasPermission('kra-edit') ? "Edit KRA" : "No permission to edit KRA"}
-                          >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
-                            </svg>
-                          </button>
-                        
-                        
-                          <button
-                            onClick={() => handleDelete(kra.id)}
-                            disabled={!hasPermission('kra-delete')}
-                            className={`p-1 transition-colors ${
-                              hasPermission('kra-delete')
-                                ? 'text-red-600 hover:text-red-800'
-                                : 'text-slate-400 cursor-not-allowed'
+                          title={hasPermission('kra-edit') ? "Edit KRA" : "No permission to edit KRA"}
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                          </svg>
+                        </button>
+
+
+                        <button
+                          onClick={() => handleDelete(kra.id)}
+                          disabled={!hasPermission('kra-delete')}
+                          className={`p-1 transition-colors ${hasPermission('kra-delete')
+                            ? 'text-red-600 hover:text-red-800'
+                            : 'text-slate-400 cursor-not-allowed'
                             }`}
-                            title={hasPermission('kra-delete') ? "Delete KRA" : "No permission to delete KRA"}
-                          >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                            </svg>
-                          </button>
+                          title={hasPermission('kra-delete') ? "Delete KRA" : "No permission to delete KRA"}
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                          </svg>
+                        </button>
 
                       </div>
                     </td>
                   </tr>
-                  
+
                   {/* Expandable Details Row */}
                   {expandedKRA === kra.id && (
                     <tr>
@@ -584,7 +711,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                               {kra.description || 'No description provided'}
                             </p>
                           </div>
-                          
+
                           {/* Expectations Card */}
                           <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
                             <div className="flex items-center gap-2 mb-3">
