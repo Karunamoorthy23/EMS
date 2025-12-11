@@ -527,6 +527,15 @@ def process_kra_excel_data(df):
     # Process each row
     for index, row in df.iterrows():
         try:
+            # Get department value and support multiple departments separated by semicolon or comma
+            department_str = str(row['Department']).strip() if pd.notna(row['Department']) else ''
+            if ';' in department_str or ',' in department_str:
+                # Split by semicolon or comma
+                separator = ';' if ';' in department_str else ','
+                departments_list = [d.strip() for d in department_str.split(separator) if d.strip()]
+            else:
+                departments_list = [department_str] if department_str else []
+            
             # Get role value and support multiple roles separated by semicolon or comma
             role_str = str(row['Role']).strip() if pd.notna(row['Role']) else ''
             if ';' in role_str or ',' in role_str:
@@ -538,7 +547,7 @@ def process_kra_excel_data(df):
             
             kra_data = {
                 'kra_title': str(row['KRA Title']).strip() if pd.notna(row['KRA Title']) else '',
-                'department_name': str(row['Department']).strip() if pd.notna(row['Department']) else '',
+                'department_name': departments_list,  # Array of departments
                 'role': roles_list,  # Array of roles
                 'description': str(row['Description']).strip() if pd.notna(row['Description']) else '',
                 'impact': 'Low',  # Default value
@@ -549,7 +558,7 @@ def process_kra_excel_data(df):
             if not kra_data['kra_title']:
                 validation_errors.append(f'Row {index + 2}: KRA Title is required')
                 continue
-            if not kra_data['department_name']:
+            if not kra_data['department_name'] or len(kra_data['department_name']) == 0:
                 validation_errors.append(f'Row {index + 2}: Department is required')
                 continue
             if not kra_data['role'] or len(kra_data['role']) == 0:
@@ -559,57 +568,34 @@ def process_kra_excel_data(df):
                 validation_errors.append(f'Row {index + 2}: Description is required')
                 continue
             
-            # Validate department exists in Employee table (check against employee.department string field)
+            # Validate all departments exist in Employee table (check against employee.department string field)
             # This matches the behavior in KRAForm.jsx which uses employee departments
-            department_name = kra_data['department_name']
-            # Use case-insensitive comparison to find matching department in Employee table
-            employee_with_dept = Employee.query.filter(
-                func.lower(Employee.department) == func.lower(department_name)
-            ).first()
-            
-            if not employee_with_dept:
-                validation_errors.append(f'Row {index + 2}: Department "{department_name}" not found')
-                continue
-            
-            # Use the exact department name from Employee table (to match casing)
-            matching_dept = employee_with_dept.department
-            
-            # Find or create Department record (to get department_id for KRA table)
-            # Use the matching department name from Employee table to ensure consistency
-            # This matches the behavior in create_kra function
-            department = Department.query.filter_by(department_name=matching_dept).first()
-            if not department:
-                # Create new department if it doesn't exist in Department table
-                department = Department(department_name=matching_dept)
-                db.session.add(department)
-                db.session.flush()  # Get the ID without committing
-            
-            # Support multiple departments separated by semicolon or comma
-            department_names_str = matching_dept
-            # Check if multiple departments are provided (semicolon or comma separated)
-            if ';' in department_names_str or ',' in department_names_str:
-                # Split by semicolon or comma
-                separator = ';' if ';' in department_names_str else ','
-                department_names_list = [d.strip() for d in department_names_str.split(separator) if d.strip()]
-            else:
-                department_names_list = [department_names_str]
-            
-            # Get department IDs for all departments
-            department_ids = []
-            for dept_name in department_names_list:
-                # Validate department exists
-                emp_with_dept = Employee.query.filter(
+            invalid_departments = []
+            matching_depts = []
+            for dept_name in departments_list:
+                # Use case-insensitive comparison to find matching department in Employee table
+                employee_with_dept = Employee.query.filter(
                     func.lower(Employee.department) == func.lower(dept_name)
                 ).first()
                 
-                if not emp_with_dept:
-                    validation_errors.append(f'Row {index + 2}: Department "{dept_name}" not found')
-                    continue
-                
+                if not employee_with_dept:
+                    invalid_departments.append(dept_name)
+                else:
+                    # Use the exact department name from Employee table (to match casing)
+                    matching_depts.append(employee_with_dept.department)
+            
+            if invalid_departments:
+                validation_errors.append(f'Row {index + 2}: Department(s) "{", ".join(invalid_departments)}" not found')
+                continue
+            
+            # Use the matching departments from Employee table (to match casing)
+            # Get department IDs for all departments
+            department_ids = []
+            for dept_name in matching_depts:
                 # Find or create Department record
-                dept = Department.query.filter_by(department_name=emp_with_dept.department).first()
+                dept = Department.query.filter_by(department_name=dept_name).first()
                 if not dept:
-                    dept = Department(department_name=emp_with_dept.department)
+                    dept = Department(department_name=dept_name)
                     db.session.add(dept)
                     db.session.flush()
                 department_ids.append(dept.department_id)

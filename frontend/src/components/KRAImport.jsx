@@ -157,6 +157,30 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
     }
   }
 
+  // Helper function to normalize arrays or strings to a comparable format
+  const normalizeForComparison = (value) => {
+    if (!value) return ''
+    if (Array.isArray(value)) {
+      // Sort and join arrays for consistent comparison
+      return value.map(v => String(v || '').trim().toLowerCase()).filter(Boolean).sort().join(';')
+    }
+    // Handle string (might be semicolon-separated)
+    const str = String(value).trim()
+    if (str.includes(';')) {
+      return str.split(';').map(s => s.trim().toLowerCase()).filter(Boolean).sort().join(';')
+    }
+    return str.toLowerCase()
+  }
+
+  // Helper function to get display value for arrays or strings
+  const getDisplayValue = (value) => {
+    if (!value) return 'N/A'
+    if (Array.isArray(value)) {
+      return value.filter(Boolean).join('; ')
+    }
+    return String(value)
+  }
+
   // Compare KRA data to detect duplicates
   const compareKRAData = (existingKRA, importData) => {
     const differences = []
@@ -174,21 +198,27 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
       })
     }
     
-    if (normalize(existingKRA.department) !== normalize(importData.department_name)) {
+    // Handle department - can be array, string, or departments array
+    const existingDept = existingKRA.departments || existingKRA.department
+    const importDept = importData.department_name || ''
+    if (normalizeForComparison(existingDept) !== normalizeForComparison(importDept)) {
       differences.push({
         field: 'department',
         field_display: 'Department',
-        existing_value: existingKRA.department || 'N/A',
-        import_value: importData.department_name || 'N/A'
+        existing_value: getDisplayValue(existingDept),
+        import_value: getDisplayValue(importDept)
       })
     }
     
-    if (normalize(existingKRA.role) !== normalize(importData.role)) {
+    // Handle role - can be array or string
+    const existingRole = existingKRA.role
+    const importRole = importData.role || ''
+    if (normalizeForComparison(existingRole) !== normalizeForComparison(importRole)) {
       differences.push({
         field: 'role',
         field_display: 'Role',
-        existing_value: existingKRA.role || 'N/A',
-        import_value: importData.role || 'N/A'
+        existing_value: getDisplayValue(existingRole),
+        import_value: getDisplayValue(importRole)
       })
     }
     
@@ -235,13 +265,22 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
     // Create a map of existing KRAs by key (kra_title + department + role)
     const existingKRAMap = {}
     existing.forEach(kra => {
-      const key = `${(kra.kra_title || '').toLowerCase().trim()}_${(kra.department || '').toLowerCase().trim()}_${(kra.role || '').toLowerCase().trim()}`
+      // Handle department - can be array, string, or departments array
+      const existingDept = kra.departments || kra.department
+      const deptKey = normalizeForComparison(existingDept)
+      
+      // Handle role - can be array or string
+      const roleKey = normalizeForComparison(kra.role)
+      
+      const key = `${(kra.kra_title || '').toLowerCase().trim()}_${deptKey}_${roleKey}`
       existingKRAMap[key] = kra
     })
     
     // Process each import row
     processedData.forEach((importData, index) => {
-      const key = `${(importData.kra_title || '').toLowerCase().trim()}_${(importData.department_name || '').toLowerCase().trim()}_${(importData.role || '').toLowerCase().trim()}`
+      const deptKey = normalizeForComparison(importData.department_name || '')
+      const roleKey = normalizeForComparison(importData.role || '')
+      const key = `${(importData.kra_title || '').toLowerCase().trim()}_${deptKey}_${roleKey}`
       const existingKRA = existingKRAMap[key]
       
       if (existingKRA) {
@@ -357,10 +396,18 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
             })
             
             // Map to expected format
+            // Handle multiple departments separated by semicolons
+            const departmentStr = String(rowData['Department'] || '').trim()
+            const departments = departmentStr ? departmentStr.split(';').map(d => d.trim()).filter(d => d) : []
+            
+            // Handle multiple roles separated by semicolons
+            const roleStr = String(rowData['Role'] || '').trim()
+            const roles = roleStr ? roleStr.split(';').map(r => r.trim()).filter(r => r) : []
+            
             const kraData = {
               kra_title: String(rowData['KRA Title'] || '').trim(),
-              department_name: String(rowData['Department'] || '').trim(),
-              role: String(rowData['Role'] || '').trim(),
+              department_name: departments.length > 0 ? departments.join(';') : '', // Keep as semicolon-separated string for backend
+              role: roles.length > 0 ? roles.join(';') : '', // Keep as semicolon-separated string for backend
               year: rowData['Year'] ? String(rowData['Year']).trim() : '',
               description: String(rowData['Description'] || '').trim(),
               impact: String(rowData['Impact'] || 'Low').trim() || 'Low',
@@ -428,10 +475,18 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
             })
             
             // Map to expected format
+            // Handle multiple departments separated by semicolons
+            const departmentStr = String(rowData['Department'] || '').trim()
+            const departments = departmentStr ? departmentStr.split(';').map(d => d.trim()).filter(d => d) : []
+            
+            // Handle multiple roles separated by semicolons
+            const roleStr = String(rowData['Role'] || '').trim()
+            const roles = roleStr ? roleStr.split(';').map(r => r.trim()).filter(r => r) : []
+            
             const kraData = {
               kra_title: String(rowData['KRA Title'] || '').trim(),
-              department_name: String(rowData['Department'] || '').trim(),
-              role: String(rowData['Role'] || '').trim(),
+              department_name: departments.length > 0 ? departments.join(';') : '', // Keep as semicolon-separated string for backend
+              role: roles.length > 0 ? roles.join(';') : '', // Keep as semicolon-separated string for backend
               year: rowData['Year'] ? String(rowData['Year']).trim() : '',
               description: String(rowData['Description'] || '').trim(),
               impact: String(rowData['Impact'] || 'Low').trim() || 'Low',
@@ -650,36 +705,32 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
     const templateData = [
       ['KRA Title', 'Department', 'Role', 'Year', 'Impact', 'Description', 'Expectations'],
       ['Improve Sales Performance', 'Sales', 'Manager', '2024', 'High', 'Increase quarterly sales by 20%', 'Achieve 20% growth; Maintain customer satisfaction >90%; Reduce churn rate'],
-      ['Enhance Team Skills', 'HR', 'Director', '2024', 'Medium', 'Develop team capabilities through training', 'Conduct monthly training; Implement mentorship program; Track skill development'],
-      ['Optimize Operations', 'Operations', 'Analyst', '2024', 'Low', 'Streamline operational processes', 'Reduce processing time by 15%; Implement automation; Improve efficiency metrics']
+      ['Enhance Team Skills', 'HR;Operations', 'Director;Manager', '2024', 'Medium', 'Develop team capabilities through training', 'Conduct monthly training; Implement mentorship program; Track skill development'],
+      ['Optimize Operations', 'Operations;Engineering', 'Analyst;Engineer', '2024', 'Low', 'Streamline operational processes', 'Reduce processing time by 15%; Implement automation; Improve efficiency metrics']
     ]
 
-    // Convert to CSV format with proper escaping
-    const csvContent = templateData.map(row => 
-      row.map(cell => {
-        // Escape quotes and wrap in quotes if contains comma, quote, or newline
-        const escaped = cell.replace(/"/g, '""')
-        return /[",\n]/.test(escaped) ? `"${escaped}"` : escaped
-      }).join(',')
-    ).join('\n')
-
-    // Add BOM for proper UTF-8 encoding
-    const BOM = '\uFEFF'
-    const csvWithBOM = BOM + csvContent
-
-    // Create and download file
-    const blob = new Blob([csvWithBOM], { type: 'text/csv;charset=utf-8;' })
-    const link = document.createElement('a')
-    const url = URL.createObjectURL(blob)
-    link.setAttribute('href', url)
-    link.setAttribute('download', 'KRA_Import_Template.csv')
-    link.style.visibility = 'hidden'
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+    // Create a new workbook
+    const wb = XLSX.utils.book_new()
     
-    // Clean up the URL object
-    setTimeout(() => URL.revokeObjectURL(url), 100)
+    // Convert array of arrays to worksheet
+    const ws = XLSX.utils.aoa_to_sheet(templateData)
+    
+    // Set column widths for better readability
+    ws['!cols'] = [
+      { wch: 25 }, // KRA Title
+      { wch: 20 }, // Department
+      { wch: 20 }, // Role
+      { wch: 8 },  // Year
+      { wch: 10 }, // Impact
+      { wch: 40 }, // Description
+      { wch: 50 }  // Expectations
+    ]
+    
+    // Add worksheet to workbook
+    XLSX.utils.book_append_sheet(wb, ws, 'KRA Template')
+    
+    // Write workbook to file and download
+    XLSX.writeFile(wb, 'KRA_Import_Template.xlsx')
   }
 
   if (!hasPermission('kra-add')) {
@@ -832,7 +883,7 @@ const KRAImport = ({ isOpen, onClose, onImportComplete }) => {
                   </div>
                 </div>
                 <div className="mt-3 p-3 bg-green-100 rounded text-sm text-green-800">
-                  <strong>Note:</strong> Impact should be one of: Low, Medium, High. Year should be a 4-digit year (e.g., 2024). Expectations can be separated by semicolons (;).
+                  <strong>Note:</strong> Impact should be one of: Low, Medium, High. Year should be a 4-digit year (e.g., 2024). Multiple Departments and Roles can be separated by semicolons (;), same as Expectations.
                 </div>
               </div>
 

@@ -144,7 +144,7 @@ const MultiSelect = ({
 
       {/* Dropdown */}
       {isOpen && (
-        <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-md shadow-lg max-h-64 overflow-hidden">
+        <div className="absolute z-[40] w-full mt-1 bg-white border border-slate-300 rounded-md shadow-lg max-h-64 overflow-hidden">
           {/* Search Input */}
           <div className="p-2 border-b border-slate-200">
             <div className="relative">

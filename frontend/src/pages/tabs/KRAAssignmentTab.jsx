@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useKRAAssignments } from '../../hooks/useKRAAssignments.js'
@@ -686,6 +687,223 @@ const KRAAssignmentTab = () => {
     })
   }
 
+  // Portal Dropdown Component
+  const PortalDropdown = ({ data, onClose, dropdownRef }) => {
+    if (!data) return null
+
+    const { items, type, position } = data
+    const totalCount = items.length
+    const positionAbove = position.positionAbove || false
+
+    return createPortal(
+      <div
+        ref={dropdownRef}
+        className="fixed z-[9999]"
+        style={{
+          top: `${position.top}px`,
+          left: `${position.left}px`,
+        }}
+      >
+        <div className={`bg-white rounded-lg shadow-xl border border-slate-200 p-2 text-xs w-48 relative ${positionAbove ? 'mb-2' : 'mt-2'}`}>
+          {/* Arrow - positioned at top when below badge, at bottom when above badge */}
+          {positionAbove ? (
+            // Arrow pointing down (at bottom of dropdown)
+            <div className="absolute left-3 -bottom-1 w-2 h-2 bg-white border-b border-r border-slate-200 transform rotate-45"></div>
+          ) : (
+            // Arrow pointing up (at top of dropdown)
+            <div className="absolute left-3 -top-1 w-2 h-2 bg-white border-t border-l border-slate-200 transform rotate-45"></div>
+          )}
+
+          <div className="flex items-center justify-between mb-1 pb-1 border-b border-slate-100">
+            <div className="font-semibold text-slate-900 capitalize">
+              All {type}s ({totalCount})
+            </div>
+            <button
+              onClick={onClose}
+              className="text-slate-400 hover:text-slate-600 transition-colors p-0.5"
+              title="Close"
+            >
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          <ul className="space-y-1 max-h-40 overflow-y-auto">
+            {items.map((item, idx) => (
+              <li key={idx} className="text-slate-700 px-1 py-0.5 hover:bg-slate-50 rounded">
+                {item}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>,
+      document.body
+    )
+  }
+
+  // State for portal dropdown
+  const [activeDropdown, setActiveDropdown] = useState(null)
+  const dropdownRef = useRef(null)
+
+  const handleDropdownOpen = (event, items, type) => {
+    // Create a unique key for comparison (type + items joined)
+    const itemsKey = items.join('|')
+    const currentKey = activeDropdown ? `${activeDropdown.type}|${activeDropdown.items.join('|')}` : null
+    
+    // If clicking the same dropdown, close it
+    if (activeDropdown && activeDropdown.type === type && currentKey === `${type}|${itemsKey}`) {
+      setActiveDropdown(null)
+      return
+    }
+
+    // Calculate position immediately - getBoundingClientRect works correctly even when row is expanded
+    const rect = event.currentTarget.getBoundingClientRect()
+    const viewportHeight = window.innerHeight
+    const viewportWidth = window.innerWidth
+    
+    // Estimate dropdown dimensions (header + items + padding)
+    const estimatedDropdownHeight = Math.min(40 + (items.length * 24), 200) // Max ~200px
+    const dropdownWidth = 192 // w-48 = 12rem = 192px
+    
+    // Check if dropdown would overflow bottom of viewport
+    const spaceBelow = viewportHeight - rect.bottom
+    const spaceAbove = rect.top
+    const shouldPositionAbove = spaceBelow < estimatedDropdownHeight && spaceAbove > spaceBelow
+    
+    // Calculate vertical position
+    let top
+    if (shouldPositionAbove) {
+      // Position above the badge
+      top = rect.top - estimatedDropdownHeight - 4 // 4px gap above the badge
+    } else {
+      // Position below the badge (default)
+      top = rect.bottom + 4 // 4px gap below the badge
+    }
+    
+    // Ensure dropdown doesn't go above viewport
+    top = Math.max(8, top) // At least 8px from top
+    
+    // Check horizontal overflow
+    let left = rect.left
+    const spaceRight = viewportWidth - rect.left
+    const spaceLeft = rect.left
+    
+    // If dropdown would overflow right, align to right edge of badge
+    if (spaceRight < dropdownWidth && spaceLeft > spaceRight) {
+      left = rect.right - dropdownWidth
+    }
+    
+    // Ensure dropdown doesn't go outside viewport
+    left = Math.max(8, Math.min(left, viewportWidth - dropdownWidth - 8))
+    
+    // For fixed positioning, use viewport coordinates directly (getBoundingClientRect already gives viewport coords)
+    setActiveDropdown({
+      items,
+      type,
+      position: {
+        top,
+        left,
+        positionAbove: shouldPositionAbove // Pass this to adjust arrow position
+      }
+    })
+  }
+
+  const handleDropdownClose = () => {
+    setActiveDropdown(null)
+  }
+
+  // Close dropdown when clicking outside or scrolling
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      // Check if click is on the badge button (to toggle)
+      const isBadgeClick = event.target.closest('.dropdown-badge')
+      if (isBadgeClick) {
+        return // Let the badge's onClick handle it
+      }
+
+      // Check if click is inside the dropdown
+      if (dropdownRef.current && dropdownRef.current.contains(event.target)) {
+        return // Click is inside dropdown, don't close
+      }
+
+      // Click is outside, close the dropdown
+      setActiveDropdown(null)
+    }
+
+    const handleScroll = () => {
+      // Close dropdown when scrolling to prevent it from staying in fixed position
+      setActiveDropdown(null)
+    }
+
+    if (activeDropdown) {
+      // Use a small delay to avoid closing immediately when opening
+      const timeoutId = setTimeout(() => {
+        document.addEventListener('mousedown', handleClickOutside)
+      }, 100)
+
+      // Add scroll listeners to window and all scrollable containers
+      window.addEventListener('scroll', handleScroll, true) // Use capture phase to catch all scroll events
+      
+      // Also listen for scroll on scrollable containers
+      const scrollableContainers = document.querySelectorAll('.overflow-auto, .overflow-y-auto')
+      scrollableContainers.forEach(container => {
+        container.addEventListener('scroll', handleScroll)
+      })
+
+      return () => {
+        clearTimeout(timeoutId)
+        document.removeEventListener('mousedown', handleClickOutside)
+        window.removeEventListener('scroll', handleScroll, true)
+        scrollableContainers.forEach(container => {
+          container.removeEventListener('scroll', handleScroll)
+        })
+      }
+    }
+  }, [activeDropdown])
+
+  // Helper component for truncated list with click dropdown
+  const TruncatedList = ({ items, type }) => {
+    if (!items || !Array.isArray(items) || items.length === 0) return <span className="text-slate-400 text-xs">N/A</span>
+
+    // Filter out empty/null values
+    const validItems = items.filter(Boolean)
+    if (validItems.length === 0) return <span className="text-slate-400 text-xs">N/A</span>
+
+    if (validItems.length === 1) {
+      return <span className="text-slate-700">{validItems[0]}</span>
+    }
+
+    const firstItem = validItems[0]
+    const remainingCount = validItems.length - 1
+    // Compare arrays by value, not reference
+    const itemsKey = validItems.join('|')
+    const activeKey = activeDropdown ? `${activeDropdown.type}|${activeDropdown.items.join('|')}` : null
+    const isActive = activeDropdown && activeDropdown.type === type && activeKey === `${type}|${itemsKey}`
+
+    return (
+      <div className="flex items-center gap-1">
+        <span className="text-slate-700 truncate max-w-[150px]" title={firstItem}>
+          {firstItem}
+        </span>
+        <button
+          type="button"
+          className={`dropdown-badge inline-flex items-center justify-center text-xs font-bold px-1.5 py-0.5 rounded-full transition-colors ${
+            isActive
+              ? 'bg-green-600 text-white'
+              : 'bg-green-100 text-green-700 hover:bg-green-200'
+          }`}
+          onClick={(e) => {
+            e.stopPropagation()
+            handleDropdownOpen(e, validItems, type)
+          }}
+          title={`Click to view ${remainingCount} more ${type}${remainingCount > 1 ? 's' : ''}`}
+        >
+          +{remainingCount}
+        </button>
+      </div>
+    )
+  }
+
   // Removed getStatusColor as status column is no longer needed
 
   if (!hasPermission('kra-assign-view')) {
@@ -699,6 +917,13 @@ const KRAAssignmentTab = () => {
 
   return (
     <div className="space-y-2">
+      {/* Portal Dropdown */}
+      <PortalDropdown
+        data={activeDropdown}
+        onClose={handleDropdownClose}
+        dropdownRef={dropdownRef}
+      />
+
       {/* Error Display */}
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
@@ -910,10 +1135,16 @@ const KRAAssignmentTab = () => {
                                       <h4 className={`font-medium text-sm mb-1 ${
                                         isAssigned ? 'text-green-700' : 'text-green-700'
                                       }`}>{kra.kra_title}</h4>
-                                      <div className="flex items-center gap-1 text-xs text-slate-600">
-                                        <span>{kra.department}</span>
+                                      <div className="flex items-center gap-2 text-xs text-slate-600">
+                                        <TruncatedList
+                                          items={Array.isArray(kra.departments) ? kra.departments : (kra.department ? [kra.department] : [])}
+                                          type="department"
+                                        />
                                         <span>•</span>
-                                        <span>{kra.role}</span>
+                                        <TruncatedList
+                                          items={Array.isArray(kra.role) ? kra.role : (kra.role ? [kra.role] : [])}
+                                          type="role"
+                                        />
                                         {isAssigned && <span className="text-slate-500">(Already assigned)</span>}
                                       </div>
                                     </div>
@@ -1166,10 +1397,16 @@ const KRAAssignmentTab = () => {
                             
                             <div className="flex-1">
                               <h4 className="font-medium text-green-700 text-sm mb-1">{assignment.kra.kra_title}</h4>
-                              <div className="flex items-center gap-4 text-xs text-slate-600">
-                                <span>{assignment.kra.department}</span>
+                              <div className="flex items-center gap-2 text-xs text-slate-600">
+                                <TruncatedList
+                                  items={Array.isArray(assignment.kra.departments) ? assignment.kra.departments : (assignment.kra.department ? [assignment.kra.department] : [])}
+                                  type="department"
+                                />
                                 <span>•</span>
-                                <span>{assignment.kra.role}</span>
+                                <TruncatedList
+                                  items={Array.isArray(assignment.kra.role) ? assignment.kra.role : (assignment.kra.role ? [assignment.kra.role] : [])}
+                                  type="role"
+                                />
                               </div>
                             </div>
                           </div>
