@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, memo } from 'react'
+import React, { useState, useEffect, useMemo, memo, useRef } from 'react'
 import {
   BarChart,
   Bar,
@@ -43,6 +43,9 @@ const SkillsAnalysis = memo(({
 }) => {
   const [selectedSkillId, setSelectedSkillId] = useState(null)
   const [showFilters, setShowFilters] = useState(false)
+  const [showDownloadMenu, setShowDownloadMenu] = useState(false)
+  const tableContainerRef = useRef(null)
+  const downloadMenuRef = useRef(null)
 
   // Filter employees based on selected filters
   const filteredEmployees = useMemo(() => {
@@ -277,6 +280,50 @@ const SkillsAnalysis = memo(({
     }
   }, [filteredEmployeeSkills, skills, selectedSkillId, skillsMatrixSkillsParentCategoryFilter, skillsMatrixSkillsFilter])
 
+  // Group employees by proficiency level for selected skill
+  const employeesByProficiencyLevel = useMemo(() => {
+    if (!selectedSkillId || !filteredEmployeeSkills || !employees) {
+      return {
+        'Expert': [],
+        'Advanced': [],
+        'Intermediate': [],
+        'Beginner': []
+      }
+    }
+
+    const grouped = {
+      'Expert': [],
+      'Advanced': [],
+      'Intermediate': [],
+      'Beginner': []
+    }
+
+    filteredEmployeeSkills.forEach(empSkill => {
+      if (empSkill.skill_id === selectedSkillId && empSkill.proficiency_level) {
+        const level = empSkill.proficiency_level
+        if (grouped.hasOwnProperty(level)) {
+          const employee = employees.find(emp => emp.id === empSkill.emp_id)
+          if (employee) {
+            const employeeName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim() || employee.name || 'Unknown'
+            grouped[level].push({
+              id: employee.id,
+              name: employeeName,
+              email: employee.email || '',
+              employee_id: employee.employee_id || ''
+            })
+          }
+        }
+      }
+    })
+
+    // Sort employees by name within each level
+    Object.keys(grouped).forEach(level => {
+      grouped[level].sort((a, b) => a.name.localeCompare(b.name))
+    })
+
+    return grouped
+  }, [selectedSkillId, filteredEmployeeSkills, employees])
+
   // Custom tooltip for histogram
   const HistogramTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
@@ -323,6 +370,279 @@ const SkillsAnalysis = memo(({
     const skill = skills.find(s => s.skill_id === selectedSkillId)
     return skill ? skill.skill_name : null
   }, [selectedSkillId, skills])
+
+  // Close download menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (downloadMenuRef.current && !downloadMenuRef.current.contains(event.target)) {
+        setShowDownloadMenu(false)
+      }
+    }
+
+    if (showDownloadMenu) {
+      document.addEventListener('mousedown', handleClickOutside)
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [showDownloadMenu])
+
+  // Sanitize filename by replacing invalid characters
+  const sanitizeFileName = (name) => {
+    if (!name) return 'Table'
+    // Replace spaces and special characters with underscores, remove invalid filename characters
+    return name
+      .replace(/[<>:"/\\|?*]/g, '') // Remove invalid filename characters
+      .replace(/\s+/g, '_') // Replace spaces with underscores
+      .replace(/_{2,}/g, '_') // Replace multiple underscores with single underscore
+      .trim()
+  }
+
+  // Handle Download Screenshot
+  const handleDownloadScreenshot = async () => {
+    try {
+      setShowDownloadMenu(false)
+      const html2canvas = (await import('html2canvas')).default
+      
+      const tableContainer = tableContainerRef.current
+      if (!tableContainer) {
+        alert('Table not found. Please try again.')
+        return
+      }
+
+      // Store original styles
+      const originalStyles = {
+        padding: tableContainer.style.padding,
+        margin: tableContainer.style.margin,
+        boxSizing: tableContainer.style.boxSizing
+      }
+
+      // Ensure proper padding and box-sizing for capture
+      const computedStyle = window.getComputedStyle(tableContainer)
+      const currentPadding = computedStyle.padding || '24px' // p-6 = 24px
+      tableContainer.style.padding = currentPadding
+      tableContainer.style.margin = '0'
+      tableContainer.style.boxSizing = 'border-box'
+
+      // Wait for layout to update
+      await new Promise(resolve => setTimeout(resolve, 150))
+
+      // Capture the table as canvas
+      const canvas = await html2canvas(tableContainer, {
+        backgroundColor: '#ffffff',
+        scale: 2,
+        logging: false,
+        useCORS: true,
+        allowTaint: true,
+        windowWidth: tableContainer.scrollWidth,
+        windowHeight: tableContainer.scrollHeight
+      })
+
+      // Restore original styles
+      tableContainer.style.padding = originalStyles.padding
+      tableContainer.style.margin = originalStyles.margin
+      tableContainer.style.boxSizing = originalStyles.boxSizing
+
+      // Convert canvas to image and download
+      const sanitizedSkillName = sanitizeFileName(selectedSkillName)
+      const dateStr = new Date().toISOString().split('T')[0]
+      const link = document.createElement('a')
+      link.download = `${sanitizedSkillName}_Employees_${dateStr}.png`
+      link.href = canvas.toDataURL('image/png')
+      link.click()
+    } catch (error) {
+      console.error('Error capturing screenshot:', error)
+      alert('Failed to capture screenshot. Please make sure html2canvas is installed.')
+    }
+  }
+
+  // Handle Download as PDF
+  const handleDownloadPDF = async () => {
+    try {
+      setShowDownloadMenu(false)
+      const html2canvas = (await import('html2canvas')).default
+      const { jsPDF } = await import('jspdf')
+      
+      const tableContainer = tableContainerRef.current
+      if (!tableContainer) {
+        alert('Table not found. Please try again.')
+        return
+      }
+
+      // Store original styles
+      const originalStyles = {
+        overflow: tableContainer.style.overflow,
+        height: tableContainer.style.height,
+        maxHeight: tableContainer.style.maxHeight,
+        padding: tableContainer.style.padding,
+        margin: tableContainer.style.margin,
+        boxSizing: tableContainer.style.boxSizing
+      }
+
+      // Temporarily expand container to show all content
+      const computedStyle = window.getComputedStyle(tableContainer)
+      const currentPadding = computedStyle.padding || '24px' // p-6 = 24px
+      tableContainer.style.overflow = 'visible'
+      tableContainer.style.height = 'auto'
+      tableContainer.style.maxHeight = 'none'
+      tableContainer.style.padding = currentPadding
+      tableContainer.style.margin = '0'
+      tableContainer.style.boxSizing = 'border-box'
+
+      // Wait for layout to update
+      await new Promise(resolve => setTimeout(resolve, 200))
+
+      // Get dimensions
+      const fullWidth = Math.max(tableContainer.scrollWidth, tableContainer.offsetWidth)
+      const fullHeight = Math.max(tableContainer.scrollHeight, tableContainer.offsetHeight)
+
+      // A4 dimensions
+      const scale = 2
+      const a4WidthPx = 794 * scale  // 1588px
+      const a4HeightPx = 1123 * scale // 2246px
+      const a4WidthMm = 210
+      const a4HeightMm = 297
+
+      // Find all employee card elements to avoid splitting them (before capture)
+      const employeeCards = tableContainer.querySelectorAll('[class*="bg-white rounded-md"]')
+      const cardPositions = []
+      const containerRect = tableContainer.getBoundingClientRect()
+      
+      employeeCards.forEach((card) => {
+        const rect = card.getBoundingClientRect()
+        // Calculate relative positions within container
+        const relativeTop = rect.top - containerRect.top
+        const relativeBottom = rect.bottom - containerRect.top
+        cardPositions.push({ 
+          top: relativeTop * scale, 
+          bottom: relativeBottom * scale, 
+          height: (relativeBottom - relativeTop) * scale 
+        })
+      })
+
+      // Capture as canvas
+      const canvas = await html2canvas(tableContainer, {
+        backgroundColor: '#ffffff',
+        scale: scale,
+        logging: false,
+        useCORS: true,
+        allowTaint: true,
+        windowWidth: fullWidth,
+        windowHeight: fullHeight
+      })
+
+      // Calculate number of pages
+      const canvasHeight = canvas.height
+      const canvasWidth = canvas.width
+
+      // Calculate smart page breaks that avoid splitting cards
+      const pageBreaks = []
+      let currentY = 0
+      const buffer = 20 * scale // Buffer in pixels (scaled) to avoid cutting too close to cards
+
+      while (currentY < canvasHeight) {
+        const idealPageEnd = currentY + a4HeightPx
+        
+        // Check if page end would cut through a card
+        let adjustedEnd = idealPageEnd
+        
+        // Find cards that would be split by this page break
+        for (const card of cardPositions) {
+          // If page end would cut through the middle of a card
+          if (idealPageEnd > card.top + buffer && idealPageEnd < card.bottom - buffer) {
+            // Move page end to after the card
+            adjustedEnd = Math.max(adjustedEnd, card.bottom + (10 * scale)) // Add small gap after card
+          }
+          // If page end is very close to card start (within buffer), move to after card
+          else if (idealPageEnd >= card.top - buffer && idealPageEnd <= card.top + buffer) {
+            adjustedEnd = Math.max(adjustedEnd, card.bottom + (10 * scale))
+          }
+        }
+        
+        // Don't exceed canvas height
+        adjustedEnd = Math.min(adjustedEnd, canvasHeight)
+        
+        // Ensure we make progress (avoid infinite loop)
+        if (adjustedEnd <= currentY) {
+          adjustedEnd = Math.min(currentY + a4HeightPx, canvasHeight)
+        }
+        
+        pageBreaks.push({ start: currentY, end: adjustedEnd })
+        currentY = adjustedEnd
+      }
+
+      const numPages = pageBreaks.length
+
+      // Create PDF in portrait orientation
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4'
+      })
+
+      // Split canvas into A4 pages with smart breaks
+      for (let page = 0; page < numPages; page++) {
+        const { start: yOffset, end: pageEnd } = pageBreaks[page]
+        const pageHeight = pageEnd - yOffset
+
+        // Create temporary canvas for this page
+        const pageCanvas = document.createElement('canvas')
+        pageCanvas.width = canvasWidth
+        pageCanvas.height = pageHeight
+        const pageCtx = pageCanvas.getContext('2d')
+
+        // Draw portion of full canvas
+        pageCtx.drawImage(
+          canvas,
+          0, yOffset, canvasWidth, pageHeight,
+          0, 0, canvasWidth, pageHeight
+        )
+
+        // Convert to image data
+        const imgData = pageCanvas.toDataURL('image/png', 1.0)
+
+        // Add page (except first)
+        if (page > 0) {
+          pdf.addPage()
+        }
+
+        // Calculate dimensions to fit A4 page
+        const imgAspectRatio = pageCanvas.width / pageCanvas.height
+        let imgWidth = a4WidthMm
+        let imgHeight = a4WidthMm / imgAspectRatio
+
+        // Scale to fit height if needed
+        if (imgHeight > a4HeightMm) {
+          imgHeight = a4HeightMm
+          imgWidth = a4HeightMm * imgAspectRatio
+        }
+
+        // Center image
+        const xOffset = (a4WidthMm - imgWidth) / 2
+        const yOffsetMm = (a4HeightMm - imgHeight) / 2
+
+        // Add image to PDF
+        pdf.addImage(imgData, 'PNG', xOffset, yOffsetMm, imgWidth, imgHeight, undefined, 'FAST')
+      }
+
+      // Restore original styles
+      tableContainer.style.overflow = originalStyles.overflow
+      tableContainer.style.height = originalStyles.height
+      tableContainer.style.maxHeight = originalStyles.maxHeight
+      tableContainer.style.padding = originalStyles.padding
+      tableContainer.style.margin = originalStyles.margin
+      tableContainer.style.boxSizing = originalStyles.boxSizing
+
+      // Save PDF with sanitized skill name
+      const sanitizedSkillName = sanitizeFileName(selectedSkillName)
+      const dateStr = new Date().toISOString().split('T')[0]
+      pdf.save(`${sanitizedSkillName}_Employees_${dateStr}.pdf`)
+    } catch (error) {
+      console.error('Error generating PDF:', error)
+      alert('Failed to generate PDF. Please make sure html2canvas and jspdf are installed.')
+    }
+  }
 
   // Calculate chart width based on number of skills
   const chartWidth = useMemo(() => {
@@ -550,6 +870,61 @@ const SkillsAnalysis = memo(({
 
       {/* Charts Section */}
       <div className="px-6 pt-4 pb-6 space-y-6">
+        {/* Summary Statistics */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="bg-gradient-to-br from-green-50 to-green-100 p-2 rounded-xl border border-green-200 shadow-sm">
+            <div className="flex items-center">
+              <div className="flex-shrink-0">
+                <div className="w-12 h-12 bg-green-200 rounded-xl flex items-center justify-center shadow-sm">
+                  <svg className="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </div>
+              </div>
+              <div className="ml-4">
+                <p className="text-sm font-medium text-green-700">Total Skills</p>
+                <p className="text-xl font-bold text-green-900">{skills?.length || 0}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-gradient-to-br from-blue-50 to-blue-100 p-2 rounded-xl border border-blue-200 shadow-sm">
+            <div className="flex items-center">
+              <div className="flex-shrink-0">
+                <div className="w-12 h-12 bg-blue-200 rounded-xl flex items-center justify-center shadow-sm">
+                  <svg className="w-6 h-6 text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                  </svg>
+                </div>
+              </div>
+              <div className="ml-4">
+                <p className="text-sm font-medium text-blue-700">Total Skill Assignments</p>
+                <p className="text-xl font-bold text-blue-900">{filteredEmployeeSkills?.length || 0}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-gradient-to-br from-purple-50 to-purple-100 p-2 rounded-xl border border-purple-200 shadow-sm">
+            <div className="flex items-center">
+              <div className="flex-shrink-0">
+                <div className="w-12 h-12 bg-purple-200 rounded-xl flex items-center justify-center shadow-sm">
+                  <svg className="w-6 h-6 text-purple-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                  </svg>
+                </div>
+              </div>
+              <div className="ml-4">
+                <p className="text-sm font-medium text-purple-700">Average Skills per Employee</p>
+                <p className="text-xl font-bold text-purple-900">
+                  {filteredEmployees?.length > 0 
+                    ? ((filteredEmployeeSkills?.length || 0) / filteredEmployees.length).toFixed(1)
+                    : '0'
+                  }
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
         
         {/* Histogram Chart */}
         <div className="bg-gradient-to-br from-slate-50 to-white p-6 rounded-xl border border-slate-200 shadow-sm">
@@ -670,61 +1045,109 @@ const SkillsAnalysis = memo(({
             )}
           </div>
 
-        {/* Summary Statistics */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="bg-gradient-to-br from-green-50 to-green-100 p-6 rounded-xl border border-green-200 shadow-sm">
-            <div className="flex items-center">
-              <div className="flex-shrink-0">
-                <div className="w-12 h-12 bg-green-200 rounded-xl flex items-center justify-center shadow-sm">
-                  <svg className="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
+          {/* Proficiency Level Employee Table - Only show when a skill is selected */}
+          {selectedSkillId && (
+            <div ref={tableContainerRef} className="bg-gradient-to-br from-slate-50 to-white p-6 rounded-xl border border-slate-200 shadow-sm">
+              <div className="mb-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center">
+                    <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center mr-3">
+                      <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+                      </svg>
+                    </div>
+                    <div>
+                      <h3 className="text-medium font-semibold text-slate-900">
+                        Employees by Proficiency Level
+                      </h3>
+                      <p className="text-sm text-slate-600 mt-1">
+                        {selectedSkillName}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="relative" ref={downloadMenuRef}>
+                    <button
+                      onClick={() => setShowDownloadMenu(!showDownloadMenu)}
+                      className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors flex items-center gap-2"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                      </svg>
+                      Download
+                    </button>
+                    {showDownloadMenu && (
+                      <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-slate-200 z-50">
+                        <button
+                          onClick={handleDownloadScreenshot}
+                          className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors flex items-center gap-2"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                          </svg>
+                          Download as Screenshot
+                        </button>
+                        <button
+                          onClick={handleDownloadPDF}
+                          className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors flex items-center gap-2 border-t border-slate-200"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                          </svg>
+                          Download as PDF
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
-              <div className="ml-4">
-                <p className="text-sm font-medium text-green-700">Total Skills</p>
-                <p className="text-2xl font-bold text-green-900">{skills?.length || 0}</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-gradient-to-br from-blue-50 to-blue-100 p-6 rounded-xl border border-blue-200 shadow-sm">
-            <div className="flex items-center">
-              <div className="flex-shrink-0">
-                <div className="w-12 h-12 bg-blue-200 rounded-xl flex items-center justify-center shadow-sm">
-                  <svg className="w-6 h-6 text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                  </svg>
-                </div>
-              </div>
-              <div className="ml-4">
-                <p className="text-sm font-medium text-blue-700">Total Skill Assignments</p>
-                <p className="text-2xl font-bold text-blue-900">{filteredEmployeeSkills?.length || 0}</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-gradient-to-br from-purple-50 to-purple-100 p-6 rounded-xl border border-purple-200 shadow-sm">
-            <div className="flex items-center">
-              <div className="flex-shrink-0">
-                <div className="w-12 h-12 bg-purple-200 rounded-xl flex items-center justify-center shadow-sm">
-                  <svg className="w-6 h-6 text-purple-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                  </svg>
-                </div>
-              </div>
-              <div className="ml-4">
-                <p className="text-sm font-medium text-purple-700">Average Skills per Employee</p>
-                <p className="text-2xl font-bold text-purple-900">
-                  {filteredEmployees?.length > 0 
-                    ? ((filteredEmployeeSkills?.length || 0) / filteredEmployees.length).toFixed(1)
-                    : '0'
+              
+              <div className="space-y-4 overflow-visible">
+                {['Expert', 'Advanced', 'Intermediate', 'Beginner'].map((level) => {
+                  const employees = employeesByProficiencyLevel[level] || []
+                  const count = employees.length
+                  const colors = {
+                    'Expert': { bg: 'bg-green-50', border: 'border-green-200', text: 'text-green-700', badge: 'bg-green-100 text-green-800' },
+                    'Advanced': { bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700', badge: 'bg-blue-100 text-blue-800' },
+                    'Intermediate': { bg: 'bg-yellow-50', border: 'border-yellow-200', text: 'text-yellow-700', badge: 'bg-yellow-100 text-yellow-800' },
+                    'Beginner': { bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-700', badge: 'bg-red-100 text-red-800' }
                   }
-                </p>
+                  const colorScheme = colors[level] || colors['Beginner']
+
+                  if (count === 0) return null
+
+                  return (
+                    <div key={level} className={`border rounded-lg ${colorScheme.border} ${colorScheme.bg}`}>
+                      <div className={`px-4 py-3 border-b ${colorScheme.border} flex items-center justify-between`}>
+                        <h4 className={`font-semibold ${colorScheme.text}`}>{level}</h4>
+                        <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${colorScheme.badge}`}>
+                          {count}
+                        </span>
+                      </div>
+                      <div className="p-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+                          {employees.map((employee) => (
+                            <div
+                              key={employee.id}
+                              className="px-4 py-2.5 bg-white rounded-md border border-slate-200 hover:border-slate-300 hover:shadow-sm transition-all min-w-0"
+                            >
+                              <p className="text-sm font-medium text-slate-900 break-words" title={employee.name}>
+                                {employee.name}
+                              </p>
+                              {employee.employee_id && (
+                                <p className="text-xs text-slate-500 break-words mt-1" title={employee.employee_id}>
+                                  ID: {employee.employee_id}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
               </div>
             </div>
-          </div>
-        </div>
+          )}
       </div>
     </div>
   )

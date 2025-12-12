@@ -4346,7 +4346,7 @@ const Skills = () => {
           </div>
 
           {/* Skills Matrix Table */}
-          <div className="overflow-x-auto max-h-[calc(100vh-300px)] overflow-y-auto">
+          <div className="overflow-x-auto max-h-[700px] overflow-y-auto">
             <table className="w-full border-collapse text-sm min-w-[800px]">
                 <thead className="sticky top-0 z-20">
                   <tr>
@@ -5067,7 +5067,7 @@ const Skills = () => {
           </div>
 
           {/* Certificate Matrix Table */}
-          <div className="overflow-x-auto max-h-[calc(100vh-300px)] overflow-y-auto">
+          <div className="overflow-x-auto max-h-[700px] overflow-y-auto">
             <table className="w-full border-collapse text-sm min-w-[800px]">
                 <thead className="sticky top-0 z-20">
                   <tr>
