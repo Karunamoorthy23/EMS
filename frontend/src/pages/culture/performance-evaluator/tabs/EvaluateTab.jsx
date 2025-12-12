@@ -452,7 +452,15 @@ const EvaluateTab = ({ editData }) => {
   // Handle editData prop - pre-fill employee and period when navigating from View tab
   useEffect(() => {
     if (editData && editData.employeeId && editData.period) {
-      const emp = filteredEmployees.find(e => e.id === editData.employeeId)
+      // Convert employeeId to number for comparison (employee IDs are numbers)
+      const employeeIdNum = parseInt(editData.employeeId)
+      // Use allEmployees instead of filteredEmployees to ensure we find the employee
+      // even if filteredEmployees hasn't loaded yet
+      // Compare both as numbers and as strings to handle type mismatches
+      const emp = allEmployees.find(e => {
+        const eIdNum = typeof e.id === 'number' ? e.id : parseInt(e.id)
+        return eIdNum === employeeIdNum || String(e.id) === String(editData.employeeId)
+      })
       if (emp) {
         setSelectedEmployee(emp)
         setEmployeeSearchTerm(`${emp.first_name} ${emp.last_name}`)
@@ -467,7 +475,7 @@ const EvaluateTab = ({ editData }) => {
       const [year, month] = editData.period.split('-')
       setCalendarView({ year: parseInt(year), month: parseInt(month) - 1 })
     }
-  }, [editData, filteredEmployees, availablePeriods])
+  }, [editData, allEmployees, availablePeriods])
   
   // Fetch and load existing ratings when employee/period changes
   useEffect(() => {
