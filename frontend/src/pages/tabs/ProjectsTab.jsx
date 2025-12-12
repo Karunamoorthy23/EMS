@@ -2354,8 +2354,13 @@ const ProjectsTab = memo(({
                       type="number"
                       min="0"
                       step="0.01"
-                      value={newProject.budget}
-                      onChange={(e) => setNewProject({...newProject, budget: parseFloat(e.target.value) || ''})}
+                      value={newProject.budget || ''}
+                      onChange={(e) => {
+                        const value = e.target.value
+                        // Convert empty string to null, otherwise parse as float
+                        const budget = value === '' ? null : (parseFloat(value) || null)
+                        setNewProject({...newProject, budget: budget})
+                      }}
                       className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                       placeholder="Enter total budget (optional)"
                     />
@@ -2661,8 +2666,11 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
     }
     
     // Include file deletion and new file in editData when saving
+    // Convert empty strings to null for budget fields to avoid database errors
     const dataToSave = {
       ...editData,
+      budget: editData.budget === '' || editData.budget === null || editData.budget === undefined ? null : editData.budget,
+      spent_budget: editData.spent_budget === '' || editData.spent_budget === null || editData.spent_budget === undefined ? 0 : editData.spent_budget,
       delete_project_file: filesToDelete,
       project_file: selectedFile
     }
@@ -2996,11 +3004,13 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                 step="0.01"
                 value={editData.budget || ''}
                 onChange={(e) => {
-                  const newBudget = parseFloat(e.target.value) || ''
+                  const value = e.target.value
+                  // Convert empty string to null, otherwise parse as float
+                  const newBudget = value === '' ? null : (parseFloat(value) || null)
                   setEditData({...editData, budget: newBudget})
                   // Validate budget constraint
                   const spentBudget = editData.spent_budget ? parseFloat(editData.spent_budget) : 0
-                  if (newBudget > 0 && spentBudget > 0 && newBudget < spentBudget) {
+                  if (newBudget && newBudget > 0 && spentBudget > 0 && newBudget < spentBudget) {
                     setBudgetError('Total Budget ($) must always be higher than or equal to Spent Budget ($)')
                   } else {
                     setBudgetError('')

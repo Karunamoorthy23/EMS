@@ -20,9 +20,9 @@ employee_tree_bp = Blueprint('employee_tree', __name__)
 def get_employee_tree():
     """Get the complete employee tree hierarchy based on reporting_manager_name"""
     try:
-        # Get all employees
+        # Get all employees - only Active status
         employees = Employee.query.filter(
-            Employee.employee_status != 'Inactive'
+            Employee.employee_status == 'Active'
         ).all()
         
         # Build employee lookup by ID
@@ -204,9 +204,9 @@ def get_employee_subtree(employee_id):
                 'error': 'Employee not found'
             }), 404
         
-        # Get all employees
+        # Get all employees - only Active status
         employees = Employee.query.filter(
-            Employee.employee_status != 'Inactive'
+            Employee.employee_status == 'Active'
         ).all()
         employee_dict = {emp.id: emp.to_dict() for emp in employees}
         
@@ -551,7 +551,7 @@ def get_all_employees():
     """Get all employees for selection dropdown"""
     try:
         employees = Employee.query.filter(
-            Employee.employee_status != 'Inactive'
+            Employee.employee_status == 'Active'
         ).order_by(Employee.first_name, Employee.last_name).all()
         
         employee_list = [{

@@ -198,8 +198,17 @@ const LearningAndTraining = () => {
           const participantsList = data.participants || []
           
           if (participantsList.length > 0) {
+            // Filter participants to only include active employees
+            const activeParticipantsList = participantsList.filter(participant => {
+              const employee = employees.find(emp => 
+                (emp.id || emp.employee_id) === participant.employee_id
+              )
+              // Only include if employee is active (default to Active if status is missing)
+              return (employee?.employee_status || 'Active') === 'Active'
+            })
+            
             // Transform API response to match frontend structure
-            const mappedParticipants = participantsList.map(participant => {
+            const mappedParticipants = activeParticipantsList.map(participant => {
               const participantKey = participant.id || `${programId}-${participant.employee_id}`
               
               // ONLY use module_data from employee_program_participation table - NO fallback to program data
@@ -1536,8 +1545,17 @@ const LearningAndTraining = () => {
         
         console.log('Refreshed participants data:', participantsList)
         
+        // Filter participants to only include active employees
+        const activeParticipantsList = participantsList.filter(participant => {
+          const employee = employees.find(emp => 
+            (emp.id || emp.employee_id) === participant.employee_id
+          )
+          // Only include if employee is active (default to Active if status is missing)
+          return (employee?.employee_status || 'Active') === 'Active'
+        })
+        
         // Transform API response to match frontend structure
-        const mappedParticipants = participantsList.map(participant => {
+        const mappedParticipants = activeParticipantsList.map(participant => {
           const participantKey = participant.id || `${programId}-${participant.employee_id}`
           
           // ALWAYS use module_data from database if available (prioritize this)
@@ -2040,7 +2058,16 @@ const LearningAndTraining = () => {
         const data = await refreshResponse.json()
         const participantsList = data.participants || []
         
-        const mappedParticipants = participantsList.map(p => {
+        // Filter participants to only include active employees
+        const activeParticipantsList = participantsList.filter(p => {
+          const employee = employees.find(emp => 
+            (emp.id || emp.employee_id) === p.employee_id
+          )
+          // Only include if employee is active (default to Active if status is missing)
+          return (employee?.employee_status || 'Active') === 'Active'
+        })
+        
+        const mappedParticipants = activeParticipantsList.map(p => {
           const participantKey = p.id || `${programId}-${p.employee_id}`
           
           let modules = []
