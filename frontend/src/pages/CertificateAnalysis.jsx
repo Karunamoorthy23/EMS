@@ -531,6 +531,15 @@ const CertificateAnalysis = memo(({
     return null
   }
 
+  // Custom tick formatter to truncate long certificate names
+  const formatXAxisTick = (tickItem) => {
+    const maxLength = 30 // Maximum characters before truncation
+    if (tickItem && tickItem.length > maxLength) {
+      return tickItem.substring(0, maxLength) + '...'
+    }
+    return tickItem
+  }
+
   return (
     <div>
       {/* Header */}
@@ -576,7 +585,7 @@ const CertificateAnalysis = memo(({
                 certificateMatrixCertificatesFilter.length > 0 ||
                 certificateMatrixCertificateStatusFilter.length > 0
                   ? 'bg-green-700 text-white border-green-700 shadow-md'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  : 'bg-green-700 text-white border-green-700 hover:bg-green-800'
               }`}
             >
               <svg className="w-4 h-4 inline mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -789,12 +798,13 @@ const CertificateAnalysis = memo(({
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                   <XAxis
                     dataKey="certificate_name"
-                    tick={{ fontSize: 8, fill: '#64748b' }}
+                    tick={{ fontSize: 12, fill: 'black' }}
                     axisLine={{ stroke: '#e2e8f0' }}
-                    angle={-45}
+                    angle={-50}
                     textAnchor="end"
                     height={100}
                     interval={0}
+                    tickFormatter={formatXAxisTick}
                   />
                   <YAxis
                     tick={{ fontSize: 12, fill: '#64748b' }}
@@ -843,7 +853,7 @@ const CertificateAnalysis = memo(({
                       <h3 className="text-medium font-semibold text-slate-900">
                         Employees by Certificate Status
                       </h3>
-                      <p className="text-sm text-slate-600 mt-1">
+                      <p className="text-sm text-slate-600 mt-1 truncate max-w-md" title={selectedCertificateName}>
                         {selectedCertificateName}
                       </p>
                     </div>
@@ -913,11 +923,11 @@ const CertificateAnalysis = memo(({
                               key={employee.id}
                               className="px-4 py-2.5 bg-white rounded-md border border-slate-200 hover:border-slate-300 hover:shadow-sm transition-all min-w-0"
                             >
-                              <p className="text-sm font-medium text-slate-900 break-words" title={employee.name}>
+                              <p className="text-sm font-medium text-slate-900 truncate" title={employee.name}>
                                 {employee.name}
                               </p>
                               {employee.employee_id && (
-                                <p className="text-xs text-slate-500 break-words mt-1" title={employee.employee_id}>
+                                <p className="text-xs text-slate-500 truncate mt-1" title={employee.employee_id}>
                                   ID: {employee.employee_id}
                                 </p>
                               )}

@@ -3319,7 +3319,7 @@ const Skills = () => {
                       skillsManagementSkillCategoryFilter.length > 0 ||
                       skillSearchTerm.trim()
                         ? 'bg-green-700 text-white border-green-700'
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        : 'bg-green-700 text-white border-green-700 hover:bg-green-800'
                     }`}
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -3629,7 +3629,7 @@ const Skills = () => {
                       certificateManagementDifficultyFilter.length > 0 ||
                       certificateSearchTerm.trim()
                         ? 'bg-green-700 text-white border-green-700'
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        : 'bg-green-700 text-white border-green-700 hover:bg-green-800'
                     }`}
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -4017,8 +4017,8 @@ const Skills = () => {
                 skillsMatrixAssignStatusFilter !== 'All' ||
                 skillsMatrixSearchTerm.trim() ||
                 skillsMatrixSkillsSearchTerm.trim()
-                  ? 'bg-blue-600 text-white border-blue-600'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  ? 'bg-green-700 text-white border-green-700'
+                  : 'bg-green-700 text-white border-green-700 hover:bg-green-800'
               }`}
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -4782,8 +4782,8 @@ const Skills = () => {
                 certificateMatrixAssignStatusFilter !== 'All' ||
                 certificateMatrixSearchTerm.trim() ||
                 certificateMatrixCertificatesSearchTerm.trim()
-                  ? 'bg-blue-600 text-white border-blue-600'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  ? 'bg-green-700 text-white border-green-700'
+                  : 'bg-green-700 text-white border-green-700 hover:bg-green-800'
               }`}
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
