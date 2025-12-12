@@ -566,6 +566,21 @@ const Skills = () => {
   const [certificateMatrixCertificateStatusFilter, setCertificateMatrixCertificateStatusFilter] = useState([])
   const [certificateMatrixAssignStatusFilter, setCertificateMatrixAssignStatusFilter] = useState('All')
   
+  // Skills Analysis tab filter states (independent from Skills Matrix)
+  const [analysisSkillsMatrixDepartmentFilter, setAnalysisSkillsMatrixDepartmentFilter] = useState([])
+  const [analysisSkillsMatrixLocationFilter, setAnalysisSkillsMatrixLocationFilter] = useState([])
+  const [analysisSkillsMatrixSkillsParentCategoryFilter, setAnalysisSkillsMatrixSkillsParentCategoryFilter] = useState([])
+  const [analysisSkillsMatrixSkillsFilter, setAnalysisSkillsMatrixSkillsFilter] = useState([])
+  const [analysisSkillsMatrixSkillLevelFilter, setAnalysisSkillsMatrixSkillLevelFilter] = useState([])
+  const [analysisSkillsMatrixCertifiedFilter, setAnalysisSkillsMatrixCertifiedFilter] = useState('All')
+  
+  // Certificate Analysis tab filter states (independent from Certificate Matrix)
+  const [analysisCertificateMatrixDepartmentFilter, setAnalysisCertificateMatrixDepartmentFilter] = useState([])
+  const [analysisCertificateMatrixLocationFilter, setAnalysisCertificateMatrixLocationFilter] = useState([])
+  const [analysisCertificateMatrixCertificateParentCategoryFilter, setAnalysisCertificateMatrixCertificateParentCategoryFilter] = useState([])
+  const [analysisCertificateMatrixCertificatesFilter, setAnalysisCertificateMatrixCertificatesFilter] = useState([])
+  const [analysisCertificateMatrixCertificateStatusFilter, setAnalysisCertificateMatrixCertificateStatusFilter] = useState([])
+  
   // Skills Management tab states
   const [skillSearchTerm, setSkillSearchTerm] = useState('')
   const [parentSkillFilter, setParentSkillFilter] = useState('All Categories')
@@ -5312,18 +5327,18 @@ const Skills = () => {
                 departments={departments.filter(dept => dept !== 'All Departments')}
                 uniqueLocations={uniqueLocations}
                 getFilteredSkillsForMatrix={getFilteredSkillsForMatrix}
-                skillsMatrixSkillsParentCategoryFilter={skillsMatrixSkillsParentCategoryFilter}
-                setSkillsMatrixSkillsParentCategoryFilter={setSkillsMatrixSkillsParentCategoryFilter}
-                skillsMatrixSkillsFilter={skillsMatrixSkillsFilter}
-                setSkillsMatrixSkillsFilter={setSkillsMatrixSkillsFilter}
-                skillsMatrixSkillLevelFilter={skillsMatrixSkillLevelFilter}
-                setSkillsMatrixSkillLevelFilter={setSkillsMatrixSkillLevelFilter}
-                skillsMatrixCertifiedFilter={skillsMatrixCertifiedFilter}
-                setSkillsMatrixCertifiedFilter={setSkillsMatrixCertifiedFilter}
-                skillsMatrixDepartmentFilter={skillsMatrixDepartmentFilter}
-                setSkillsMatrixDepartmentFilter={setSkillsMatrixDepartmentFilter}
-                skillsMatrixLocationFilter={skillsMatrixLocationFilter}
-                setSkillsMatrixLocationFilter={setSkillsMatrixLocationFilter}
+                skillsMatrixSkillsParentCategoryFilter={analysisSkillsMatrixSkillsParentCategoryFilter}
+                setSkillsMatrixSkillsParentCategoryFilter={setAnalysisSkillsMatrixSkillsParentCategoryFilter}
+                skillsMatrixSkillsFilter={analysisSkillsMatrixSkillsFilter}
+                setSkillsMatrixSkillsFilter={setAnalysisSkillsMatrixSkillsFilter}
+                skillsMatrixSkillLevelFilter={analysisSkillsMatrixSkillLevelFilter}
+                setSkillsMatrixSkillLevelFilter={setAnalysisSkillsMatrixSkillLevelFilter}
+                skillsMatrixCertifiedFilter={analysisSkillsMatrixCertifiedFilter}
+                setSkillsMatrixCertifiedFilter={setAnalysisSkillsMatrixCertifiedFilter}
+                skillsMatrixDepartmentFilter={analysisSkillsMatrixDepartmentFilter}
+                setSkillsMatrixDepartmentFilter={setAnalysisSkillsMatrixDepartmentFilter}
+                skillsMatrixLocationFilter={analysisSkillsMatrixLocationFilter}
+                setSkillsMatrixLocationFilter={setAnalysisSkillsMatrixLocationFilter}
               />
             )}
             {analysisType === 'certificate' && (
@@ -5337,16 +5352,16 @@ const Skills = () => {
                 departments={departments.filter(dept => dept !== 'All Departments')}
                 uniqueLocations={uniqueLocations}
                 getFilteredCertificatesForMatrix={getFilteredCertificatesForMatrix}
-                certificateMatrixCertificateParentCategoryFilter={certificateMatrixCertificateParentCategoryFilter}
-                setCertificateMatrixCertificateParentCategoryFilter={setCertificateMatrixCertificateParentCategoryFilter}
-                certificateMatrixCertificatesFilter={certificateMatrixCertificatesFilter}
-                setCertificateMatrixCertificatesFilter={setCertificateMatrixCertificatesFilter}
-                certificateMatrixCertificateStatusFilter={certificateMatrixCertificateStatusFilter}
-                setCertificateMatrixCertificateStatusFilter={setCertificateMatrixCertificateStatusFilter}
-                certificateMatrixDepartmentFilter={certificateMatrixDepartmentFilter}
-                setCertificateMatrixDepartmentFilter={setCertificateMatrixDepartmentFilter}
-                certificateMatrixLocationFilter={certificateMatrixLocationFilter}
-                setCertificateMatrixLocationFilter={setCertificateMatrixLocationFilter}
+                certificateMatrixCertificateParentCategoryFilter={analysisCertificateMatrixCertificateParentCategoryFilter}
+                setCertificateMatrixCertificateParentCategoryFilter={setAnalysisCertificateMatrixCertificateParentCategoryFilter}
+                certificateMatrixCertificatesFilter={analysisCertificateMatrixCertificatesFilter}
+                setCertificateMatrixCertificatesFilter={setAnalysisCertificateMatrixCertificatesFilter}
+                certificateMatrixCertificateStatusFilter={analysisCertificateMatrixCertificateStatusFilter}
+                setCertificateMatrixCertificateStatusFilter={setAnalysisCertificateMatrixCertificateStatusFilter}
+                certificateMatrixDepartmentFilter={analysisCertificateMatrixDepartmentFilter}
+                setCertificateMatrixDepartmentFilter={setAnalysisCertificateMatrixDepartmentFilter}
+                certificateMatrixLocationFilter={analysisCertificateMatrixLocationFilter}
+                setCertificateMatrixLocationFilter={setAnalysisCertificateMatrixLocationFilter}
               />
             )}
           </div>
