@@ -219,7 +219,6 @@ const OverallKRAAllocationsTab = () => {
   const [error, setError] = useState(null)
   const [selectedYears, setSelectedYears] = useState([])
   const [selectedQuarters, setSelectedQuarters] = useState([])
-  const [selectedStatus, setSelectedStatus] = useState(['Active'])
   const [showFilters, setShowFilters] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [expandedEmployees, setExpandedEmployees] = useState(new Set())
@@ -665,14 +664,12 @@ const OverallKRAAllocationsTab = () => {
       })
     }
 
-    // Filter by employee status
-    if (selectedStatus.length > 0) {
-      filtered = filtered.filter(alloc => {
-        const employee = alloc.employee
-        if (!employee) return false
-        return selectedStatus.includes(employee.employee_status || 'Active')
-      })
-    }
+    // Filter by employee status - always show only Active employees
+    filtered = filtered.filter(alloc => {
+      const employee = alloc.employee
+      if (!employee) return false
+      return (employee.employee_status || 'Active') === 'Active'
+    })
 
     // Filter KRAs by year and goals by quarter
     filtered = filtered.map(alloc => {
@@ -762,7 +759,7 @@ const OverallKRAAllocationsTab = () => {
     }
 
     return filtered
-  }, [allocations, selectedYears, selectedQuarters, selectedStatus, searchTerm, selectedSimpleYear, sortOrder, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds, currentUserEmployeeId])
+  }, [allocations, selectedYears, selectedQuarters, searchTerm, selectedSimpleYear, sortOrder, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds, currentUserEmployeeId])
 
   // Get display years text
   const getYearsDisplayText = () => {
@@ -1075,7 +1072,7 @@ const OverallKRAAllocationsTab = () => {
               <button
                 onClick={() => setShowFilters(!showFilters)}
                 className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg transition-all duration-200 border ${
-                  showFilters || selectedYears.length > 0 || selectedQuarters.length > 0 || (selectedStatus.length > 0 && !(selectedStatus.length === 1 && selectedStatus.includes('Active')))
+                  showFilters || selectedYears.length > 0 || selectedQuarters.length > 0
                     ? 'bg-green-800 text-white border-green-800'
                     : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                 }`}
@@ -1132,22 +1129,6 @@ const OverallKRAAllocationsTab = () => {
                   />
                 </div>
 
-                {/* Status Multi-Select */}
-                <div className="flex-1">
-                  <MultiSelect
-                    label="Status"
-                    options={[
-                      { value: 'Active', label: 'Active' },
-                      { value: 'Inactive', label: 'Inactive' },
-                      { value: 'Resigned', label: 'Resigned' },
-                      { value: 'Terminated', label: 'Terminated' }
-                    ]}
-                    selectedValues={selectedStatus}
-                    onSelectionChange={setSelectedStatus}
-                    placeholder="All Status"
-                    searchPlaceholder="Filter status..."
-                  />
-                </div>
               </div>
               
               {/* Clear Filters Button */}
@@ -1156,10 +1137,9 @@ const OverallKRAAllocationsTab = () => {
                   onClick={() => {
                     setSelectedYears([])
                     setSelectedQuarters([])
-                    setSelectedStatus(['Active'])
                   }}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
-                  disabled={selectedYears.length === 0 && selectedQuarters.length === 0 && (selectedStatus.length === 0 || (selectedStatus.length === 1 && selectedStatus.includes('Active')))}
+                  disabled={selectedYears.length === 0 && selectedQuarters.length === 0}
                 >
                   Clear all filters
                 </button>
@@ -1169,7 +1149,7 @@ const OverallKRAAllocationsTab = () => {
         )}
 
         {/* Active Filters Display */}
-        {(selectedYears.length > 0 || selectedQuarters.length > 0 || (selectedStatus.length > 0 && !(selectedStatus.length === 1 && selectedStatus.includes('Active')))) && (
+        {(selectedYears.length > 0 || selectedQuarters.length > 0) && (
           <div className="px-4 py-3 border-b border-slate-200">
             <div className="flex items-center gap-2 text-sm text-slate-600">
               <span className="font-medium">Active Filters:</span>
@@ -1181,11 +1161,6 @@ const OverallKRAAllocationsTab = () => {
               {selectedQuarters.length > 0 && (
                 <span className="px-2 py-1 bg-purple-100 text-purple-800 rounded-md">
                   {getQuartersDisplayText()}
-                </span>
-              )}
-              {selectedStatus.length > 0 && !(selectedStatus.length === 1 && selectedStatus.includes('Active')) && (
-                <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded-md">
-                  {selectedStatus.length === 1 ? selectedStatus[0] : `${selectedStatus.length} statuses`}
                 </span>
               )}
             </div>

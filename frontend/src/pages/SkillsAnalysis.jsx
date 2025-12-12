@@ -37,9 +37,7 @@ const SkillsAnalysis = memo(({
   skillsMatrixDepartmentFilter = [],
   setSkillsMatrixDepartmentFilter,
   skillsMatrixLocationFilter = [],
-  setSkillsMatrixLocationFilter,
-  skillsMatrixStatusFilter = ['Active'],
-  setSkillsMatrixStatusFilter
+  setSkillsMatrixLocationFilter
 }) => {
   const [selectedSkillId, setSelectedSkillId] = useState(null)
   const [showFilters, setShowFilters] = useState(false)
@@ -58,17 +56,15 @@ const SkillsAnalysis = memo(({
       const matchesLocation = skillsMatrixLocationFilter.length === 0 || 
                              skillsMatrixLocationFilter.includes(employee.city || employee.location)
       
-      // Filter by employee status (multi-select)
-      const matchesStatus = skillsMatrixStatusFilter.length === 0 || 
-                           skillsMatrixStatusFilter.includes(employee.employee_status || 'Active')
+      // Filter by employee status - always show only Active employees
+      const matchesStatus = (employee.employee_status || 'Active') === 'Active'
       
       return matchesDepartment && matchesLocation && matchesStatus
     })
   }, [
     employees,
     skillsMatrixDepartmentFilter, 
-    skillsMatrixLocationFilter, 
-    skillsMatrixStatusFilter
+    skillsMatrixLocationFilter
   ])
 
   // Filter employeeSkills based on all selected filters
@@ -699,8 +695,7 @@ const SkillsAnalysis = memo(({
                 skillsMatrixSkillsParentCategoryFilter.length > 0 ||
                 skillsMatrixSkillsFilter.length > 0 ||
                 skillsMatrixSkillLevelFilter.length > 0 ||
-                skillsMatrixCertifiedFilter !== 'All' ||
-                (skillsMatrixStatusFilter.length > 0 && !(skillsMatrixStatusFilter.length === 1 && skillsMatrixStatusFilter.includes('Active')))
+                skillsMatrixCertifiedFilter !== 'All'
                   ? 'bg-green-700 text-white border-green-700 shadow-md'
                   : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
               }`}
@@ -823,20 +818,6 @@ const SkillsAnalysis = memo(({
                 placeholder="All Locations"
                 searchPlaceholder="Filter locations..."
               />
-
-              <MultiSelect
-                label="Status"
-                options={[
-                  { value: 'Active', label: 'Active' },
-                  { value: 'Inactive', label: 'Inactive' },
-                  { value: 'Resigned', label: 'Resigned' },
-                  { value: 'Terminated', label: 'Terminated' }
-                ]}
-                selectedValues={skillsMatrixStatusFilter}
-                onSelectionChange={setSkillsMatrixStatusFilter}
-                placeholder="All Status"
-                searchPlaceholder="Filter status..."
-              />
             </div>
             
             {/* Clear All Filters Button */}
@@ -845,8 +826,7 @@ const SkillsAnalysis = memo(({
               skillsMatrixSkillsParentCategoryFilter.length > 0 || 
               skillsMatrixSkillsFilter.length > 0 ||
               skillsMatrixSkillLevelFilter.length > 0 ||
-              skillsMatrixCertifiedFilter !== 'All' ||
-              (skillsMatrixStatusFilter.length > 0 && !(skillsMatrixStatusFilter.length === 1 && skillsMatrixStatusFilter.includes('Active')))) && (
+              skillsMatrixCertifiedFilter !== 'All') && (
                 <div className="flex justify-end mt-4">
                   <button
                     onClick={() => {
@@ -856,7 +836,6 @@ const SkillsAnalysis = memo(({
                       setSkillsMatrixSkillsFilter && setSkillsMatrixSkillsFilter([])
                       setSkillsMatrixSkillLevelFilter && setSkillsMatrixSkillLevelFilter([])
                       setSkillsMatrixCertifiedFilter && setSkillsMatrixCertifiedFilter('All')
-                      setSkillsMatrixStatusFilter && setSkillsMatrixStatusFilter(['Active'])
                     }}
                     className="text-sm text-blue-600 hover:text-blue-800 font-medium transition-colors duration-200"
                   >

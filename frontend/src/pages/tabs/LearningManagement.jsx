@@ -51,17 +51,29 @@ const LearningManagement = () => {
     return { employees: employeeOptions, employeeMap: map }
   }, [employeesList])
 
-  // Helper function to map owner IDs to owner objects with names
+  // Helper function to map owner IDs to owner objects with names (only active employees)
   const mapOwners = (ownerIds, map) => {
     if (!Array.isArray(ownerIds) || ownerIds.length === 0) return []
     
-    return ownerIds.map(ownerId => {
-      // Convert to number if it's a string
-      const id = typeof ownerId === 'string' ? parseInt(ownerId, 10) : ownerId
-      // Try both number and string key lookups
-      const employee = map[id] || map[String(id)]
-      return employee ? { id: id, name: employee.name } : { id: id, name: 'Unknown' }
-    })
+    return ownerIds
+      .map(ownerId => {
+        // Convert to number if it's a string
+        const id = typeof ownerId === 'string' ? parseInt(ownerId, 10) : ownerId
+        // Try both number and string key lookups
+        const employee = map[id] || map[String(id)]
+        // Find the full employee object to check status
+        const fullEmployee = employeesList.find(emp => 
+          (emp.id || emp.employee_id || emp.employeeId) === id
+        )
+        // Only include if employee is active (default to Active if status is missing)
+        const isActive = (fullEmployee?.employee_status || 'Active') === 'Active'
+        
+        if (employee && isActive) {
+          return { id: id, name: employee.name }
+        }
+        return null
+      })
+      .filter(owner => owner !== null) // Remove inactive employees
   }
 
   // Fetch programs from API (fetch all programs, no filters)

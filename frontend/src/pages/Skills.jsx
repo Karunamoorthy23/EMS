@@ -553,7 +553,6 @@ const Skills = () => {
   const [skillsMatrixSkillsFilter, setSkillsMatrixSkillsFilter] = useState([])
   const [skillsMatrixSkillLevelFilter, setSkillsMatrixSkillLevelFilter] = useState([])
   const [skillsMatrixCertifiedFilter, setSkillsMatrixCertifiedFilter] = useState('All')
-  const [skillsMatrixStatusFilter, setSkillsMatrixStatusFilter] = useState(['Active'])
   const [skillsMatrixAssignStatusFilter, setSkillsMatrixAssignStatusFilter] = useState('All')
   
   // Certificate Matrix tab filter states
@@ -565,7 +564,6 @@ const Skills = () => {
   const [certificateMatrixCertificateParentCategoryFilter, setCertificateMatrixCertificateParentCategoryFilter] = useState([])
   const [certificateMatrixCertificatesFilter, setCertificateMatrixCertificatesFilter] = useState([])
   const [certificateMatrixCertificateStatusFilter, setCertificateMatrixCertificateStatusFilter] = useState([])
-  const [certificateMatrixStatusFilter, setCertificateMatrixStatusFilter] = useState(['Active'])
   const [certificateMatrixAssignStatusFilter, setCertificateMatrixAssignStatusFilter] = useState('All')
   
   // Skills Management tab states
@@ -2739,9 +2737,8 @@ const Skills = () => {
       }
     }
     
-    // Filter by employee status (multi-select)
-    const matchesStatus = skillsMatrixStatusFilter.length === 0 || 
-                          skillsMatrixStatusFilter.includes(employee.employee_status || 'Active')
+    // Filter by employee status - always show only Active employees
+    const matchesStatus = (employee.employee_status || 'Active') === 'Active'
     
     // Filter by assign status (All, Assigned, Not Assigned)
     let matchesAssignStatus = true
@@ -2812,9 +2809,8 @@ const Skills = () => {
       matchesCertificateParentCategory = employeeHasCertificateInAnySelectedParentCategory
     }
     
-    // Filter by employee status (multi-select)
-    const matchesStatus = certificateMatrixStatusFilter.length === 0 || 
-                          certificateMatrixStatusFilter.includes(employee.employee_status || 'Active')
+    // Filter by employee status - always show only Active employees
+    const matchesStatus = (employee.employee_status || 'Active') === 'Active'
     
     // Filter by assign status (All, Assigned, Not Assigned)
     let matchesAssignStatus = true
@@ -4018,7 +4014,6 @@ const Skills = () => {
                 skillsMatrixSkillsFilter.length > 0 ||
                 skillsMatrixSkillLevelFilter.length > 0 ||
                 skillsMatrixCertifiedFilter !== 'All' ||
-                (skillsMatrixStatusFilter.length > 0 && !(skillsMatrixStatusFilter.length === 1 && skillsMatrixStatusFilter.includes('Active'))) ||
                 skillsMatrixAssignStatusFilter !== 'All' ||
                 skillsMatrixSearchTerm.trim() ||
                 skillsMatrixSkillsSearchTerm.trim()
@@ -4208,20 +4203,6 @@ const Skills = () => {
                     searchPlaceholder="Filter locations..."
                   />
 
-                  <MultiSelect
-                    label="Status"
-                    options={[
-                      { value: 'Active', label: 'Active' },
-                      { value: 'Inactive', label: 'Inactive' },
-                      { value: 'Resigned', label: 'Resigned' },
-                      { value: 'Terminated', label: 'Terminated' }
-                    ]}
-                    selectedValues={skillsMatrixStatusFilter}
-                    onSelectionChange={setSkillsMatrixStatusFilter}
-                    placeholder="All Status"
-                    searchPlaceholder="Filter status..."
-                  />
-
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">
                       Assign Status
@@ -4246,7 +4227,6 @@ const Skills = () => {
                 skillsMatrixSkillsFilter.length > 0 ||
                 skillsMatrixSkillLevelFilter.length > 0 ||
                 skillsMatrixCertifiedFilter !== 'All' ||
-                (skillsMatrixStatusFilter.length > 0 && !(skillsMatrixStatusFilter.length === 1 && skillsMatrixStatusFilter.includes('Active'))) ||
                 skillsMatrixAssignStatusFilter !== 'All' ||
                 skillsMatrixSearchTerm.trim() ||
                 skillsMatrixSkillsSearchTerm.trim()) && (
@@ -4259,7 +4239,6 @@ const Skills = () => {
                         setSkillsMatrixSkillsFilter([])
                         setSkillsMatrixSkillLevelFilter([])
                         setSkillsMatrixCertifiedFilter('All')
-                        setSkillsMatrixStatusFilter(['Active'])
                         setSkillsMatrixAssignStatusFilter('All')
                         setSkillsMatrixSearchTerm('')
                         setSkillsMatrixSkillsSearchTerm('')
@@ -4800,7 +4779,6 @@ const Skills = () => {
                 certificateMatrixCertificateParentCategoryFilter.length > 0 || 
                 certificateMatrixCertificatesFilter.length > 0 ||
                 certificateMatrixCertificateStatusFilter.length > 0 ||
-                (certificateMatrixStatusFilter.length > 0 && !(certificateMatrixStatusFilter.length === 1 && certificateMatrixStatusFilter.includes('Active'))) ||
                 certificateMatrixAssignStatusFilter !== 'All' ||
                 certificateMatrixSearchTerm.trim() ||
                 certificateMatrixCertificatesSearchTerm.trim()
@@ -4970,20 +4948,6 @@ const Skills = () => {
                     searchPlaceholder="Filter locations..."
                   />
 
-                  <MultiSelect
-                    label="Status"
-                    options={[
-                      { value: 'Active', label: 'Active' },
-                      { value: 'Inactive', label: 'Inactive' },
-                      { value: 'Resigned', label: 'Resigned' },
-                      { value: 'Terminated', label: 'Terminated' }
-                    ]}
-                    selectedValues={certificateMatrixStatusFilter}
-                    onSelectionChange={setCertificateMatrixStatusFilter}
-                    placeholder="All Status"
-                    searchPlaceholder="Filter status..."
-                  />
-
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">
                       Assign Status
@@ -5007,7 +4971,6 @@ const Skills = () => {
                 certificateMatrixCertificateParentCategoryFilter.length > 0 || 
                 certificateMatrixCertificatesFilter.length > 0 ||
                 certificateMatrixCertificateStatusFilter.length > 0 ||
-                (certificateMatrixStatusFilter.length > 0 && !(certificateMatrixStatusFilter.length === 1 && certificateMatrixStatusFilter.includes('Active'))) ||
                 certificateMatrixAssignStatusFilter !== 'All' ||
                 certificateMatrixSearchTerm.trim() ||
                 certificateMatrixCertificatesSearchTerm.trim()) && (
@@ -5019,7 +4982,6 @@ const Skills = () => {
                         setCertificateMatrixCertificateParentCategoryFilter([])
                         setCertificateMatrixCertificatesFilter([])
                         setCertificateMatrixCertificateStatusFilter([])
-                        setCertificateMatrixStatusFilter(['Active'])
                         setCertificateMatrixAssignStatusFilter('All')
                         setCertificateMatrixSearchTerm('')
                         setCertificateMatrixCertificatesSearchTerm('')
@@ -5362,8 +5324,6 @@ const Skills = () => {
                 setSkillsMatrixDepartmentFilter={setSkillsMatrixDepartmentFilter}
                 skillsMatrixLocationFilter={skillsMatrixLocationFilter}
                 setSkillsMatrixLocationFilter={setSkillsMatrixLocationFilter}
-                skillsMatrixStatusFilter={skillsMatrixStatusFilter}
-                setSkillsMatrixStatusFilter={setSkillsMatrixStatusFilter}
               />
             )}
             {analysisType === 'certificate' && (
@@ -5387,8 +5347,6 @@ const Skills = () => {
                 setCertificateMatrixDepartmentFilter={setCertificateMatrixDepartmentFilter}
                 certificateMatrixLocationFilter={certificateMatrixLocationFilter}
                 setCertificateMatrixLocationFilter={setCertificateMatrixLocationFilter}
-                certificateMatrixStatusFilter={certificateMatrixStatusFilter}
-                setCertificateMatrixStatusFilter={setCertificateMatrixStatusFilter}
               />
             )}
           </div>

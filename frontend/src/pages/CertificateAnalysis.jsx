@@ -32,9 +32,7 @@ const CertificateAnalysis = memo(({
   certificateMatrixDepartmentFilter = [],
   setCertificateMatrixDepartmentFilter,
   certificateMatrixLocationFilter = [],
-  setCertificateMatrixLocationFilter,
-  certificateMatrixStatusFilter = ['Active'],
-  setCertificateMatrixStatusFilter
+  setCertificateMatrixLocationFilter
 }) => {
   const [showFilters, setShowFilters] = useState(false)
   const [selectedCertificateId, setSelectedCertificateId] = useState(null)
@@ -70,17 +68,15 @@ const CertificateAnalysis = memo(({
       const matchesLocation = certificateMatrixLocationFilter.length === 0 || 
                              certificateMatrixLocationFilter.includes(employee.city || employee.location)
       
-      // Filter by employee status (multi-select)
-      const matchesStatus = certificateMatrixStatusFilter.length === 0 || 
-                           certificateMatrixStatusFilter.includes(employee.employee_status || 'Active')
+      // Filter by employee status - always show only Active employees
+      const matchesStatus = (employee.employee_status || 'Active') === 'Active'
       
       return matchesDepartment && matchesLocation && matchesStatus
     })
   }, [
     employees,
     certificateMatrixDepartmentFilter, 
-    certificateMatrixLocationFilter, 
-    certificateMatrixStatusFilter
+    certificateMatrixLocationFilter
   ])
 
   // Filter employeeCertificates based on all selected filters
@@ -578,8 +574,7 @@ const CertificateAnalysis = memo(({
                 certificateMatrixLocationFilter.length > 0 ||
                 certificateMatrixCertificateParentCategoryFilter.length > 0 ||
                 certificateMatrixCertificatesFilter.length > 0 ||
-                certificateMatrixCertificateStatusFilter.length > 0 ||
-                (certificateMatrixStatusFilter.length > 0 && !(certificateMatrixStatusFilter.length === 1 && certificateMatrixStatusFilter.includes('Active')))
+                certificateMatrixCertificateStatusFilter.length > 0
                   ? 'bg-green-700 text-white border-green-700 shadow-md'
                   : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
               }`}
@@ -688,20 +683,6 @@ const CertificateAnalysis = memo(({
                 placeholder="All Locations"
                 searchPlaceholder="Filter locations..."
               />
-
-              <MultiSelect
-                label="Status"
-                options={[
-                  { value: 'Active', label: 'Active' },
-                  { value: 'Inactive', label: 'Inactive' },
-                  { value: 'Resigned', label: 'Resigned' },
-                  { value: 'Terminated', label: 'Terminated' }
-                ]}
-                selectedValues={certificateMatrixStatusFilter}
-                onSelectionChange={setCertificateMatrixStatusFilter}
-                placeholder="All Status"
-                searchPlaceholder="Filter status..."
-              />
             </div>
             
             {/* Clear All Filters Button */}
@@ -709,8 +690,7 @@ const CertificateAnalysis = memo(({
               certificateMatrixLocationFilter.length > 0 ||
               certificateMatrixCertificateParentCategoryFilter.length > 0 || 
               certificateMatrixCertificatesFilter.length > 0 ||
-              certificateMatrixCertificateStatusFilter.length > 0 ||
-              (certificateMatrixStatusFilter.length > 0 && !(certificateMatrixStatusFilter.length === 1 && certificateMatrixStatusFilter.includes('Active')))) && (
+              certificateMatrixCertificateStatusFilter.length > 0) && (
                 <div className="flex justify-end mt-4">
                   <button
                     onClick={() => {
@@ -719,7 +699,6 @@ const CertificateAnalysis = memo(({
                       setCertificateMatrixCertificateParentCategoryFilter && setCertificateMatrixCertificateParentCategoryFilter([])
                       setCertificateMatrixCertificatesFilter && setCertificateMatrixCertificatesFilter([])
                       setCertificateMatrixCertificateStatusFilter && setCertificateMatrixCertificateStatusFilter([])
-                      setCertificateMatrixStatusFilter && setCertificateMatrixStatusFilter(['Active'])
                     }}
                     className="text-sm text-blue-600 hover:text-blue-800 font-medium transition-colors duration-200"
                   >
