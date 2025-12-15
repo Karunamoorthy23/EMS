@@ -216,21 +216,41 @@ const KRAAssignmentTab = () => {
 
     // Apply search filter
     if (searchTerm) {
-      filtered = filtered.filter(kra => 
-        kra.kra_title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        kra.department?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        kra.role?.toLowerCase().includes(searchTerm.toLowerCase())
-      )
+      const searchLower = searchTerm.toLowerCase()
+      filtered = filtered.filter(kra => {
+        // Check KRA title
+        const titleMatch = kra.kra_title?.toLowerCase().includes(searchLower) || false
+        
+        // Check department (handle both string and array)
+        const departments = Array.isArray(kra.departments) ? kra.departments : (kra.department ? [kra.department] : [])
+        const departmentMatch = departments.some(dept => 
+          typeof dept === 'string' && dept.toLowerCase().includes(searchLower)
+        )
+        
+        // Check role (handle both string and array)
+        const roles = Array.isArray(kra.role) ? kra.role : (kra.role ? [kra.role] : [])
+        const roleMatch = roles.some(role => 
+          typeof role === 'string' && role.toLowerCase().includes(searchLower)
+        )
+        
+        return titleMatch || departmentMatch || roleMatch
+      })
     }
 
     // Apply department filter
     if (filters.department.length > 0) {
-      filtered = filtered.filter(kra => filters.department.includes(kra.department))
+      filtered = filtered.filter(kra => {
+        const departments = Array.isArray(kra.departments) ? kra.departments : (kra.department ? [kra.department] : [])
+        return departments.some(dept => filters.department.includes(dept))
+      })
     }
 
     // Apply role filter
     if (filters.role.length > 0) {
-      filtered = filtered.filter(kra => filters.role.includes(kra.role))
+      filtered = filtered.filter(kra => {
+        const roles = Array.isArray(kra.role) ? kra.role : (kra.role ? [kra.role] : [])
+        return roles.some(role => filters.role.includes(role))
+      })
     }
 
     // Apply unassigned filter
