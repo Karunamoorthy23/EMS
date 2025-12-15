@@ -289,6 +289,52 @@ const CertificateAnalysis = memo(({
         boxSizing: tableContainer.style.boxSizing
       }
 
+      // Hide download button
+      const downloadButtonContainer = downloadMenuRef.current
+      const originalDownloadButtonDisplay = downloadButtonContainer ? downloadButtonContainer.style.display : null
+      if (downloadButtonContainer) {
+        downloadButtonContainer.style.display = 'none'
+      }
+
+      // Fix certificate name truncation (the subtitle under "Employees by Certificate Status")
+      const certificateNameElement = tableContainer.querySelector('p.text-sm.text-slate-600.mt-1.truncate')
+      const originalCertificateNameClass = certificateNameElement ? certificateNameElement.className : null
+      const originalCertificateNameStyles = certificateNameElement ? {
+        whiteSpace: certificateNameElement.style.whiteSpace,
+        overflow: certificateNameElement.style.overflow,
+        textOverflow: certificateNameElement.style.textOverflow,
+        maxWidth: certificateNameElement.style.maxWidth
+      } : null
+      if (certificateNameElement) {
+        certificateNameElement.className = certificateNameElement.className.replace('truncate', '').replace('max-w-md', '').trim() + ' break-words'
+        certificateNameElement.style.whiteSpace = 'normal'
+        certificateNameElement.style.overflow = 'visible'
+        certificateNameElement.style.textOverflow = 'clip'
+        certificateNameElement.style.maxWidth = 'none'
+      }
+
+      // Find all employee name elements and remove truncate class
+      const employeeNameElements = tableContainer.querySelectorAll('p.text-sm.font-medium.text-slate-900.truncate')
+      const originalClasses = []
+      employeeNameElements.forEach((el, index) => {
+        originalClasses[index] = el.className
+        el.className = el.className.replace('truncate', '').trim() + ' break-words'
+        el.style.whiteSpace = 'normal'
+        el.style.overflow = 'visible'
+        el.style.textOverflow = 'clip'
+      })
+
+      // Also fix employee ID elements
+      const employeeIdElements = tableContainer.querySelectorAll('p.text-xs.text-slate-500.truncate')
+      const originalIdClasses = []
+      employeeIdElements.forEach((el, index) => {
+        originalIdClasses[index] = el.className
+        el.className = el.className.replace('truncate', '').trim() + ' break-words'
+        el.style.whiteSpace = 'normal'
+        el.style.overflow = 'visible'
+        el.style.textOverflow = 'clip'
+      })
+
       // Ensure proper padding and box-sizing for capture
       const computedStyle = window.getComputedStyle(tableContainer)
       const currentPadding = computedStyle.padding || '24px' // p-6 = 24px
@@ -297,7 +343,7 @@ const CertificateAnalysis = memo(({
       tableContainer.style.boxSizing = 'border-box'
 
       // Wait for layout to update
-      await new Promise(resolve => setTimeout(resolve, 150))
+      await new Promise(resolve => setTimeout(resolve, 200))
 
       // Capture the table as canvas
       const canvas = await html2canvas(tableContainer, {
@@ -310,10 +356,40 @@ const CertificateAnalysis = memo(({
         windowHeight: tableContainer.scrollHeight
       })
 
-      // Restore original styles
+      // Restore original styles and classes
       tableContainer.style.padding = originalStyles.padding
       tableContainer.style.margin = originalStyles.margin
       tableContainer.style.boxSizing = originalStyles.boxSizing
+
+      // Restore download button
+      if (downloadButtonContainer) {
+        downloadButtonContainer.style.display = originalDownloadButtonDisplay || ''
+      }
+
+      // Restore certificate name element
+      if (certificateNameElement && originalCertificateNameClass) {
+        certificateNameElement.className = originalCertificateNameClass
+        if (originalCertificateNameStyles) {
+          certificateNameElement.style.whiteSpace = originalCertificateNameStyles.whiteSpace || ''
+          certificateNameElement.style.overflow = originalCertificateNameStyles.overflow || ''
+          certificateNameElement.style.textOverflow = originalCertificateNameStyles.textOverflow || ''
+          certificateNameElement.style.maxWidth = originalCertificateNameStyles.maxWidth || ''
+        }
+      }
+
+      employeeNameElements.forEach((el, index) => {
+        el.className = originalClasses[index]
+        el.style.whiteSpace = ''
+        el.style.overflow = ''
+        el.style.textOverflow = ''
+      })
+
+      employeeIdElements.forEach((el, index) => {
+        el.className = originalIdClasses[index]
+        el.style.whiteSpace = ''
+        el.style.overflow = ''
+        el.style.textOverflow = ''
+      })
 
       // Convert canvas to image and download
       const sanitizedCertName = sanitizeFileName(selectedCertificateName)
@@ -350,6 +426,52 @@ const CertificateAnalysis = memo(({
         margin: tableContainer.style.margin,
         boxSizing: tableContainer.style.boxSizing
       }
+
+      // Hide download button
+      const downloadButtonContainer = downloadMenuRef.current
+      const originalDownloadButtonDisplay = downloadButtonContainer ? downloadButtonContainer.style.display : null
+      if (downloadButtonContainer) {
+        downloadButtonContainer.style.display = 'none'
+      }
+
+      // Fix certificate name truncation (the subtitle under "Employees by Certificate Status")
+      const certificateNameElement = tableContainer.querySelector('p.text-sm.text-slate-600.mt-1.truncate')
+      const originalCertificateNameClass = certificateNameElement ? certificateNameElement.className : null
+      const originalCertificateNameStyles = certificateNameElement ? {
+        whiteSpace: certificateNameElement.style.whiteSpace,
+        overflow: certificateNameElement.style.overflow,
+        textOverflow: certificateNameElement.style.textOverflow,
+        maxWidth: certificateNameElement.style.maxWidth
+      } : null
+      if (certificateNameElement) {
+        certificateNameElement.className = certificateNameElement.className.replace('truncate', '').replace('max-w-md', '').trim() + ' break-words'
+        certificateNameElement.style.whiteSpace = 'normal'
+        certificateNameElement.style.overflow = 'visible'
+        certificateNameElement.style.textOverflow = 'clip'
+        certificateNameElement.style.maxWidth = 'none'
+      }
+
+      // Find all employee name elements and remove truncate class
+      const employeeNameElements = tableContainer.querySelectorAll('p.text-sm.font-medium.text-slate-900.truncate')
+      const originalClasses = []
+      employeeNameElements.forEach((el, index) => {
+        originalClasses[index] = el.className
+        el.className = el.className.replace('truncate', '').trim() + ' break-words'
+        el.style.whiteSpace = 'normal'
+        el.style.overflow = 'visible'
+        el.style.textOverflow = 'clip'
+      })
+
+      // Also fix employee ID elements
+      const employeeIdElements = tableContainer.querySelectorAll('p.text-xs.text-slate-500.truncate')
+      const originalIdClasses = []
+      employeeIdElements.forEach((el, index) => {
+        originalIdClasses[index] = el.className
+        el.className = el.className.replace('truncate', '').trim() + ' break-words'
+        el.style.whiteSpace = 'normal'
+        el.style.overflow = 'visible'
+        el.style.textOverflow = 'clip'
+      })
 
       // Temporarily expand container to show all content
       const computedStyle = window.getComputedStyle(tableContainer)
@@ -504,6 +626,37 @@ const CertificateAnalysis = memo(({
       tableContainer.style.padding = originalStyles.padding
       tableContainer.style.margin = originalStyles.margin
       tableContainer.style.boxSizing = originalStyles.boxSizing
+
+      // Restore download button
+      if (downloadButtonContainer) {
+        downloadButtonContainer.style.display = originalDownloadButtonDisplay || ''
+      }
+
+      // Restore certificate name element
+      if (certificateNameElement && originalCertificateNameClass) {
+        certificateNameElement.className = originalCertificateNameClass
+        if (originalCertificateNameStyles) {
+          certificateNameElement.style.whiteSpace = originalCertificateNameStyles.whiteSpace || ''
+          certificateNameElement.style.overflow = originalCertificateNameStyles.overflow || ''
+          certificateNameElement.style.textOverflow = originalCertificateNameStyles.textOverflow || ''
+          certificateNameElement.style.maxWidth = originalCertificateNameStyles.maxWidth || ''
+        }
+      }
+
+      // Restore employee name elements
+      employeeNameElements.forEach((el, index) => {
+        el.className = originalClasses[index]
+        el.style.whiteSpace = ''
+        el.style.overflow = ''
+        el.style.textOverflow = ''
+      })
+
+      employeeIdElements.forEach((el, index) => {
+        el.className = originalIdClasses[index]
+        el.style.whiteSpace = ''
+        el.style.overflow = ''
+        el.style.textOverflow = ''
+      })
 
       // Save PDF with sanitized certificate name
       const sanitizedCertName = sanitizeFileName(selectedCertificateName)
@@ -779,6 +932,19 @@ const CertificateAnalysis = memo(({
 
         {/* Histogram Chart */}
         <div className="bg-gradient-to-br from-slate-50 to-white p-6 rounded-xl border border-slate-200 shadow-sm">
+          <style>{`
+            .recharts-wrapper * {
+              /* This targets all focusable elements inside the chart */
+              outline: none !important;
+            }
+            
+            /* A more specific rule that targets the SVG 'g' and 'path' elements */
+            g:focus,
+            path:focus,
+            rect:focus {
+              outline: none !important;
+            }
+          `}</style>
           <div className="flex items-center mb-4">
             <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center mr-3">
               <svg className="w-5 h-5 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -794,6 +960,7 @@ const CertificateAnalysis = memo(({
                   data={histogramData}
                   margin={{ top: 20, right: 30, left: 20, bottom: 100 }}
                   barCategoryGap="10%"
+                  style={{ outline: 'none' }}
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                   <XAxis
@@ -819,7 +986,7 @@ const CertificateAnalysis = memo(({
                     strokeWidth={1}
                     fill="#3B82F6"
                     onClick={handleBarClick}
-                    style={{ cursor: 'pointer' }}
+                    style={{ cursor: 'pointer', outline: 'none' }}
                   >
                     {histogramData.map((entry, index) => (
                       <Cell 

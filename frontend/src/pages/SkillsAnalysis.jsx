@@ -10,7 +10,8 @@ import {
   ResponsiveContainer,
   PieChart,
   Pie,
-  Cell
+  Cell,
+  Sector
 } from 'recharts'
 import MultiSelect from '../components/MultiSelect.jsx'
 
@@ -42,6 +43,7 @@ const SkillsAnalysis = memo(({
   const [selectedSkillId, setSelectedSkillId] = useState(null)
   const [showFilters, setShowFilters] = useState(false)
   const [showDownloadMenu, setShowDownloadMenu] = useState(false)
+  const [activePieIndex, setActivePieIndex] = useState(null)
   const tableContainerRef = useRef(null)
   const downloadMenuRef = useRef(null)
 
@@ -423,6 +425,52 @@ const SkillsAnalysis = memo(({
         boxSizing: tableContainer.style.boxSizing
       }
 
+      // Hide download button
+      const downloadButtonContainer = downloadMenuRef.current
+      const originalDownloadButtonDisplay = downloadButtonContainer ? downloadButtonContainer.style.display : null
+      if (downloadButtonContainer) {
+        downloadButtonContainer.style.display = 'none'
+      }
+
+      // Fix skill name truncation (the subtitle under "Employees by Proficiency Level")
+      const skillNameElement = tableContainer.querySelector('p.text-sm.text-slate-600.mt-1.truncate')
+      const originalSkillNameClass = skillNameElement ? skillNameElement.className : null
+      const originalSkillNameStyles = skillNameElement ? {
+        whiteSpace: skillNameElement.style.whiteSpace,
+        overflow: skillNameElement.style.overflow,
+        textOverflow: skillNameElement.style.textOverflow,
+        maxWidth: skillNameElement.style.maxWidth
+      } : null
+      if (skillNameElement) {
+        skillNameElement.className = skillNameElement.className.replace('truncate', '').replace('max-w-md', '').trim() + ' break-words'
+        skillNameElement.style.whiteSpace = 'normal'
+        skillNameElement.style.overflow = 'visible'
+        skillNameElement.style.textOverflow = 'clip'
+        skillNameElement.style.maxWidth = 'none'
+      }
+
+      // Find all employee name elements and remove truncate class
+      const employeeNameElements = tableContainer.querySelectorAll('p.text-sm.font-medium.text-slate-900.truncate')
+      const originalClasses = []
+      employeeNameElements.forEach((el, index) => {
+        originalClasses[index] = el.className
+        el.className = el.className.replace('truncate', '').trim() + ' break-words'
+        el.style.whiteSpace = 'normal'
+        el.style.overflow = 'visible'
+        el.style.textOverflow = 'clip'
+      })
+
+      // Also fix employee ID elements
+      const employeeIdElements = tableContainer.querySelectorAll('p.text-xs.text-slate-500.truncate')
+      const originalIdClasses = []
+      employeeIdElements.forEach((el, index) => {
+        originalIdClasses[index] = el.className
+        el.className = el.className.replace('truncate', '').trim() + ' break-words'
+        el.style.whiteSpace = 'normal'
+        el.style.overflow = 'visible'
+        el.style.textOverflow = 'clip'
+      })
+
       // Ensure proper padding and box-sizing for capture
       const computedStyle = window.getComputedStyle(tableContainer)
       const currentPadding = computedStyle.padding || '24px' // p-6 = 24px
@@ -431,7 +479,7 @@ const SkillsAnalysis = memo(({
       tableContainer.style.boxSizing = 'border-box'
 
       // Wait for layout to update
-      await new Promise(resolve => setTimeout(resolve, 150))
+      await new Promise(resolve => setTimeout(resolve, 200))
 
       // Capture the table as canvas
       const canvas = await html2canvas(tableContainer, {
@@ -444,10 +492,40 @@ const SkillsAnalysis = memo(({
         windowHeight: tableContainer.scrollHeight
       })
 
-      // Restore original styles
+      // Restore original styles and classes
       tableContainer.style.padding = originalStyles.padding
       tableContainer.style.margin = originalStyles.margin
       tableContainer.style.boxSizing = originalStyles.boxSizing
+
+      // Restore download button
+      if (downloadButtonContainer) {
+        downloadButtonContainer.style.display = originalDownloadButtonDisplay || ''
+      }
+
+      // Restore skill name element
+      if (skillNameElement && originalSkillNameClass) {
+        skillNameElement.className = originalSkillNameClass
+        if (originalSkillNameStyles) {
+          skillNameElement.style.whiteSpace = originalSkillNameStyles.whiteSpace || ''
+          skillNameElement.style.overflow = originalSkillNameStyles.overflow || ''
+          skillNameElement.style.textOverflow = originalSkillNameStyles.textOverflow || ''
+          skillNameElement.style.maxWidth = originalSkillNameStyles.maxWidth || ''
+        }
+      }
+
+      employeeNameElements.forEach((el, index) => {
+        el.className = originalClasses[index]
+        el.style.whiteSpace = ''
+        el.style.overflow = ''
+        el.style.textOverflow = ''
+      })
+
+      employeeIdElements.forEach((el, index) => {
+        el.className = originalIdClasses[index]
+        el.style.whiteSpace = ''
+        el.style.overflow = ''
+        el.style.textOverflow = ''
+      })
 
       // Convert canvas to image and download
       const sanitizedSkillName = sanitizeFileName(selectedSkillName)
@@ -484,6 +562,52 @@ const SkillsAnalysis = memo(({
         margin: tableContainer.style.margin,
         boxSizing: tableContainer.style.boxSizing
       }
+
+      // Hide download button
+      const downloadButtonContainer = downloadMenuRef.current
+      const originalDownloadButtonDisplay = downloadButtonContainer ? downloadButtonContainer.style.display : null
+      if (downloadButtonContainer) {
+        downloadButtonContainer.style.display = 'none'
+      }
+
+      // Fix skill name truncation (the subtitle under "Employees by Proficiency Level")
+      const skillNameElement = tableContainer.querySelector('p.text-sm.text-slate-600.mt-1.truncate')
+      const originalSkillNameClass = skillNameElement ? skillNameElement.className : null
+      const originalSkillNameStyles = skillNameElement ? {
+        whiteSpace: skillNameElement.style.whiteSpace,
+        overflow: skillNameElement.style.overflow,
+        textOverflow: skillNameElement.style.textOverflow,
+        maxWidth: skillNameElement.style.maxWidth
+      } : null
+      if (skillNameElement) {
+        skillNameElement.className = skillNameElement.className.replace('truncate', '').replace('max-w-md', '').trim() + ' break-words'
+        skillNameElement.style.whiteSpace = 'normal'
+        skillNameElement.style.overflow = 'visible'
+        skillNameElement.style.textOverflow = 'clip'
+        skillNameElement.style.maxWidth = 'none'
+      }
+
+      // Find all employee name elements and remove truncate class
+      const employeeNameElements = tableContainer.querySelectorAll('p.text-sm.font-medium.text-slate-900.truncate')
+      const originalClasses = []
+      employeeNameElements.forEach((el, index) => {
+        originalClasses[index] = el.className
+        el.className = el.className.replace('truncate', '').trim() + ' break-words'
+        el.style.whiteSpace = 'normal'
+        el.style.overflow = 'visible'
+        el.style.textOverflow = 'clip'
+      })
+
+      // Also fix employee ID elements
+      const employeeIdElements = tableContainer.querySelectorAll('p.text-xs.text-slate-500.truncate')
+      const originalIdClasses = []
+      employeeIdElements.forEach((el, index) => {
+        originalIdClasses[index] = el.className
+        el.className = el.className.replace('truncate', '').trim() + ' break-words'
+        el.style.whiteSpace = 'normal'
+        el.style.overflow = 'visible'
+        el.style.textOverflow = 'clip'
+      })
 
       // Temporarily expand container to show all content
       const computedStyle = window.getComputedStyle(tableContainer)
@@ -638,6 +762,37 @@ const SkillsAnalysis = memo(({
       tableContainer.style.padding = originalStyles.padding
       tableContainer.style.margin = originalStyles.margin
       tableContainer.style.boxSizing = originalStyles.boxSizing
+
+      // Restore download button
+      if (downloadButtonContainer) {
+        downloadButtonContainer.style.display = originalDownloadButtonDisplay || ''
+      }
+
+      // Restore skill name element
+      if (skillNameElement && originalSkillNameClass) {
+        skillNameElement.className = originalSkillNameClass
+        if (originalSkillNameStyles) {
+          skillNameElement.style.whiteSpace = originalSkillNameStyles.whiteSpace || ''
+          skillNameElement.style.overflow = originalSkillNameStyles.overflow || ''
+          skillNameElement.style.textOverflow = originalSkillNameStyles.textOverflow || ''
+          skillNameElement.style.maxWidth = originalSkillNameStyles.maxWidth || ''
+        }
+      }
+
+      // Restore employee name elements
+      employeeNameElements.forEach((el, index) => {
+        el.className = originalClasses[index]
+        el.style.whiteSpace = ''
+        el.style.overflow = ''
+        el.style.textOverflow = ''
+      })
+
+      employeeIdElements.forEach((el, index) => {
+        el.className = originalIdClasses[index]
+        el.style.whiteSpace = ''
+        el.style.overflow = ''
+        el.style.textOverflow = ''
+      })
 
       // Save PDF with sanitized skill name
       const sanitizedSkillName = sanitizeFileName(selectedSkillName)
@@ -977,6 +1132,18 @@ const SkillsAnalysis = memo(({
 
           {/* Pie Chart */}
           <div className="bg-gradient-to-br from-slate-50 to-white p-6 rounded-xl border border-slate-200 shadow-sm">
+            <style>{`
+              .recharts-wrapper * {
+                /* This targets all focusable elements inside the chart */
+                outline: none !important;
+              }
+              
+              /* A more specific rule that targets the SVG 'g' and 'path' elements */
+              g:focus,
+              path:focus {
+                outline: none !important;
+              }
+            `}</style>
             <div className="flex items-center mb-4">
               <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center mr-3">
                 <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -991,18 +1158,65 @@ const SkillsAnalysis = memo(({
             <div className="h-64 mb-4">
               {pieChartData.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
+                  <PieChart style={{ outline: 'none' }}>
                     <Pie
                       data={pieChartData}
                       cx="50%"
                       cy="50%"
-                      innerRadius={selectedSkillId ? 50 : 50}
+                      innerRadius={selectedSkillId ? 40 :40}
                       outerRadius={selectedSkillId ? 100 : 100}
                       dataKey="value"
                       label={false}
+                      activeIndex={activePieIndex}
+                      style={{ outline: 'none' }}
+                      activeShape={(props) => {
+                        const {
+                          cx,
+                          cy,
+                          innerRadius,
+                          outerRadius,
+                          startAngle,
+                          endAngle,
+                          fill
+                        } = props
+                        // Calculate the midpoint angle
+                        const midAngle = (startAngle + endAngle) / 2
+                        const RADIAN = Math.PI / 180
+                        // Move only 2px outward for subtle highlight
+                        const offset = 2
+                        const x = cx + offset * Math.cos(-midAngle * RADIAN)
+                        const y = cy + offset * Math.sin(-midAngle * RADIAN)
+                        
+                        return (
+                          <Sector
+                            cx={x}
+                            cy={y}
+                            innerRadius={innerRadius}
+                            outerRadius={outerRadius + offset}
+                            startAngle={startAngle}
+                            endAngle={endAngle}
+                            fill={fill}
+                            stroke="none"
+                            strokeWidth={0}
+                          />
+                        )
+                      }}
+                      isAnimationActive={false}
+                      onClick={(data, index) => {
+                        // Toggle selection - if same slice clicked, deselect
+                        if (activePieIndex === index) {
+                          setActivePieIndex(null)
+                        } else {
+                          setActivePieIndex(index)
+                        }
+                      }}
                     >
                       {pieChartData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.fill} />
+                        <Cell 
+                          key={`cell-${index}`} 
+                          fill={entry.fill}
+                          style={{ cursor: 'pointer' }}
+                        />
                       ))}
                     </Pie>
                     <Tooltip content={<PieTooltip />} />
