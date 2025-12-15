@@ -2294,7 +2294,12 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                   required
                 >
                   <option value="">Select Goal</option>
-                  {goals.filter(goal => goal.live_or_archived === 'live').map(goal => (
+                  {goals.filter(goal => {
+                    // Only show goals that are live and have status 'backlog' or 'in_progress'
+                    const isLive = goal.live_or_archived === 'live'
+                    const validStatus = goal.status === 'backlog' || goal.status === 'in_progress'
+                    return isLive && validStatus
+                  }).map(goal => (
                     <option key={goal.id} value={goal.id}>
                       {goal.description}
                     </option>
