@@ -8,10 +8,10 @@ import { usePermissions } from '../../context/PermissionContext.jsx'
 const Notification = ({ type, message, onClose, isVisible }) => {
   if (!isVisible) return null
 
-  const bgColor = type === 'success' ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'
-  const textColor = type === 'success' ? 'text-green-800' : 'text-red-800'
-  const iconColor = type === 'success' ? 'text-green-400' : 'text-red-400'
-  const titleColor = type === 'success' ? 'text-green-900' : 'text-red-900'
+  const bgColor = type === 'success' ? 'bg-green-50 border-green-200' : type === 'info' ? 'bg-blue-50 border-blue-200' : 'bg-red-50 border-red-200'
+  const textColor = type === 'success' ? 'text-green-800' : type === 'info' ? 'text-blue-800' : 'text-red-800'
+  const iconColor = type === 'success' ? 'text-green-400' : type === 'info' ? 'text-blue-400' : 'text-red-400'
+  const titleColor = type === 'success' ? 'text-green-900' : type === 'info' ? 'text-blue-900' : 'text-red-900'
 
   return (
     <div className={`fixed top-4 right-4 z-[9999] max-w-sm w-full bg-white border-l-4 ${bgColor} shadow-lg rounded-lg p-4 transform transition-all duration-300 ease-in-out`}>
@@ -21,6 +21,10 @@ const Notification = ({ type, message, onClose, isVisible }) => {
             <svg className={`h-6 w-6 ${iconColor}`} fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
             </svg>
+          ) : type === 'info' ? (
+            <svg className={`h-6 w-6 ${iconColor}`} fill="currentColor" viewBox="0 0 20 20">
+              <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+            </svg>
           ) : (
             <svg className={`h-6 w-6 ${iconColor}`} fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
@@ -29,7 +33,7 @@ const Notification = ({ type, message, onClose, isVisible }) => {
         </div>
         <div className="ml-3 w-0 flex-1">
           <p className={`text-sm font-semibold ${titleColor}`}>
-            {type === 'success' ? 'Success!' : 'Error'}
+            {type === 'success' ? 'Success!' : type === 'info' ? 'Info' : 'Error'}
           </p>
           <p className={`text-sm ${textColor} mt-1`}>
             {message}
@@ -38,7 +42,11 @@ const Notification = ({ type, message, onClose, isVisible }) => {
         <div className="ml-4 flex-shrink-0 flex">
           <button
             onClick={onClose}
-            className={`inline-flex ${textColor} hover:opacity-75 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-${type === 'success' ? 'green' : 'red'}-500`}
+            className={`inline-flex ${textColor} hover:opacity-75 focus:outline-none focus:ring-2 focus:ring-offset-2 ${
+              type === 'success' ? 'focus:ring-green-500' : 
+              type === 'info' ? 'focus:ring-blue-500' : 
+              'focus:ring-red-500'
+            }`}
           >
             <span className="sr-only">Close</span>
             <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
@@ -1956,6 +1964,8 @@ const AllocationEditModal = ({
   const [originalAllocations, setOriginalAllocations] = useState([])
   const [deletedAllocationIds, setDeletedAllocationIds] = useState(new Set())
   const [pendingAllocations, setPendingAllocations] = useState([]) // New allocations waiting to be saved
+  const [editingPendingAllocationId, setEditingPendingAllocationId] = useState(null) // Track which pending allocation is being edited
+  const [originalPendingAllocation, setOriginalPendingAllocation] = useState(null) // Store original allocation data when editing
   const [newAllocation, setNewAllocation] = useState({
     project_id: '',
     allocation_percentage: '',
@@ -2159,6 +2169,9 @@ const AllocationEditModal = ({
       setAllocations(consolidatedAllocations)
       setOriginalAllocations(consolidatedAllocations)
       setDeletedAllocationIds(new Set()) // Reset deleted allocations
+      setPendingAllocations([]) // Reset pending allocations
+      setEditingPendingAllocationId(null) // Reset editing state
+      setOriginalPendingAllocation(null) // Reset original allocation
 
       // Set default dates for new allocation
       const weekStart = editingAllocation.weekStart
@@ -2198,6 +2211,65 @@ const AllocationEditModal = ({
     }
   }, [editingAllocation])
 
+  // Handle editing pending allocation - populate form fields
+  const handleEditPendingAllocation = (allocation) => {
+    // Store original allocation for cancel functionality
+    setOriginalPendingAllocation({ ...allocation })
+
+    // Set the editing ID
+    setEditingPendingAllocationId(allocation.id)
+
+    // Populate form fields with allocation data
+    setNewAllocation({
+      project_id: allocation.project_id.toString(),
+      allocation_percentage: allocation.allocation_percentage.toString(),
+      role: allocation.role || '',
+      start_date: allocation.start_date || (editingAllocation.weekStart ? formatDateLocal(editingAllocation.weekStart) : ''),
+      end_date: allocation.end_date || (editingAllocation.weekEnd ? formatDateLocal(editingAllocation.weekEnd) : ''),
+      dynamicRange: ''
+    })
+
+    // Set project search term to show selected project
+    const project = projects.find(p => p.id === allocation.project_id)
+    setProjectSearchTerm(project ? project.name : '')
+    setShowProjectDropdown(false)
+
+    // Remove from pending allocations (will be re-added when user clicks "Add to Preview" or restored on cancel)
+    setPendingAllocations(prev => prev.filter(alloc => alloc.id !== allocation.id))
+
+    // Clear any duplicate error
+    setDuplicateError('')
+
+    showNotification('info', 'Allocation loaded for editing. Modify the fields and click "Update Preview" to save changes.')
+  }
+
+  // Handle canceling edit of pending allocation
+  const handleCancelEditPending = () => {
+    if (originalPendingAllocation) {
+      // Restore the original allocation
+      setPendingAllocations(prev => [...prev, originalPendingAllocation])
+    }
+
+    // Reset editing state
+    setEditingPendingAllocationId(null)
+    setOriginalPendingAllocation(null)
+
+    // Reset form
+    setNewAllocation({
+      project_id: '',
+      allocation_percentage: '',
+      role: editingAllocation?.employee?.designation || editingAllocation?.employee?.role || '',
+      start_date: editingAllocation.weekStart ? formatDateLocal(editingAllocation.weekStart) : '',
+      end_date: editingAllocation.weekEnd ? formatDateLocal(editingAllocation.weekEnd) : '',
+      dynamicRange: ''
+    })
+
+    // Reset search state
+    setProjectSearchTerm('')
+    setShowProjectDropdown(false)
+    setDuplicateError('')
+  }
+
   // Handle adding allocation for week-specific modal (preview system)
   const handleAddAllocation = () => {
     if (newAllocation.project_id && newAllocation.allocation_percentage && newAllocation.allocation_percentage > 0) {
@@ -2220,8 +2292,9 @@ const AllocationEditModal = ({
       const projectId = parseInt(newAllocation.project_id)
 
       // Check if project is already assigned to this employee (including pending allocations)
+      // Exclude the allocation being edited from duplicate check
       const isDuplicate = allocations.some(alloc => alloc.project_id === projectId) ||
-        pendingAllocations.some(alloc => alloc.project_id === projectId)
+        pendingAllocations.some(alloc => alloc.project_id === projectId && alloc.id !== editingPendingAllocationId)
 
       if (isDuplicate) {
         const project = projects.find(p => p.id === projectId)
@@ -2234,7 +2307,7 @@ const AllocationEditModal = ({
 
       // Create pending allocation object
       const pendingAllocation = {
-        id: `pending_${Date.now()}`, // Temporary ID for pending allocations
+        id: editingPendingAllocationId || `pending_${Date.now()}`, // Use existing ID if editing, otherwise create new
         employee_id: editingAllocation.employeeId,
         project_id: projectId,
         role: newAllocation.role || 'Team Member',
@@ -2246,14 +2319,28 @@ const AllocationEditModal = ({
         isPending: true // Flag to identify pending allocations
       }
 
-      // Add to pending allocations
-      setPendingAllocations(prev => [...prev, pendingAllocation])
+      // Add to pending allocations (or update if editing)
+      if (editingPendingAllocationId) {
+        // Update existing pending allocation
+        setPendingAllocations(prev => [...prev, pendingAllocation])
+        setEditingPendingAllocationId(null) // Clear editing state
+        setOriginalPendingAllocation(null) // Clear original allocation
+        const project = projects.find(p => p.id === projectId)
+        const projectName = project ? project.name : 'Unknown Project'
+        showNotification('success', `Allocation for ${projectName} updated in preview. Click "Save Allocations" to confirm.`)
+      } else {
+        // Add new pending allocation
+        setPendingAllocations(prev => [...prev, pendingAllocation])
+        const project = projects.find(p => p.id === projectId)
+        const projectName = project ? project.name : 'Unknown Project'
+        showNotification('success', `Allocation for ${projectName} added to preview. Click "Save Allocations" to confirm.`)
+      }
 
       // Reset form
       setNewAllocation({
         project_id: '',
         allocation_percentage: '',
-        role: '',
+        role: editingAllocation?.employee?.designation || editingAllocation?.employee?.role || '',
         start_date: editingAllocation.weekStart ? formatDateLocal(editingAllocation.weekStart) : '',
         end_date: editingAllocation.weekEnd ? formatDateLocal(editingAllocation.weekEnd) : '',
         dynamicRange: ''
@@ -2262,10 +2349,6 @@ const AllocationEditModal = ({
       // Reset search state
       setProjectSearchTerm('')
       setShowProjectDropdown(false)
-
-      const project = projects.find(p => p.id === projectId)
-      const projectName = project ? project.name : 'Unknown Project'
-      showNotification('success', `Allocation for ${projectName} added to preview. Click "Save Allocations" to confirm.`)
     }
   }
 
@@ -3985,7 +4068,12 @@ const AllocationEditModal = ({
                   projects={projects}
                   onRemove={(allocationId) => {
                     setPendingAllocations(prev => prev.filter(alloc => alloc.id !== allocationId))
+                    // Clear editing state if the removed allocation was being edited
+                    if (editingPendingAllocationId === allocationId) {
+                      setEditingPendingAllocationId(null)
+                    }
                   }}
+                  onEdit={handleEditPendingAllocation}
                   formatDateReadable={formatDateReadable}
                 />
               ))}
@@ -4130,13 +4218,21 @@ const AllocationEditModal = ({
                 />
               </div>
 
-              <div className="flex items-end">
+              <div className="flex items-end gap-2">
+                {editingPendingAllocationId && (
+                  <button
+                    onClick={handleCancelEditPending}
+                    className="px-4 py-2 text-slate-600 hover:text-slate-800 border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                )}
                 <button
                   onClick={handleAddAllocation}
                   disabled={!newAllocation.project_id || newAllocation.allocation_percentage <= 0 || newAllocation.allocation_percentage > 100 || duplicateError}
-                  className="w-full bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
+                  className={`${editingPendingAllocationId ? 'flex-1' : 'w-full'} bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2`}
                 >
-                  Add to Preview
+                  {editingPendingAllocationId ? 'Update Preview' : 'Add to Preview'}
                 </button>
               </div>
             </div>
@@ -4374,7 +4470,7 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove, s
 }
 
 // PendingAllocationCard Component
-const PendingAllocationCard = ({ allocation, index, projects, onRemove, formatDateReadable }) => {
+const PendingAllocationCard = ({ allocation, index, projects, onRemove, onEdit, formatDateReadable }) => {
   const getProjectName = (projectId) => {
     const project = projects.find(p => p.id === projectId)
     return project ? project.name : 'Unknown Project'
@@ -4396,6 +4492,17 @@ const PendingAllocationCard = ({ allocation, index, projects, onRemove, formatDa
           </div>
         </div>
         <div className="flex items-center space-x-2">
+          {onEdit && (
+            <button
+              onClick={() => onEdit(allocation)}
+              className="text-blue-600 hover:text-blue-800 transition-colors flex items-center gap-1"
+              title="Edit pending allocation"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              </svg>
+            </button>
+          )}
           <button
             onClick={() => onRemove(allocation.id)}
             className="text-red-600 hover:text-red-800 transition-colors flex items-center gap-1"
