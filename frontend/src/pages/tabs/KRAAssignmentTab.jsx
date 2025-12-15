@@ -36,6 +36,8 @@ const KRAAssignmentTab = () => {
     department: [],
     role: []
   })
+  const [selectedSimpleYear, setSelectedSimpleYear] = useState(new Date().getFullYear()) // Year filter defaulting to current year
+  const [selectedYears, setSelectedYears] = useState([]) // Multi-select year filter
   const [availableKRAs, setAvailableKRAs] = useState([])
   const [employeeAssignments, setEmployeeAssignments] = useState([])
   const [selectedKRAs, setSelectedKRAs] = useState([])
@@ -63,6 +65,63 @@ const KRAAssignmentTab = () => {
   // Dynamic filter options
   const departments = [...new Set(employees.map(emp => emp.department).filter(Boolean))].sort()
   const roles = [...new Set(employees.map(emp => emp.designation || emp.zoho_role).filter(Boolean))].sort()
+
+  // Generate year options from KRAs
+  const getYearOptions = useMemo(() => {
+    const allYears = new Set()
+    availableKRAs.forEach(kra => {
+      const year = kra.year
+      if (year) {
+        // Handle both string and number years
+        const yearNum = typeof year === 'string' ? parseInt(year) : year
+        if (!isNaN(yearNum)) allYears.add(yearNum)
+      }
+    })
+    return Array.from(allYears).sort((a, b) => b - a).map(year => ({
+      value: year.toString(),
+      label: year.toString()
+    }))
+  }, [availableKRAs])
+
+  // Get year from KRA
+  const getKraYear = (kra) => {
+    const year = kra.year
+    if (!year) return null
+    // Handle both string and number years
+    const yearNum = typeof year === 'string' ? parseInt(year) : year
+    return isNaN(yearNum) ? null : yearNum
+  }
+
+  // Check if KRA matches year filter
+  const kraMatchesYearFilter = (kra) => {
+    const kraYear = getKraYear(kra)
+    if (kraYear === null) return false
+    
+    // Check year filter - prioritize multi-select, then simple year filter
+    if (selectedYears.length > 0) {
+      // Multi-select year filter is active
+      if (!selectedYears.includes(kraYear.toString())) {
+        return false
+      }
+    } else if (selectedSimpleYear !== null) {
+      // Simple year filter is active (only when multi-select is not active)
+      if (kraYear !== selectedSimpleYear) {
+        return false
+      }
+    }
+    
+    return true
+  }
+
+  // Navigate to previous year
+  const handlePreviousYear = () => {
+    setSelectedSimpleYear(prev => prev - 1)
+  }
+
+  // Navigate to next year
+  const handleNextYear = () => {
+    setSelectedSimpleYear(prev => prev + 1)
+  }
 
   // Get current user's employee ID from email
   const getCurrentUserEmployeeId = useMemo(() => {
@@ -259,8 +318,11 @@ const KRAAssignmentTab = () => {
       filtered = filtered.filter(kra => !assignedKraIds.includes(kra.id))
     }
 
+    // Apply year filter
+    filtered = filtered.filter(kra => kraMatchesYearFilter(kra))
+
     return filtered
-  }, [availableKRAs, searchTerm, filters, selectedEmployee, employeeAssignments, showOnlyUnassigned])
+  }, [availableKRAs, searchTerm, filters, selectedEmployee, employeeAssignments, showOnlyUnassigned, selectedSimpleYear, selectedYears])
 
   // Load employee assignments when employee is selected
   useEffect(() => {
@@ -996,6 +1058,46 @@ const KRAAssignmentTab = () => {
           
           {/* Action Buttons */}
           <div className="flex gap-2">
+            {/* Year Navigation Filter */}
+            <div className={`inline-flex items-center gap-0.5 px-2 py-2 border rounded-lg transition-all duration-200 ${
+              selectedYears.length > 0
+                ? 'border-slate-300 bg-slate-100 text-slate-400 cursor-not-allowed'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+            }`}>
+              <button
+                onClick={handlePreviousYear}
+                disabled={selectedYears.length > 0}
+                className={`p-0.5 rounded transition-colors ${
+                  selectedYears.length > 0
+                    ? 'text-slate-300 cursor-not-allowed'
+                    : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                }`}
+                title="Previous year"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+                </svg>
+              </button>
+              <span className={`px-2 py-0.5 text-xs font-medium min-w-[50px] text-center ${
+                selectedYears.length > 0 ? 'text-slate-400' : 'text-slate-900'
+              }`}>
+                {selectedSimpleYear}
+              </span>
+              <button
+                onClick={handleNextYear}
+                disabled={selectedYears.length > 0}
+                className={`p-0.5 rounded transition-colors ${
+                  selectedYears.length > 0
+                    ? 'text-slate-300 cursor-not-allowed'
+                    : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                }`}
+                title="Next year"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                </svg>
+              </button>
+            </div>
             <button
               onClick={() => setShowFilters(!showFilters)}
               className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
@@ -1031,6 +1133,18 @@ const KRAAssignmentTab = () => {
             </div>
             <div className="px-4 py-3">
               <div className="flex flex-col md:flex-row gap-3">
+                {/* Year Multi-Select */}
+                <div className="flex-1">
+                  <MultiSelect
+                    label="Year"
+                    options={getYearOptions}
+                    selectedValues={selectedYears}
+                    onSelectionChange={setSelectedYears}
+                    placeholder={selectedYears.length === 0 ? selectedSimpleYear.toString() : "All Years"}
+                    searchPlaceholder="Filter years..."
+                  />
+                </div>
+
                 <div className="flex-1">
                   <MultiSelect
                     label="Department"
@@ -1057,9 +1171,13 @@ const KRAAssignmentTab = () => {
               {/* Clear Filters Button */}
               <div className="mt-3 flex justify-end">
                 <button
-                  onClick={() => setFilters({ department: [], role: [] })}
+                  onClick={() => {
+                    setFilters({ department: [], role: [] })
+                    setSelectedSimpleYear(new Date().getFullYear()) // Reset to current year
+                    setSelectedYears([]) // Clear multi-select year filter
+                  }}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
-                  disabled={filters.department.length === 0 && filters.role.length === 0}
+                  disabled={filters.department.length === 0 && filters.role.length === 0 && selectedYears.length === 0}
                 >
                   Clear all filters
                 </button>

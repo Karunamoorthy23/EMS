@@ -19,6 +19,8 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     role: [],
     impact: []
   })
+  const [selectedSimpleYear, setSelectedSimpleYear] = useState(new Date().getFullYear()) // Year filter defaulting to current year
+  const [selectedYears, setSelectedYears] = useState([]) // Multi-select year filter
   const [expandedKRA, setExpandedKRA] = useState(null)
   const [showForm, setShowForm] = useState(false)
   const [editingKRA, setEditingKRA] = useState(null)
@@ -56,10 +58,67 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
   // Impact options
   const impacts = ['Low', 'Medium', 'High']
 
-  // Count active filters
+  // Generate year options from KRAs
+  const getYearOptions = useMemo(() => {
+    const allYears = new Set()
+    kras.forEach(kra => {
+      const year = kra.year
+      if (year) {
+        // Handle both string and number years
+        const yearNum = typeof year === 'string' ? parseInt(year) : year
+        if (!isNaN(yearNum)) allYears.add(yearNum)
+      }
+    })
+    return Array.from(allYears).sort((a, b) => b - a).map(year => ({
+      value: year.toString(),
+      label: year.toString()
+    }))
+  }, [kras])
+
+  // Get year from KRA
+  const getKraYear = (kra) => {
+    const year = kra.year
+    if (!year) return null
+    // Handle both string and number years
+    const yearNum = typeof year === 'string' ? parseInt(year) : year
+    return isNaN(yearNum) ? null : yearNum
+  }
+
+  // Check if KRA matches year filter
+  const kraMatchesYearFilter = (kra) => {
+    const kraYear = getKraYear(kra)
+    if (kraYear === null) return false
+    
+    // Check year filter - prioritize multi-select, then simple year filter
+    if (selectedYears.length > 0) {
+      // Multi-select year filter is active
+      if (!selectedYears.includes(kraYear.toString())) {
+        return false
+      }
+    } else if (selectedSimpleYear !== null) {
+      // Simple year filter is active (only when multi-select is not active)
+      if (kraYear !== selectedSimpleYear) {
+        return false
+      }
+    }
+    
+    return true
+  }
+
+  // Navigate to previous year
+  const handlePreviousYear = () => {
+    setSelectedSimpleYear(prev => prev - 1)
+  }
+
+  // Navigate to next year
+  const handleNextYear = () => {
+    setSelectedSimpleYear(prev => prev + 1)
+  }
+
+  // Count active filters (including year multi-select)
   const activeFiltersCount = Object.entries(filters).filter(([key, value]) => {
     return Array.isArray(value) ? value.length > 0 : value !== ''
-  }).length
+  }).length + (selectedYears.length > 0 ? 1 : 0)
 
   // Filter KRAs based on search and filters (optimized with useMemo)
   const filteredKRAs = useMemo(() => {
@@ -84,9 +143,12 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
 
       const matchesImpact = filters.impact.length === 0 || filters.impact.includes(kra.impact)
 
-      return matchesSearch && matchesDepartment && matchesRole && matchesImpact
+      // Year filter
+      const matchesYear = kraMatchesYearFilter(kra)
+
+      return matchesSearch && matchesDepartment && matchesRole && matchesImpact && matchesYear
     })
-  }, [kras, searchTerm, filters])
+  }, [kras, searchTerm, filters, selectedSimpleYear, selectedYears])
 
   const clearFilters = () => {
     setSearchTerm('')
@@ -95,6 +157,8 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
       role: [],
       impact: []
     })
+    setSelectedSimpleYear(new Date().getFullYear()) // Reset to current year
+    setSelectedYears([]) // Clear multi-select year filter
   }
 
   const toggleExpand = (kraId) => {
@@ -514,6 +578,46 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
 
           {/* Action Buttons */}
           <div className="flex gap-2">
+            {/* Year Navigation Filter */}
+            <div className={`inline-flex items-center gap-0.5 px-2 py-2 border rounded-lg transition-all duration-200 ${
+              selectedYears.length > 0
+                ? 'border-slate-300 bg-slate-100 text-slate-400 cursor-not-allowed'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+            }`}>
+              <button
+                onClick={handlePreviousYear}
+                disabled={selectedYears.length > 0}
+                className={`p-0.5 rounded transition-colors ${
+                  selectedYears.length > 0
+                    ? 'text-slate-300 cursor-not-allowed'
+                    : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                }`}
+                title="Previous year"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+                </svg>
+              </button>
+              <span className={`px-2 py-0.5 text-xs font-medium min-w-[50px] text-center ${
+                selectedYears.length > 0 ? 'text-slate-400' : 'text-slate-900'
+              }`}>
+                {selectedSimpleYear}
+              </span>
+              <button
+                onClick={handleNextYear}
+                disabled={selectedYears.length > 0}
+                className={`p-0.5 rounded transition-colors ${
+                  selectedYears.length > 0
+                    ? 'text-slate-300 cursor-not-allowed'
+                    : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                }`}
+                title="Next year"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                </svg>
+              </button>
+            </div>
             {/* Filters Button */}
             <button
               onClick={() => setShowFilters(!showFilters)}
@@ -594,6 +698,18 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
             </div>
             <div className="px-4 py-3">
               <div className="flex flex-col md:flex-row gap-3">
+                {/* Year Multi-Select */}
+                <div className="flex-1">
+                  <MultiSelect
+                    label="Year"
+                    options={getYearOptions}
+                    selectedValues={selectedYears}
+                    onSelectionChange={setSelectedYears}
+                    placeholder={selectedYears.length === 0 ? selectedSimpleYear.toString() : "All Years"}
+                    searchPlaceholder="Filter years..."
+                  />
+                </div>
+
                 {/* Department Filter */}
                 <div className="flex-1">
                   <MultiSelect
@@ -663,7 +779,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                 <button
                   onClick={clearFilters}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
-                  disabled={activeFiltersCount === 0}
+                  disabled={activeFiltersCount === 0 && selectedYears.length === 0}
                 >
                   Clear all filters
                 </button>
