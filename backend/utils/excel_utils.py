@@ -375,9 +375,19 @@ def process_excel_data(df):
         
         # Handle department resolution - if department is provided, resolve to department_id
         if row_data.get('department') and not row_data.get('department_id'):
-            # Skip department resolution during analysis to avoid database transaction issues
-            # Just keep the department name as is for now
-            pass
+            # Resolve department name to department_id
+            department_id = resolve_department_name_to_id(row_data['department'])
+            if department_id:
+                row_data['department_id'] = department_id
+            # Remove department string from data - only store department_id
+            row_data.pop('department', None)
+        elif row_data.get('department_id'):
+            # If department_id is provided directly, remove department string if present
+            row_data.pop('department', None)
+        else:
+            # No department provided, ensure department_id is None
+            row_data['department_id'] = None
+            row_data.pop('department', None)
         
         # Validate the row data
         validation_errors = validate_employee_data(row_data, row_index)

@@ -568,21 +568,22 @@ def process_kra_excel_data(df):
                 validation_errors.append(f'Row {index + 2}: Description is required')
                 continue
             
-            # Validate all departments exist in Employee table (check against employee.department string field)
-            # This matches the behavior in KRAForm.jsx which uses employee departments
+            # Validate all departments exist in departments table
+            # Join with departments table to check department names
+            from database.models import Department
             invalid_departments = []
             matching_depts = []
             for dept_name in departments_list:
-                # Use case-insensitive comparison to find matching department in Employee table
-                employee_with_dept = Employee.query.filter(
-                    func.lower(Employee.department) == func.lower(dept_name)
+                # Use case-insensitive comparison to find matching department in departments table
+                dept = Department.query.filter(
+                    func.lower(Department.department_name) == func.lower(dept_name)
                 ).first()
                 
-                if not employee_with_dept:
+                if not dept:
                     invalid_departments.append(dept_name)
                 else:
-                    # Use the exact department name from Employee table (to match casing)
-                    matching_depts.append(employee_with_dept.department)
+                    # Use the exact department name from departments table (to match casing)
+                    matching_depts.append(dept.department_name)
             
             if invalid_departments:
                 validation_errors.append(f'Row {index + 2}: Department(s) "{", ".join(invalid_departments)}" not found')
