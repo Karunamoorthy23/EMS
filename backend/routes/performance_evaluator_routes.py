@@ -91,29 +91,13 @@ def get_hierarchy_employee_ids(employee_id):
         ).all()
         employee_dict = {emp.id: emp.to_dict() for emp in employees}
         
-        # Build lookup maps for matching reporting_manager_name
-        name_to_id_map = {}
-        name_to_id_map_exact = {}
-        employee_id_to_id_map = {}
-        
-        for emp in employees:
-            full_name = f"{emp.first_name} {emp.last_name}".strip()
-            if full_name:
-                name_to_id_map_exact[full_name] = emp.id
-                name_to_id_map[full_name.lower()] = emp.id
-            if emp.employee_id:
-                employee_id_to_id_map[emp.employee_id] = emp.id
-        
-        # Build hierarchy map
+        # Build hierarchy map using reporting_manager_id directly
         hierarchy_map = defaultdict(list)
         
         for emp in employees:
-            if emp.reporting_manager_name:
-                manager_name = emp.reporting_manager_name.strip()
-                manager_id = (name_to_id_map_exact.get(manager_name) or 
-                            name_to_id_map.get(manager_name.lower()) or
-                            employee_id_to_id_map.get(manager_name))
-                if manager_id:
+            if emp.reporting_manager_id:
+                manager_id = emp.reporting_manager_id
+                if manager_id != emp.id:  # Prevent self-assignment
                     hierarchy_map[manager_id].append(emp.id)
         
         # Recursively get all employee IDs in the subtree
@@ -312,7 +296,7 @@ def get_accessible_employees():
                     'id': emp.id,
                     'name': f'{emp.first_name} {emp.last_name}',
                     'role': emp.designation or emp.zoho_role or 'N/A',
-                    'department': emp.department or 'N/A',
+                    'department': (emp.department_rel.department_name if emp.department_rel else None) or 'N/A',
                     'level': getattr(emp, 'level', 'N/A')
                 }
                 for emp in employees
@@ -693,7 +677,11 @@ def get_analytics():
             )
         
         if department_filter:
-            query = query.filter(Employee.department == department_filter)
+            # Join with departments table to filter by department name
+            from database.models import Department
+            query = query.join(Department, Employee.department_id == Department.department_id).filter(
+                Department.department_name == department_filter
+            )
         
         if talent_segment_filter:
             query = query.filter(PerformanceEvaluation.talent_segment == talent_segment_filter)
@@ -714,7 +702,7 @@ def get_analytics():
             eval_dict = eval.to_dict()
             eval_dict['employee_name'] = f'{emp.first_name} {emp.last_name}'
             eval_dict['employee_role'] = emp.designation or emp.zoho_role or 'N/A'
-            eval_dict['employee_department'] = emp.department or 'N/A'
+            eval_dict['employee_department'] = (emp.department_rel.department_name if emp.department_rel else None) or 'N/A'
             evaluations_data.append(eval_dict)
         
         return jsonify({
@@ -794,7 +782,11 @@ def export_evaluations():
             )
         
         if department_filter:
-            query = query.filter(Employee.department == department_filter)
+            # Join with departments table to filter by department name
+            from database.models import Department
+            query = query.join(Department, Employee.department_id == Department.department_id).filter(
+                Department.department_name == department_filter
+            )
         
         if talent_segment_filter:
             query = query.filter(PerformanceEvaluation.talent_segment == talent_segment_filter)
@@ -825,7 +817,7 @@ def export_evaluations():
             row = [
                 f'{emp.first_name} {emp.last_name}',
                 emp.designation or emp.zoho_role or 'N/A',
-                emp.department or 'N/A',
+                (emp.department_rel.department_name if emp.department_rel else None) or 'N/A',
                 eval.period_month,
                 eval.period_year,
                 eval.to_dict().get('overall_score', ''),

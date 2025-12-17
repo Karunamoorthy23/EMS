@@ -4,6 +4,7 @@ Customer management routes
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
+from sqlalchemy import func
 from database.models import db, Customer, Project
 from datetime import datetime
 from utils.audit_utils import log_audit_action
@@ -74,7 +75,14 @@ def create_customer():
             }), 400
         
         # Validate required fields
-        required_fields = ['name', 'customer_location', 'domain_account', 'account_manager_name', 'expiry_date']
+        required_fields = ['name', 'customer_location', 'domain_account', 'expiry_date']
+        # account_manager_name or account_manager_id is required
+        if not data.get('account_manager_name') and not data.get('account_manager_id'):
+            return jsonify({
+                'error': 'account_manager_name or account_manager_id is required',
+                'code': 'MISSING_REQUIRED_FIELD'
+            }), 400
+        
         for field in required_fields:
             if not data.get(field):
                 return jsonify({
@@ -82,12 +90,77 @@ def create_customer():
                     'code': 'MISSING_REQUIRED_FIELD'
                 }), 400
         
+        # Handle account_manager: accept account_manager_name or account_manager_id
+        # Remove account_manager_name string from data - only store account_manager_id
+        from database.models import Employee
+        
+        if data.get('account_manager_name') and not data.get('account_manager_id'):
+            # Try to find manager by first_name
+            manager_name = data['account_manager_name'].strip()
+            manager = None
+            
+            # Strategy 1: Try exact match with first_name (case-sensitive)
+            manager = Employee.query.filter_by(first_name=manager_name).first()
+            
+            # Strategy 2: Try case-insensitive match
+            if not manager:
+                manager = Employee.query.filter(
+                    func.lower(Employee.first_name) == func.lower(manager_name)
+                ).first()
+            
+            # Strategy 3: Try matching by employee_id
+            if not manager:
+                manager = Employee.query.filter_by(employee_id=manager_name).first()
+            
+            # Strategy 4: Try matching full name (first_name + last_name)
+            if not manager:
+                name_parts = manager_name.split()
+                if len(name_parts) >= 2:
+                    first_name = name_parts[0]
+                    last_name = ' '.join(name_parts[1:])
+                    manager = Employee.query.filter_by(
+                        first_name=first_name,
+                        last_name=last_name
+                    ).first()
+            
+            if manager:
+                data['account_manager_id'] = manager.id
+            else:
+                return jsonify({
+                    'error': f'Account manager "{manager_name}" not found',
+                    'code': 'MANAGER_NOT_FOUND'
+                }), 400
+            
+            # Remove account_manager_name string from data
+            data.pop('account_manager_name', None)
+        elif data.get('account_manager_id'):
+            # If account_manager_id is provided directly, validate it exists
+            try:
+                data['account_manager_id'] = int(data['account_manager_id'])
+                manager = Employee.query.get(data['account_manager_id'])
+                if not manager:
+                    return jsonify({
+                        'error': f'Invalid account_manager_id: {data["account_manager_id"]}',
+                        'code': 'INVALID_MANAGER_ID'
+                    }), 400
+            except (ValueError, TypeError):
+                return jsonify({
+                    'error': 'Invalid account_manager_id. Must be a valid integer',
+                    'code': 'INVALID_MANAGER_ID'
+                }), 400
+            # Remove account_manager_name string if provided
+            data.pop('account_manager_name', None)
+        else:
+            # Both are None, which is fine
+            data['account_manager_id'] = None
+            data.pop('account_manager_name', None)
+        
         # Check if customer with same details already exists
         existing_customer = Customer.query.filter_by(
             name=data['name'],
             customer_location=data['customer_location'],
             domain_account=data['domain_account'],
-            account_manager_name=data['account_manager_name']
+            account_manager_id=data.get('account_manager_id')
         ).first()
         if existing_customer:
             return jsonify({
@@ -100,7 +173,7 @@ def create_customer():
             name=data['name'],
             customer_location=data['customer_location'],
             domain_account=data['domain_account'],
-            account_manager_name=data['account_manager_name'],
+            account_manager_id=data.get('account_manager_id'),
             account_status=data.get('account_status', 'Planning'),
             expiry_date=datetime.strptime(data['expiry_date'], '%Y-%m-%d').date() if data['expiry_date'] else None,
             description=data.get('description')
@@ -195,6 +268,67 @@ def update_customer(customer_id):
                         'incomplete_project_names': [p.name for p in incomplete_projects]
                     }), 400
         
+        # Handle account_manager: accept account_manager_name or account_manager_id
+        from database.models import Employee
+        
+        if 'account_manager_name' in data and data.get('account_manager_name') and not data.get('account_manager_id'):
+            # Try to find manager by first_name
+            manager_name = data['account_manager_name'].strip()
+            manager = None
+            
+            # Strategy 1: Try exact match with first_name (case-sensitive)
+            manager = Employee.query.filter_by(first_name=manager_name).first()
+            
+            # Strategy 2: Try case-insensitive match
+            if not manager:
+                manager = Employee.query.filter(
+                    func.lower(Employee.first_name) == func.lower(manager_name)
+                ).first()
+            
+            # Strategy 3: Try matching by employee_id
+            if not manager:
+                manager = Employee.query.filter_by(employee_id=manager_name).first()
+            
+            # Strategy 4: Try matching full name
+            if not manager:
+                name_parts = manager_name.split()
+                if len(name_parts) >= 2:
+                    first_name = name_parts[0]
+                    last_name = ' '.join(name_parts[1:])
+                    manager = Employee.query.filter_by(
+                        first_name=first_name,
+                        last_name=last_name
+                    ).first()
+            
+            if manager:
+                data['account_manager_id'] = manager.id
+            else:
+                return jsonify({
+                    'error': f'Account manager "{manager_name}" not found',
+                    'code': 'MANAGER_NOT_FOUND'
+                }), 400
+            
+            # Remove account_manager_name string from data
+            data.pop('account_manager_name', None)
+        elif 'account_manager_id' in data:
+            # Validate account_manager_id exists
+            if data['account_manager_id']:
+                try:
+                    data['account_manager_id'] = int(data['account_manager_id'])
+                    manager = Employee.query.get(data['account_manager_id'])
+                    if not manager:
+                        return jsonify({
+                            'error': f'Invalid account_manager_id: {data["account_manager_id"]}',
+                            'code': 'INVALID_MANAGER_ID'
+                        }), 400
+                except (ValueError, TypeError):
+                    return jsonify({
+                        'error': 'Invalid account_manager_id. Must be a valid integer',
+                        'code': 'INVALID_MANAGER_ID'
+                    }), 400
+            # Remove account_manager_name string if provided
+            data.pop('account_manager_name', None)
+        
         # Update fields
         if 'name' in data:
             customer.name = data['name']
@@ -202,8 +336,8 @@ def update_customer(customer_id):
             customer.customer_location = data['customer_location']
         if 'domain_account' in data:
             customer.domain_account = data['domain_account']
-        if 'account_manager_name' in data:
-            customer.account_manager_name = data['account_manager_name']
+        if 'account_manager_id' in data:
+            customer.account_manager_id = data['account_manager_id']
         if 'account_status' in data:
             customer.account_status = data['account_status']
         if 'expiry_date' in data:

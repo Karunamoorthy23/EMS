@@ -609,16 +609,72 @@ def create_employee():
                     'code': 'INVALID_DATE_FORMAT'
                 }), 400
 
-        # Validate and parse integer fields
-        if data.get('reporting_manager_id'):
+        # Handle reporting_manager: accept reporting_manager_name or reporting_manager_id
+        # Remove reporting_manager_name string from data - only store reporting_manager_id
+        if data.get('reporting_manager_name') and not data.get('reporting_manager_id'):
+            # Try to find manager by name
+            manager_name = data['reporting_manager_name'].strip()
+            # Try multiple matching strategies
+            manager = None
+            
+            # Strategy 1: Try exact match with full name
+            name_parts = manager_name.split()
+            if len(name_parts) >= 2:
+                first_name = name_parts[0]
+                last_name = ' '.join(name_parts[1:])
+                manager = Employee.query.filter_by(
+                    first_name=first_name,
+                    last_name=last_name
+                ).first()
+            
+            # Strategy 2: Try case-insensitive match
+            if not manager:
+                manager = Employee.query.filter(
+                    db.func.lower(Employee.first_name + ' ' + Employee.last_name) == db.func.lower(manager_name)
+                ).first()
+            
+            # Strategy 3: Try matching by employee_id
+            if not manager:
+                manager = Employee.query.filter_by(employee_id=manager_name).first()
+            
+            # Strategy 4: Try extracting employee_id from end of string
+            if not manager and len(name_parts) > 0:
+                potential_employee_id = name_parts[-1]
+                manager = Employee.query.filter_by(employee_id=potential_employee_id).first()
+            
+            if manager:
+                data['reporting_manager_id'] = manager.id
+            else:
+                return jsonify({
+                    'error': f'Reporting manager "{manager_name}" not found',
+                    'code': 'MANAGER_NOT_FOUND'
+                }), 400
+            
+            # Remove reporting_manager_name string from data
+            data.pop('reporting_manager_name', None)
+        elif data.get('reporting_manager_id'):
+            # If reporting_manager_id is provided directly, validate it exists
             try:
                 data['reporting_manager_id'] = int(data['reporting_manager_id'])
+                manager = Employee.query.get(data['reporting_manager_id'])
+                if not manager:
+                    return jsonify({
+                        'error': f'Invalid reporting_manager_id: {data["reporting_manager_id"]}',
+                        'code': 'INVALID_MANAGER_ID'
+                    }), 400
             except (ValueError, TypeError):
                 return jsonify({
                     'error': 'Invalid reporting_manager_id. Must be a valid integer',
                     'code': 'INVALID_MANAGER_ID'
                 }), 400
+            # Remove reporting_manager_name string if provided
+            data.pop('reporting_manager_name', None)
+        else:
+            # Both are None, which is fine
+            data['reporting_manager_id'] = None
+            data.pop('reporting_manager_name', None)
         
+        # Validate and parse integer fields
         if data.get('project_manager_id'):
             try:
                 data['project_manager_id'] = int(data['project_manager_id'])
@@ -644,8 +700,8 @@ def create_employee():
                     'code': 'INVALID_BILLING_RATE'
                 }), 400
 
-        # Handle department consistency constraint
-        # If department is provided as string, find or create the corresponding department_id
+        # Handle department: accept department name, resolve to department_id
+        # Remove department string from data - only store department_id
         if data.get('department') and not data.get('department_id'):
             from database.models import Department
             # Try to find existing department by name
@@ -658,19 +714,25 @@ def create_employee():
                 db.session.add(new_dept)
                 db.session.flush()  # Get the ID without committing
                 data['department_id'] = new_dept.department_id
-        elif not data.get('department') and data.get('department_id'):
-            # If department_id is provided but not department name, get the name
+            
+            # Remove department string from data - only store department_id
+            data.pop('department', None)
+        elif data.get('department_id'):
+            # If department_id is provided directly, validate it exists
             from database.models import Department
-            dept = Department.query.get(data['department_id'])
-            if dept:
-                data['department'] = dept.department_name
-            else:
-                # Invalid department_id, set both to None
-                data['department_id'] = None
-        elif not data.get('department') and not data.get('department_id'):
+            if data['department_id']:
+                dept = Department.query.get(data['department_id'])
+                if not dept:
+                    return jsonify({
+                        'error': f'Invalid department_id: {data["department_id"]}',
+                        'code': 'INVALID_DEPARTMENT_ID'
+                    }), 400
+            # Remove department string if provided
+            data.pop('department', None)
+        else:
             # Both are None, which is fine
-            data['department'] = None
             data['department_id'] = None
+            data.pop('department', None)
 
         # Set employee_status to 'Active' if not provided
         if not data.get('employee_status'):
@@ -765,7 +827,13 @@ def create_employee():
 def get_employees():
     """Get all employees"""
     try:
-        employees = Employee.query.all()
+        # Use eager loading to prevent N+1 query problem
+        # This loads all departments and roles in a single query instead of one per employee
+        from sqlalchemy.orm import joinedload
+        employees = Employee.query.options(
+            joinedload(Employee.department_rel),
+            joinedload(Employee.role)
+        ).all()
         return jsonify({
             'employees': [employee.to_dict() for employee in employees],
             'total': len(employees)
@@ -874,6 +942,90 @@ def update_employee(employee_id):
                 'code': 'NO_DATA'
             }), 400
         
+        # Handle department: accept department name, resolve to department_id
+        if 'department' in data and data.get('department'):
+            from database.models import Department
+            # Try to find existing department by name
+            existing_dept = Department.query.filter_by(department_name=data['department']).first()
+            if existing_dept:
+                data['department_id'] = existing_dept.department_id
+            else:
+                # Create new department if it doesn't exist
+                new_dept = Department(department_name=data['department'])
+                db.session.add(new_dept)
+                db.session.flush()
+                data['department_id'] = new_dept.department_id
+            
+            # Remove department string from data
+            data.pop('department', None)
+        elif 'department_id' in data:
+            # Validate department_id exists
+            from database.models import Department
+            if data['department_id']:
+                dept = Department.query.get(data['department_id'])
+                if not dept:
+                    return jsonify({
+                        'error': f'Invalid department_id: {data["department_id"]}',
+                        'code': 'INVALID_DEPARTMENT_ID'
+                    }), 400
+            # Remove department string if provided
+            data.pop('department', None)
+        
+        # Handle reporting_manager: accept reporting_manager_name or reporting_manager_id
+        if 'reporting_manager_name' in data and data.get('reporting_manager_name') and not data.get('reporting_manager_id'):
+            # Try to find manager by name
+            manager_name = data['reporting_manager_name'].strip()
+            manager = None
+            
+            # Strategy 1: Try exact match with full name
+            name_parts = manager_name.split()
+            if len(name_parts) >= 2:
+                first_name = name_parts[0]
+                last_name = ' '.join(name_parts[1:])
+                manager = Employee.query.filter_by(
+                    first_name=first_name,
+                    last_name=last_name
+                ).first()
+            
+            # Strategy 2: Try case-insensitive match
+            if not manager:
+                manager = Employee.query.filter(
+                    db.func.lower(Employee.first_name + ' ' + Employee.last_name) == db.func.lower(manager_name)
+                ).first()
+            
+            # Strategy 3: Try matching by employee_id
+            if not manager:
+                manager = Employee.query.filter_by(employee_id=manager_name).first()
+            
+            if manager:
+                data['reporting_manager_id'] = manager.id
+            else:
+                return jsonify({
+                    'error': f'Reporting manager "{manager_name}" not found',
+                    'code': 'MANAGER_NOT_FOUND'
+                }), 400
+            
+            # Remove reporting_manager_name string from data
+            data.pop('reporting_manager_name', None)
+        elif 'reporting_manager_id' in data:
+            # Validate reporting_manager_id exists
+            if data['reporting_manager_id']:
+                try:
+                    data['reporting_manager_id'] = int(data['reporting_manager_id'])
+                    manager = Employee.query.get(data['reporting_manager_id'])
+                    if not manager:
+                        return jsonify({
+                            'error': f'Invalid reporting_manager_id: {data["reporting_manager_id"]}',
+                            'code': 'INVALID_MANAGER_ID'
+                        }), 400
+                except (ValueError, TypeError):
+                    return jsonify({
+                        'error': 'Invalid reporting_manager_id. Must be a valid integer',
+                        'code': 'INVALID_MANAGER_ID'
+                    }), 400
+            # Remove reporting_manager_name string if provided
+            data.pop('reporting_manager_name', None)
+        
         # Store old values for audit log
         old_values = {}
         for field in data.keys():
@@ -886,7 +1038,7 @@ def update_employee(employee_id):
             if hasattr(employee, field) and field != 'id':
                 old_value = getattr(employee, field)
                 # Handle empty strings by converting to None for nullable fields
-                if value == '' and field in ['date_of_birth', 'date_of_joining', 'reporting_manager_name']:
+                if value == '' and field in ['date_of_birth', 'date_of_joining', 'reporting_manager_id', 'department_id']:
                     value = None
                 setattr(employee, field, value)
                 logger.info(f'Updated {field}: {old_value} -> {value}')
@@ -1025,15 +1177,14 @@ def delete_employee(employee_id):
             'employee project managers update'
         )
         
-        # Update employees who have this employee as their reporting manager (hierarchy root)
-        # Set their reporting_manager_name to None before deleting the manager
-        employee_full_name = f"{employee.first_name} {employee.last_name}".strip()
+        # Update employees who have this employee as their reporting manager
+        # Set their reporting_manager_id to None before deleting the manager
         try:
             subordinates = Employee.query.filter(
-                Employee.reporting_manager_name == employee_full_name
+                Employee.reporting_manager_id == employee_id
             ).all()
             for subordinate in subordinates:
-                subordinate.reporting_manager_name = None
+                subordinate.reporting_manager_id = None
             if subordinates:
                 logger.info(f'Updated {len(subordinates)} subordinates to remove reporting manager relationship')
         except Exception as e:
