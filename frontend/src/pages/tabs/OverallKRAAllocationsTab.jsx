@@ -224,7 +224,6 @@ const OverallKRAAllocationsTab = () => {
   const [expandedEmployees, setExpandedEmployees] = useState(new Set())
   const [expandedKRAs, setExpandedKRAs] = useState(new Set()) // Track expanded KRAs: "employeeId-kraId"
   const [generating, setGenerating] = useState(false)
-  const [selectedSimpleYear, setSelectedSimpleYear] = useState(new Date().getFullYear()) // Simple year filter (defaults to current year)
   const [sortOrder, setSortOrder] = useState(null) // null, 'asc', or 'desc'
   const [hierarchyEmployeeIds, setHierarchyEmployeeIds] = useState(new Set()) // Employee IDs in current user's hierarchy
   const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set()) // Employee IDs from projects where user is PM
@@ -261,6 +260,14 @@ const OverallKRAAllocationsTab = () => {
       label: year.toString()
     }))
   }, [allocations])
+
+  // Initialize selectedYears to all years when year options are available
+  useEffect(() => {
+    if (getYearOptions.length > 0 && selectedYears.length === 0) {
+      setSelectedYears(getYearOptions.map(opt => opt.value))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [getYearOptions])
 
   // Quarter options
   const quarterOptions = [
@@ -512,15 +519,6 @@ const OverallKRAAllocationsTab = () => {
     return true
   }
 
-  // Navigate to previous year
-  const handlePreviousYear = () => {
-    setSelectedSimpleYear(prev => prev - 1)
-  }
-
-  // Navigate to next year
-  const handleNextYear = () => {
-    setSelectedSimpleYear(prev => prev + 1)
-  }
 
   // Toggle sort order
   const handleSortToggle = () => {
@@ -542,15 +540,9 @@ const OverallKRAAllocationsTab = () => {
     const yearNum = typeof kraYear === 'string' ? parseInt(kraYear) : kraYear
     if (isNaN(yearNum)) return false
     
-    // Check year filter - prioritize multi-select, then simple year filter
+    // Check year filter - if no years selected, show all (default to all years)
     if (selectedYears.length > 0) {
-      // Multi-select year filter is active
       if (!selectedYears.includes(yearNum.toString())) {
-        return false
-      }
-    } else if (selectedSimpleYear !== null) {
-      // Simple year filter is active (only when multi-select is not active)
-      if (yearNum !== selectedSimpleYear) {
         return false
       }
     }
@@ -759,7 +751,7 @@ const OverallKRAAllocationsTab = () => {
     }
 
     return filtered
-  }, [allocations, selectedYears, selectedQuarters, searchTerm, selectedSimpleYear, sortOrder, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds, currentUserEmployeeId])
+  }, [allocations, selectedYears, selectedQuarters, searchTerm, sortOrder, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds, currentUserEmployeeId])
 
   // Get display years text
   const getYearsDisplayText = () => {
@@ -999,47 +991,6 @@ const OverallKRAAllocationsTab = () => {
             </div>
             
             <div className="flex items-center gap-2">
-              {/* Simple Year Navigation Filter */}
-              <div className={`inline-flex items-center gap-1 px-2 py-1.5 border rounded-lg transition-all duration-200 ${
-                selectedYears.length > 0
-                  ? 'bg-slate-100 border-slate-300 text-slate-400 cursor-not-allowed'
-                  : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-              }`}>
-                <button
-                  onClick={handlePreviousYear}
-                  disabled={selectedYears.length > 0}
-                  className={`p-1 rounded transition-colors ${
-                    selectedYears.length > 0
-                      ? 'text-slate-300 cursor-not-allowed'
-                      : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900'
-                  }`}
-                  title="Previous year"
-                >
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
-                  </svg>
-                </button>
-                <span className={`px-2 py-0.5 text-xs font-medium min-w-[50px] text-center ${
-                  selectedYears.length > 0 ? 'text-slate-400' : 'text-slate-900'
-                }`}>
-                  {selectedSimpleYear}
-                </span>
-                <button
-                  onClick={handleNextYear}
-                  disabled={selectedYears.length > 0}
-                  className={`p-1 rounded transition-colors ${
-                    selectedYears.length > 0
-                      ? 'text-slate-300 cursor-not-allowed'
-                      : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900'
-                  }`}
-                  title="Next year"
-                >
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
-                  </svg>
-                </button>
-              </div>
-              
               {/* Sort Button */}
               <button
                 onClick={handleSortToggle}
@@ -1112,7 +1063,7 @@ const OverallKRAAllocationsTab = () => {
                     options={getYearOptions}
                     selectedValues={selectedYears}
                     onSelectionChange={setSelectedYears}
-                    placeholder={selectedYears.length === 0 ? selectedSimpleYear.toString() : "All Years"}
+                    placeholder={selectedYears.length === 0 || selectedYears.length === getYearOptions.length ? "All Years" : `${selectedYears.length} selected`}
                     searchPlaceholder="Filter years..."
                   />
                 </div>
@@ -1135,11 +1086,12 @@ const OverallKRAAllocationsTab = () => {
               <div className="mt-3 flex justify-end">
                 <button
                   onClick={() => {
-                    setSelectedYears([])
+                    // Reset to all years (default)
+                    setSelectedYears(getYearOptions.map(opt => opt.value))
                     setSelectedQuarters([])
                   }}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
-                  disabled={selectedYears.length === 0 && selectedQuarters.length === 0}
+                  disabled={selectedYears.length === getYearOptions.length && selectedQuarters.length === 0}
                 >
                   Clear all filters
                 </button>

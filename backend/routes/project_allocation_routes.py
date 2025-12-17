@@ -689,7 +689,7 @@ def get_available_employees():
                 'employee_id': employee.employee_id,
                 'name': f"{employee.first_name} {employee.last_name}",
                 'email': employee.email,
-                'department': employee.department,
+                'department': (employee.department_rel.department_name if employee.department_rel else None),
                 'designation': employee.designation,
                 'current_allocation': current_allocation,
                 'available_allocation': 100 - current_allocation,
@@ -885,7 +885,7 @@ def get_utilization_data():
                     'employee_id': employee_id,
                     'employee_name': f"{allocation.employee.first_name} {allocation.employee.last_name}",
                     'employee_employee_id': allocation.employee.employee_id,
-                    'department': allocation.employee.department,
+                    'department': (allocation.employee.department_rel.department_name if allocation.employee.department_rel else None),
                     'designation': allocation.employee.designation,
                     'allocations': []
                 }

@@ -67,7 +67,7 @@ class Employee(db.Model):
     
     # Work Information
     parent_department = db.Column(db.String(100), nullable=True)
-    department = db.Column(db.String(100), nullable=True)
+    # department = db.Column(db.String(100), nullable=True)  # REMOVED: Use department_id FK only
     department_id = db.Column(db.Integer, db.ForeignKey('departments.department_id'), nullable=True)
     designation = db.Column(db.String(100), nullable=True)
     zoho_role = db.Column(db.String(100), nullable=True)
@@ -95,7 +95,8 @@ class Employee(db.Model):
     # Note: location column removed - using work_location_state instead
     
     # Relationships (Foreign Keys)
-    reporting_manager_name = db.Column(db.String(100), nullable=True)
+    # reporting_manager_name = db.Column(db.String(100), nullable=True)  # REMOVED: Use reporting_manager_id FK only
+    reporting_manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
     project_manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
     
     # Documents and Files
@@ -109,6 +110,12 @@ class Employee(db.Model):
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
     # Relationships
+    reporting_manager = db.relationship(
+        'Employee',
+        remote_side=[id],
+        foreign_keys=[reporting_manager_id],
+        backref='direct_reports'
+    )
     project_manager = db.relationship(
         'Employee', 
         remote_side=[id], 
@@ -120,6 +127,16 @@ class Employee(db.Model):
     
     def to_dict(self):
         """Convert employee to dictionary for JSON serialization"""
+        # Get department name from relationship if department_id exists
+        department_name = None
+        if self.department_id and self.department_rel:
+            department_name = self.department_rel.department_name
+        
+        # Get reporting manager name from relationship if reporting_manager_id exists
+        reporting_manager_name = None
+        if self.reporting_manager_id and self.reporting_manager:
+            reporting_manager_name = f"{self.reporting_manager.first_name} {self.reporting_manager.last_name}".strip()
+        
         return {
             'id': self.id,
             'zoho_link_id': self.zoho_link_id,
@@ -136,7 +153,7 @@ class Employee(db.Model):
             'blood_group': self.blood_group,
             'age': self.age,
             'parent_department': self.parent_department,
-            'department': self.department,
+            'department': department_name,  # Get from relationship, not stored column
             'department_id': self.department_id,
             'designation': self.designation,
             'zoho_role': self.zoho_role,
@@ -154,7 +171,8 @@ class Employee(db.Model):
             'total_experience': float(self.total_experience) if self.total_experience else None,
             'expertise': self.expertise,
             'billing_rate_per_hour': float(self.billing_rate_per_hour) if self.billing_rate_per_hour else 0.00,
-            'reporting_manager_name': self.reporting_manager_name or None,
+            'reporting_manager_name': reporting_manager_name,  # Get from relationship, not stored column
+            'reporting_manager_id': self.reporting_manager_id,
             'project_manager_id': self.project_manager_id,
             'photo': self.photo,
             'passport': self.passport,
@@ -173,7 +191,8 @@ class Customer(db.Model):
     name = db.Column(db.String(100), nullable=False)
     customer_location = db.Column(db.String(255), nullable=True)
     domain_account = db.Column(db.String(255), nullable=True)
-    account_manager_name = db.Column(db.String(255), nullable=True)
+    # account_manager_name = db.Column(db.String(255), nullable=True)  # REMOVED: Use account_manager_id FK only
+    account_manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
     account_status = db.Column(db.String(50), nullable=False, default='Planning')
     expiry_date = db.Column(db.Date, nullable=True)
     description = db.Column(db.Text, nullable=True)
@@ -184,15 +203,22 @@ class Customer(db.Model):
     
     # Relationships
     projects = db.relationship('Project', backref='customer', lazy='dynamic')
+    account_manager = db.relationship('Employee', foreign_keys=[account_manager_id], backref='managed_customers')
     
     def to_dict(self):
         """Convert customer to dictionary for JSON serialization"""
+        # Get account manager name from relationship if account_manager_id exists
+        account_manager_name = None
+        if self.account_manager_id and self.account_manager:
+            account_manager_name = self.account_manager.first_name
+        
         return {
             'id': self.id,
             'name': self.name,
             'customer_location': self.customer_location,
             'domain_account': self.domain_account,
-            'account_manager_name': self.account_manager_name,
+            'account_manager_name': account_manager_name,  # Get from relationship, not stored column
+            'account_manager_id': self.account_manager_id,
             'account_status': self.account_status,
             'expiry_date': self.expiry_date.isoformat() if self.expiry_date else None,
             'description': self.description,
