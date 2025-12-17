@@ -1389,5 +1389,51 @@ class PeerResponseEmployee(db.Model):
         }
 
 
+class PendingUpdate(db.Model):
+    """Stores employee updates from Zoho webhooks pending admin approval"""
+    __tablename__ = 'pending_updates'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    
+    # Zoho employee identification
+    zoho_link_id = db.Column(db.String(100), nullable=False, index=True)  # zoho_id from webhook
+    
+    # Employee matching fields
+    employee_id = db.Column(db.String(50), nullable=True, index=True)  # Existing employee_id if update
+    email = db.Column(db.String(120), nullable=True, index=True)  # For matching existing employees
+    
+    # Update metadata
+    update_type = db.Column(db.String(20), nullable=False, default='UPDATE')  # 'CREATE' or 'UPDATE'
+    status = db.Column(db.String(20), nullable=False, default='PENDING')  # 'PENDING', 'APPROVED', 'REJECTED'
+    
+    # Payload storage
+    normalized_data = db.Column(db.JSON, nullable=False)  # Transformed employee data ready to apply
+    
+    # Review information
+    reviewed_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    
+    # System fields
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    reviewer = db.relationship('User', foreign_keys=[reviewed_by], backref='reviewed_updates')
+    
+    def to_dict(self):
+        """Convert pending update to dictionary for JSON serialization"""
+        return {
+            'id': self.id,
+            'zoho_link_id': self.zoho_link_id,
+            'employee_id': self.employee_id,
+            'email': self.email,
+            'update_type': self.update_type,
+            'status': self.status,
+            'normalized_data': self.normalized_data,
+            'reviewed_by': self.reviewed_by,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
 
 

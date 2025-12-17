@@ -1,8 +1,11 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import { useEmployees } from '../context/EmployeeContext.jsx'
+import apiClient from '../utils/auth.js'
+import { getApiBaseUrl } from '../utils/constants.js'
+import { getCookie, TOKEN } from '../utils/constants.js'
 import TitleIcon from '../assets/title.png';
 
 
@@ -14,6 +17,10 @@ const Header = () => {
   const navigate = useNavigate()
   const [showActivityDropdown, setShowActivityDropdown] = useState(false)
   const [showProfileTooltip, setShowProfileTooltip] = useState(false)
+  const [showNotificationDropdown, setShowNotificationDropdown] = useState(false)
+  const [pendingUpdatesCount, setPendingUpdatesCount] = useState(0)
+  const [pendingUpdates, setPendingUpdates] = useState([])
+  const [loadingNotifications, setLoadingNotifications] = useState(false)
   
   // Find employee ID from user email
   const getEmployeeId = () => {
@@ -29,6 +36,82 @@ const Header = () => {
     if (employeeId) {
       navigate(`/employee-profile/${employeeId}`)
     }
+  }
+
+  // Fetch pending updates count
+  const fetchPendingUpdatesCount = async () => {
+    try {
+      const token = getCookie(TOKEN)
+      if (!token) return
+
+      const response = await apiClient.get('/api/pending-updates/count')
+      if (response.data && response.data.count !== undefined) {
+        setPendingUpdatesCount(response.data.count)
+      }
+    } catch (error) {
+      console.error('Error fetching pending updates count:', error)
+      // Don't show error to user, just fail silently
+    }
+  }
+
+  // Fetch pending updates list
+  const fetchPendingUpdates = async () => {
+    try {
+      setLoadingNotifications(true)
+      const response = await apiClient.get('/api/pending-updates?status=PENDING&limit=10')
+      if (response.data && response.data.pending_updates) {
+        setPendingUpdates(response.data.pending_updates)
+      }
+    } catch (error) {
+      console.error('Error fetching pending updates:', error)
+    } finally {
+      setLoadingNotifications(false)
+    }
+  }
+
+  // Fetch pending updates count on mount and when page becomes visible
+  useEffect(() => {
+    // Fetch immediately on mount
+    fetchPendingUpdatesCount()
+    
+    // Fetch when page becomes visible (user switches back to tab)
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        fetchPendingUpdatesCount()
+      }
+    }
+    
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    
+    // Cleanup
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [])
+
+  // Fetch full list and refresh count when dropdown opens
+  useEffect(() => {
+    if (showNotificationDropdown) {
+      fetchPendingUpdates()
+      fetchPendingUpdatesCount() // Refresh count when opening dropdown
+    }
+  }, [showNotificationDropdown])
+
+  // Format time ago
+  const formatTimeAgo = (dateString) => {
+    if (!dateString) return 'Unknown'
+    const date = new Date(dateString)
+    const now = new Date()
+    const diffMs = now - date
+    const diffMins = Math.floor(diffMs / 60000)
+    const diffHours = Math.floor(diffMs / 3600000)
+    const diffDays = Math.floor(diffMs / 86400000)
+
+    if (diffMins < 1) return 'Just now'
+    if (diffMins < 60) return `${diffMins} min${diffMins > 1 ? 's' : ''} ago`
+    if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`
+    if (diffDays < 7) return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`
+    return date.toLocaleDateString()
   }
 
   const isActive = (path) => {
@@ -173,40 +256,109 @@ const Header = () => {
             </Link>)}
           </nav>
           
-          {/* Right side - Activity Bell and User Menu */}
+          {/* Right side - Notification Bell and User Menu */}
           <div className="flex items-center gap-6">
-            {/* Activity Bell */}
+            {/* Notification Bell */}
             <div className="relative">
-              {/* <button 
-                onClick={() => setShowActivityDropdown(!showActivityDropdown)}
-                className="text-slate-500 hover:text-slate-700 relative p-2 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-lg"
+              <button 
+                onClick={() => {
+                  setShowNotificationDropdown(!showNotificationDropdown)
+                  setShowActivityDropdown(false)
+                }}
+                className="text-slate-500 hover:text-slate-700 relative p-2 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-lg transition-colors"
+                title="Pending Employee Updates"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
                 </svg>
-                <span className="absolute -top-1 -right-1 h-2 w-2 bg-blue-500 rounded-full"></span>
-              </button> */}
+                {pendingUpdatesCount > 0 && (
+                  <span className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center animate-pulse">
+                    {pendingUpdatesCount > 9 ? '9+' : pendingUpdatesCount}
+                  </span>
+                )}
+              </button>
               
-              {/* Activity Dropdown */}
-              {showActivityDropdown && (
-                <div className="absolute right-0 mt-2 w-80 bg-white backdrop-blur-sm border border-slate-200 rounded-xl shadow-xl z-50 animate-fade-in">
+              {/* Notification Dropdown */}
+              {showNotificationDropdown && (
+                <div className="absolute right-0 mt-2 w-96 bg-white backdrop-blur-sm border border-slate-200 rounded-xl shadow-xl z-50 animate-fade-in">
                   <div className="p-4">
-                    <h3 className="text-lg font-semibold text-slate-900 mb-4">Recent Activity</h3>
-                    <div className="space-y-3 max-h-64 overflow-y-auto">
-                      {recentActivities.map((activity) => (
-                        <div key={activity.id} className="flex items-start gap-3 pb-3 border-b border-slate-100 last:border-b-0">
-                          <div className={`w-6 h-6 ${activity.bgColor} rounded-full flex items-center justify-center flex-shrink-0`}>
-                            <span className={`text-xs ${activity.textColor} font-semibold`}>
-                              {activity.icon}
-                            </span>
-                          </div>
-                          <div className="flex-1">
-                            <p className="text-sm text-slate-900 font-medium">{activity.message}</p>
-                            <p className="text-xs text-slate-500">{activity.time}</p>
-                          </div>
-                        </div>
-                      ))}
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-lg font-semibold text-slate-900">
+                        Pending Updates
+                        {pendingUpdatesCount > 0 && (
+                          <span className="ml-2 px-2 py-1 bg-red-100 text-red-600 text-xs font-semibold rounded-full">
+                            {pendingUpdatesCount}
+                          </span>
+                        )}
+                      </h3>
+                      <button
+                        onClick={() => setShowNotificationDropdown(false)}
+                        className="text-slate-400 hover:text-slate-600 transition-colors"
+                      >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                      </button>
                     </div>
+                    
+                    {loadingNotifications ? (
+                      <div className="flex items-center justify-center py-8">
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                      </div>
+                    ) : pendingUpdates.length === 0 ? (
+                      <div className="text-center py-8 text-slate-500">
+                        <svg className="w-12 h-12 mx-auto mb-2 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                        <p className="text-sm">No pending updates</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-3 max-h-96 overflow-y-auto">
+                        {pendingUpdates.map((update) => (
+                          <div 
+                            key={update.id} 
+                            className="flex items-start gap-3 p-3 rounded-lg border border-slate-100 hover:bg-slate-50 transition-colors cursor-pointer"
+                            onClick={() => {
+                              // Navigate to pending updates page or show details
+                              // For now, just close dropdown
+                              setShowNotificationDropdown(false)
+                            }}
+                          >
+                            <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
+                              update.update_type === 'CREATE' 
+                                ? 'bg-emerald-100' 
+                                : 'bg-blue-100'
+                            }`}>
+                              <span className={`text-xs font-semibold ${
+                                update.update_type === 'CREATE' 
+                                  ? 'text-emerald-600' 
+                                  : 'text-blue-600'
+                              }`}>
+                                {update.update_type === 'CREATE' ? '✓' : '✏'}
+                              </span>
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm text-slate-900 font-medium truncate">
+                                {update.update_type === 'CREATE' ? 'New Employee' : 'Employee Update'}: {update.employee_name || update.employee_email || 'Unknown'}
+                              </p>
+                              <p className="text-xs text-slate-500 mt-1">
+                                {update.employee_email && (
+                                  <span className="block truncate">{update.employee_email}</span>
+                                )}
+                                <span className="block mt-1">{formatTimeAgo(update.created_at)}</span>
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                        {pendingUpdatesCount > pendingUpdates.length && (
+                          <div className="text-center pt-2 border-t border-slate-100">
+                            <p className="text-xs text-slate-500">
+                              Showing {pendingUpdates.length} of {pendingUpdatesCount} updates
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -253,11 +405,14 @@ const Header = () => {
         </div>
       </div>
       
-      {/* Click outside to close dropdown */}
-      {showActivityDropdown && (
+      {/* Click outside to close dropdowns */}
+      {(showActivityDropdown || showNotificationDropdown) && (
         <div 
           className="fixed inset-0 z-30" 
-          onClick={() => setShowActivityDropdown(false)}
+          onClick={() => {
+            setShowActivityDropdown(false)
+            setShowNotificationDropdown(false)
+          }}
         ></div>
       )}
     </header>
