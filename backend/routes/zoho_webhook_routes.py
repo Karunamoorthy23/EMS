@@ -19,6 +19,7 @@ import logging
 from datetime import datetime
 
 from database.models import db, PendingUpdate
+from middlewares.permission_middleware import require_permission
 from utils.zoho_utils import (
     validate_zoho_webhook_signature,
     normalize_zoho_employee_data,
@@ -347,6 +348,138 @@ def get_pending_updates_count():
         logger.error(f'Error fetching pending updates count: {str(e)}', exc_info=True)
         return jsonify({
             'error': 'Internal server error fetching pending updates count',
+            'code': 'INTERNAL_ERROR'
+        }), 500
+
+
+@zoho_webhook_bp.route('/api/pending-updates/<int:update_id>/approve', methods=['PUT'])
+@jwt_required()
+def approve_pending_update(update_id):
+    """
+    Approve a pending employee update
+    
+    Args:
+        update_id: ID of the pending update to approve
+        
+    Returns:
+        200: Update approved successfully
+        404: Pending update not found
+        400: Update already processed
+    """
+    try:
+        from flask_jwt_extended import get_jwt_identity, get_jwt
+        
+        # Get current user ID
+        claims = get_jwt()
+        user_email = claims.get('email') if claims else get_jwt_identity()
+        
+        # Find user by email to get user ID
+        from database.models import User
+        user = User.query.filter_by(email=user_email).first() if user_email else None
+        user_id = user.id if user else None
+        
+        # Get pending update
+        pending_update = PendingUpdate.query.get(update_id)
+        
+        if not pending_update:
+            return jsonify({
+                'error': 'Pending update not found',
+                'code': 'NOT_FOUND'
+            }), 404
+        
+        if pending_update.status != 'PENDING':
+            return jsonify({
+                'error': f'Update already {pending_update.status.lower()}',
+                'code': 'ALREADY_PROCESSED',
+                'current_status': pending_update.status
+            }), 400
+        
+        # Update status to APPROVED
+        pending_update.status = 'APPROVED'
+        pending_update.reviewed_by = user_id
+        pending_update.updated_at = datetime.utcnow()
+        
+        db.session.commit()
+        
+        logger.info(f'Pending update {update_id} approved by user {user_email}')
+        
+        return jsonify({
+            'status': 'approved',
+            'message': 'Pending update approved successfully',
+            'pending_update_id': update_id
+        }), 200
+        
+    except Exception as e:
+        logger.error(f'Error approving pending update: {str(e)}', exc_info=True)
+        db.session.rollback()
+        return jsonify({
+            'error': 'Internal server error approving pending update',
+            'code': 'INTERNAL_ERROR'
+        }), 500
+
+
+@zoho_webhook_bp.route('/api/pending-updates/<int:update_id>/reject', methods=['PUT'])
+@jwt_required()
+def reject_pending_update(update_id):
+    """
+    Reject a pending employee update
+    
+    Args:
+        update_id: ID of the pending update to reject
+        
+    Returns:
+        200: Update rejected successfully
+        404: Pending update not found
+        400: Update already processed
+    """
+    try:
+        from flask_jwt_extended import get_jwt_identity, get_jwt
+        
+        # Get current user ID
+        claims = get_jwt()
+        user_email = claims.get('email') if claims else get_jwt_identity()
+        
+        # Find user by email to get user ID
+        from database.models import User
+        user = User.query.filter_by(email=user_email).first() if user_email else None
+        user_id = user.id if user else None
+        
+        # Get pending update
+        pending_update = PendingUpdate.query.get(update_id)
+        
+        if not pending_update:
+            return jsonify({
+                'error': 'Pending update not found',
+                'code': 'NOT_FOUND'
+            }), 404
+        
+        if pending_update.status != 'PENDING':
+            return jsonify({
+                'error': f'Update already {pending_update.status.lower()}',
+                'code': 'ALREADY_PROCESSED',
+                'current_status': pending_update.status
+            }), 400
+        
+        # Update status to REJECTED
+        pending_update.status = 'REJECTED'
+        pending_update.reviewed_by = user_id
+        pending_update.updated_at = datetime.utcnow()
+        
+        db.session.commit()
+        
+        logger.info(f'Pending update {update_id} rejected by user {user_email}')
+        
+        return jsonify({
+            'status': 'rejected',
+            'message': 'Pending update rejected successfully',
+            'pending_update_id': update_id
+        }), 200
+        
+    except Exception as e:
+        logger.error(f'Error rejecting pending update: {str(e)}', exc_info=True)
+        db.session.rollback()
+        return jsonify({
+            'error': 'Internal server error rejecting pending update',
             'code': 'INTERNAL_ERROR'
         }), 500
 
