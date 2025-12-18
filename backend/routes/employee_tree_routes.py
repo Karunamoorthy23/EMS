@@ -225,14 +225,14 @@ def get_employee_subtree(employee_id):
         parent_employee = None
         if employee.reporting_manager_id:
             parent_emp = Employee.query.get(employee.reporting_manager_id)
-                if parent_emp:
-                    parent_employee = {
-                        'id': parent_emp.id,
-                        'name': f"{parent_emp.first_name} {parent_emp.last_name}".strip(),
+            if parent_emp:
+                parent_employee = {
+                    'id': parent_emp.id,
+                    'name': f"{parent_emp.first_name} {parent_emp.last_name}".strip(),
                     'title': (parent_emp.designation_rel.designation_name if parent_emp.designation_rel else None) or parent_emp.zoho_role or '',
-                        'avatar': parent_emp.photo,
-                        'employee_id': parent_emp.employee_id
-                    }
+                    'avatar': parent_emp.photo,
+                    'employee_id': parent_emp.employee_id
+                }
         
         return jsonify({
             'success': True,
