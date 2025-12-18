@@ -25,6 +25,7 @@ def get_employee_tree():
         from sqlalchemy.orm import joinedload
         employees = Employee.query.options(
             joinedload(Employee.department_rel),
+            joinedload(Employee.designation_rel),
             joinedload(Employee.role),
             joinedload(Employee.reporting_manager)
         ).filter(
@@ -96,7 +97,7 @@ def get_employee_tree():
         
         for emp in employees:
             if emp.reporting_manager_id:
-                managed_employee_ids.add(emp.id)
+                    managed_employee_ids.add(emp.id)
         
         root_ids = all_employee_ids - managed_employee_ids
         
@@ -155,6 +156,7 @@ def get_employee_subtree(employee_id):
         from sqlalchemy.orm import joinedload
         employees = Employee.query.options(
             joinedload(Employee.department_rel),
+            joinedload(Employee.designation_rel),
             joinedload(Employee.role),
             joinedload(Employee.reporting_manager)
         ).filter(
@@ -227,7 +229,7 @@ def get_employee_subtree(employee_id):
                 parent_employee = {
                     'id': parent_emp.id,
                     'name': f"{parent_emp.first_name} {parent_emp.last_name}".strip(),
-                    'title': parent_emp.designation or parent_emp.zoho_role or '',
+                    'title': (parent_emp.designation_rel.designation_name if parent_emp.designation_rel else None) or parent_emp.zoho_role or '',
                     'avatar': parent_emp.photo,
                     'employee_id': parent_emp.employee_id
                 }
@@ -416,14 +418,19 @@ def unassign_employee():
 def get_all_employees():
     """Get all employees for selection dropdown"""
     try:
-        employees = Employee.query.filter(
+        # Use eager loading to prevent N+1 query problem
+        from sqlalchemy.orm import joinedload
+        employees = Employee.query.options(
+            joinedload(Employee.designation_rel),
+            joinedload(Employee.reporting_manager)
+        ).filter(
             Employee.employee_status == 'Active'
         ).order_by(Employee.first_name, Employee.last_name).all()
         
         employee_list = [{
             'id': emp.id,
             'name': f"{emp.first_name} {emp.last_name}".strip(),
-            'title': emp.designation or emp.zoho_role or '',
+            'title': (emp.designation_rel.designation_name if emp.designation_rel else None) or emp.zoho_role or '',
             'email': emp.email,
             'employee_id': emp.employee_id,
             'avatar': emp.photo,

@@ -9,6 +9,7 @@ from middlewares.permission_middleware import require_permission
 from database.models import db, OverallKRAAllocation, Employee, KRAAssignment, Goal, KRA
 from datetime import datetime
 from sqlalchemy.orm.attributes import flag_modified
+from sqlalchemy import func
 
 logger = logging.getLogger(__name__)
 overall_kra_bp = Blueprint('overall_kra_allocations', __name__)
@@ -54,6 +55,61 @@ def get_quarter_from_date(date):
         return 'Q3'
     else:
         return 'Q4'
+
+
+def resolve_employee_name_to_id(employee_name):
+    """
+    Resolve employee name (e.g., "Karunamoorthy S") to employee ID
+    Uses multiple matching strategies for robustness
+    Returns employee ID if found, None otherwise
+    """
+    if not employee_name or employee_name.strip() == '' or employee_name == 'N/A':
+        return None
+    
+    employee_name = employee_name.strip()
+    employee = None
+    
+    # Strategy 1: Try exact match with full name (first_name + last_name)
+    name_parts = employee_name.split()
+    if len(name_parts) >= 2:
+        first_name = name_parts[0]
+        last_name = ' '.join(name_parts[1:])
+        employee = Employee.query.filter_by(
+            first_name=first_name,
+            last_name=last_name
+        ).first()
+    
+    # Strategy 2: Try case-insensitive match with full name
+    if not employee:
+        employee = Employee.query.filter(
+            func.lower(func.trim(Employee.first_name) + ' ' + func.trim(Employee.last_name)) == func.lower(func.trim(employee_name))
+        ).first()
+    
+    # Strategy 3: Try matching by employee_id
+    if not employee:
+        employee = Employee.query.filter_by(employee_id=employee_name).first()
+    
+    # Strategy 4: Try extracting employee_id from end of string (e.g., "Name (ID123)")
+    if not employee:
+        import re
+        match = re.search(r'\(ID\s*(\d+)\)', employee_name)
+        if match:
+            emp_id_str = match.group(1)
+            employee = Employee.query.filter_by(employee_id=emp_id_str).first()
+    
+    # Strategy 5: Try matching first name only (case-insensitive)
+    if not employee:
+        employee = Employee.query.filter(
+            func.lower(func.trim(Employee.first_name)) == func.lower(func.trim(employee_name))
+        ).first()
+    
+    # Strategy 6: Try partial match (name starts with employee name)
+    if not employee:
+        employee = Employee.query.filter(
+            func.lower(func.trim(Employee.first_name) + ' ' + func.trim(Employee.last_name)).like(func.lower(func.trim(employee_name)) + '%')
+        ).first()
+    
+    return employee.id if employee else None
 
 
 def build_allocation_data(employee_id, year, quarters=None):
@@ -109,13 +165,17 @@ def build_allocation_data(employee_id, year, quarters=None):
                     if goal_quarter not in quarters:
                         continue
                 
+                # Resolve rated_by name to employee ID
+                rated_by_id = None
+                if goal.rating_given_by:
+                    rated_by_id = resolve_employee_name_to_id(goal.rating_given_by)
+                
                 # Build goal data with all required fields
                 goals_list.append({
                     'goal_id': goal.id,
                     'goal_description': goal.description,
                     'goal_rating': goal.rating,
-                    'rated_by': goal.rating_given_by or 'N/A',
-                    'rated_by_id': None,  # Can be enhanced to store actual ID if available
+                    'rated_by_id': rated_by_id,  # Only store employee ID, not name
                     'weightage': goal.weightage or 0,
                     'start_date': goal.start_date.isoformat() if goal.start_date else None,
                     'end_date': goal.target_date.isoformat() if goal.target_date else None,  # target_date is the end date
@@ -164,13 +224,17 @@ def build_allocation_data(employee_id, year, quarters=None):
                     if goal_quarter not in quarters:
                         continue
                 
+                # Resolve rated_by name to employee ID
+                rated_by_id = None
+                if goal.rating_given_by:
+                    rated_by_id = resolve_employee_name_to_id(goal.rating_given_by)
+                
                 # Build goal data with all required fields
                 goals_list.append({
                     'goal_id': goal.id,
                     'goal_description': goal.description,
                     'goal_rating': goal.rating,
-                    'rated_by': goal.rating_given_by or 'N/A',
-                    'rated_by_id': None,
+                    'rated_by_id': rated_by_id,  # Only store employee ID, not name
                     'weightage': goal.weightage or 0,
                     'start_date': goal.start_date.isoformat() if goal.start_date else None,
                     'end_date': goal.target_date.isoformat() if goal.target_date else None,
@@ -355,6 +419,20 @@ def get_overall_allocations():
                         if 'quarter' not in goal or goal.get('quarter') is None:
                             if goal_obj.start_date:
                                 goal['quarter'] = get_quarter_from_date(goal_obj.start_date)
+                        
+                        # Remove rated_by field if it exists (migration cleanup)
+                        if 'rated_by' in goal:
+                            del goal['rated_by']
+                            needs_update = True
+                        
+                        # Enrich rated_by_id if missing (for backward compatibility with old data)
+                        if 'rated_by_id' not in goal or goal.get('rated_by_id') is None:
+                            # Try to get from goal object if available
+                            if goal_obj.rating_given_by:
+                                rated_by_id = resolve_employee_name_to_id(goal_obj.rating_given_by)
+                                if rated_by_id:
+                                    goal['rated_by_id'] = rated_by_id
+                                    needs_update = True
             
             # Update the database record if we enriched it with KRA years
             if needs_update:
@@ -463,7 +541,26 @@ def update_allocation(allocation_id):
         data = request.get_json()
         
         if 'allocation_data' in data:
-            allocation.allocation_data = data['allocation_data']
+            allocation_data = data['allocation_data']
+            
+            # Clean up allocation_data: remove rated_by and ensure rated_by_id is populated
+            if isinstance(allocation_data, dict) and 'kra_allocations' in allocation_data:
+                for kra_alloc in allocation_data.get('kra_allocations', []):
+                    if 'goals' in kra_alloc:
+                        for goal in kra_alloc['goals']:
+                            # Remove rated_by field if it exists
+                            if 'rated_by' in goal:
+                                del goal['rated_by']
+                            
+                            # If rated_by_id is missing but we have a goal_id, try to get it from the Goal table
+                            if not goal.get('rated_by_id') and goal.get('goal_id'):
+                                goal_obj = db.session.query(Goal).get(goal.get('goal_id'))
+                                if goal_obj and goal_obj.rating_given_by:
+                                    rated_by_id = resolve_employee_name_to_id(goal_obj.rating_given_by)
+                                    if rated_by_id:
+                                        goal['rated_by_id'] = rated_by_id
+            
+            allocation.allocation_data = allocation_data
             flag_modified(allocation, 'allocation_data')
         
         if 'year' in data:

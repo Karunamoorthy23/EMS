@@ -69,7 +69,8 @@ class Employee(db.Model):
     parent_department = db.Column(db.String(100), nullable=True)
     # department = db.Column(db.String(100), nullable=True)  # REMOVED: Use department_id FK only
     department_id = db.Column(db.Integer, db.ForeignKey('departments.department_id'), nullable=True)
-    designation = db.Column(db.String(100), nullable=True)
+    # designation = db.Column(db.String(100), nullable=True)  # REMOVED: Use designation_id FK only
+    designation_id = db.Column(db.Integer, db.ForeignKey('designations.designation_id'), nullable=True)
     zoho_role = db.Column(db.String(100), nullable=True)
     user_role = db.Column(db.Integer, db.ForeignKey('roles.id'), nullable=True)  # Direct role assignment
     work_location_state = db.Column(db.String(50), nullable=True)
@@ -123,6 +124,7 @@ class Employee(db.Model):
         backref='team_members'
     )
     department_rel = db.relationship('Department', foreign_keys=[department_id], backref='employees')
+    designation_rel = db.relationship('Designation', foreign_keys=[designation_id], backref='employees')
     role = db.relationship('Role', foreign_keys=[user_role], backref='employees_with_role')
     
     def to_dict(self):
@@ -131,6 +133,11 @@ class Employee(db.Model):
         department_name = None
         if self.department_id and self.department_rel:
             department_name = self.department_rel.department_name
+        
+        # Get designation name from relationship if designation_id exists
+        designation_name = None
+        if self.designation_id and self.designation_rel:
+            designation_name = self.designation_rel.designation_name
         
         # Get reporting manager name from relationship if reporting_manager_id exists
         reporting_manager_name = None
@@ -155,7 +162,8 @@ class Employee(db.Model):
             'parent_department': self.parent_department,
             'department': department_name,  # Get from relationship, not stored column
             'department_id': self.department_id,
-            'designation': self.designation,
+            'designation': designation_name,  # Get from relationship, not stored column
+            'designation_id': self.designation_id,
             'zoho_role': self.zoho_role,
             'user_role': self.user_role,
             'work_location_state': self.work_location_state,
@@ -382,6 +390,21 @@ class Department(db.Model):
         return {
             'department_id': self.department_id,
             'department_name': self.department_name,
+            'created_at': self.created_at.isoformat() if self.created_at else None
+        }
+
+
+class Designation(db.Model):
+    __tablename__ = 'designations'
+    
+    designation_id = db.Column(db.Integer, primary_key=True)
+    designation_name = db.Column(db.String(100), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            'designation_id': self.designation_id,
+            'designation_name': self.designation_name,
             'created_at': self.created_at.isoformat() if self.created_at else None
         }
 

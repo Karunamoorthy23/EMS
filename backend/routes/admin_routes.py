@@ -394,8 +394,13 @@ def get_employees_with_roles():
             return jsonify({'error': 'Admin access required'}), 403
         
         # Get employees with their role information in a single query
+        # Use eager loading to prevent N+1 query problem
+        from sqlalchemy.orm import joinedload, selectinload
         employees = db.session.query(Employee).options(
-            db.joinedload(Employee.role)
+            joinedload(Employee.department_rel),
+            joinedload(Employee.designation_rel),
+            selectinload(Employee.reporting_manager),
+            joinedload(Employee.role)
         ).all()
         
         result = []
