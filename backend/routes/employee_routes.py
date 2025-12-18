@@ -734,6 +734,43 @@ def create_employee():
             data['department_id'] = None
             data.pop('department', None)
 
+        # Handle designation: accept designation name, resolve to designation_id
+        # Remove designation string from data - only store designation_id
+        if data.get('designation') and not data.get('designation_id'):
+            from database.models import Designation
+            from sqlalchemy import func
+            # Try to find existing designation by name (case-insensitive)
+            existing_desig = Designation.query.filter(
+                func.lower(func.trim(Designation.designation_name)) == func.lower(func.trim(data['designation']))
+            ).first()
+            if existing_desig:
+                data['designation_id'] = existing_desig.designation_id
+            else:
+                # Create new designation if it doesn't exist
+                new_desig = Designation(designation_name=data['designation'].strip())
+                db.session.add(new_desig)
+                db.session.flush()  # Get the ID without committing
+                data['designation_id'] = new_desig.designation_id
+            
+            # Remove designation string from data - only store designation_id
+            data.pop('designation', None)
+        elif data.get('designation_id'):
+            # If designation_id is provided directly, validate it exists
+            from database.models import Designation
+            if data['designation_id']:
+                desig = Designation.query.get(data['designation_id'])
+                if not desig:
+                    return jsonify({
+                        'error': f'Invalid designation_id: {data["designation_id"]}',
+                        'code': 'INVALID_DESIGNATION_ID'
+                    }), 400
+            # Remove designation string if provided
+            data.pop('designation', None)
+        else:
+            # Both are None, which is fine
+            data['designation_id'] = None
+            data.pop('designation', None)
+
         # Set employee_status to 'Active' if not provided
         if not data.get('employee_status'):
             data['employee_status'] = 'Active'
@@ -825,15 +862,30 @@ def create_employee():
 @employee_bp.route('', methods=['GET'])
 @jwt_required()
 def get_employees():
-    """Get all employees"""
+    """Get all employees with optimized eager loading"""
     try:
         # Use eager loading to prevent N+1 query problem
-        # This loads all departments and roles in a single query instead of one per employee
-        from sqlalchemy.orm import joinedload
-        employees = Employee.query.options(
+        # This loads all relationships in a single query instead of one per employee
+        from sqlalchemy.orm import joinedload, selectinload
+        
+        # Get optional filter parameters
+        status_filter = request.args.get('status', None)
+        
+        # Build query with eager loading
+        query = Employee.query.options(
             joinedload(Employee.department_rel),
+            joinedload(Employee.designation_rel),
+            # Use selectinload for self-referential relationship to avoid cartesian product
+            selectinload(Employee.reporting_manager),
             joinedload(Employee.role)
-        ).all()
+        )
+        
+        # Apply status filter if provided
+        if status_filter:
+            query = query.filter(Employee.employee_status == status_filter)
+        
+        employees = query.all()
+        
         return jsonify({
             'employees': [employee.to_dict() for employee in employees],
             'total': len(employees)
@@ -851,7 +903,15 @@ def get_employees():
 def get_employee(employee_id):
     """Get a specific employee by ID"""
     try:
-        employee = Employee.query.get_or_404(employee_id)
+        # Use eager loading to prevent N+1 query problem
+        from sqlalchemy.orm import joinedload, selectinload
+        employee = Employee.query.options(
+            joinedload(Employee.department_rel),
+            joinedload(Employee.designation_rel),
+            # Use selectinload for self-referential relationship
+            selectinload(Employee.reporting_manager),
+            joinedload(Employee.role)
+        ).get_or_404(employee_id)
         return jsonify({
             'employee': employee.to_dict()
         })
@@ -868,14 +928,12 @@ def get_employee(employee_id):
 def get_employee_roles():
     """Get unique employee roles/designations"""
     try:
-        # Get unique designations from employees table
-        roles = db.session.query(Employee.designation).filter(
-            Employee.designation.isnot(None),
-            Employee.designation != ''
-        ).distinct().all()
+        # Get unique designations from designations table
+        from database.models import Designation
+        designations = Designation.query.all()
         
-        # Extract role names and sort them
-        role_list = sorted([role[0] for role in roles if role[0]])
+        # Extract designation names and sort them
+        role_list = sorted([desig.designation_name for desig in designations if desig.designation_name])
         
         return jsonify({
             'roles': role_list,
@@ -970,6 +1028,38 @@ def update_employee(employee_id):
                     }), 400
             # Remove department string if provided
             data.pop('department', None)
+        
+        # Handle designation: accept designation name, resolve to designation_id
+        if 'designation' in data and data.get('designation'):
+            from database.models import Designation
+            from sqlalchemy import func
+            # Try to find existing designation by name (case-insensitive)
+            existing_desig = Designation.query.filter(
+                func.lower(func.trim(Designation.designation_name)) == func.lower(func.trim(data['designation']))
+            ).first()
+            if existing_desig:
+                data['designation_id'] = existing_desig.designation_id
+            else:
+                # Create new designation if it doesn't exist
+                new_desig = Designation(designation_name=data['designation'].strip())
+                db.session.add(new_desig)
+                db.session.flush()
+                data['designation_id'] = new_desig.designation_id
+            
+            # Remove designation string from data
+            data.pop('designation', None)
+        elif 'designation_id' in data:
+            # Validate designation_id exists
+            from database.models import Designation
+            if data['designation_id']:
+                desig = Designation.query.get(data['designation_id'])
+                if not desig:
+                    return jsonify({
+                        'error': f'Invalid designation_id: {data["designation_id"]}',
+                        'code': 'INVALID_DESIGNATION_ID'
+                    }), 400
+            # Remove designation string if provided
+            data.pop('designation', None)
         
         # Handle reporting_manager: accept reporting_manager_name or reporting_manager_id
         if 'reporting_manager_name' in data and data.get('reporting_manager_name') and not data.get('reporting_manager_id'):

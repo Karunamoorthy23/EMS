@@ -4,6 +4,7 @@ Project allocation management routes
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
+from sqlalchemy import func
 from database.models import db, ProjectAllocation, Employee, Project
 from datetime import datetime, date
 from sqlalchemy.exc import IntegrityError
@@ -669,9 +670,21 @@ def get_available_employees():
         role_filter = request.args.get('role', None)
         
         # Build query
+        from database.models import Designation
         query = Employee.query
         if role_filter:
-            query = query.filter(Employee.designation == role_filter)
+            # Try to find designation by name first
+            designation = Designation.query.filter(
+                func.lower(func.trim(Designation.designation_name)) == func.lower(func.trim(role_filter))
+            ).first()
+            if designation:
+                query = query.filter(Employee.designation_id == designation.designation_id)
+            else:
+                # If designation not found, return empty list
+                return jsonify({
+                    'available_employees': [],
+                    'total': 0
+                }), 200
         
         employees = query.all()
         available_employees = []
@@ -690,7 +703,7 @@ def get_available_employees():
                 'name': f"{employee.first_name} {employee.last_name}",
                 'email': employee.email,
                 'department': (employee.department_rel.department_name if employee.department_rel else None),
-                'designation': employee.designation,
+                'designation': (employee.designation_rel.designation_name if employee.designation_rel else None),
                 'current_allocation': current_allocation,
                 'available_allocation': 100 - current_allocation,
                 'is_fully_allocated': current_allocation >= 100
@@ -886,7 +899,7 @@ def get_utilization_data():
                     'employee_name': f"{allocation.employee.first_name} {allocation.employee.last_name}",
                     'employee_employee_id': allocation.employee.employee_id,
                     'department': (allocation.employee.department_rel.department_name if allocation.employee.department_rel else None),
-                    'designation': allocation.employee.designation,
+                    'designation': (allocation.employee.designation_rel.designation_name if allocation.employee.designation_rel else None),
                     'allocations': []
                 }
             
