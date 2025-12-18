@@ -292,6 +292,43 @@ def resolve_department_name_to_id(department_name):
         print(f"Error resolving department '{department_name}': {str(e)}")
         return None
 
+def resolve_designation_name_to_id(designation_name):
+    """Resolve designation name to designation_id"""
+    try:
+        from database.models import Designation
+        from sqlalchemy import func
+        
+        # Handle various forms of empty/null values including 'nan' string
+        if (pd.isna(designation_name) or 
+            designation_name == '' or 
+            designation_name is None or
+            str(designation_name).lower() in ['nan', 'none', 'null', '']):
+            return None
+        
+        # Clean and normalize the designation name
+        desig_name = str(designation_name).strip()
+        
+        # Skip if the cleaned name is empty
+        if not desig_name:
+            return None
+            
+        # Try to find existing designation by name (case-insensitive)
+        existing_desig = Designation.query.filter(
+            func.lower(func.trim(Designation.designation_name)) == func.lower(func.trim(desig_name))
+        ).first()
+        if existing_desig:
+            return existing_desig.designation_id
+        else:
+            # Create new designation if it doesn't exist
+            new_desig = Designation(designation_name=desig_name)
+            from database.models import db
+            db.session.add(new_desig)
+            db.session.flush()  # Get the ID without committing
+            return new_desig.designation_id
+    except Exception as e:
+        print(f"Error resolving designation '{designation_name}': {str(e)}")
+        return None
+
 def normalize_value(value, field_name=None):
     """Normalize values: convert pandas NaN to None, and None/empty to 'N/A' for string fields"""
     # First check if it's pandas NaN
@@ -381,6 +418,15 @@ def process_excel_data(df):
                 row_data['department_id'] = department_id
             # Remove department string from data - only store department_id
             row_data.pop('department', None)
+        
+        # Handle designation resolution - if designation is provided, resolve to designation_id
+        if row_data.get('designation') and not row_data.get('designation_id'):
+            # Resolve designation name to designation_id
+            designation_id = resolve_designation_name_to_id(row_data['designation'])
+            if designation_id:
+                row_data['designation_id'] = designation_id
+            # Remove designation string from data - only store designation_id
+            row_data.pop('designation', None)
         elif row_data.get('department_id'):
             # If department_id is provided directly, remove department string if present
             row_data.pop('department', None)

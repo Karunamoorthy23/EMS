@@ -295,7 +295,7 @@ def get_accessible_employees():
                 {
                     'id': emp.id,
                     'name': f'{emp.first_name} {emp.last_name}',
-                    'role': emp.designation or emp.zoho_role or 'N/A',
+                    'role': (emp.designation_rel.designation_name if emp.designation_rel else None) or emp.zoho_role or 'N/A',
                     'department': (emp.department_rel.department_name if emp.department_rel else None) or 'N/A',
                     'level': getattr(emp, 'level', 'N/A')
                 }
@@ -701,7 +701,7 @@ def get_analytics():
             emp = eval.employee
             eval_dict = eval.to_dict()
             eval_dict['employee_name'] = f'{emp.first_name} {emp.last_name}'
-            eval_dict['employee_role'] = emp.designation or emp.zoho_role or 'N/A'
+            eval_dict['employee_role'] = (emp.designation_rel.designation_name if emp.designation_rel else None) or emp.zoho_role or 'N/A'
             eval_dict['employee_department'] = (emp.department_rel.department_name if emp.department_rel else None) or 'N/A'
             evaluations_data.append(eval_dict)
         
@@ -816,7 +816,7 @@ def export_evaluations():
             emp = eval.employee
             row = [
                 f'{emp.first_name} {emp.last_name}',
-                emp.designation or emp.zoho_role or 'N/A',
+                (emp.designation_rel.designation_name if emp.designation_rel else None) or emp.zoho_role or 'N/A',
                 (emp.department_rel.department_name if emp.department_rel else None) or 'N/A',
                 eval.period_month,
                 eval.period_year,

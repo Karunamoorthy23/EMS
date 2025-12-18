@@ -953,7 +953,7 @@ def get_program_participants(program_id):
                     'id': f"{program_id}-{participation.employee_id}",
                     'employee_id': participation.employee_id,
                     'employee_name': f"{employee.first_name or ''} {employee.last_name or ''}".strip(),
-                    'employee_title': employee.designation or 'N/A',
+                    'employee_title': (employee.designation_rel.designation_name if employee.designation_rel else None) or 'N/A',
                     'start_date': participation.start_date.isoformat() if participation.start_date else None,
                     'end_date': participation.end_date.isoformat() if participation.end_date else None,
                     'progress': participation.progress,
@@ -1003,7 +1003,7 @@ def get_participant(program_id, employee_id):
             'employee': {
                 'id': employee.id,
                 'name': f"{employee.first_name or ''} {employee.last_name or ''}".strip(),
-                'title': employee.designation or 'N/A'
+                'title': (employee.designation_rel.designation_name if employee.designation_rel else None) or 'N/A'
             } if employee else None
         }), 200
         
