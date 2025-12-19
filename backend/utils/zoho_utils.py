@@ -94,7 +94,7 @@ def normalize_zoho_employee_data(zoho_payload: Dict[str, Any]) -> Dict[str, Any]
     - employee_type → employment_type
     - current_experience → current_experience
     - designation → designation
-    - total experience → total_experience
+    - total_experience → total_experience
     - work_location → work_location_state
     - reporting_manager → reporting_manager_name
     - zoho_role → zoho_role
@@ -103,7 +103,7 @@ def normalize_zoho_employee_data(zoho_payload: Dict[str, Any]) -> Dict[str, Any]
     - marital_status → marital_status
     - aadhaar → aadhaar
     - passport → passport
-    - Pan → pan
+    - pan → pan
     - mobile_number → mobile_number
     - personal_email → personal_email
     - expertise → expertise
@@ -136,7 +136,7 @@ def normalize_zoho_employee_data(zoho_payload: Dict[str, Any]) -> Dict[str, Any]
         'employee_type': 'employment_type',
         'current_experience': 'current_experience',
         'designation': 'designation',
-        'total experience': 'total_experience',  # Note: space in field name
+        'total_experience': 'total_experience',
         'work_location': 'work_location_state',  # Assuming state is in work_location
         'reporting_manager': 'reporting_manager_name',
         'zoho_role': 'zoho_role',
@@ -145,7 +145,7 @@ def normalize_zoho_employee_data(zoho_payload: Dict[str, Any]) -> Dict[str, Any]
         'marital_status': 'marital_status',
         'aadhaar': 'aadhaar',
         'passport': 'passport',
-        'Pan': 'pan',
+        'pan': 'pan',
         'mobile_number': 'mobile_number',
         'personal_email': 'personal_email',
         'expertise': 'expertise',
@@ -158,9 +158,9 @@ def normalize_zoho_employee_data(zoho_payload: Dict[str, Any]) -> Dict[str, Any]
     
     # Map fields
     for zoho_field, employee_field in field_mapping.items():
-        # Handle 'total experience' with space (Zoho may send it with space or underscore)
-        if zoho_field == 'total experience':
-            value = zoho_payload.get('total experience') or zoho_payload.get('total_experience')
+        # Handle 'total_experience' (Zoho may send it with space or underscore)
+        if zoho_field == 'total_experience':
+            value = zoho_payload.get('total_experience') or zoho_payload.get('total experience')
         # Handle work_location - extract state if it's a dict, or use as-is if string
         elif zoho_field == 'work_location':
             work_location = zoho_payload.get('work_location') or zoho_payload.get('work_location (state)')

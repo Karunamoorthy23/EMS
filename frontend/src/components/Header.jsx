@@ -24,6 +24,7 @@ const Header = () => {
   const [loadingNotifications, setLoadingNotifications] = useState(false)
   const [showConfirmModal, setShowConfirmModal] = useState(false)
   const [confirmAction, setConfirmAction] = useState(null) // { type: 'approve' | 'reject', updateId, employeeName, updateType }
+  const [isProcessingAction, setIsProcessingAction] = useState(false)
   
   // Find employee ID from user email
   const getEmployeeId = () => {
@@ -61,9 +62,14 @@ const Header = () => {
   const fetchPendingUpdates = async () => {
     try {
       setLoadingNotifications(true)
-      const response = await apiClient.get('/api/pending-updates?status=PENDING&limit=10')
+      // Fetch enough items to show all pending updates (increase limit if needed)
+      const response = await apiClient.get('/api/pending-updates?status=PENDING&limit=50')
       if (response.data && response.data.pending_updates) {
         setPendingUpdates(response.data.pending_updates)
+        // Also update count from response to ensure consistency
+        if (response.data.total_count !== undefined) {
+          setPendingUpdatesCount(response.data.total_count)
+        }
       }
     } catch (error) {
       console.error('Error fetching pending updates:', error)
@@ -110,9 +116,11 @@ const Header = () => {
 
   // Execute the confirmed action
   const executeConfirmedAction = async () => {
-    if (!confirmAction) return
+    if (!confirmAction || isProcessingAction) return
 
     const { type, updateId } = confirmAction
+    
+    setIsProcessingAction(true)
     
     try {
       const endpoint = type === 'approve' 
@@ -122,19 +130,23 @@ const Header = () => {
       const response = await apiClient.put(endpoint)
       
       if (response.data && (response.data.status === 'approved' || response.data.status === 'rejected')) {
-        // Remove the processed update from the list
-        setPendingUpdates(prev => prev.filter(update => update.id !== updateId))
-        // Refresh the count
-        fetchPendingUpdatesCount()
-        // Close modal
+        // Close modal first
         setShowConfirmModal(false)
         setConfirmAction(null)
+        
+        // Refresh both the list and count to ensure we have all remaining updates
+        await Promise.all([
+          fetchPendingUpdates(),
+          fetchPendingUpdatesCount()
+        ])
       }
     } catch (error) {
       console.error(`Error ${type}ing update:`, error)
       alert(`Failed to ${type} update. Please try again.`)
       setShowConfirmModal(false)
       setConfirmAction(null)
+    } finally {
+      setIsProcessingAction(false)
     }
   }
 
@@ -376,11 +388,11 @@ const Header = () => {
                     {loadingNotifications ? (
                       <div className="flex items-center justify-center py-8 gap-2">
                         <div className="w-4 h-4 border-2 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
-                        <p className='text-sm'>Loading</p>
+                        <p className='text-sm'>Loading...</p>
                       </div>
                     ) : pendingUpdates.length === 0 ? (
                       <div className="text-center py-8 text-slate-500">
-                        <svg className="w-16 h-16 mx-auto mb-3 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-8 h-8 mx-auto mb-3 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
                         </svg>
                         <p className="text-sm font-medium text-slate-600 mb-1">No notifications</p>
@@ -507,8 +519,11 @@ const Header = () => {
       <div 
         className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[100] p-4"
         onClick={() => {
-          setShowConfirmModal(false)
-          setConfirmAction(null)
+          if (!isProcessingAction) {
+            setShowConfirmModal(false)
+            setConfirmAction(null)
+            setIsProcessingAction(false)
+          }
         }}
       >
         <div 
@@ -539,10 +554,14 @@ const Header = () => {
             </div>
             <button
               onClick={() => {
-                setShowConfirmModal(false)
-                setConfirmAction(null)
+                if (!isProcessingAction) {
+                  setShowConfirmModal(false)
+                  setConfirmAction(null)
+                  setIsProcessingAction(false)
+                }
               }}
-              className="text-slate-400 hover:text-slate-600 transition-colors"
+              disabled={isProcessingAction}
+              className="text-slate-400 hover:text-slate-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
@@ -565,22 +584,34 @@ const Header = () => {
           <div className="flex gap-3 justify-end">
             <button
               onClick={() => {
-                setShowConfirmModal(false)
-                setConfirmAction(null)
+                if (!isProcessingAction) {
+                  setShowConfirmModal(false)
+                  setConfirmAction(null)
+                  setIsProcessingAction(false)
+                }
               }}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-1"
+              disabled={isProcessingAction}
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
             <button
               onClick={executeConfirmedAction}
-              className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1 ${
+              disabled={isProcessingAction}
+              className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1 flex items-center gap-2 justify-center min-w-[100px] ${
                 confirmAction.type === 'approve'
-                  ? 'bg-green-600 hover:bg-green-700 focus:ring-green-500'
-                  : 'bg-red-600 hover:bg-red-700 focus:ring-red-500'
+                  ? 'bg-green-600 hover:bg-green-700 focus:ring-green-500 disabled:bg-green-400 disabled:cursor-not-allowed'
+                  : 'bg-red-600 hover:bg-red-700 focus:ring-red-500 disabled:bg-red-400 disabled:cursor-not-allowed'
               }`}
             >
-              {confirmAction.type === 'approve' ? 'Approve' : 'Reject'}
+              {isProcessingAction ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                  <span>Processing...</span>
+                </>
+              ) : (
+                confirmAction.type === 'approve' ? 'Approve' : 'Reject'
+              )}
             </button>
           </div>
         </div>
