@@ -272,7 +272,7 @@ const AnalyticsTab = ({ onNavigateToView }) => {
   const getTalentBadgeClass = (segment) => {
     switch (segment) {
       case 'Star': return 'bg-yellow-100 text-yellow-800'
-      case 'High Potential': return 'bg-blue-100 text-blue-800'
+      case 'High Potential': return 'bg-green-100 text-green-800'
       case 'Core': return 'bg-green-100 text-green-800'
       case 'Development Zone': return 'bg-red-100 text-red-800'
       default: return 'bg-slate-100 text-slate-800'
@@ -282,7 +282,7 @@ const AnalyticsTab = ({ onNavigateToView }) => {
   const getScoreColor = (score) => {
     if (score === null || score === undefined) return 'text-slate-400'
     if (score >= 4.5) return 'text-yellow-600 font-semibold'
-    if (score >= 3.8) return 'text-blue-600 font-semibold'
+    if (score >= 3.8) return 'text-green-600 font-semibold'
     if (score >= 3.0) return 'text-green-700 font-semibold'
     return 'text-red-600 font-semibold'
   }
@@ -319,7 +319,7 @@ const AnalyticsTab = ({ onNavigateToView }) => {
             <div className="text-xs uppercase text-slate-600">Stars (≥4.5)</div>
           </div>
           <div className="bg-white border border-slate-200 rounded-lg p-5 text-center">
-            <div className="text-3xl font-bold text-blue-600 mb-1">
+            <div className="text-3xl font-bold text-green-600 mb-1">
               {analyticsData.statistics.high_potential}
             </div>
             <div className="text-xs uppercase text-slate-600">High Potential</div>

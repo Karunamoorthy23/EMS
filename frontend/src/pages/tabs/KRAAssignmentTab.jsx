@@ -13,10 +13,10 @@ import MultiSelect from '../../components/MultiSelect.jsx'
 const Notification = ({ type, message, onClose, isVisible }) => {
   if (!isVisible) return null
 
-  const bgColor = type === 'success' ? 'bg-green-50 border-green-200' : type === 'info' ? 'bg-blue-50 border-blue-200' : 'bg-red-50 border-red-200'
-  const textColor = type === 'success' ? 'text-green-800' : type === 'info' ? 'text-blue-800' : 'text-red-800'
-  const iconColor = type === 'success' ? 'text-green-400' : type === 'info' ? 'text-blue-400' : 'text-red-400'
-  const titleColor = type === 'success' ? 'text-green-900' : type === 'info' ? 'text-blue-900' : 'text-red-900'
+  const bgColor = type === 'success' ? 'bg-green-50 border-green-200' : type === 'info' ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'
+  const textColor = type === 'success' ? 'text-green-800' : type === 'info' ? 'text-green-800' : 'text-red-800'
+  const iconColor = type === 'success' ? 'text-green-400' : type === 'info' ? 'text-green-400' : 'text-red-400'
+  const titleColor = type === 'success' ? 'text-green-900' : type === 'info' ? 'text-green-900' : 'text-red-900'
 
   return (
     <div className={`fixed top-4 right-4 z-[9999] max-w-sm w-full bg-white border-l-4 ${bgColor} shadow-lg rounded-lg p-4 transform transition-all duration-300 ease-in-out`}>
@@ -49,7 +49,7 @@ const Notification = ({ type, message, onClose, isVisible }) => {
             onClick={onClose}
             className={`inline-flex ${textColor} hover:opacity-75 focus:outline-none focus:ring-2 focus:ring-offset-2 ${
               type === 'success' ? 'focus:ring-green-500' : 
-              type === 'info' ? 'focus:ring-blue-500' : 
+              type === 'info' ? 'focus:ring-green-500' : 
               'focus:ring-red-500'
             }`}
           >

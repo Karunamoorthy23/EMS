@@ -401,9 +401,9 @@ const AuditLog = () => {
       case 'DELETE':
         return 'text-red-600 bg-red-100'
       case 'BULK_IMPORT':
-        return 'text-purple-600 bg-purple-100'
+        return 'text-green-600 bg-green-100'
       case 'ASSIGN_HIERARCHY':
-        return 'text-blue-600 bg-blue-100'
+        return 'text-green-600 bg-green-100'
       case 'UNASSIGN_HIERARCHY':
         return 'text-orange-600 bg-orange-100'
       default:

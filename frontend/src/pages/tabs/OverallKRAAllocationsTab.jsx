@@ -1111,7 +1111,7 @@ const OverallKRAAllocationsTab = () => {
                 </span>
               )}
               {selectedQuarters.length > 0 && (
-                <span className="px-2 py-1 bg-purple-100 text-purple-800 rounded-md">
+                <span className="px-2 py-1 bg-green-100 text-green-800 rounded-md">
                   {getQuartersDisplayText()}
                 </span>
               )}
@@ -1257,7 +1257,7 @@ const OverallKRAAllocationsTab = () => {
                                           </span>
                                         )}
                                         {(kra.kra_year || allocation.year) && (
-                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800">
                                             {kra.kra_year || allocation.year}
                                           </span>
                                         )}
@@ -1304,7 +1304,7 @@ const OverallKRAAllocationsTab = () => {
                                                     </td>
                                                     <td className="px-2 py-2">
                                                       {goal.quarter ? (
-                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800">
                                                           {goal.quarter}
                                                         </span>
                                                       ) : (
