@@ -2711,13 +2711,27 @@ const Skills = () => {
       matchesSelectedSkill = employeeHasAnySelectedSkill
     }
     
-    // Filter by skill level (multi-select)
+    // Filter by skill level (multi-select) - based on selected skills
     let matchesSkillLevel = true
     if (skillsMatrixSkillLevelFilter.length > 0) {
-      const employeeHasAnySelectedSkillLevel = employeeSkills.some(es => 
-        es.emp_id === employee.id && skillsMatrixSkillLevelFilter.includes(es.proficiency_level)
-      )
-      matchesSkillLevel = employeeHasAnySelectedSkillLevel
+      // If skills are selected, check skill level only for those selected skills
+      if (skillsMatrixSkillsFilter.length > 0) {
+        // Show employees who have at least one of the selected skills at one of the selected skill levels
+        matchesSkillLevel = skillsMatrixSkillsFilter.some(skillName => {
+          const skill = skills.find(s => s.skill_name === skillName)
+          return skill && employeeSkills.some(es => 
+            es.emp_id === employee.id && 
+            es.skill_id === skill.skill_id && 
+            skillsMatrixSkillLevelFilter.includes(es.proficiency_level)
+          )
+        })
+      } else {
+        // If no skills are selected, check skill level across all skills (backward compatibility)
+        const employeeHasAnySelectedSkillLevel = employeeSkills.some(es => 
+          es.emp_id === employee.id && skillsMatrixSkillLevelFilter.includes(es.proficiency_level)
+        )
+        matchesSkillLevel = employeeHasAnySelectedSkillLevel
+      }
     }
     
     // Filter by skills parent category (multi-select)
@@ -2737,18 +2751,47 @@ const Skills = () => {
       matchesSkillsParentCategory = employeeHasSkillInAnySelectedParentCategory
     }
     
-    // Filter by certified status
+    // Filter by certified status (based on selected skills)
     let matchesCertified = true
     if (skillsMatrixCertifiedFilter !== 'All') {
-      const employeeHasCertifiedSkills = employeeSkills.some(es => 
-        es.emp_id === employee.id && es.certified === true
-      )
-      if (skillsMatrixCertifiedFilter === 'Certified') {
-        matchesCertified = employeeHasCertifiedSkills
-      } else if (skillsMatrixCertifiedFilter === 'Not Certified') {
-        // Show employees who have skills but none are certified
-        const employeeHasAnySkills = employeeSkills.some(es => es.emp_id === employee.id)
-        matchesCertified = employeeHasAnySkills && !employeeHasCertifiedSkills
+      // If skills are selected, check certification only for those selected skills
+      if (skillsMatrixSkillsFilter.length > 0) {
+        const employeeHasSelectedSkills = skillsMatrixSkillsFilter.some(skillName => {
+          const skill = skills.find(s => s.skill_name === skillName)
+          return skill && employeeSkills.some(es => 
+            es.emp_id === employee.id && es.skill_id === skill.skill_id
+          )
+        })
+        
+        if (skillsMatrixCertifiedFilter === 'Certified') {
+          // Show employees who are certified for at least one of the selected skills
+          matchesCertified = skillsMatrixSkillsFilter.some(skillName => {
+            const skill = skills.find(s => s.skill_name === skillName)
+            return skill && employeeSkills.some(es => 
+              es.emp_id === employee.id && es.skill_id === skill.skill_id && es.certified === true
+            )
+          })
+        } else if (skillsMatrixCertifiedFilter === 'Not Certified') {
+          // Show employees who have the selected skills but are NOT certified for any of them
+          matchesCertified = employeeHasSelectedSkills && !skillsMatrixSkillsFilter.some(skillName => {
+            const skill = skills.find(s => s.skill_name === skillName)
+            return skill && employeeSkills.some(es => 
+              es.emp_id === employee.id && es.skill_id === skill.skill_id && es.certified === true
+            )
+          })
+        }
+      } else {
+        // If no skills are selected, check certification across all skills (backward compatibility)
+        const employeeHasCertifiedSkills = employeeSkills.some(es => 
+          es.emp_id === employee.id && es.certified === true
+        )
+        if (skillsMatrixCertifiedFilter === 'Certified') {
+          matchesCertified = employeeHasCertifiedSkills
+        } else if (skillsMatrixCertifiedFilter === 'Not Certified') {
+          // Show employees who have skills but none are certified
+          const employeeHasAnySkills = employeeSkills.some(es => es.emp_id === employee.id)
+          matchesCertified = employeeHasAnySkills && !employeeHasCertifiedSkills
+        }
       }
     }
     
@@ -2798,13 +2841,30 @@ const Skills = () => {
       matchesSelectedCertificate = employeeHasAnySelectedCertificate
     }
     
-    // Filter by certificate status (multi-select)
+    // Filter by certificate status (multi-select) - based on selected certificates
     let matchesCertificateStatus = true
     if (certificateMatrixCertificateStatusFilter.length > 0) {
-      const hasCertificateWithAnySelectedStatus = employeeCertificateAssignments.some(assignment => 
-        assignment.emp_id === employee.id && certificateMatrixCertificateStatusFilter.includes(assignment.status)
-      )
-      matchesCertificateStatus = hasCertificateWithAnySelectedStatus
+      // If certificates are selected, check status only for those selected certificates
+      if (certificateMatrixCertificatesFilter.length > 0) {
+        // Show employees who have at least one of the selected certificates with one of the selected statuses
+        matchesCertificateStatus = certificateMatrixCertificatesFilter.some(certName => {
+          const selectedCertificate = certificates.find(cert => cert.certificate_name === certName)
+          if (!selectedCertificate) return false
+          
+          const assignment = employeeCertificateAssignments.find(assignment => 
+            assignment.emp_id === employee.id && 
+            assignment.certificate_id === selectedCertificate.certificate_id &&
+            certificateMatrixCertificateStatusFilter.includes(assignment.status)
+          )
+          return !!assignment
+        })
+      } else {
+        // If no certificates are selected, check status across all certificates (backward compatibility)
+        const hasCertificateWithAnySelectedStatus = employeeCertificateAssignments.some(assignment => 
+          assignment.emp_id === employee.id && certificateMatrixCertificateStatusFilter.includes(assignment.status)
+        )
+        matchesCertificateStatus = hasCertificateWithAnySelectedStatus
+      }
     }
     
     // Filter by certificate parent category (multi-select)
@@ -5202,6 +5262,13 @@ const Skills = () => {
                       }
                       const certificateStatus = getCertificateStatus(employee.id, certificate.certificate_id)
                       const canEdit = canEditEmployee(employee.id)
+                      
+                      // Filter by certificate status - only show cells that match the status filter
+                      if (certificateMatrixCertificateStatusFilter.length > 0) {
+                        if (!certificateStatus || !certificateMatrixCertificateStatusFilter.includes(certificateStatus.status)) {
+                          return null
+                        }
+                      }
                       
                       return (
                         <td 
