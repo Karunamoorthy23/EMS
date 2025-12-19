@@ -426,7 +426,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
               <div
                 className={`border-2 border-dashed rounded-xl p-12 text-center transition-all ${
                   dragActive
-                    ? 'border-blue-400 bg-blue-50'
+                    ? 'border-green-400 bg-green-50'
                     : 'border-slate-300 hover:border-slate-400'
                 }`}
                 onDragEnter={handleDrag}
@@ -435,8 +435,8 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                 onDrop={handleDrop}
               >
                 <div className="space-y-4">
-                  <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto">
-                    <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
+                    <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
                     </svg>
                   </div>
@@ -481,7 +481,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
 
           {currentStep === 'analyzing' && (
             <div className="text-center py-12">
-              <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-600 mx-auto mb-4"></div>
+              <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-green-600 mx-auto mb-4"></div>
               <h3 className="text-lg font-semibold text-slate-900 mb-2">Analyzing File</h3>
               <p className="text-slate-600">
                 Please wait while we analyze <strong>{file?.name}</strong>...
@@ -542,24 +542,24 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                     </div>
                   </div>
                   
-                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                  <div className="bg-green-50 border border-green-200 rounded-lg p-4">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center">
-                        <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center mr-3">
-                          <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center mr-3">
+                          <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
                           </svg>
                         </div>
                         <div>
-                          <div className="text-2xl font-bold text-blue-900">{analysisResult.perfect_match_count || 0}</div>
-                          <div className="text-sm text-blue-700">Perfect Matches</div>
+                          <div className="text-2xl font-bold text-green-900">{analysisResult.perfect_match_count || 0}</div>
+                          <div className="text-sm text-green-700">Perfect Matches</div>
                         </div>
                       </div>
                       {analysisResult.perfect_match_count > 0 && (
                         <button
                           type="button"
                           onClick={() => handleBulkAction('perfect_matches', 'skip')}
-                          className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded-md hover:bg-blue-200 transition-colors"
+                          className="px-2 py-1 text-xs bg-green-100 text-green-700 rounded-md hover:bg-green-200 transition-colors"
                           title="Skip all perfect matches (no changes needed)"
                         >
                           Skip All
@@ -587,7 +587,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                         <button
                           type="button"
                           onClick={() => handleBulkAction('potential_duplicates', 'update')}
-                          className="px-3 py-1 text-xs bg-blue-100 text-blue-700 rounded-md hover:bg-blue-200 transition-colors"
+                          className="px-3 py-1 text-xs bg-green-100 text-green-700 rounded-md hover:bg-green-200 transition-colors"
                           title="Accept all updates"
                         >
                           Accept All Updates
@@ -735,8 +735,8 @@ const BulkImport = ({ onClose, onImportComplete }) => {
 
           {currentStep === 'importing' && (
             <div className="text-center py-12">
-              <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+              <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600"></div>
               </div>
               <h3 className="text-lg font-semibold text-slate-900 mb-2">Importing Employees...</h3>
               <p className="text-slate-600">Please wait while we process your data</p>
@@ -771,7 +771,7 @@ const DuplicateComparison = ({ duplicate, index, userDecision, onDecisionChange 
         {/* Existing Employee */}
         <div className="bg-slate-50 rounded-lg p-4">
           <h5 className="font-medium text-slate-900 mb-3 flex items-center">
-            <span className="w-2 h-2 bg-blue-500 rounded-full mr-2"></span>
+            <span className="w-2 h-2 bg-green-500 rounded-full mr-2"></span>
             Existing Employee ({existing_employee.employee_id})
           </h5>
           <div className="space-y-2">
@@ -829,8 +829,8 @@ const DuplicateComparison = ({ duplicate, index, userDecision, onDecisionChange 
             onClick={() => onDecisionChange('update')}
             className={`px-4 py-2 rounded-lg font-medium transition-colors ${
               userDecision === 'update'
-                ? 'bg-blue-600 text-white'
-                : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+                ? 'bg-green-600 text-white'
+                : 'bg-green-50 text-green-700 hover:bg-green-100'
             }`}
           >
             Update Existing

@@ -1438,5 +1438,52 @@ class PeerResponseEmployee(db.Model):
         }
 
 
+class ProjectDocumentation(db.Model):
+    """Project documentation table - stores project documentation details"""
+    __tablename__ = 'project_documentation'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='CASCADE'), nullable=False, unique=True)
+    
+    # Owners - JSON format: {"project_owner_id": 1, "product_owner_id": 2, "technical_owner_id": 3}
+    owners = db.Column(db.JSON, nullable=True)
+    
+    # Document sections - each stored as JSON with sub-values
+    ideation_and_discovery = db.Column(db.JSON, nullable=True)  # Vision/BRD, Market Research, GTM Strategy
+    planning = db.Column(db.JSON, nullable=True)  # Product Roadmap, Project Planner, Scope Changes, RTM, Risk Assessment
+    design_architecture = db.Column(db.JSON, nullable=True)  # Architecture Document, Architecture Review, HLD/LLD, UI/UX, Cloud Cost
+    data_foundation_setup = db.Column(db.JSON, nullable=True)  # Golden Dataset, Edge Case Data, Data Reset
+    mvp_build_phase = db.Column(db.JSON, nullable=True)  # MVP/Prototype, Feature Development, API Documentation
+    engineering_quality_process = db.Column(db.JSON, nullable=True)  # Sprint Artifacts, Code Review, CI/CD, Environment Setup
+    testing_validation = db.Column(db.JSON, nullable=True)  # Test Cases, Unit/Integration Testing, QA Validation, QA Failure, UAT
+    release_closure = db.Column(db.JSON, nullable=True)  # Sprint Review, Release Notes
+    launch_enablement = db.Column(db.JSON, nullable=True)  # Feature Deck, Product Documentation, Marketing Material
+    
+    # System fields
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    project = db.relationship('Project', foreign_keys=[project_id], backref='documentation')
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'project_id': self.project_id,
+            'owners': self.owners,
+            'ideation_and_discovery': self.ideation_and_discovery,
+            'planning': self.planning,
+            'design_architecture': self.design_architecture,
+            'data_foundation_setup': self.data_foundation_setup,
+            'mvp_build_phase': self.mvp_build_phase,
+            'engineering_quality_process': self.engineering_quality_process,
+            'testing_validation': self.testing_validation,
+            'release_closure': self.release_closure,
+            'launch_enablement': self.launch_enablement,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
 
 

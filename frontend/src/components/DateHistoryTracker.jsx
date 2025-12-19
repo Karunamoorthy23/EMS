@@ -142,7 +142,7 @@ const DateHistoryTracker = ({ isOpen, onClose, participant, history = [], loadin
                           {submoduleName}
                         </td>
                         <td className="px-4 py-3 text-sm">
-                          <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs font-medium whitespace-nowrap">
+                          <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-xs font-medium whitespace-nowrap">
                             {field}
                           </span>
                         </td>

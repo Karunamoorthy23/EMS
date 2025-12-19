@@ -832,7 +832,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                     </td>
                     <td className="py-3 px-4 text-slate-700">
                       {kra.year ? (
-                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
                           {kra.year}
                         </span>
                       ) : (

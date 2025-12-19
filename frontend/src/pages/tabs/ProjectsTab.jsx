@@ -2035,7 +2035,7 @@ const ProjectsTab = memo(({
                     type="file"
                     accept=".zip,.pdf,.doc,.docx,.txt,.md,.json,.yml,.yaml,.csv,.xls,.xlsx,.ppt,.pptx"
                     onChange={handleCreateModalFileSelect}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-3"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 mb-3"
                   />
                   <p className="text-xs text-slate-500 mb-3">
                     Supported formats: PDF, DOC, DOCX, TXT, XLSX, XLS, PPT, PPTX
@@ -2045,16 +2045,16 @@ const ProjectsTab = memo(({
                   <div className="space-y-2">
                     {/* Newly selected file */}
                     {createModalSelectedFile && (
-                      <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                      <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2 flex-1 min-w-0">
-                            <svg className="w-5 h-5 text-blue-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-5 h-5 text-green-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                             </svg>
-                            <span className="text-sm text-blue-700 truncate" title={createModalSelectedFile.name}>
+                            <span className="text-sm text-green-700 truncate" title={createModalSelectedFile.name}>
                               {createModalSelectedFile.name}
                             </span>
-                            <span className="text-xs text-blue-500">(New)</span>
+                            <span className="text-xs text-green-500">(New)</span>
                           </div>
                           <div className="flex items-center gap-2 flex-shrink-0">
                             <button
@@ -2934,7 +2934,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                 type="text"
                 value={editData.practice_other || ''}
                 onChange={(e) => setEditData({...editData, practice_other: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mt-2"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 mt-2"
                 placeholder="Enter custom practice name"
               />
             )}
@@ -3064,7 +3064,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
               type="file"
               accept=".zip,.pdf,.doc,.docx,.txt,.md,.json,.yml,.yaml,.csv,.xls,.xlsx,.ppt,.pptx"
               onChange={handleFileSelect}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-3"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 mb-3"
             />
             <p className="text-xs text-slate-500 mb-3">
               Supported formats: PDF, DOC, DOCX, TXT, XLSX, XLS, PPT, PPTX
@@ -3102,16 +3102,16 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
               
               {/* Newly selected file */}
               {selectedFile && (
-                <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <svg className="w-5 h-5 text-blue-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-5 h-5 text-green-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                       </svg>
-                      <span className="text-sm text-blue-700 truncate" title={selectedFile.name}>
+                      <span className="text-sm text-green-700 truncate" title={selectedFile.name}>
                         {selectedFile.name}
                       </span>
-                      <span className="text-xs text-blue-500">(New)</span>
+                      <span className="text-xs text-green-500">(New)</span>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
                       <button
@@ -3151,7 +3151,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
             <button
               onClick={handleSave}
               disabled={updatingProject || budgetError !== ''}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {updatingProject ? (
                 <>

@@ -1129,7 +1129,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
             <p className="text-sm text-slate-600 mb-2">
               <strong>12 total questions</strong> across 6 categories. <strong>3 are randomly enabled</strong> per session. Others are disabled and auto-filled as N/A.
             </p>
-            <p className="text-xs text-blue-600 mb-3 p-2 bg-blue-50 rounded-md">
+            <p className="text-xs text-green-600 mb-3 p-2 bg-green-50 rounded-md">
               <strong>Randomization purpose:</strong> Prevents survey fatigue. Over time, all questions get answered.
             </p>
           

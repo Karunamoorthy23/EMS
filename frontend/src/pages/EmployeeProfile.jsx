@@ -91,7 +91,7 @@ const MultiSelect = ({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white text-left flex items-center justify-between"
+        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 bg-white text-left flex items-center justify-between"
       >
         <span className="text-black">
           {getDisplayText()}
@@ -148,7 +148,7 @@ const MultiSelect = ({
                 placeholder={searchPlaceholder}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full px-3 py-2 pl-8 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                className="w-full px-3 py-2 pl-8 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
                 onClick={(e) => e.stopPropagation()}
               />
               <svg className="absolute left-2 top-2.5 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -176,7 +176,7 @@ const MultiSelect = ({
                   type="checkbox"
                   checked={allFilteredSelected}
                   onChange={handleSelectAll}
-                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                  className="rounded border-gray-300 text-green-600 focus:ring-green-500"
                 />
                 <span className="text-sm font-medium text-black">
                   {allFilteredSelected ? 'Deselect All' : 'Select All'}
@@ -199,7 +199,7 @@ const MultiSelect = ({
                     type="checkbox"
                     checked={currentValues.includes(option.value)}
                     onChange={() => handleOptionToggle(option.value)}
-                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    className="rounded border-gray-300 text-green-600 focus:ring-green-500"
                   />
                   <span className="text-sm text-black">{option.label}</span>
                 </label>
@@ -1077,7 +1077,7 @@ const EmployeeProfile = () => {
                         </div>
                         <div>
                           <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Parent Department</label>
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 mt-0.5">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800 mt-0.5">
                             {employee.parent_department || 'N/A'}
                           </span>
                         </div>
@@ -1536,14 +1536,14 @@ const EmployeeProfile = () => {
                                             {assignment.kra?.description || assignment.description}
                                           </span>
                                           {kraYear && (
-                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800">
                                               {kraYear}
                                             </span>
                                           )}
                                         </div>
                                       ) : kraYear ? (
                                         <div className="mt-0.5">
-                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800">
                                             {kraYear}
                                           </span>
                                         </div>
@@ -1612,7 +1612,7 @@ const EmployeeProfile = () => {
                                                     </td>
                                                     <td className="px-2 py-1.5">
                                                       {quarter && (
-                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800">
                                                           {quarter}
                                                         </span>
                                                       )}

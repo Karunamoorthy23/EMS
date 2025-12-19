@@ -466,7 +466,7 @@ const MultiSelect = ({
                   type="checkbox"
                   checked={allFilteredSelected}
                   onChange={handleSelectAll}
-                  className="rounded border-gray-300 text-blue-600 focus:ring-green-800"
+                  className="rounded border-gray-300 text-green-600 focus:ring-green-800"
                 />
                 <span className="text-sm font-medium text-black">
                   {allFilteredSelected ? 'Deselect All' : 'Select All'}
@@ -491,7 +491,7 @@ const MultiSelect = ({
                     type="checkbox"
                     checked={currentValues.includes(option.value)}
                     onChange={() => handleOptionToggle(option.value)}
-                    className="rounded border-gray-300 text-blue-600 focus:ring-green-800"
+                    className="rounded border-gray-300 text-green-600 focus:ring-green-800"
                   />
                   <span className="text-sm text-black">{option.label}</span>
                 </label>
@@ -2994,7 +2994,7 @@ const Skills = () => {
                         }
                       }}
                       className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${showAIFilter
-                        ? 'bg-blue-600 text-white border-blue-600'
+                        ? 'bg-green-600 text-white border-green-600'
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                         }`}
                     >
@@ -3486,7 +3486,7 @@ const Skills = () => {
                           <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                             skill.skill_category === 'Technical Skill' ? 'bg-green-100 text-green-800' :
                             skill.skill_category === 'Non-Technical Skill' ? 'bg-green-100 text-green-800' :
-                            'bg-purple-100 text-purple-800'
+                            'bg-green-100 text-green-800'
                           }`}>
                             {skill.skill_category}
                           </span>
@@ -3513,7 +3513,7 @@ const Skills = () => {
                               <span className={`px-3 py-1 rounded-full text-sm font-medium ${
                                 skill.skill_category === 'Technical Skill' ? 'bg-green-100 text-green-800' :
                                 skill.skill_category === 'Non-Technical Skill' ? 'bg-green-100 text-green-800' :
-                                'bg-purple-100 text-purple-800'
+                                'bg-green-100 text-green-800'
                               }`}>
                                 {skill.skill_category}
                               </span>
@@ -3799,7 +3799,7 @@ const Skills = () => {
                           <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                             certificate.certificate_category === 'Web Development' ? 'bg-green-100 text-green-800' :
                             certificate.certificate_category === 'Mobile Development' ? 'bg-green-100 text-green-800' :
-                            certificate.certificate_category === 'Database Management' ? 'bg-purple-100 text-purple-800' :
+                            certificate.certificate_category === 'Database Management' ? 'bg-green-100 text-green-800' :
                             certificate.certificate_category === 'Elastic' ? 'bg-yellow-100 text-yellow-800' :
                             certificate.certificate_category === 'Networking' ? 'bg-red-100 text-red-800' :
                             certificate.certificate_category === 'Security' ? 'bg-cyan-100 text-cyan-800' :
@@ -3855,7 +3855,7 @@ const Skills = () => {
                               <span className={`px-3 py-1 rounded-full text-sm font-medium ${
                                 certificate.certificate_category === 'Web Development' ? 'bg-green-100 text-green-800' :
                                 certificate.certificate_category === 'Mobile Development' ? 'bg-green-100 text-green-800' :
-                                certificate.certificate_category === 'Database Management' ? 'bg-purple-100 text-purple-800' :
+                                certificate.certificate_category === 'Database Management' ? 'bg-green-100 text-green-800' :
                                 certificate.certificate_category === 'Elastic' ? 'bg-yellow-100 text-yellow-800' :
                                 certificate.certificate_category === 'Networking' ? 'bg-red-100 text-red-800' :
                                 certificate.certificate_category === 'Security' ? 'bg-cyan-100 text-cyan-800' :
@@ -4258,7 +4258,7 @@ const Skills = () => {
                         setSkillsMatrixSearchTerm('')
                         setSkillsMatrixSkillsSearchTerm('')
                       }}
-                      className="text-sm text-blue-600 hover:text-blue-800 font-medium transition-colors duration-200"
+                      className="text-sm text-green-600 hover:text-green-800 font-medium transition-colors duration-200"
                     >
                       Clear all filters
                     </button>
@@ -5001,7 +5001,7 @@ const Skills = () => {
                         setCertificateMatrixSearchTerm('')
                         setCertificateMatrixCertificatesSearchTerm('')
                       }}
-                      className="text-sm text-blue-600 hover:text-blue-800 font-medium transition-colors duration-200"
+                      className="text-sm text-green-600 hover:text-green-800 font-medium transition-colors duration-200"
                     >
                       Clear all filters
                     </button>
@@ -5449,7 +5449,7 @@ const Skills = () => {
                     disabled={isCreatingSkill || isUpdatingSkill}
                     className={`px-4 py-2 text-white rounded-lg flex items-center gap-2 ${
                       isCreatingSkill || isUpdatingSkill
-                        ? 'bg-blue-400 cursor-not-allowed'
+                        ? 'bg-green-400 cursor-not-allowed'
                         : 'bg-green-700 hover:bg-green-800'
                     }`}
                   >
@@ -5759,7 +5759,7 @@ const Skills = () => {
                     disabled={isCreatingEmployeeSkill || isUpdatingEmployeeSkill}
                     className={`px-4 py-2 text-white rounded-lg flex items-center gap-2 ${
                       isCreatingEmployeeSkill || isUpdatingEmployeeSkill
-                        ? 'bg-blue-400 cursor-not-allowed'
+                        ? 'bg-green-400 cursor-not-allowed'
                         : 'bg-green-700 hover:bg-green-800'
                     }`}
                   >
@@ -5873,7 +5873,7 @@ const Skills = () => {
                     disabled={isCreatingCertificate || isUpdatingCertificate}
                     className={`px-4 py-2 text-white rounded-lg flex items-center gap-2 ${
                       isCreatingCertificate || isUpdatingCertificate
-                        ? 'bg-blue-400 cursor-not-allowed'
+                        ? 'bg-green-400 cursor-not-allowed'
                         : 'bg-green-700 hover:bg-green-800'
                     }`}
                   >
@@ -6009,7 +6009,7 @@ const Skills = () => {
                     disabled={isCreatingCertificateStatus || isUpdatingCertificateStatus}
                     className={`px-4 py-2 text-white rounded-lg flex items-center gap-2 ${
                       isCreatingCertificateStatus || isUpdatingCertificateStatus
-                        ? 'bg-blue-400 cursor-not-allowed'
+                        ? 'bg-green-400 cursor-not-allowed'
                         : 'bg-green-700 hover:bg-green-800'
                     }`}
                   >
@@ -6057,7 +6057,7 @@ const Skills = () => {
                           ? 'text-yellow-600' 
                           : multiAllocSkillAlert.type === 'error'
                           ? 'text-red-600'
-                          : 'text-blue-600'
+                          : 'text-green-600'
                       }`} fill="currentColor" viewBox="0 0 20 20">
                         <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
                       </svg>
@@ -6066,7 +6066,7 @@ const Skills = () => {
                           ? 'text-yellow-800' 
                           : multiAllocSkillAlert.type === 'error'
                           ? 'text-red-800'
-                          : 'text-blue-800'
+                          : 'text-green-800'
                       }`}>
                         {multiAllocSkillAlert.message}
                       </p>
@@ -6078,7 +6078,7 @@ const Skills = () => {
                           ? 'text-yellow-600 hover:text-yellow-800' 
                           : multiAllocSkillAlert.type === 'error'
                           ? 'text-red-600 hover:text-red-800'
-                          : 'text-blue-600 hover:text-blue-800'
+                          : 'text-green-600 hover:text-green-800'
                       }`}
                     >
                       ×
@@ -6111,7 +6111,7 @@ const Skills = () => {
                             return (
                               <span
                                 key={empId}
-                                className="inline-flex items-center gap-1 px-2 py-1 bg-purple-100 text-purple-800 text-xs rounded-full"
+                                className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-800 text-xs rounded-full"
                               >
                                 {name}
                                 <button
@@ -6120,7 +6120,7 @@ const Skills = () => {
                                     e.stopPropagation()
                                     removeSelectedEmployee(empId)
                                   }}
-                                  className="text-purple-600 hover:text-purple-800"
+                                  className="text-green-600 hover:text-green-800"
                                 >
                                   ×
                                 </button>
@@ -6170,7 +6170,7 @@ const Skills = () => {
                                 e.stopPropagation()
                                 handleSelectAllEmployees()
                               }}
-                              className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+                              className="text-xs text-green-600 hover:text-green-800 font-medium"
                             >
                               Select All
                             </button>
@@ -6204,7 +6204,7 @@ const Skills = () => {
                                   type="checkbox"
                                   checked={multiAllocSkillForm.emp_ids.includes(emp.id)}
                                   onChange={() => {}} // Handled by parent onClick
-                                  className="w-4 h-4 text-purple-600 border-slate-300 rounded focus:ring-purple-500"
+                                  className="w-4 h-4 text-green-600 border-slate-300 rounded focus:ring-green-500"
                                 />
                                 <div className="flex-1">
                                   <div className="text-sm font-medium text-slate-900">
@@ -6536,7 +6536,7 @@ const Skills = () => {
                           ? 'text-yellow-600' 
                           : multiAllocCertificateAlert.type === 'error'
                           ? 'text-red-600'
-                          : 'text-blue-600'
+                          : 'text-green-600'
                       }`} fill="currentColor" viewBox="0 0 20 20">
                         <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
                       </svg>
@@ -6545,7 +6545,7 @@ const Skills = () => {
                           ? 'text-yellow-800' 
                           : multiAllocCertificateAlert.type === 'error'
                           ? 'text-red-800'
-                          : 'text-blue-800'
+                          : 'text-green-800'
                       }`}>
                         {multiAllocCertificateAlert.message}
                       </p>
@@ -6557,7 +6557,7 @@ const Skills = () => {
                           ? 'text-yellow-600 hover:text-yellow-800' 
                           : multiAllocCertificateAlert.type === 'error'
                           ? 'text-red-600 hover:text-red-800'
-                          : 'text-blue-600 hover:text-blue-800'
+                          : 'text-green-600 hover:text-green-800'
                       }`}
                     >
                       ×
@@ -6898,7 +6898,7 @@ const Skills = () => {
             <div className="flex justify-end">
               <button
                 onClick={closeCustomAlert}
-                className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-green-800 focus:ring-offset-2 transition-colors"
+                className="px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-800 focus:ring-offset-2 transition-colors"
               >
                 OK
               </button>

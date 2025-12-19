@@ -48,7 +48,7 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
             if (e.key === "Enter") handleSave();
             if (e.key === "Escape") handleCancel();
           }}
-          className="w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-green-500"
           autoFocus
         >
           {Array.isArray(options) && options.length > 0 ? (
@@ -75,7 +75,7 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
             if (e.key === "Enter") handleSave();
             if (e.key === "Escape") handleCancel();
           }}
-          className="w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-green-500"
           autoFocus
         />
       );
@@ -98,7 +98,7 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
             }
             if (e.key === "Escape") handleCancel();
           }}
-          className="w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-green-500"
           min={min}
           max={max}
           autoFocus
@@ -116,7 +116,7 @@ const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, opt
             if (e.key === "Enter") handleSave();
             if (e.key === "Escape") handleCancel();
           }}
-          className="w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-green-500"
           autoFocus
         />
       );

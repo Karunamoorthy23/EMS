@@ -1655,7 +1655,7 @@ const LearningAndTraining = () => {
       case 'Completed':
         return 'bg-green-700 text-white'
       case 'In Progress':
-        return 'bg-blue-100 text-blue-800'
+        return 'bg-green-100 text-green-800'
       case 'Not Started':
         return 'bg-slate-100 text-slate-600'
       default:
@@ -2201,7 +2201,7 @@ const LearningAndTraining = () => {
               <div className="text-xs text-slate-600 uppercase mt-1">Completed</div>
             </div>
             <div className="text-center border border-slate-200 rounded-xl px-3 py-2 bg-slate-50">
-              <div className="text-xs font-bold text-blue-700">{stats.inProgress}</div>
+              <div className="text-xs font-bold text-green-700">{stats.inProgress}</div>
               <div className="text-xs text-slate-600 uppercase mt-1">In Progress</div>
             </div>
             <div className="text-center border border-slate-200 rounded-xl px-3 py-2 bg-slate-50">
@@ -2405,14 +2405,14 @@ const LearningAndTraining = () => {
                                     {participant.has_modules && isOwner && (
                                       <button
                                         onClick={() => handleStartBaseDateEdit(participant.id)}
-                                        className="px-2 py-1 text-xs border border-blue-300 text-blue-600 rounded hover:bg-blue-50 transition-colors"
+                                        className="px-2 py-1 text-xs border border-green-300 text-green-600 rounded hover:bg-green-50 transition-colors"
                                         title="Edit base dates"
                                       >
                                         Edit
                                       </button>
                                     )}
                                     <svg 
-                                      className="w-6 h-6 text-slate-400 hover:text-blue-600 cursor-pointer" 
+                                      className="w-6 h-6 text-slate-400 hover:text-green-600 cursor-pointer" 
                                       fill="none" 
                                       stroke="currentColor" 
                                       viewBox="0 0 24 24"
@@ -2841,7 +2841,7 @@ const LearningAndTraining = () => {
 
                     return (
                       <div key={comment.id} className="flex items-start gap-3 pb-4 border-b border-slate-100 last:border-0">
-                        <div className="w-1 h-4 mt-1 bg-blue-500 rounded-full"></div>
+                        <div className="w-1 h-4 mt-1 bg-green-500 rounded-full"></div>
                         <div className="flex-1">
                           <div className="flex items-center justify-between mb-1">
                             <div className="flex items-center gap-2">
@@ -2864,7 +2864,7 @@ const LearningAndTraining = () => {
                                         setEditingCommentText(comment.text)
                                       }
                                     }}
-                                    className="p-1 text-blue-500 hover:text-blue-700 hover:bg-blue-50 rounded transition-colors"
+                                    className="p-1 text-green-500 hover:text-green-700 hover:bg-green-50 rounded transition-colors"
                                     title={isEditing ? 'Save' : 'Edit comment'}
                                   >
                                     {isEditing ? (
@@ -2910,7 +2910,7 @@ const LearningAndTraining = () => {
                                 type="text"
                                 value={editingCommentText}
                                 onChange={(e) => setEditingCommentText(e.target.value)}
-                                className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                                 onKeyPress={(e) => {
                                   if (e.key === 'Enter') {
                                     handleEditComment(comment.id, editingCommentText)
@@ -2950,7 +2950,7 @@ const LearningAndTraining = () => {
                   value={newComment}
                   onChange={(e) => setNewComment(e.target.value)}
                   placeholder="Add a comment..."
-                  className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
                   onKeyPress={(e) => {
                     if (e.key === 'Enter' && !isAddingComment) {
                       handleAddComment()
@@ -2960,7 +2960,7 @@ const LearningAndTraining = () => {
                 <button
                   onClick={handleAddComment}
                   disabled={!newComment.trim() || isAddingComment}
-                  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isAddingComment ? 'Adding...' : 'Add'}
                 </button>
