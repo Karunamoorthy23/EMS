@@ -356,18 +356,21 @@ def get_pending_updates_count():
 @jwt_required()
 def approve_pending_update(update_id):
     """
-    Approve a pending employee update
+    Approve a pending employee update and apply changes to Employee table
     
     Args:
         update_id: ID of the pending update to approve
         
     Returns:
-        200: Update approved successfully
+        200: Update approved and applied successfully
         404: Pending update not found
-        400: Update already processed
+        400: Update already processed or validation error
     """
     try:
         from flask_jwt_extended import get_jwt_identity, get_jwt
+        from database.models import Employee, Department, Designation
+        from sqlalchemy import func
+        from datetime import datetime as dt
         
         # Get current user ID
         claims = get_jwt()
@@ -394,19 +397,253 @@ def approve_pending_update(update_id):
                 'current_status': pending_update.status
             }), 400
         
-        # Update status to APPROVED
+        # Get normalized data
+        normalized_data = pending_update.normalized_data or {}
+        
+        if not normalized_data:
+            return jsonify({
+                'error': 'No data to apply',
+                'code': 'NO_DATA'
+            }), 400
+        
+        # Create a copy to modify
+        data = normalized_data.copy()
+        
+        # Handle CREATE vs UPDATE
+        if pending_update.update_type == 'CREATE':
+            # Create new employee
+            # Find existing employee to check for duplicates
+            existing_employee = find_existing_employee(
+                zoho_link_id=data.get('zoho_link_id'),
+                employee_id=data.get('employee_id'),
+                email=data.get('email')
+            )
+            
+            if existing_employee:
+                return jsonify({
+                    'error': 'Employee already exists. Cannot create duplicate.',
+                    'code': 'DUPLICATE_EMPLOYEE',
+                    'existing_employee_id': existing_employee.id
+                }), 400
+            
+            employee = Employee()
+            is_new_employee = True
+        else:
+            # UPDATE existing employee
+            existing_employee = find_existing_employee(
+                zoho_link_id=pending_update.zoho_link_id,
+                employee_id=pending_update.employee_id,
+                email=pending_update.email
+            )
+            
+            if not existing_employee:
+                return jsonify({
+                    'error': 'Employee not found for update',
+                    'code': 'EMPLOYEE_NOT_FOUND'
+                }), 404
+            
+            employee = existing_employee
+            is_new_employee = False
+        
+        # Handle department: resolve department name to department_id
+        if 'department' in data and data.get('department'):
+            existing_dept = Department.query.filter_by(department_name=data['department']).first()
+            if existing_dept:
+                data['department_id'] = existing_dept.department_id
+            else:
+                # Create new department if it doesn't exist
+                new_dept = Department(department_name=data['department'])
+                db.session.add(new_dept)
+                db.session.flush()
+                data['department_id'] = new_dept.department_id
+            data.pop('department', None)
+        
+        # Handle designation: resolve designation name to designation_id
+        if 'designation' in data and data.get('designation'):
+            existing_desig = Designation.query.filter(
+                func.lower(func.trim(Designation.designation_name)) == func.lower(func.trim(data['designation']))
+            ).first()
+            if existing_desig:
+                data['designation_id'] = existing_desig.designation_id
+            else:
+                # Create new designation if it doesn't exist
+                new_desig = Designation(designation_name=data['designation'].strip())
+                db.session.add(new_desig)
+                db.session.flush()
+                data['designation_id'] = new_desig.designation_id
+            data.pop('designation', None)
+        
+        # Handle reporting_manager: resolve reporting_manager_name to reporting_manager_id
+        if 'reporting_manager_name' in data and data.get('reporting_manager_name') and not data.get('reporting_manager_id'):
+            manager_name = data['reporting_manager_name'].strip()
+            manager = None
+            
+            # Try multiple matching strategies
+            name_parts = manager_name.split()
+            if len(name_parts) >= 2:
+                first_name = name_parts[0]
+                last_name = ' '.join(name_parts[1:])
+                manager = Employee.query.filter_by(
+                    first_name=first_name,
+                    last_name=last_name
+                ).first()
+            
+            if not manager:
+                manager = Employee.query.filter(
+                    db.func.lower(Employee.first_name + ' ' + Employee.last_name) == db.func.lower(manager_name)
+                ).first()
+            
+            if not manager:
+                manager = Employee.query.filter_by(employee_id=manager_name).first()
+            
+            if manager:
+                data['reporting_manager_id'] = manager.id
+            else:
+                # If manager not found, set to None (don't fail the update)
+                logger.warning(f'Reporting manager "{manager_name}" not found, setting to None')
+                data['reporting_manager_id'] = None
+            
+            data.pop('reporting_manager_name', None)
+        
+        # Handle date fields - convert ISO strings to date objects
+        date_fields = ['date_of_joining', 'date_of_exit', 'date_of_birth']
+        for field in date_fields:
+            if field in data and data[field]:
+                try:
+                    if isinstance(data[field], str):
+                        # Handle ISO format (YYYY-MM-DD)
+                        data[field] = dt.strptime(data[field], '%Y-%m-%d').date()
+                    elif isinstance(data[field], dict):
+                        # Handle date objects from JSON
+                        data[field] = None
+                except (ValueError, TypeError) as e:
+                    logger.warning(f'Error parsing date field {field}: {str(e)}')
+                    data[field] = None
+        
+        # Handle numeric fields - convert strings to Decimal/Numeric
+        from decimal import Decimal, InvalidOperation
+        numeric_fields = ['age', 'current_experience', 'total_experience', 'billing_rate_per_hour']
+        for field in numeric_fields:
+            if field in data and data[field] is not None:
+                try:
+                    if isinstance(data[field], str):
+                        # Remove any non-numeric characters except decimal point
+                        cleaned = data[field].strip().replace(',', '')
+                        if cleaned:
+                            data[field] = Decimal(cleaned)
+                        else:
+                            data[field] = None
+                    elif isinstance(data[field], (int, float)):
+                        data[field] = Decimal(str(data[field]))
+                except (ValueError, InvalidOperation, TypeError) as e:
+                    logger.warning(f'Error parsing numeric field {field}: {str(e)}, setting to None')
+                    data[field] = None
+        
+        # Fields to exclude from being set (system fields, relationships, etc.)
+        excluded_fields = {
+            'id', 'created_at', 'updated_at', 'photo', 
+            'department', 'designation', 'reporting_manager_name',
+            'department_rel', 'designation_rel', 'reporting_manager', 'project_manager'
+        }
+        
+        # Apply all fields to employee
+        applied_fields = []
+        skipped_fields = []
+        employee_id = None  # Will be set after flush
+        for field, value in data.items():
+            # Skip excluded fields
+            if field in excluded_fields:
+                skipped_fields.append(field)
+                continue
+            
+            # Only set fields that exist on the Employee model
+            if hasattr(employee, field) and field != 'id':
+                try:
+                    # Handle empty strings for nullable fields
+                    if value == '':
+                        # Check if field is nullable
+                        if field in ['date_of_birth', 'date_of_joining', 'date_of_exit', 
+                                    'reporting_manager_id', 'department_id', 'designation_id',
+                                    'father_name', 'gender', 'marital_status', 'blood_group',
+                                    'personal_email', 'mobile_number', 'work_location_state',
+                                    'city', 'state', 'country', 'employee_status', 'employment_type',
+                                    'onboarding_status', 'expertise', 'zoho_role', 'parent_department',
+                                    'passport', 'aadhaar', 'pan', 'age', 'current_experience', 
+                                    'total_experience', 'billing_rate_per_hour']:
+                            value = None
+                        else:
+                            # For non-nullable string fields, keep empty string (will fail validation if required)
+                            pass
+                    
+                    # Set the field value
+                    old_value = getattr(employee, field, None)
+                    setattr(employee, field, value)
+                    applied_fields.append(f'{field}: {old_value} -> {value}')
+                except Exception as e:
+                    logger.error(f'Error setting field {field} to {value}: {str(e)}')
+                    skipped_fields.append(f'{field} (error: {str(e)})')
+            else:
+                skipped_fields.append(f'{field} (not in Employee model)')
+        
+        # Log applied and skipped fields
+        logger.info(f'Applied {len(applied_fields)} fields: {", ".join(applied_fields[:10])}')
+        if skipped_fields:
+            logger.info(f'Skipped {len(skipped_fields)} fields: {", ".join(skipped_fields[:10])}')
+        
+        # Validate required fields for CREATE
+        if is_new_employee:
+            required_fields = ['employee_id', 'email', 'first_name', 'last_name']
+            missing_required = [field for field in required_fields if not getattr(employee, field, None)]
+            if missing_required:
+                return jsonify({
+                    'error': f'Missing required fields for employee creation: {", ".join(missing_required)}',
+                    'code': 'MISSING_REQUIRED_FIELDS',
+                    'missing_fields': missing_required
+                }), 400
+        
+        # Add new employee to session if creating
+        if is_new_employee:
+            db.session.add(employee)
+        
+        # Flush to get employee ID and catch any database errors early
+        try:
+            db.session.flush()
+            employee_id = employee.id
+            logger.info(f'Employee {"created" if is_new_employee else "updated"} successfully. Employee ID: {employee_id}')
+        except Exception as flush_error:
+            db.session.rollback()
+            logger.error(f'Database error during flush: {str(flush_error)}', exc_info=True)
+            return jsonify({
+                'error': 'Database error while saving employee',
+                'code': 'DATABASE_ERROR',
+                'details': str(flush_error)
+            }), 500
+        
+        # Update pending update status
         pending_update.status = 'APPROVED'
         pending_update.reviewed_by = user_id
         pending_update.updated_at = datetime.utcnow()
         
-        db.session.commit()
-        
-        logger.info(f'Pending update {update_id} approved by user {user_email}')
+        # Commit all changes
+        try:
+            db.session.commit()
+            logger.info(f'Pending update {update_id} approved and applied by user {user_email}. Employee {"created" if is_new_employee else "updated"}: {employee_id}')
+        except Exception as commit_error:
+            db.session.rollback()
+            logger.error(f'Database error during commit: {str(commit_error)}', exc_info=True)
+            return jsonify({
+                'error': 'Database error while committing changes',
+                'code': 'COMMIT_ERROR',
+                'details': str(commit_error)
+            }), 500
         
         return jsonify({
             'status': 'approved',
-            'message': 'Pending update approved successfully',
-            'pending_update_id': update_id
+            'message': f'Pending update approved and employee {"created" if is_new_employee else "updated"} successfully',
+            'pending_update_id': update_id,
+            'employee_id': employee_id,
+            'update_type': pending_update.update_type,
+            'fields_applied': len(applied_fields)
         }), 200
         
     except Exception as e:
@@ -414,7 +651,8 @@ def approve_pending_update(update_id):
         db.session.rollback()
         return jsonify({
             'error': 'Internal server error approving pending update',
-            'code': 'INTERNAL_ERROR'
+            'code': 'INTERNAL_ERROR',
+            'details': str(e)
         }), 500
 
 
@@ -480,6 +718,125 @@ def reject_pending_update(update_id):
         db.session.rollback()
         return jsonify({
             'error': 'Internal server error rejecting pending update',
+            'code': 'INTERNAL_ERROR'
+        }), 500
+
+
+@zoho_webhook_bp.route('/api/pending-updates/<int:update_id>/compare', methods=['GET'])
+@jwt_required()
+def get_pending_update_comparison(update_id):
+    """
+    Get comparison data between existing employee and pending update
+    
+    Args:
+        update_id: ID of the pending update to compare
+        
+    Returns:
+        200: Comparison data with existing and incoming employee data
+        404: Pending update not found
+        400: Update is not an UPDATE type or employee not found
+    """
+    try:
+        # Get pending update
+        pending_update = PendingUpdate.query.get(update_id)
+        
+        if not pending_update:
+            return jsonify({
+                'error': 'Pending update not found',
+                'code': 'NOT_FOUND'
+            }), 404
+        
+        # Only allow comparison for UPDATE type
+        if pending_update.update_type != 'UPDATE':
+            return jsonify({
+                'error': 'Comparison is only available for UPDATE type',
+                'code': 'INVALID_UPDATE_TYPE',
+                'update_type': pending_update.update_type
+            }), 400
+        
+        # Get normalized incoming data
+        incoming_data = pending_update.normalized_data or {}
+        
+        # Find existing employee
+        existing_employee = find_existing_employee(
+            zoho_link_id=pending_update.zoho_link_id,
+            employee_id=pending_update.employee_id,
+            email=pending_update.email
+        )
+        
+        if not existing_employee:
+            return jsonify({
+                'error': 'Existing employee not found for comparison',
+                'code': 'EMPLOYEE_NOT_FOUND'
+            }), 400
+        
+        # Convert existing employee to dict for comparison
+        existing_data = existing_employee.to_dict()
+        
+        # Prepare comparison data
+        # Get all unique fields from both existing and incoming data
+        all_fields = set(existing_data.keys()) | set(incoming_data.keys())
+        
+        # Filter out internal/system fields
+        exclude_fields = {'id', 'created_at', 'updated_at', 'photo', 'department_id', 
+                         'project_manager_id', 'designation_id', 'reviewed_by'}
+        comparison_fields = [field for field in all_fields if field not in exclude_fields]
+        
+        # Build comparison array
+        comparison = []
+        for field in sorted(comparison_fields):
+            existing_value = existing_data.get(field)
+            incoming_value = incoming_data.get(field)
+            
+            # Normalize values for comparison (handle None, empty strings, dates)
+            def normalize_value(val):
+                if val is None:
+                    return None
+                if isinstance(val, str) and val.strip() == '':
+                    return None
+                # Handle date objects
+                if hasattr(val, 'isoformat'):
+                    return val.isoformat() if hasattr(val, 'isoformat') else str(val)
+                return val
+            
+            existing_normalized = normalize_value(existing_value)
+            incoming_normalized = normalize_value(incoming_value)
+            
+            # Check if values are different
+            is_changed = existing_normalized != incoming_normalized
+            
+            comparison.append({
+                'field': field,
+                'field_label': field.replace('_', ' ').title(),
+                'existing_value': existing_normalized,
+                'incoming_value': incoming_normalized,
+                'is_changed': is_changed
+            })
+        
+        # Separate changed and unchanged fields
+        changed_fields = [item for item in comparison if item['is_changed']]
+        unchanged_fields = [item for item in comparison if not item['is_changed']]
+        
+        return jsonify({
+            'pending_update_id': update_id,
+            'update_type': pending_update.update_type,
+            'employee_id': existing_employee.id,
+            'employee_name': f"{existing_data.get('first_name', '')} {existing_data.get('last_name', '')}".strip(),
+            'employee_email': existing_data.get('email'),
+            'existing_data': existing_data,
+            'incoming_data': incoming_data,
+            'comparison': comparison,
+            'changed_fields': changed_fields,
+            'unchanged_fields': unchanged_fields,
+            'total_fields': len(comparison),
+            'changed_count': len(changed_fields),
+            'unchanged_count': len(unchanged_fields)
+        }), 200
+        
+    except Exception as e:
+        logger.error(f'Error getting comparison data: {str(e)}', exc_info=True)
+        return jsonify({
+            'error': 'Internal server error getting comparison data',
             'code': 'INTERNAL_ERROR'
         }), 500
 

@@ -13,7 +13,7 @@ import TitleIcon from '../assets/title.png';
 const Header = () => {
   const { user, logout } = useAuth()
   const { hasPermission, loading: permissionsLoading } = usePermissions()
-  const { getAllEmployees } = useEmployees()
+  const { getAllEmployees, refreshEmployees } = useEmployees()
   const location = useLocation()
   const navigate = useNavigate()
   const [showActivityDropdown, setShowActivityDropdown] = useState(false)
@@ -133,6 +133,17 @@ const Header = () => {
         // Close modal first
         setShowConfirmModal(false)
         setConfirmAction(null)
+        
+        // Refresh employee data if approved (employee was created/updated)
+        if (type === 'approve') {
+          try {
+            await refreshEmployees()
+            console.log('Employee data refreshed after approval')
+          } catch (refreshError) {
+            console.error('Error refreshing employees:', refreshError)
+            // Don't fail the whole operation if refresh fails
+          }
+        }
         
         // Refresh both the list and count to ensure we have all remaining updates
         await Promise.all([
@@ -421,9 +432,18 @@ const Header = () => {
                               )}
                             </div>
                             <div className="flex-1 min-w-0">
-                              <p className="text-sm text-slate-900 font-medium truncate">
-                                {update.update_type === 'CREATE' ? 'New Employee' : 'Employee Update'}: {update.employee_name || update.employee_email || 'Unknown'}
-                              </p>
+                              <div className="flex items-center gap-2 mb-1">
+                                <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${
+                                  update.update_type === 'CREATE' 
+                                    ? 'bg-emerald-100 text-emerald-700' 
+                                    : 'bg-blue-100 text-blue-700'
+                                }`}>
+                                  {update.update_type === 'CREATE' ? 'NEW' : 'UPDATE'}
+                                </span>
+                                <p className="text-sm text-slate-900 font-medium truncate">
+                                  {update.employee_name || update.employee_email || 'Unknown Employee'}
+                                </p>
+                              </div>
                               <p className="text-xs text-slate-500 mt-1">
                                 {update.employee_email && (
                                   <span className="block truncate">{update.employee_email}</span>
@@ -431,6 +451,17 @@ const Header = () => {
                                 <span className="block mt-1">{formatTimeAgo(update.created_at)}</span>
                               </p>
                               <div className="flex gap-2 mt-3">
+                                {update.update_type === 'UPDATE' && (
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      navigate(`/pending-updates/${update.id}/compare`)
+                                    }}
+                                    className="px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1"
+                                  >
+                                    Compare
+                                  </button>
+                                )}
                                 <button
                                   onClick={(e) => handleApprove(update.id, e)}
                                   className="flex-1 px-3 py-1.5 text-xs font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-1"
@@ -571,12 +602,23 @@ const Header = () => {
 
           {/* Modal Body */}
           <div className="mb-6">
+            <div className="flex items-center gap-2 mb-3">
+              <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold ${
+                confirmAction.updateType === 'create' 
+                  ? 'bg-emerald-100 text-emerald-700' 
+                  : 'bg-blue-100 text-blue-700'
+              }`}>
+                {confirmAction.updateType === 'create' ? 'NEW EMPLOYEE' : 'EMPLOYEE UPDATE'}
+              </span>
+            </div>
             <p className="text-slate-700 mb-2">
               Are you sure you want to {confirmAction.type} {confirmAction.updateType === 'create' ? 'creating' : 'updating'}{' '}
               <span className="font-semibold text-slate-900">{confirmAction.employeeName}</span>?
             </p>
             <p className="text-sm text-slate-500">
-              This action can be undone later if needed.
+              {confirmAction.updateType === 'create' 
+                ? 'This will create a new employee record in the system.'
+                : 'This will update the existing employee record in the system.'}
             </p>
           </div>
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import Header from '../components/Header.jsx'
 import EmployeeDirectory from './EmployeeDirectory.jsx'
@@ -6,10 +7,19 @@ import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 
 const Dashboard = () => {
-  const { getStats, getAllEmployees } = useEmployees()
+  const location = useLocation()
+  const { getStats, getAllEmployees, refreshEmployees } = useEmployees()
   
   const stats = getStats()
   const allEmployees = getAllEmployees()
+  
+  // Refresh employees when navigating to workforce with refresh parameter
+  useEffect(() => {
+    const searchParams = new URLSearchParams(location.search)
+    if (searchParams.has('refresh')) {
+      refreshEmployees()
+    }
+  }, [location.search, refreshEmployees])
   
   // State for allocation data
   const [projects, setProjects] = useState([])
