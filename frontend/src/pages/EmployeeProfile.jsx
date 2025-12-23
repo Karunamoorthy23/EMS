@@ -755,6 +755,35 @@ const EmployeeProfile = () => {
     return sum / ratings.length
   }
 
+  // Calculate average KRA self rating for all filtered KRAs
+  const calculateAverageKraSelfRating = () => {
+    // Get filtered KRAs based on year filter and having at least one goal
+    const filteredKras = getFilteredKRAsWithGoals()
+    
+    if (filteredKras.length === 0) return null
+    
+    const selfRatings = []
+    
+    filteredKras.forEach(assignment => {
+      const kraId = assignment.kra_id
+      const allGoals = kraGoals[kraId] || []
+      // Filter goals based on quarter only (year is filtered at KRA level)
+      const goals = allGoals.filter(goal => goalMatchesQuarterFilter(goal))
+      
+      // Calculate weighted self rating for this KRA
+      const kraSelfRating = calculateKraWeightedSelfRating(kraId, goals)
+      if (kraSelfRating !== null) {
+        selfRatings.push(kraSelfRating)
+      }
+    })
+    
+    if (selfRatings.length === 0) return null
+    
+    // Calculate average
+    const sum = selfRatings.reduce((acc, rating) => acc + rating, 0)
+    return sum / selfRatings.length
+  }
+
   // Calculate weighted average rating for a KRA (completed goals only)
   // Using Boosted Weighted Rating Formula: Σ(Rᵢ × Wᵢ) / 100
   // Where Rᵢ = Rating of each goal (out of 5), Wᵢ = Weight of each goal (in %)
@@ -780,6 +809,40 @@ const EmployeeProfile = () => {
       
       // Multiply each goal's rating by its weight (weight is already in percentage)
       weightedSum += weight * rating
+    })
+
+    // Divide by 100 because weights are percentage-based
+    // Formula: Σ(Rᵢ × Wᵢ) / 100
+    const overallRating = weightedSum / 100
+    
+    // Ensure within 0-5 range
+    return Math.max(0, Math.min(5, overallRating))
+  }
+
+  // Calculate weighted average self rating for a KRA (completed goals only)
+  // Using the same formula as manager's rating but with self_rating
+  const calculateKraWeightedSelfRating = (kraId, candidateGoals = null) => {
+    const base = candidateGoals || kraGoals[kraId] || []
+    const goalsForKra = base.filter(g =>
+      (g?.status || '').toLowerCase() === 'completed' &&
+      g?.self_rating !== undefined && g?.self_rating !== null &&
+      !Number.isNaN(Number(g.self_rating))
+    )
+
+    if (goalsForKra.length === 0) return null
+
+    let weightedSum = 0
+    goalsForKra.forEach(goal => {
+      let weight = getGoalWeight(goal)
+      const selfRating = Number(goal.self_rating)
+      
+      // Skip if weight or self rating is invalid
+      if (weight === null || Number.isNaN(weight) || Number.isNaN(selfRating)) {
+        return
+      }
+      
+      // Multiply each goal's self rating by its weight (weight is already in percentage)
+      weightedSum += weight * selfRating
     })
 
     // Divide by 100 because weights are percentage-based
@@ -1344,20 +1407,38 @@ const EmployeeProfile = () => {
                       </svg>
                       Key Result Areas (KRA)
                     </h2>
-                    {(() => {
-                      const averageRating = calculateAverageKraRating()
-                      if (averageRating === null) return null
-                      const accurateRating = averageRating.toFixed(2)
-                      return (
-                        <div className="flex items-center gap-1.5 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg">
-                          <span className="text-xs font-medium text-slate-600">Avg Rating:</span>
-                          <div className="flex items-center gap-1">
-                            {renderFractionalStarRating(averageRating)}
+                    <div className="flex items-center gap-2">
+                      {(() => {
+                        const averageSelfRating = calculateAverageKraSelfRating()
+                        if (averageSelfRating !== null) {
+                          const accurateSelfRating = averageSelfRating.toFixed(2)
+                          return (
+                            <div className="flex items-center gap-1.5 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg">
+                              <span className="text-xs font-medium text-slate-600">Avg Self Rating:</span>
+                              <div className="flex items-center gap-1">
+                                {renderFractionalStarRating(averageSelfRating)}
+                              </div>
+                              <span className="text-xs font-semibold text-slate-700">({accurateSelfRating}/5)</span>
+                            </div>
+                          )
+                        }
+                        return null
+                      })()}
+                      {(() => {
+                        const averageRating = calculateAverageKraRating()
+                        if (averageRating === null) return null
+                        const accurateRating = averageRating.toFixed(2)
+                        return (
+                          <div className="flex items-center gap-1.5 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg">
+                            <span className="text-xs font-medium text-slate-600">Avg Rating:</span>
+                            <div className="flex items-center gap-1">
+                              {renderFractionalStarRating(averageRating)}
+                            </div>
+                            <span className="text-xs font-semibold text-slate-700">({accurateRating}/5)</span>
                           </div>
-                          <span className="text-xs font-semibold text-slate-700">({accurateRating}/5)</span>
-                        </div>
-                      )
-                    })()}
+                        )
+                      })()}
+                    </div>
                   </div>
                   <div className="flex items-center gap-2">
                     {/* Simple Year Navigation Filter */}
@@ -1525,44 +1606,45 @@ const EmployeeProfile = () => {
                                       </svg>
                                     </button>
                                     <div className="flex-1">
-                                      <div>
+                                      <div className="flex items-center gap-1.5 flex-wrap">
                                         <span className="text-xs font-medium text-slate-900">
                                           {assignment.kra?.kra_name || assignment.kra_name}
                                         </span>
-                                      </div>
-                                      {assignment.kra?.description || assignment.description ? (
-                                        <div className="flex items-center gap-1.5 mt-0.5">
+                                        {assignment.kra?.description || assignment.description ? (
                                           <span className="text-xs text-slate-500">
                                             {assignment.kra?.description || assignment.description}
                                           </span>
-                                          {kraYear && (
-                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800">
-                                              {kraYear}
-                                            </span>
-                                          )}
-                                        </div>
-                                      ) : kraYear ? (
-                                        <div className="mt-0.5">
+                                        ) : null}
+                                        {kraYear && (
                                           <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800">
                                             {kraYear}
                                           </span>
-                                        </div>
-                                      ) : null}
-                                      <div className="flex items-center gap-1.5 mt-0.5">
+                                        )}
                                         <span className="text-xs font-normal text-slate-500">
                                           ({goals.length} {goals.length === 1 ? 'goal' : 'goals'})
                                         </span>
                                         {(() => {
+                                          const kraSelfRating = calculateKraWeightedSelfRating(kraId, goals)
                                           const kraWeighted = calculateKraWeightedRating(kraId, goals)
-                                          if (kraWeighted === null) {
-                                            return null
-                                          }
-                                          // Format to 2 decimal places for accurate display
-                                          const accurateRating = kraWeighted.toFixed(2)
+                                          
                                           return (
-                                            <div className="flex items-center gap-1">
-                                              {renderFractionalStarRating(kraWeighted)}
-                                              <span className="text-[10px] text-slate-600">({accurateRating}/5)</span>
+                                            <div className="flex items-center gap-2">
+                                              {/* Self Rating */}
+                                              {kraSelfRating !== null && (
+                                                <div className="flex items-center gap-1">
+                                                  <span className="text-[10px] text-slate-500">Self:</span>
+                                                  {renderFractionalStarRating(kraSelfRating)}
+                                                  <span className="text-[10px] text-slate-600">({kraSelfRating.toFixed(2)}/5)</span>
+                                                </div>
+                                              )}
+                                              {/* Manager's Rating */}
+                                              {kraWeighted !== null && (
+                                                <div className="flex items-center gap-1">
+                                                  <span className="text-[10px] text-slate-500">Manager:</span>
+                                                  {renderFractionalStarRating(kraWeighted)}
+                                                  <span className="text-[10px] text-slate-600">({kraWeighted.toFixed(2)}/5)</span>
+                                                </div>
+                                              )}
                                             </div>
                                           )
                                         })()}
@@ -1589,6 +1671,7 @@ const EmployeeProfile = () => {
                                                 <th className="px-2 py-1 text-left font-semibold text-slate-700">End Date</th>
                                                 <th className="px-2 py-1 text-left font-semibold text-slate-700">Status</th>
                                                 <th className="px-2 py-1 text-left font-semibold text-slate-700">Weightage</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">Self Rating</th>
                                                 <th className="px-2 py-1 text-left font-semibold text-slate-700">Rating</th>
                                                 <th className="px-2 py-1 text-left font-semibold text-slate-700">Rated By</th>
                                               </tr>
@@ -1625,6 +1708,16 @@ const EmployeeProfile = () => {
                                                       </span>
                                                     </td>
                                                     <td className="px-2 py-1.5 text-xs text-slate-600">{getGoalWeightDisplay(goal)}</td>
+                                                    <td className="px-2 py-1.5">
+                                                      {goal.self_rating ? (
+                                                        <div className="flex items-center gap-0.5">
+                                                          {renderStarRating(goal.self_rating)}
+                                                          <span className="text-xs text-slate-600 ml-0.5">({goal.self_rating}/5)</span>
+                                                        </div>
+                                                      ) : (
+                                                        <span className="text-xs text-slate-400">Not rated</span>
+                                                      )}
+                                                    </td>
                                                     <td className="px-2 py-1.5">
                                                       {goal.rating ? (
                                                         <div className="flex items-center gap-0.5">

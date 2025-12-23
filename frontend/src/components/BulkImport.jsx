@@ -228,10 +228,10 @@ const BulkImport = ({ onClose, onImportComplete }) => {
   const downloadTemplate = () => {
     // Create a sample Excel template for Employee Import
     const templateData = [
-      ['Employee ID', 'First Name', 'Last Name', 'Email address', 'Mobile Number', 'Date of Birth', 'Parent Department', 'Department', 'Designation', 'City', 'State', 'Country', 'Employee Status', 'Employment Type', 'Date of Joining', 'Total Experience', 'Reporting Manager Name'],
-      ['EMP001', 'John', 'Doe', 'john.doe@example.com', '1234567890', new Date('1990-01-15'), 'Engineering', 'Software Development', 'Senior Developer', 'Bangalore', 'Karnataka', 'India', 'Active', 'Full-time', new Date('2020-01-15'), '5.5', 'Jane Smith'],
-      ['EMP002', 'Jane', 'Smith', 'jane.smith@example.com', '0987654321', new Date('1988-03-20'), 'Engineering', 'Quality Assurance', 'QA Lead', 'Mumbai', 'Maharashtra', 'India', 'Active', 'Full-time', new Date('2019-06-01'), '7.2', 'Bob Johnson'],
-      ['EMP003', 'Bob', 'Johnson', 'bob.johnson@example.com', '1122334455', new Date('1992-07-10'), 'Sales', 'Business Development', 'Sales Executive', 'Delhi', 'Delhi', 'India', 'Active', 'Contract', new Date('2021-03-15'), '3.0', 'Alice Williams']
+      ['Employee ID', 'First Name', 'Last Name', 'Email address', 'Mobile Number', 'Date of Birth', 'Parent Department', 'Department', 'Designation', 'City', 'State', 'Country', 'Employee Status', 'Employment Type', 'Date of Joining', 'Current Experience', 'Total Experience', 'Age', 'Reporting Manager Name'],
+      ['EMP001', 'John', 'Doe', 'john.doe@example.com', '1234567890', new Date('1990-01-15'), 'Engineering', 'Software Development', 'Senior Developer', 'Bangalore', 'Karnataka', 'India', 'Active', 'Full-time', new Date('2020-01-15'), 2.5, 5.5, 34.5, 'Jane Smith'],
+      ['EMP002', 'Jane', 'Smith', 'jane.smith@example.com', '0987654321', new Date('1988-03-20'), 'Engineering', 'Quality Assurance', 'QA Lead', 'Mumbai', 'Maharashtra', 'India', 'Active', 'Full-time', new Date('2019-06-01'), 4.2, 7.2, 36.8, 'Bob Johnson'],
+      ['EMP003', 'Bob', 'Johnson', 'bob.johnson@example.com', '1122334455', new Date('1992-07-10'), 'Sales', 'Business Development', 'Sales Executive', 'Delhi', 'Delhi', 'India', 'Active', 'Contract', new Date('2021-03-15'), 1.0, 3.0, 32.5, 'Alice Williams']
     ]
 
     // Create workbook and worksheet
@@ -241,9 +241,9 @@ const BulkImport = ({ onClose, onImportComplete }) => {
     // Set column widths (wider for date columns to prevent ### display)
     ws['!cols'] = [
       { wch: 12 }, // Employee ID
-      { wch: 12 }, // First Name
-      { wch: 12 }, // Last Name
-      { wch: 25 }, // Email address
+      { wch: 15 }, // First Name
+      { wch: 15 }, // Last Name
+      { wch: 30 }, // Email address
       { wch: 15 }, // Mobile Number
       { wch: 15 }, // Date of Birth (wider for date display)
       { wch: 18 }, // Parent Department
@@ -255,8 +255,10 @@ const BulkImport = ({ onClose, onImportComplete }) => {
       { wch: 15 }, // Employee Status
       { wch: 15 }, // Employment Type
       { wch: 15 }, // Date of Joining (wider for date display)
+      { wch: 15 }, // Current Experience
       { wch: 15 }, // Total Experience
-      { wch: 20 }  // Reporting Manager Name
+      { wch: 10 }, // Age
+      { wch: 25 }  // Reporting Manager Name
     ]
 
     // Format date columns (columns F and O are 0-indexed, so 5 and 14)
@@ -279,6 +281,19 @@ const BulkImport = ({ onClose, onImportComplete }) => {
             ws[cellAddress].v = ''
             ws[cellAddress].t = 's' // 's' for string
           }
+        }
+      }
+    }
+
+    // Format numeric columns (Current Experience, Total Experience, Age) - columns 15, 16, 17 (0-indexed)
+    const numericColumns = [15, 16, 17] // Current Experience, Total Experience, Age
+    for (let col of numericColumns) {
+      for (let row = 1; row <= range.e.r; row++) { // Start from row 1 (skip header)
+        const cellAddress = XLSX.utils.encode_cell({ r: row, c: col })
+        if (ws[cellAddress] && typeof ws[cellAddress].v === 'number') {
+          // Set Excel number format with 2 decimal places
+          ws[cellAddress].z = '0.00'
+          ws[cellAddress].t = 'n' // 'n' for number
         }
       }
     }
@@ -408,7 +423,17 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="font-medium">Current Experience</span>
+                    <span className="text-slate-500">(Optional)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
                     <span className="font-medium">Total Experience</span>
+                    <span className="text-slate-500">(Optional)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="font-medium">Age</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -418,7 +443,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                   </div>
                 </div>
                 <div className="mt-3 p-3 bg-green-100 rounded text-sm text-green-800">
-                  <strong>Note:</strong> Employee Status should be one of: Active, Inactive, Resigned, Terminated. Employment Type should be one of: Full-time, Part-time, Contract, Permanent, Intern. Date format should be YYYY-MM-DD or MM/DD/YYYY. Experience should be in years (e.g., 5.5 for 5 years 6 months).
+                  <strong>Note:</strong> Employee Status should be one of: Active, Inactive, Resigned, Terminated. Employment Type should be one of: Full-time, Part-time, Contract, Permanent, Intern. Date format should be YYYY-MM-DD or MM/DD/YYYY. Current Experience and Total Experience should be in decimal format (e.g., 2.5 for 2 years 6 months, 5.5 for 5 years 6 months). Age should be in decimal format (e.g., 26.5).
                 </div>
               </div>
 

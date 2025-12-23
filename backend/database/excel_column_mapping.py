@@ -55,6 +55,7 @@ EXCEL_TO_DB_MAPPING = {
     
     # Relationships (from Excel sheet - these will need special handling)
     'Reporting Manager': 'reporting_manager_name',  # Store manager name directly
+    'Reporting Manager Name': 'reporting_manager_name',  # Alternative column name (for template compatibility)
     'Project Manager': 'project_manager_id',      # Will need to resolve to ID
     
     # Emergency Contact (from Excel sheet - these don't have direct DB fields)

@@ -6,6 +6,7 @@ import { useEmployees } from '../../context/EmployeeContext.jsx'
 import { useKRAAssignments } from '../../hooks/useKRAAssignments.js'
 import { getApiBaseUrl, TOKEN } from '../../utils/constants.js'
 import { getCookie } from '../../utils/helpers.js'
+import MultiSelect from '../../components/MultiSelect.jsx'
 
 const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
   const location = useLocation()
@@ -53,6 +54,9 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [currentView, setCurrentView] = useState('live') // 'live' or 'archived'
+  const [showFilters, setShowFilters] = useState(false)
+  const [selectedYears, setSelectedYears] = useState([])
+  const [selectedImpacts, setSelectedImpacts] = useState([])
   
   // Loading states for individual operations
   const [savingGoal, setSavingGoal] = useState(false)
@@ -1421,6 +1425,137 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     }
   }
 
+  // Extract numeric weight from a goal, supporting multiple possible field names
+  const getGoalWeight = (goal) => {
+    const possibleKeys = [
+      'weight',
+      'weightage',
+      'weightage_percentage',
+      'weightage_percent',
+      'goal_weight'
+    ]
+    for (const key of possibleKeys) {
+      if (goal && goal[key] !== undefined && goal[key] !== null) {
+        const raw = goal[key]
+        if (typeof raw === 'number') {
+          if (!Number.isNaN(raw)) return raw
+        } else if (typeof raw === 'string') {
+          // Extract first float from strings like "20%", "20.5 percent"
+          const match = raw.match(/\d+(?:\.\d+)?/)
+          if (match) {
+            const num = parseFloat(match[0])
+            if (!Number.isNaN(num)) return num
+          }
+        }
+      }
+    }
+    return null
+  }
+
+  // Calculate weighted average rating for a KRA (completed goals only)
+  // Using Boosted Weighted Rating Formula: Σ(Rᵢ × Wᵢ) / 100
+  // Where Rᵢ = Rating of each goal (out of 5), Wᵢ = Weight of each goal (in %)
+  const calculateKraWeightedRating = (kraId, candidateGoals = null) => {
+    const base = candidateGoals || (getGoalsByKRA[kraId]?.goals || [])
+    const goalsForKra = base.filter(g =>
+      (g?.status || '').toLowerCase() === 'completed' &&
+      g?.rating !== undefined && g?.rating !== null &&
+      !Number.isNaN(Number(g.rating))
+    )
+
+    if (goalsForKra.length === 0) return null
+
+    let weightedSum = 0
+    goalsForKra.forEach(goal => {
+      let weight = getGoalWeight(goal)
+      const rating = Number(goal.rating)
+      
+      // Skip if weight or rating is invalid
+      if (weight === null || Number.isNaN(weight) || Number.isNaN(rating)) {
+        return
+      }
+      
+      // Multiply each goal's rating by its weight (weight is already in percentage)
+      weightedSum += weight * rating
+    })
+
+    // Divide by 100 because weights are percentage-based
+    // Formula: Σ(Rᵢ × Wᵢ) / 100
+    const overallRating = weightedSum / 100
+    
+    // Ensure within 0-5 range
+    return Math.max(0, Math.min(5, overallRating))
+  }
+
+  // Calculate weighted average self rating for a KRA (completed goals only)
+  // Using the same formula as manager's rating but with self_rating
+  const calculateKraWeightedSelfRating = (kraId, candidateGoals = null) => {
+    const base = candidateGoals || (getGoalsByKRA[kraId]?.goals || [])
+    const goalsForKra = base.filter(g =>
+      (g?.status || '').toLowerCase() === 'completed' &&
+      g?.self_rating !== undefined && g?.self_rating !== null &&
+      !Number.isNaN(Number(g.self_rating))
+    )
+
+    if (goalsForKra.length === 0) return null
+
+    let weightedSum = 0
+    goalsForKra.forEach(goal => {
+      let weight = getGoalWeight(goal)
+      const selfRating = Number(goal.self_rating)
+      
+      // Skip if weight or self rating is invalid
+      if (weight === null || Number.isNaN(weight) || Number.isNaN(selfRating)) {
+        return
+      }
+      
+      // Multiply each goal's self rating by its weight (weight is already in percentage)
+      weightedSum += weight * selfRating
+    })
+
+    // Divide by 100 because weights are percentage-based
+    // Formula: Σ(Rᵢ × Wᵢ) / 100
+    const overallRating = weightedSum / 100
+    
+    // Ensure within 0-5 range
+    return Math.max(0, Math.min(5, overallRating))
+  }
+
+  // Render fractional star rating (supports halves) e.g., 3.5
+  const renderFractionalStarRating = (rating) => {
+    const stars = []
+    const starPath = "M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"
+    
+    for (let i = 0; i < 5; i++) {
+      const remainder = rating - i
+      const fillPercent = Math.max(0, Math.min(1, remainder)) * 100
+      stars.push(
+        <span key={i} className="relative inline-block w-4 h-4" style={{ lineHeight: 0 }}>
+          {/* Background star (unfilled) */}
+          <svg
+            className="absolute inset-0 w-4 h-4 text-gray-300"
+            fill="currentColor"
+            viewBox="0 0 20 20"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path d={starPath} />
+          </svg>
+          {/* Foreground star (filled portion) */}
+          <svg
+            className="absolute inset-0 w-4 h-4 text-yellow-400"
+            fill="currentColor"
+            viewBox="0 0 20 20"
+            xmlns="http://www.w3.org/2000/svg"
+            style={{ clipPath: `inset(0 ${100 - fillPercent}% 0 0)` }}
+          >
+            <path d={starPath} />
+          </svg>
+        </span>
+      )
+    }
+    return <div className="flex items-center gap-0.5">{stars}</div>
+  }
+
   const getPriorityColor = (priority) => {
     switch (priority) {
       case 'critical': return 'bg-red-100 text-red-800 border-red-200'
@@ -1505,15 +1640,141 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     })
   }
 
+  // Impact options
+  const impactOptions = [
+    { value: 'Low', label: 'Low' },
+    { value: 'Medium', label: 'Medium' },
+    { value: 'High', label: 'High' }
+  ]
+
+  // Get impact badge styling
+  const getImpactBadgeStyling = (impact) => {
+    switch (impact) {
+      case 'High':
+        return 'bg-red-100 text-red-700 border-red-200'
+      case 'Medium':
+        return 'bg-yellow-100 text-yellow-700 border-yellow-200'
+      default:
+        return 'bg-green-100 text-green-700 border-green-200'
+    }
+  }
+
+  // Generate year options from KRAs (only show years from created KRAs)
+  const getYearOptions = useMemo(() => {
+    const allYears = new Set()
+    
+    // Extract years only from KRAs that have been created (year field from KRA model)
+    employeeAssignments.forEach(assignment => {
+      if (assignment.kra && assignment.kra.year) {
+        const kraYear = assignment.kra.year
+        const yearNum = typeof kraYear === 'string' 
+          ? parseInt(kraYear) 
+          : kraYear
+        if (!isNaN(yearNum)) {
+          allYears.add(yearNum)
+        }
+      }
+    })
+    
+    // Only return years from actual KRAs (no default fallback)
+    return Array.from(allYears).sort((a, b) => b - a).map(year => ({
+      value: year.toString(),
+      label: year.toString()
+    }))
+  }, [employeeAssignments])
+
+  // Initialize selectedYears to all years when year options are available
+  useEffect(() => {
+    if (getYearOptions.length > 0 && selectedYears.length === 0) {
+      setSelectedYears(getYearOptions.map(opt => opt.value))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [getYearOptions])
+
   // Group goals by KRA
   const getGoalsByKRA = useMemo(() => {
+    // Helper to check if goal matches year filter
+    const goalMatchesYearFilter = (goal) => {
+      if (selectedYears.length === 0 || selectedYears.length === getYearOptions.length) {
+        return true // All years selected or no filter
+      }
+      
+      // Check if goal's start_date or target_date year matches
+      let goalYear = null
+      if (goal.start_date) {
+        goalYear = new Date(goal.start_date).getFullYear()
+      } else if (goal.target_date) {
+        goalYear = new Date(goal.target_date).getFullYear()
+      }
+      
+    // Also check KRA year if goal has kra_id
+    if (!goalYear && goal.kra_id) {
+      const assignment = employeeAssignments.find(a => a.kra_id === goal.kra_id)
+      if (assignment?.kra?.year) {
+        const kraYear = assignment.kra.year
+        const yearNum = typeof kraYear === 'string' 
+          ? parseInt(kraYear) 
+          : kraYear
+        if (!isNaN(yearNum)) {
+          goalYear = yearNum
+        }
+      }
+    }
+      
+      if (goalYear === null) return true // If no year found, include it
+      
+      return selectedYears.includes(goalYear.toString())
+    }
+
     // Filter goals based on current view (live/archived)
-    const filtered = currentView === 'archived'
+    let filtered = currentView === 'archived'
       ? goals.filter(goal => goal.live_or_archived === 'archived')
       : goals.filter(goal => goal.live_or_archived === 'live')
     
+    // Filter by year
+    if (selectedYears.length > 0 && selectedYears.length < getYearOptions.length) {
+      filtered = filtered.filter(goal => goalMatchesYearFilter(goal))
+    }
+    
     const grouped = {}
     
+    // Helper to check if KRA matches year filter
+    const kraMatchesYearFilter = (kra) => {
+      if (!kra || !kra.year) return true // If KRA has no year, include it (for backward compatibility)
+      if (selectedYears.length === 0 || selectedYears.length === getYearOptions.length) {
+        return true // All years selected or no filter
+      }
+      const kraYear = typeof kra.year === 'string' ? parseInt(kra.year) : kra.year
+      if (isNaN(kraYear)) return true // Invalid year, include it
+      return selectedYears.includes(kraYear.toString())
+    }
+
+    // Helper to check if KRA matches impact filter
+    const kraMatchesImpactFilter = (kra) => {
+      if (!kra || !kra.impact) return true // If KRA has no impact, include it (for backward compatibility)
+      if (selectedImpacts.length === 0) {
+        return true // No impact filter
+      }
+      return selectedImpacts.includes(kra.impact)
+    }
+    
+    // First, initialize KRAs from employee assignments (only if they match year and impact filters)
+    employeeAssignments.forEach(assignment => {
+      if (assignment.kra_id && assignment.kra) {
+        // Only include KRA if it matches both year and impact filters (or if no filters are active)
+        const matchesYear = selectedYears.length === 0 || selectedYears.length === getYearOptions.length || kraMatchesYearFilter(assignment.kra)
+        const matchesImpact = selectedImpacts.length === 0 || kraMatchesImpactFilter(assignment.kra)
+        
+        if (matchesYear && matchesImpact) {
+          grouped[assignment.kra_id] = {
+            kra: assignment.kra,
+            goals: []
+          }
+        }
+      }
+    })
+    
+    // Then, add goals to their respective KRAs (only if KRA exists in grouped)
     filtered.forEach(goal => {
       const kraId = goal.kra_id
       if (!kraId) {
@@ -1523,19 +1784,61 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
         }
         grouped['unassigned'].goals.push(goal)
       } else {
-        if (!grouped[kraId]) {
-          const assignment = employeeAssignments.find(a => a.kra_id === kraId)
-          grouped[kraId] = {
-            kra: assignment?.kra || null,
-            goals: []
-          }
+        // Only add goal if KRA exists in grouped (i.e., it matches year filter)
+        if (grouped[kraId]) {
+          grouped[kraId].goals.push(goal)
         }
-        grouped[kraId].goals.push(goal)
       }
     })
     
     return grouped
-  }, [goals, currentView, employeeAssignments])
+  }, [goals, currentView, employeeAssignments, selectedYears, selectedImpacts, getYearOptions])
+
+  // Calculate average KRA rating for all KRAs
+  const calculateAverageKraRating = useMemo(() => {
+    if (!selectedEmployee || Object.keys(getGoalsByKRA).length === 0) return null
+    
+    const ratings = []
+    
+    Object.entries(getGoalsByKRA).forEach(([kraId, { goals: kraGoals }]) => {
+      if (kraId === 'unassigned') return // Skip unassigned goals
+      
+      // Calculate weighted rating for this KRA
+      const kraRating = calculateKraWeightedRating(kraId, kraGoals)
+      if (kraRating !== null) {
+        ratings.push(kraRating)
+      }
+    })
+    
+    if (ratings.length === 0) return null
+    
+    // Calculate average
+    const sum = ratings.reduce((acc, rating) => acc + rating, 0)
+    return sum / ratings.length
+  }, [getGoalsByKRA, selectedEmployee])
+
+  // Calculate average KRA self rating for all KRAs
+  const calculateAverageKraSelfRating = useMemo(() => {
+    if (!selectedEmployee || Object.keys(getGoalsByKRA).length === 0) return null
+    
+    const selfRatings = []
+    
+    Object.entries(getGoalsByKRA).forEach(([kraId, { goals: kraGoals }]) => {
+      if (kraId === 'unassigned') return // Skip unassigned goals
+      
+      // Calculate weighted self rating for this KRA
+      const kraSelfRating = calculateKraWeightedSelfRating(kraId, kraGoals)
+      if (kraSelfRating !== null) {
+        selfRatings.push(kraSelfRating)
+      }
+    })
+    
+    if (selfRatings.length === 0) return null
+    
+    // Calculate average
+    const sum = selfRatings.reduce((acc, rating) => acc + rating, 0)
+    return sum / selfRatings.length
+  }, [getGoalsByKRA, selectedEmployee])
 
   const handleDragStart = (e, milestone) => {
     // Check if the drag is starting from an interactive element (button, input, etc.)
@@ -2078,6 +2381,24 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
 
           {/* Action Buttons */}
           <div className="flex gap-2">
+            {/* Filters Button */}
+            <button
+              onClick={() => setShowFilters(!showFilters)}
+              className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-lg transition-all duration-200 border ${
+                showFilters || (selectedYears.length > 0 && selectedYears.length < getYearOptions.length) || selectedImpacts.length > 0
+                  ? 'bg-green-700 text-white border-green-700'
+                  : 'bg-green-700 text-white border-green-700 hover:bg-green-800'
+              }`}
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+              </svg>
+              Filters
+              <svg className={`w-3.5 h-3.5 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+              </svg>
+            </button>
+
             {/* List Toggle Buttons */}
             <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
               <button
@@ -2103,15 +2424,127 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
             </div>
           </div>
         </div>
+
+        {/* Expandable Filters Panel */}
+        {showFilters && (
+          <div className="px-4 py-3 border-b border-slate-200 bg-slate-50">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-900">Filter Options</h3>
+              <button
+                onClick={() => setShowFilters(false)}
+                className="text-slate-400 hover:text-slate-600 transition-colors"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              </button>
+            </div>
+            <div className="px-4 py-3">
+              <div className="flex flex-col md:flex-row gap-3">
+                {/* Year Multi-Select */}
+                <div className="flex-1">
+                  <MultiSelect
+                    label="Year"
+                    options={getYearOptions}
+                    selectedValues={selectedYears}
+                    onSelectionChange={setSelectedYears}
+                    placeholder={selectedYears.length === 0 || selectedYears.length === getYearOptions.length ? "All Years" : `${selectedYears.length} selected`}
+                    searchPlaceholder="Filter years..."
+                  />
+                </div>
+
+                {/* Impact Multi-Select */}
+                <div className="flex-1">
+                  <MultiSelect
+                    label="Impact"
+                    options={impactOptions}
+                    selectedValues={selectedImpacts}
+                    onSelectionChange={setSelectedImpacts}
+                    placeholder="All Impact Levels"
+                    searchPlaceholder="Filter impact levels..."
+                  />
+                </div>
+              </div>
+              
+              {/* Clear Filters Button */}
+              <div className="mt-3 flex justify-end">
+                <button
+                  onClick={() => {
+                    // Reset to all years (default)
+                    setSelectedYears(getYearOptions.map(opt => opt.value))
+                    setSelectedImpacts([])
+                  }}
+                  className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
+                  disabled={selectedYears.length === getYearOptions.length && selectedImpacts.length === 0}
+                >
+                  Clear all filters
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Active Filters Display */}
+        {(selectedYears.length > 0 && selectedYears.length < getYearOptions.length) || selectedImpacts.length > 0 ? (
+          <div className="px-4 py-3 border-b border-slate-200">
+            <div className="flex items-center gap-2 text-sm text-slate-600 flex-wrap">
+              <span className="font-medium">Active Filters:</span>
+              {selectedYears.length > 0 && selectedYears.length < getYearOptions.length && (
+                <span className="px-2 py-1 bg-green-100 text-green-800 rounded-md">
+                  {selectedYears.length === 1 ? selectedYears[0] : `${selectedYears.length} years`}
+                </span>
+              )}
+              {selectedImpacts.length > 0 && (
+                <span className="px-2 py-1 bg-green-100 text-green-800 rounded-md">
+                  {selectedImpacts.length === 1 ? selectedImpacts[0] : `${selectedImpacts.length} impacts`}
+                </span>
+              )}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {/* KRA Grid - Only show when Live List is selected */}
       {currentView === 'live' && (
         <div className="bg-white rounded-xl shadow-sm border border-slate-200">
         <div className="px-6 py-2 border-b border-slate-200">
-          <h3 className="text-base font-semibold text-slate-900">
-            Goals & Milestones for {selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '--'}
-          </h3>
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-semibold text-slate-900">
+              Goals & Milestones for {selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '--'}
+            </h3>
+            <div className="flex items-center gap-2">
+              {(() => {
+                const averageSelfRating = calculateAverageKraSelfRating
+                if (averageSelfRating !== null) {
+                  const accurateSelfRating = averageSelfRating.toFixed(2)
+                  return (
+                    <div className="flex items-center gap-1.5 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg">
+                      <span className="text-xs font-medium text-slate-600">Avg Self Rating:</span>
+                      <div className="flex items-center gap-1">
+                        {renderFractionalStarRating(averageSelfRating)}
+                      </div>
+                      <span className="text-xs font-semibold text-slate-700">({accurateSelfRating}/5)</span>
+                    </div>
+                  )
+                }
+                return null
+              })()}
+              {(() => {
+                const averageRating = calculateAverageKraRating
+                if (averageRating === null) return null
+                const accurateRating = averageRating.toFixed(2)
+                return (
+                  <div className="flex items-center gap-1.5 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg">
+                    <span className="text-xs font-medium text-slate-600">Avg Rating:</span>
+                    <div className="flex items-center gap-1">
+                      {renderFractionalStarRating(averageRating)}
+                    </div>
+                    <span className="text-xs font-semibold text-slate-700">({accurateRating}/5)</span>
+                  </div>
+                )
+              })()}
+            </div>
+          </div>
         </div>
         <div className="p-6">
           {loading ? (
@@ -2119,9 +2552,13 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
               <div className="w-8 h-8 border-4 border-green-200 border-t-green-800 rounded-full animate-spin"></div>
               <span className="ml-3 text-slate-600">Loading goals and milestones...</span>
             </div>
-          ) : (goals.length === 0 && milestones.length === 0) ? (
+          ) : (!selectedEmployee) ? (
             <div className="text-center py-8 text-slate-500 text-sm">
-              {selectedEmployee ? 'No goals or milestones found for this employee' : 'Select an employee to view goals and milestones'}
+              Select an employee to view goals and milestones
+            </div>
+          ) : (employeeAssignments.length === 0) ? (
+            <div className="text-center py-8 text-slate-500 text-sm">
+              No KRAs assigned to this employee
             </div>
           ) : (
             <div className="space-y-4">
@@ -2146,14 +2583,49 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                         >
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
                         </svg>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                           </svg>
                           <h4 className="font-semibold text-slate-900">KRA: {kraTitle}</h4>
+                          {kra?.year && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                              {kra.year}
+                            </span>
+                          )}
+                          {kra?.impact && (
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border ${getImpactBadgeStyling(kra.impact)}`}>
+                              {kra.impact}
+                            </span>
+                          )}
                           <span className="px-2 py-0.5 bg-green-100 text-green-800 text-xs font-semibold rounded-full">
                             {kraGoals.length} Goal{kraGoals.length !== 1 ? 's' : ''}
                           </span>
+                          {(() => {
+                            const kraSelfRating = calculateKraWeightedSelfRating(kraId, kraGoals)
+                            const kraWeighted = calculateKraWeightedRating(kraId, kraGoals)
+                            
+                            return (
+                              <div className="flex items-center gap-2">
+                                {/* Self Rating */}
+                                {kraSelfRating !== null && (
+                                  <div className="flex items-center gap-1">
+                                    <span className="text-[10px] text-slate-500">Self:</span>
+                                    {renderFractionalStarRating(kraSelfRating)}
+                                    <span className="text-[10px] text-slate-600">({kraSelfRating.toFixed(2)}/5)</span>
+                                  </div>
+                                )}
+                                {/* Manager's Rating */}
+                                {kraWeighted !== null && (
+                                  <div className="flex items-center gap-1">
+                                    <span className="text-[10px] text-slate-500">Manager:</span>
+                                    {renderFractionalStarRating(kraWeighted)}
+                                    <span className="text-[10px] text-slate-600">({kraWeighted.toFixed(2)}/5)</span>
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          })()}
                         </div>
                       </button>
                       {hasPermission('kra-goals-add') && kraId !== 'unassigned' && (
@@ -2245,10 +2717,28 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                           <p className="text-sm text-slate-700">{goal.description}</p>
                                         </div>
                                       </div>
-                                      <div className="flex items-center gap-2">
-                                        {/* Display rating if the goal has been rated */}
-                                        {goal.rating && (
+                                      <div className="flex items-center gap-3">
+                                        {/* Display self rating if available */}
+                                        {goal.self_rating ? (
                                           <div className="flex items-center gap-1">
+                                            <span className="text-xs text-slate-500">Self:</span>
+                                            <div className="flex items-center gap-0.5">
+                                              {[1, 2, 3, 4, 5].map((star) => (
+                                                <span 
+                                                  key={star}
+                                                  className={`text-xs ${star <= goal.self_rating ? 'text-yellow-400' : 'text-gray-300'}`}
+                                                >
+                                                  ★
+                                                </span>
+                                              ))}
+                                            </div>
+                                          </div>
+                                        ) : null}
+                                        
+                                        {/* Display manager's rating if the goal has been rated */}
+                                        {goal.rating ? (
+                                          <div className="flex items-center gap-1">
+                                            <span className="text-xs text-slate-500">Manager:</span>
                                             <div className="flex items-center gap-0.5">
                                               {[1, 2, 3, 4, 5].map((star) => (
                                                 <span 
@@ -2261,11 +2751,11 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                             </div>
                                             {goal.rating_given_by && (
                                               <span className="text-xs text-slate-500 ml-1">
-                                                rated by {goal.rating_given_by}
+                                                Rated by {goal.rating_given_by}
                                               </span>
                                             )}
                                           </div>
-                                        )}
+                                        ) : null}
                                         <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(goal.priority)}`}>
                                           {goal.priority}
                                         </span>
@@ -2310,7 +2800,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                             }))
                                             setShowMilestoneModal(true)
                                           }}
-                                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-all duration-200"
+                                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 bg-green-800 text-white hover:bg-green-700 transition-all duration-200"
                                           title="Add Milestone to this Goal"
                                         >
                                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2923,9 +3413,9 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
       {showCardDetailModal && selectedCard && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" style={{marginTop: '0px'}}>
           {console.log('Rendering modal for card:', selectedCard)}
-          <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-xl shadow-xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
             {/* Header */}
-            <div className="px-6 py-2 border-b border-slate-200 bg-green-700">
+            <div className="px-6 py-3 border-b border-slate-200 bg-green-800">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-white">
                   {selectedCard?.type === 'goal' ? 'GOAL DETAILS' : 'MILESTONE DETAILS'}
@@ -2951,7 +3441,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                     className={`px-3 py-1.5 text-xs font-medium text-white rounded-lg transition-colors flex items-center gap-2 ${
                       savingCardDetails 
                         ? 'bg-green-500 cursor-not-allowed' 
-                        : 'bg-green-700 hover:bg-green-800'
+                        : 'bg-green-700 hover:bg-green-600'
                     }`}
                   >
                     {savingCardDetails && (
@@ -3105,28 +3595,30 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                 <>
                   
                   
-                  {/* Self Rating Section - Only show for goal owner */}
-                  {isGoalOwner && (
-                    <div className="flex items-start gap-4">
-                      <label className="text-sm font-medium text-slate-700 w-24 mt-2">SELF RATING:</label>
-                      <div className="flex-1">
-                        <StarRating 
-                          rating={cardDetail.self_rating || 0} 
-                          onRatingChange={(rating) => {
-                            setCardDetail({...cardDetail, self_rating: rating})
-                            handleSelfRatingChange(selectedCard.id, rating)
-                          }}
-                          disabled={false}
-                        />
-                        <p className="text-xs text-slate-500 mt-1">Your self-assessment of this goal (1-5 stars)</p>
-                      </div>
+                  {/* Self Rating Section - Visible to everyone, but only editable by goal owner */}
+                  <div className="flex items-start gap-4">
+                    <label className="text-sm font-medium text-slate-700 w-24 mt-2">SELF RATING:</label>
+                    <div className="flex-1">
+                      <StarRating 
+                        rating={cardDetail.self_rating || 0} 
+                        onRatingChange={(rating) => {
+                          setCardDetail({...cardDetail, self_rating: rating})
+                          handleSelfRatingChange(selectedCard.id, rating)
+                        }}
+                        disabled={!isGoalOwner}
+                      />
+                      <p className="text-xs text-slate-500 mt-1">
+                        {isGoalOwner 
+                          ? 'Your self-assessment of this goal (1-5 stars)' 
+                          : 'Goal owner\'s self-assessment of this goal (1-5 stars)'}
+                      </p>
                     </div>
-                  )}
+                  </div>
 
                    {/* Self Comment Section - Only show for completed goals */}
               {selectedCard?.type === 'goal' && cardDetail.status === 'completed' && (
                 <div className="flex items-start gap-4">
-                  <label className="text-sm font-medium text-slate-700 w-24 mt-2">SELF COMMENT:</label>
+                  <label className="text-sm font-medium text-slate-700 w-24 mt-2">SELF COMMENTS:</label>
                   <div className="flex-1">
                     {/* Self Comment Display */}
                     <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-lg p-3 bg-slate-50 mb-3">
@@ -3318,7 +3810,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
               
 
               <div className="flex items-start gap-4">
-                    <label className="text-sm font-medium text-slate-700 w-24 mt-2">RATING:</label>
+                    <label className="text-sm font-medium text-slate-700 w-24 mt-2">MANAGER'S RATING:</label>
                     <div className="flex-1">
                       <StarRating 
                         rating={cardDetail.rating || 0} 

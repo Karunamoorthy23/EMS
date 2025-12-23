@@ -7,6 +7,7 @@ import BulkImport from '../components/BulkImport.jsx'
 import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+import * as XLSX from 'xlsx'
 
 // Custom scrollbar styles for MultiSelect dropdowns
 const scrollbarStyles = `
@@ -674,55 +675,104 @@ const EmployeeDirectory = ({
 
   // Handle export functionality
   const handleExport = () => {
-    console.log('Export data debug:', {
-      weeklyAllocations: weeklyAllocations?.length || 0,
-      projects: projects?.length || 0,
-      employees: filteredAndSortedEmployees?.length || 0
-    })
+    try {
+      if (filteredAndSortedEmployees.length === 0) {
+        alert('No data to export. Please adjust your filters.')
+        return
+      }
 
-    const exportData = filteredAndSortedEmployees.map(employee => {
-      // Get all active projects for this employee (not just current week)
-      const activeProjects = getEmployeeAllActiveProjects(employee.id)
-      const projectNames = activeProjects.map(p => p.name).join('; ')
-
-      console.log(`Employee ${employee.id} (${employee.first_name} ${employee.last_name}):`, {
-        activeProjects: activeProjects.length,
-        projectNames: projectNames || 'No projects'
+      console.log('Export data debug:', {
+        weeklyAllocations: weeklyAllocations?.length || 0,
+        projects: projects?.length || 0,
+        employees: filteredAndSortedEmployees?.length || 0
       })
 
-      return {
-        'Employee ID': employee.employee_id || employee.employeeId || employee.id,
-        'Name': `${employee.first_name || employee.firstName || ''} ${employee.last_name || employee.lastName || ''}`.trim(),
-        'Email': employee.email || 'N/A',
-        'Parent Department': employee.parent_department || 'N/A',
-        'Department': employee.department || 'N/A',
-        'Role': employee.designation || employee.title || 'N/A',
-        'Manager': employee.reporting_manager_name || 'N/A',
-        'Experience': formatExperience(employee.total_experience || employee.experience),
-        'Billing Rate': employee.billing_rate_per_hour ? `$${employee.billing_rate_per_hour}/hr` : 'N/A',
-        'Skills': 'N/A',
-        'Projects': projectNames || 'N/A',
-        'Status': employee.employee_status || 'N/A'
+      const exportData = filteredAndSortedEmployees.map(employee => {
+        // Format experience as decimal (e.g., 5.5) for import compatibility
+        const totalExperience = formatExperienceForExport(employee.total_experience || employee.experience)
+        const currentExperience = formatExperienceForExport(employee.current_experience)
+        
+        // Format age as decimal (e.g., 26.5) for import compatibility
+        const age = employee.age !== null && employee.age !== undefined 
+          ? (typeof employee.age === 'string' 
+              ? parseFloat(employee.age.replace(/[^\d.]/g, '')) || null
+              : parseFloat(employee.age))
+          : null
+        
+        return {
+          // Required fields
+          'Employee ID': employee.employee_id || employee.employeeId || employee.id || '',
+          'First Name': employee.first_name || employee.firstName || '',
+          'Last Name': employee.last_name || employee.lastName || '',
+          'Email address': employee.email || '',
+          
+          // Optional fields
+          'Mobile Number': employee.mobile_number || employee.phone || '',
+          'Date of Birth': formatDateForExport(employee.date_of_birth || employee.dateOfBirth) || '',
+          'Parent Department': employee.parent_department || '',
+          'Department': employee.department || '',
+          'Designation': employee.designation || employee.title || '',
+          'City': employee.city || employee.location || '',
+          'State': employee.state || '',
+          'Country': employee.country || '',
+          'Employee Status': employee.employee_status || 'Active',
+          'Employment Type': employee.employment_type || employee.employmentType || '',
+          'Date of Joining': formatDateForExport(employee.date_of_joining || employee.hireDate || employee.dateOfJoining) || '',
+          'Current Experience': currentExperience !== null && currentExperience !== undefined ? currentExperience : '',
+          'Total Experience': totalExperience !== null && totalExperience !== undefined ? totalExperience : '',
+          'Age': age !== null && age !== undefined && !isNaN(age) ? age : '',
+          'Reporting Manager Name': employee.reporting_manager_name || employee.manager || ''
+        }
+      })
+
+      if (exportData.length === 0) {
+        alert('No data to export. Please adjust your filters.')
+        return
       }
-    })
 
-    // Convert to CSV
-    const headers = Object.keys(exportData[0] || {})
-    const csvContent = [
-      headers.join(','),
-      ...exportData.map(row => headers.map(header => `"${row[header]}"`).join(','))
-    ].join('\n')
+      // Create worksheet from JSON data
+      const worksheet = XLSX.utils.json_to_sheet(exportData)
 
-    // Create and download file
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-    const link = document.createElement('a')
-    const url = URL.createObjectURL(blob)
-    link.setAttribute('href', url)
-    link.setAttribute('download', `employees_export_${new Date().toISOString().split('T')[0]}.csv`)
-    link.style.visibility = 'hidden'
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+      // Set column widths for better readability
+      const columnWidths = [
+        { wch: 12 }, // Employee ID
+        { wch: 15 }, // First Name
+        { wch: 15 }, // Last Name
+        { wch: 30 }, // Email address
+        { wch: 15 }, // Mobile Number
+        { wch: 15 }, // Date of Birth
+        { wch: 18 }, // Parent Department
+        { wch: 20 }, // Department
+        { wch: 20 }, // Designation
+        { wch: 15 }, // City
+        { wch: 15 }, // State
+        { wch: 15 }, // Country
+        { wch: 15 }, // Employee Status
+        { wch: 15 }, // Employment Type
+        { wch: 15 }, // Date of Joining
+        { wch: 15 }, // Current Experience
+        { wch: 15 }, // Total Experience
+        { wch: 10 }, // Age
+        { wch: 25 }  // Reporting Manager Name
+      ]
+      worksheet['!cols'] = columnWidths
+
+      // Create workbook and add worksheet
+      const workbook = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Employees')
+
+      // Generate filename with current date
+      const dateStr = new Date().toISOString().split('T')[0]
+      const filename = `employees_export_${dateStr}.xlsx`
+
+      // Write file and trigger download
+      XLSX.writeFile(workbook, filename)
+
+      console.log(`Exported ${exportData.length} employee records to ${filename}`)
+    } catch (error) {
+      console.error('Error exporting employees:', error)
+      alert('Error exporting employees. Please try again.')
+    }
   }
 
   // Helper function to convert months to years for display
@@ -763,6 +813,59 @@ const EmployeeDirectory = ({
         // 2.11 → 2.11 years (keep as is)
         return `${formatted} years`
       }
+    }
+  }
+
+  // Helper function to format experience as decimal for export (for import compatibility)
+  const formatExperienceForExport = (experience) => {
+    if (!experience || experience === 0) return null
+
+    // Handle string format like "5 years" or "5.5 years"
+    if (typeof experience === 'string') {
+      // Extract number from string like "5 years" or "5.5 years"
+      const match = experience.match(/(\d+(?:\.\d+)?)/)
+      if (match) {
+        return parseFloat(match[1])
+      }
+      return null
+    }
+
+    // Handle numeric format
+    const value = Number(experience)
+    if (isNaN(value)) return null
+
+    // If value is less than 1.0, treat as months (multiply by 100)
+    if (value < 1.0) {
+      const months = Math.round(value * 100)
+      // Convert months to years (e.g., 6 months = 0.5 years)
+      return parseFloat((months / 12).toFixed(2))
+    } else {
+      // Return as decimal (e.g., 5.5)
+      return parseFloat(value.toFixed(2))
+    }
+  }
+
+  // Helper function to format date for export (YYYY-MM-DD format)
+  const formatDateForExport = (dateValue) => {
+    if (!dateValue) return null
+    
+    try {
+      // If it's already a string in YYYY-MM-DD format
+      if (typeof dateValue === 'string' && dateValue.match(/^\d{4}-\d{2}-\d{2}$/)) {
+        return dateValue
+      }
+      
+      // Try to parse as Date
+      const date = new Date(dateValue)
+      if (isNaN(date.getTime())) return null
+      
+      // Format as YYYY-MM-DD
+      const year = date.getFullYear()
+      const month = String(date.getMonth() + 1).padStart(2, '0')
+      const day = String(date.getDate()).padStart(2, '0')
+      return `${year}-${month}-${day}`
+    } catch (error) {
+      return null
     }
   }
 
