@@ -767,25 +767,16 @@ class OverallKRAAllocation(db.Model):
     employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
     year = db.Column(db.Integer, nullable=False)
     
-    # JSON structure:
+    # JSON structure (normalized - stores only IDs):
     # {
     #   "kra_allocations": [
     #     {
     #       "kra_id": 1,
-    #       "kra_name": "Team Leadership",
-    #       "kra_rating": 4.5,
-    #       "goals": [
-    #         {
-    #           "goal_id": 1,
-    #           "goal_description": "Conduct Weekly Meetings",
-    #           "goal_rating": 4.0,
-    #           "rated_by": "Manager Name",
-    #           "rated_by_id": 123
-    #         }
-    #       ]
+    #       "goal_ids": [1, 2, 3]
     #     }
     #   ]
     # }
+    # Full details are fetched from KRA and Goal tables when needed via enrich_allocation_data()
     allocation_data = db.Column(db.JSON, nullable=False)
     
     # System fields
@@ -901,6 +892,7 @@ class Goal(db.Model):
     status = db.Column(db.String(20), nullable=False, default='backlog')
     rating = db.Column(db.Integer, nullable=True)  # 1-5 star rating
     rating_given_by = db.Column(db.String(255), nullable=True)  # Name of the person who gave the rating
+    self_rating = db.Column(db.Integer, nullable=True)  # 1-5 star self rating by goal owner
     live_or_archived = db.Column(db.String(20), nullable=False, default='live')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -912,6 +904,7 @@ class Goal(db.Model):
     kra = db.relationship('KRA', backref='goals')
     milestones = db.relationship('Milestone', backref='goal', cascade='all, delete-orphan')
     comments = db.relationship('GoalComment', backref='goal', cascade='all, delete-orphan')
+    self_comments = db.relationship('SelfGoalComment', backref='goal', cascade='all, delete-orphan')
     
     def to_dict(self):
         return {
@@ -927,6 +920,7 @@ class Goal(db.Model):
             'status': self.status,
             'rating': self.rating,
             'rating_given_by': self.rating_given_by,
+            'self_rating': self.self_rating,
             'live_or_archived': self.live_or_archived,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
@@ -993,6 +987,27 @@ class GoalComment(db.Model):
             'author': self.author,
             'comment_type': self.comment_type,
             'created_at': self.created_at.isoformat() if self.created_at else None
+        }
+
+
+class SelfGoalComment(db.Model):
+    __tablename__ = 'self_goal_comments'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    goal_id = db.Column(db.Integer, db.ForeignKey('goals.id'), nullable=False)
+    comment_text = db.Column(db.Text, nullable=False)
+    author = db.Column(db.String(255), nullable=False)  # Employee ID or email of the goal owner
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'goal_id': self.goal_id,
+            'comment_text': self.comment_text,
+            'author': self.author,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }
 
 

@@ -214,11 +214,14 @@ const OverallKRAAllocationsTab = () => {
   const { hasPermission } = usePermissions()
   const { user } = useAuth()
   const { getAllEmployees } = useEmployees()
+  const allEmployees = getAllEmployees()
   const [allocations, setAllocations] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [selectedYears, setSelectedYears] = useState([])
   const [selectedQuarters, setSelectedQuarters] = useState([])
+  const [selectedDepartments, setSelectedDepartments] = useState([])
+  const [selectedRoles, setSelectedRoles] = useState([])
   const [showFilters, setShowFilters] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [expandedEmployees, setExpandedEmployees] = useState(new Set())
@@ -229,6 +232,33 @@ const OverallKRAAllocationsTab = () => {
   const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set()) // Employee IDs from projects where user is PM
   const [currentUserEmployeeId, setCurrentUserEmployeeId] = useState(null) // Current logged-in user's employee ID
   const [hierarchyLoading, setHierarchyLoading] = useState(false)
+
+  // Get all departments from employees (dynamic filter options)
+  const getFilteredDepartments = useMemo(() => {
+    return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort()
+  }, [allEmployees])
+
+  // Get designations/roles based on selected departments (cascading filter)
+  const getFilteredRoles = useMemo(() => {
+    if (selectedDepartments.length === 0) {
+      // If no department selected, show all designations from employees
+      return [...new Set(allEmployees
+        .map(emp => emp.designation || emp.title)
+        .filter(Boolean)
+      )].sort()
+    } else {
+      // Only show designations that belong to selected departments
+      return [...new Set(allEmployees
+        .filter(emp =>
+          emp.department &&
+          selectedDepartments.includes(emp.department) &&
+          (emp.designation || emp.title)
+        )
+        .map(emp => emp.designation || emp.title)
+        .filter(Boolean)
+      )].sort()
+    }
+  }, [allEmployees, selectedDepartments])
 
   // Generate year options dynamically from KRA years in allocations
   const getYearOptions = useMemo(() => {
@@ -656,6 +686,26 @@ const OverallKRAAllocationsTab = () => {
       })
     }
 
+    // Filter by department
+    if (selectedDepartments.length > 0) {
+      filtered = filtered.filter(alloc => {
+        const employee = alloc.employee
+        if (!employee || !employee.department) return false
+        return selectedDepartments.includes(employee.department)
+      })
+    }
+
+    // Filter by role (designation)
+    if (selectedRoles.length > 0) {
+      filtered = filtered.filter(alloc => {
+        const employee = alloc.employee
+        if (!employee) return false
+        const employeeRole = employee.designation || employee.title
+        if (!employeeRole) return false
+        return selectedRoles.includes(employeeRole)
+      })
+    }
+
     // Filter by employee status - always show only Active employees
     filtered = filtered.filter(alloc => {
       const employee = alloc.employee
@@ -675,16 +725,11 @@ const OverallKRAAllocationsTab = () => {
             return null
           }
           
-          // Filter goals by quarter
+          // Filter goals by quarter (but keep KRA even if no goals match)
           const allGoals = kra.goals || []
           const filteredGoals = allGoals.filter(goal => goalMatchesQuarterFilter(goal))
           
-          // Only include KRAs that have at least one goal after filtering
-          if (filteredGoals.length === 0) {
-            return null
-          }
-          
-          // Recalculate KRA rating with filtered goals (only completed goals)
+          // Recalculate KRA rating with filtered goals (only completed goals with ratings)
           // Filter only completed goals with valid ratings
           const completedGoals = filteredGoals.filter(g =>
             (g?.status || '').toLowerCase() === 'completed' &&
@@ -712,15 +757,17 @@ const OverallKRAAllocationsTab = () => {
             kraRating = Number(Math.max(0, Math.min(5, calculatedRating)).toFixed(2))
           }
           
+          // Return KRA even if it has no goals (show empty KRA)
           return {
             ...kra,
             goals: filteredGoals,
             kra_rating: kraRating
           }
         })
-        .filter(kra => kra !== null) // Remove null entries
+        .filter(kra => kra !== null) // Remove null entries (only KRAs that don't match year filter)
       
-      // Only include allocation if it has KRAs after filtering
+      // Only include allocation if it has at least one KRA that matches the year filter
+      // (even if those KRAs have no goals)
       if (filteredKraAllocations.length === 0) {
         return null
       }
@@ -732,7 +779,7 @@ const OverallKRAAllocationsTab = () => {
           kra_allocations: filteredKraAllocations
         }
       }
-    }).filter(alloc => alloc !== null) // Remove allocations with no KRAs
+    }).filter(alloc => alloc !== null) // Remove allocations with no KRAs matching year filter
 
     // Sort by overall rating if sort order is set
     if (sortOrder) {
@@ -751,7 +798,7 @@ const OverallKRAAllocationsTab = () => {
     }
 
     return filtered
-  }, [allocations, selectedYears, selectedQuarters, searchTerm, sortOrder, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds, currentUserEmployeeId])
+  }, [allocations, selectedYears, selectedQuarters, selectedDepartments, selectedRoles, searchTerm, sortOrder, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds, currentUserEmployeeId])
 
   // Get display years text
   const getYearsDisplayText = () => {
@@ -1023,7 +1070,7 @@ const OverallKRAAllocationsTab = () => {
               <button
                 onClick={() => setShowFilters(!showFilters)}
                 className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-lg transition-all duration-200 border ${
-                  showFilters || selectedYears.length > 0 || selectedQuarters.length > 0
+                  showFilters || (selectedYears.length > 0 && selectedYears.length < getYearOptions.length) || selectedQuarters.length > 0 || selectedDepartments.length > 0 || selectedRoles.length > 0
                     ? 'bg-green-700 text-white border-green-700'
                     : 'bg-green-700 text-white border-green-700 hover:bg-green-800'
                 }`}
@@ -1080,6 +1127,55 @@ const OverallKRAAllocationsTab = () => {
                   />
                 </div>
 
+                {/* Department Multi-Select */}
+                <div className="flex-1">
+                  <MultiSelect
+                    label="Department"
+                    options={getFilteredDepartments.map(dept => ({ value: dept, label: dept }))}
+                    selectedValues={selectedDepartments}
+                    onSelectionChange={(values) => {
+                      // When department changes, clear role filter if selected roles are no longer valid
+                      setSelectedDepartments(values)
+                      if (values.length === 0 ||
+                        selectedRoles.length === 0 ||
+                        selectedRoles.some(role => {
+                          // Check if this role still exists in the new department filter
+                          const roleExists = allEmployees.some(emp =>
+                            (emp.designation === role || emp.title === role) &&
+                            (values.length === 0 || values.includes(emp.department))
+                          )
+                          return !roleExists
+                        })) {
+                        // Keep valid roles, remove invalid ones
+                        if (values.length > 0) {
+                          const validRoles = selectedRoles.filter(role => {
+                            return allEmployees.some(emp =>
+                              (emp.designation === role || emp.title === role) &&
+                              values.includes(emp.department)
+                            )
+                          })
+                          setSelectedRoles(validRoles)
+                        }
+                        // If no departments selected, keep all roles
+                      }
+                    }}
+                    placeholder="All Departments"
+                    searchPlaceholder="Filter departments..."
+                  />
+                </div>
+
+                {/* Role Multi-Select */}
+                <div className="flex-1">
+                  <MultiSelect
+                    label="Role"
+                    options={getFilteredRoles.map(role => ({ value: role, label: role }))}
+                    selectedValues={selectedRoles}
+                    onSelectionChange={setSelectedRoles}
+                    placeholder={selectedDepartments.length > 0 ? "Filtered by Department" : "All Roles"}
+                    searchPlaceholder="Filter roles/designations..."
+                  />
+                </div>
+
               </div>
               
               {/* Clear Filters Button */}
@@ -1089,9 +1185,11 @@ const OverallKRAAllocationsTab = () => {
                     // Reset to all years (default)
                     setSelectedYears(getYearOptions.map(opt => opt.value))
                     setSelectedQuarters([])
+                    setSelectedDepartments([])
+                    setSelectedRoles([])
                   }}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
-                  disabled={selectedYears.length === getYearOptions.length && selectedQuarters.length === 0}
+                  disabled={selectedYears.length === getYearOptions.length && selectedQuarters.length === 0 && selectedDepartments.length === 0 && selectedRoles.length === 0}
                 >
                   Clear all filters
                 </button>
@@ -1101,11 +1199,11 @@ const OverallKRAAllocationsTab = () => {
         )}
 
         {/* Active Filters Display */}
-        {(selectedYears.length > 0 || selectedQuarters.length > 0) && (
+        {(selectedYears.length > 0 && selectedYears.length < getYearOptions.length) || selectedQuarters.length > 0 || selectedDepartments.length > 0 || selectedRoles.length > 0 ? (
           <div className="px-4 py-3 border-b border-slate-200">
-            <div className="flex items-center gap-2 text-sm text-slate-600">
+            <div className="flex items-center gap-2 text-sm text-slate-600 flex-wrap">
               <span className="font-medium">Active Filters:</span>
-              {selectedYears.length > 0 && (
+              {selectedYears.length > 0 && selectedYears.length < getYearOptions.length && (
                 <span className="px-2 py-1 bg-green-100 text-green-800 rounded-md">
                   {getYearsDisplayText()}
                 </span>
@@ -1115,9 +1213,19 @@ const OverallKRAAllocationsTab = () => {
                   {getQuartersDisplayText()}
                 </span>
               )}
+              {selectedDepartments.length > 0 && (
+                <span className="px-2 py-1 bg-green-100 text-green-800 rounded-md">
+                  {selectedDepartments.length === 1 ? selectedDepartments[0] : `${selectedDepartments.length} departments`}
+                </span>
+              )}
+              {selectedRoles.length > 0 && (
+                <span className="px-2 py-1 bg-green-100 text-green-800 rounded-md">
+                  {selectedRoles.length === 1 ? selectedRoles[0] : `${selectedRoles.length} roles`}
+                </span>
+              )}
             </div>
           </div>
-        )}
+        ) : null}
       </div>
 
       {/* Allocations List */}

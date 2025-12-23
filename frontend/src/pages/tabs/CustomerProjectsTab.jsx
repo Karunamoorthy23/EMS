@@ -495,23 +495,60 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
 
   const [errors, setErrors] = useState({})
 
-  // Helper function to find employee ID by name
+  // Helper function to find employee ID by name (searches all employees, not just active)
   const findManagerIdByName = (managerName) => {
     if (!managerName || !employees || !Array.isArray(employees)) return ''
     
-    const employeeOptions = getManagerOptions(employees)
-    // Find first matching employee by name (in case of duplicates)
-    const matchingOption = employeeOptions.find(option => option.name === managerName)
-    return matchingOption ? matchingOption.value : ''
+    // Normalize the manager name for comparison (trim and lowercase)
+    const normalizedName = managerName.trim().toLowerCase()
+    
+    // Search in ALL employees (not just active) to find the ID
+    // This is important because the manager might be inactive now
+    const matchingEmployee = employees.find(employee => {
+      if (!employee) return false
+      const employeeFullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim().toLowerCase()
+      return employeeFullName === normalizedName
+    })
+    
+    return matchingEmployee ? matchingEmployee.id : ''
   }
 
-  // Helper function to get employee name by ID
+  // Helper function to get employee name by ID (searches all employees)
   const getManagerNameById = (employeeId) => {
     if (!employeeId || !employees || !Array.isArray(employees)) return ''
     
-    const employeeOptions = getManagerOptions(employees)
-    const matchingOption = employeeOptions.find(option => option.value === employeeId)
-    return matchingOption ? matchingOption.name : ''
+    // Search in ALL employees (not just active) to get the name
+    const matchingEmployee = employees.find(employee => 
+      employee && String(employee.id) === String(employeeId)
+    )
+    
+    if (matchingEmployee) {
+      return `${matchingEmployee.first_name || ''} ${matchingEmployee.last_name || ''}`.trim()
+    }
+    
+    return ''
+  }
+
+  // Helper function to get employee option by ID (for dropdown display)
+  const getManagerOptionById = (employeeId, allEmployees) => {
+    if (!employeeId || !allEmployees || !Array.isArray(allEmployees)) return null
+    
+    // First try to find in active employees (for dropdown options)
+    const activeOptions = getManagerOptions(allEmployees)
+    const activeOption = activeOptions.find(option => String(option.value) === String(employeeId))
+    if (activeOption) return activeOption
+    
+    // If not found in active, search all employees to create an option
+    const employee = allEmployees.find(emp => emp && String(emp.id) === String(employeeId))
+    if (employee) {
+      return {
+        value: employee.id,
+        label: `${employee.first_name || ''} ${employee.last_name || ''}${employee.designation || employee.title ? ` - ${employee.designation || employee.title}` : ''}`.trim(),
+        name: `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
+      }
+    }
+    
+    return null
   }
 
   // Populate form data when editing
@@ -520,15 +557,26 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
       const domainAccount = editingCustomer.domain_account || ''
       const isCustomDomain = !availableDomains.some(option => option.value === domainAccount)
       
-      // Find manager ID from stored name
-      const managerId = findManagerIdByName(editingCustomer.account_manager_name || '')
+      // Use account_manager_id directly if available (preferred method)
+      // Fall back to finding by name if ID is not available
+      let managerId = ''
+      if (editingCustomer.account_manager_id) {
+        managerId = editingCustomer.account_manager_id
+      } else if (editingCustomer.account_manager_name) {
+        managerId = findManagerIdByName(editingCustomer.account_manager_name)
+      }
+      
+      // Get manager name from ID or use stored name
+      const managerName = managerId 
+        ? getManagerNameById(managerId) || editingCustomer.account_manager_name || ''
+        : editingCustomer.account_manager_name || ''
       
       setFormData({
         customer_name: editingCustomer.name || '',
         customer_location: editingCustomer.customer_location || '',
         domain_account: isCustomDomain ? 'Others' : domainAccount,
         custom_domain: isCustomDomain ? domainAccount : '',
-        account_manager_name: editingCustomer.account_manager_name || '',
+        account_manager_name: managerName,
         account_manager_id: managerId, // Set manager ID for dropdown
         account_status: editingCustomer.account_status || 'Planning',
         expiry_date: editingCustomer.expiry_date || '',
@@ -779,7 +827,28 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     Account Manager Name *
                   </label>
                   <SearchableDropdown
-                    options={getManagerOptions(employees)}
+                    options={(() => {
+                      // Get active manager options
+                      const activeOptions = getManagerOptions(employees)
+                      
+                      // If editing and we have a manager ID, ensure it's in the options
+                      // This handles the case where the manager is inactive
+                      if (editingCustomer && formData.account_manager_id) {
+                        const currentManagerOption = getManagerOptionById(formData.account_manager_id, employees)
+                        if (currentManagerOption) {
+                          // Check if current manager is already in active options
+                          const existsInActive = activeOptions.some(
+                            opt => String(opt.value) === String(formData.account_manager_id)
+                          )
+                          // If not in active options, add it to the list
+                          if (!existsInActive) {
+                            return [currentManagerOption, ...activeOptions]
+                          }
+                        }
+                      }
+                      
+                      return activeOptions
+                    })()}
                     value={formData.account_manager_id}
                     onChange={(selectedId) => {
                       // Convert selected ID to employee name

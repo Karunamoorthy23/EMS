@@ -70,6 +70,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
   const [showMilestoneModal, setShowMilestoneModal] = useState(false)
   const [showCardDetailModal, setShowCardDetailModal] = useState(false)
   const [selectedCard, setSelectedCard] = useState(null)
+  const [goalModalContextKRA, setGoalModalContextKRA] = useState(null) // Track if goal modal opened from KRA context
+  const [milestoneModalContextGoal, setMilestoneModalContextGoal] = useState(null) // Track if milestone modal opened from Goal context
   
   // Form states
   const [goalForm, setGoalForm] = useState({
@@ -95,13 +97,25 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     target_date: '',
     actual_end_date: '',
     rating: 0,
-    comments: []
+    self_rating: 0,
+    comments: [],
+    self_comments: []
   })
   const [newComment, setNewComment] = useState('')
   const [isAddingComment, setIsAddingComment] = useState(false)
+  const [editingComment, setEditingComment] = useState(null) // Store comment ID being edited
+  const [editingCommentText, setEditingCommentText] = useState('') // Store edit text
+  const [updatingComment, setUpdatingComment] = useState(null) // Store comment ID being updated
+  const [newSelfComment, setNewSelfComment] = useState('')
+  const [isAddingSelfComment, setIsAddingSelfComment] = useState(false)
+  const [editingSelfComment, setEditingSelfComment] = useState(null) // Store comment ID being edited
+  const [editingSelfCommentText, setEditingSelfCommentText] = useState('') // Store edit text
+  const [updatingSelfComment, setUpdatingSelfComment] = useState(null) // Store comment ID being updated
+  const [deletingSelfComment, setDeletingSelfComment] = useState(null)
   
   // New state for drag and drop functionality
   const [expandedGoals, setExpandedGoals] = useState(new Set())
+  const [expandedKRAs, setExpandedKRAs] = useState(new Set()) // Track expanded KRAs by KRA ID
   const [milestoneStatuses, setMilestoneStatuses] = useState({})
   const [draggedMilestone, setDraggedMilestone] = useState(null)
   
@@ -495,6 +509,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
       alert('Please select an employee first.')
       return
     }
+    // Clear context when opened from top button (not from KRA context)
+    setGoalModalContextKRA(null)
     setShowGoalModal(true)
   }
 
@@ -507,6 +523,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
       alert('Please add a goal first before adding milestones.')
       return
     }
+    // Clear context when opened from top button (not from Goal context)
+    setMilestoneModalContextGoal(null)
     setShowMilestoneModal(true)
   }
 
@@ -561,6 +579,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
         setGoals(prev => [...prev, newGoal])
         setShowGoalModal(false)
         setError(null)
+        setGoalModalContextKRA(null) // Clear context after save
         setGoalForm({
           kra_id: '',
           description: '',
@@ -633,6 +652,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
         
         setShowMilestoneModal(false)
         setError(null)
+        setMilestoneModalContextGoal(null) // Clear context after save
         setMilestoneForm({
           goal_id: '',
           description: '',
@@ -669,10 +689,17 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
       target_date: card.target_date || '',
       actual_end_date: card.actual_end_date || '',
       rating: card.rating || 0,
+      self_rating: card.self_rating || 0,
       comments: card.comments || [],
+      self_comments: card.self_comments || [],
       error: null
     })
     setNewComment('')
+    setNewSelfComment('')
+    setEditingComment(null)
+    setEditingCommentText('')
+    setEditingSelfComment(null)
+    setEditingSelfCommentText('')
     setShowCardDetailModal(true)
     console.log('Modal should open now')
   }
@@ -743,6 +770,93 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
       }))
     } finally {
       setIsAddingComment(false)
+    }
+  }
+
+  const handleUpdateComment = async (commentId, newText) => {
+    if (!newText.trim()) {
+      setEditingComment(null)
+      setEditingCommentText('')
+      return
+    }
+    
+    if (updatingComment === commentId) return // Prevent multiple clicks
+    
+    setUpdatingComment(commentId)
+    try {
+      const token = getCookie(TOKEN)
+      const response = await fetch(`${getApiBaseUrl()}/api/comments/${commentId}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          comment_text: newText.trim()
+        })
+      })
+      
+      if (response.ok) {
+        const updatedComment = await response.json()
+        
+        // Update the selected card's comments
+        if (selectedCard) {
+          const currentComments = selectedCard.comments || []
+          const updatedComments = currentComments.map(c => 
+            c.id === commentId ? updatedComment : c
+          )
+          setSelectedCard(prev => ({ ...prev, comments: updatedComments }))
+          
+          // Update card detail
+          setCardDetail(prev => ({
+            ...prev,
+            comments: updatedComments,
+            error: null
+          }))
+          
+          // Update the main data arrays
+          if (selectedCard.type === 'goal') {
+            setGoals(prev => prev.map(goal => 
+              goal.id === selectedCard.id 
+                ? { ...goal, comments: updatedComments }
+                : goal
+            ))
+          } else if (selectedCard.type === 'milestone') {
+            setMilestones(prev => prev.map(milestone => 
+              milestone.id === selectedCard.id 
+                ? { ...milestone, comments: updatedComments }
+                : milestone
+            ))
+          }
+        }
+        
+        // Clear editing state
+        setEditingComment(null)
+        setEditingCommentText('')
+      } else {
+        let errorMessage = 'Failed to update comment'
+        try {
+          const errorData = await response.json()
+          errorMessage = errorData.error || errorMessage
+        } catch (e) {
+          errorMessage = `Server error: ${response.status} ${response.statusText}`
+        }
+        setCardDetail(prev => ({
+          ...prev,
+          error: errorMessage
+        }))
+        setError(errorMessage)
+      }
+    } catch (error) {
+      console.error('Error updating comment:', error)
+      const errorMessage = error.message || 'Failed to update comment'
+      setCardDetail(prev => ({
+        ...prev,
+        error: errorMessage
+      }))
+      setError(errorMessage)
+    } finally {
+      setUpdatingComment(null)
     }
   }
 
@@ -878,6 +992,277 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     } catch (error) {
       console.error('Error updating goal rating:', error)
       setError('Failed to update goal rating')
+    }
+  }
+
+  // Check if current user is the goal owner
+  const isGoalOwner = useMemo(() => {
+    if (!selectedCard || selectedCard.type !== 'goal') return false
+    const currentUserEmpId = getCurrentUserEmployeeId
+    // Check if goal's employee_id matches current user's employee ID
+    // Also check if selectedEmployee matches (fallback)
+    const goalEmployeeId = selectedCard.employee_id || (selectedEmployee && selectedEmployee.id)
+    return currentUserEmpId && goalEmployeeId && currentUserEmpId === goalEmployeeId
+  }, [selectedCard, getCurrentUserEmployeeId, selectedEmployee])
+
+  const handleSelfRatingChange = async (goalId, rating) => {
+    if (!isGoalOwner) {
+      alert('Only the goal owner can update self rating.')
+      return
+    }
+
+    try {
+      const token = getCookie(TOKEN)
+      const response = await fetch(`${getApiBaseUrl()}/api/goals/${goalId}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          self_rating: rating
+        })
+      })
+      
+      if (response.ok) {
+        const updatedGoal = await response.json()
+        setGoals(prev => prev.map(goal => 
+          goal.id === goalId ? { ...goal, self_rating: updatedGoal.self_rating } : goal
+        ))
+        setCardDetail(prev => ({ ...prev, self_rating: updatedGoal.self_rating }))
+        setSelectedCard(prev => ({ ...prev, self_rating: updatedGoal.self_rating }))
+        console.log('Goal self rating updated:', goalId, rating)
+      } else {
+        const errorData = await response.json()
+        setError(errorData.error || 'Failed to update self rating')
+      }
+    } catch (error) {
+      console.error('Error updating self rating:', error)
+      setError('Failed to update self rating')
+    }
+  }
+
+  const handleAddSelfComment = async () => {
+    if (!newSelfComment.trim()) return
+    if (!isGoalOwner) {
+      alert('Only the goal owner can add self comments.')
+      return
+    }
+    
+    setIsAddingSelfComment(true)
+    try {
+      const token = getCookie(TOKEN)
+      const response = await fetch(`${getApiBaseUrl()}/api/goals/${selectedCard.id}/self-comments`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          comment_text: newSelfComment.trim()
+        })
+      })
+      
+      if (response.ok) {
+        const comment = await response.json()
+        
+        // Update goals array - add new comment to existing array
+        setGoals(prev => prev.map(goal => 
+          goal.id === selectedCard.id 
+            ? { ...goal, self_comments: [...(goal.self_comments || []), comment] }
+            : goal
+        ))
+        
+        // Update card detail - add new comment to existing array
+        setCardDetail(prev => ({
+          ...prev,
+          self_comments: [...(prev.self_comments || []), comment],
+          error: null
+        }))
+        
+        // Update selected card - add new comment to existing array
+        setSelectedCard(prev => ({
+          ...prev,
+          self_comments: [...(prev.self_comments || []), comment]
+        }))
+        
+        setNewSelfComment('')
+        // Clear editing state if active
+        setEditingSelfComment(null)
+        setEditingSelfCommentText('')
+      } else {
+        let errorMessage = 'Failed to add self comment'
+        try {
+          const errorData = await response.json()
+          errorMessage = errorData.error || errorMessage
+        } catch (e) {
+          errorMessage = `Server error: ${response.status} ${response.statusText}`
+        }
+        setCardDetail(prev => ({
+          ...prev,
+          error: errorMessage
+        }))
+        setError(errorMessage)
+      }
+    } catch (error) {
+      console.error('Error adding self comment:', error)
+      const errorMessage = error.message || 'Failed to add self comment'
+      setCardDetail(prev => ({
+        ...prev,
+        error: errorMessage
+      }))
+      setError(errorMessage)
+    } finally {
+      setIsAddingSelfComment(false)
+    }
+  }
+
+  const handleUpdateSelfComment = async (commentId, newText) => {
+    if (!isGoalOwner) {
+      alert('Only the goal owner can update self comments.')
+      return
+    }
+    
+    if (updatingSelfComment === commentId) return // Prevent multiple clicks
+    
+    if (!newText.trim()) {
+      setEditingSelfComment(null)
+      setEditingSelfCommentText('')
+      return
+    }
+    
+    setUpdatingSelfComment(commentId)
+    try {
+      const token = getCookie(TOKEN)
+      const response = await fetch(`${getApiBaseUrl()}/api/goals/${selectedCard.id}/self-comments/${commentId}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          comment_text: newText.trim()
+        })
+      })
+      
+      if (response.ok) {
+        const updatedComment = await response.json()
+        
+        // Update goals array - update the specific comment in the array
+        setGoals(prev => prev.map(goal => 
+          goal.id === selectedCard.id 
+            ? { 
+                ...goal, 
+                self_comments: (goal.self_comments || []).map(c => 
+                  c.id === commentId ? updatedComment : c
+                )
+              }
+            : goal
+        ))
+        
+        // Update card detail - update the specific comment in the array
+        setCardDetail(prev => ({
+          ...prev,
+          self_comments: (prev.self_comments || []).map(c => 
+            c.id === commentId ? updatedComment : c
+          ),
+          error: null
+        }))
+        
+        // Update selected card - update the specific comment in the array
+        setSelectedCard(prev => ({
+          ...prev,
+          self_comments: (prev.self_comments || []).map(c => 
+            c.id === commentId ? updatedComment : c
+          )
+        }))
+        
+        // Clear editing state
+        setEditingSelfComment(null)
+        setEditingSelfCommentText('')
+      } else {
+        let errorMessage = 'Failed to update self comment'
+        try {
+          const errorData = await response.json()
+          errorMessage = errorData.error || errorMessage
+        } catch (e) {
+          errorMessage = `Server error: ${response.status} ${response.statusText}`
+        }
+        setCardDetail(prev => ({
+          ...prev,
+          error: errorMessage
+        }))
+        setError(errorMessage)
+      }
+    } catch (error) {
+      console.error('Error updating self comment:', error)
+      const errorMessage = error.message || 'Failed to update self comment'
+      setCardDetail(prev => ({
+        ...prev,
+        error: errorMessage
+      }))
+      setError(errorMessage)
+    } finally {
+      setUpdatingSelfComment(null)
+    }
+  }
+
+  const handleDeleteSelfComment = async (commentId) => {
+    if (!isGoalOwner) {
+      alert('Only the goal owner can delete self comments.')
+      return
+    }
+    
+    if (deletingSelfComment === commentId) return
+    
+    if (window.confirm('Are you sure you want to delete your self comment?')) {
+      setDeletingSelfComment(commentId)
+      try {
+        const token = getCookie(TOKEN)
+        const response = await fetch(`${getApiBaseUrl()}/api/goals/${selectedCard.id}/self-comments/${commentId}`, {
+          method: 'DELETE',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+        
+        if (response.ok) {
+          // Update goals array - remove the deleted comment from the array
+          setGoals(prev => prev.map(goal => 
+            goal.id === selectedCard.id 
+              ? { ...goal, self_comments: (goal.self_comments || []).filter(c => c.id !== commentId) }
+              : goal
+          ))
+          
+          // Update card detail - remove the deleted comment from the array
+          setCardDetail(prev => ({
+            ...prev,
+            self_comments: (prev.self_comments || []).filter(c => c.id !== commentId),
+            error: null
+          }))
+          
+          // Update selected card - remove the deleted comment from the array
+          setSelectedCard(prev => ({
+            ...prev,
+            self_comments: (prev.self_comments || []).filter(c => c.id !== commentId)
+          }))
+        } else {
+          const errorData = await response.json()
+          setCardDetail(prev => ({
+            ...prev,
+            error: errorData.error || 'Failed to delete self comment'
+          }))
+        }
+      } catch (error) {
+        console.error('Error deleting self comment:', error)
+        setCardDetail(prev => ({
+          ...prev,
+          error: 'Failed to delete self comment'
+        }))
+      } finally {
+        setDeletingSelfComment(null)
+      }
     }
   }
 
@@ -1106,6 +1491,51 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
       return newSet
     })
   }
+
+  // Toggle KRA expansion
+  const toggleKRAExpansion = (kraId) => {
+    setExpandedKRAs(prev => {
+      const newSet = new Set(prev)
+      if (newSet.has(kraId)) {
+        newSet.delete(kraId)
+      } else {
+        newSet.add(kraId)
+      }
+      return newSet
+    })
+  }
+
+  // Group goals by KRA
+  const getGoalsByKRA = useMemo(() => {
+    // Filter goals based on current view (live/archived)
+    const filtered = currentView === 'archived'
+      ? goals.filter(goal => goal.live_or_archived === 'archived')
+      : goals.filter(goal => goal.live_or_archived === 'live')
+    
+    const grouped = {}
+    
+    filtered.forEach(goal => {
+      const kraId = goal.kra_id
+      if (!kraId) {
+        // Goals without KRA go into a special "unassigned" group
+        if (!grouped['unassigned']) {
+          grouped['unassigned'] = { kra: null, goals: [] }
+        }
+        grouped['unassigned'].goals.push(goal)
+      } else {
+        if (!grouped[kraId]) {
+          const assignment = employeeAssignments.find(a => a.kra_id === kraId)
+          grouped[kraId] = {
+            kra: assignment?.kra || null,
+            goals: []
+          }
+        }
+        grouped[kraId].goals.push(goal)
+      }
+    })
+    
+    return grouped
+  }, [goals, currentView, employeeAssignments])
 
   const handleDragStart = (e, milestone) => {
     // Check if the drag is starting from an interactive element (button, input, etc.)
@@ -1648,18 +2078,6 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
 
           {/* Action Buttons */}
           <div className="flex gap-2">
-            {hasPermission('kra-goals-add') && (
-              <button
-                onClick={handleAddGoal}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-transparent bg-green-800 text-white hover:bg-green-900 transition-all duration-200"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
-                </svg>
-                Add Goal
-              </button>
-            )}
-            
             {/* List Toggle Buttons */}
             <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
               <button
@@ -1683,18 +2101,6 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                 Archived List
               </button>
             </div>
-            
-            {hasPermission('kra-milestones-add') && (
-              <button
-                onClick={handleAddMilestone}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-all duration-200"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
-                </svg>
-                Add Milestone
-              </button>
-            )}
           </div>
         </div>
       </div>
@@ -1719,279 +2125,387 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Goals with expandable drag-and-drop table */}
-              {getFilteredGoals().map(goal => {
-                const kra = employeeAssignments.find(a => a.kra_id === goal.kra_id)?.kra
-                const isExpanded = expandedGoals.has(goal.id)
-                const goalMilestones = getMilestonesForGoal(goal.id)
+              {/* KRAs with nested Goals and Milestones */}
+              {Object.entries(getGoalsByKRA).map(([kraId, { kra, goals: kraGoals }]) => {
+                const isKRAExpanded = expandedKRAs.has(kraId)
+                const kraTitle = kra?.kra_title || (kraId === 'unassigned' ? 'Unassigned Goals' : 'Unknown KRA')
                 
                 return (
-                  <div key={goal.id} className="border border-slate-200 rounded-lg overflow-hidden">
-                    {/* Goal Header */}
-                    <div className="p-2 hover:bg-slate-50 transition-colors cursor-pointer" onClick={() => handleCardClick({...goal, type: 'goal'})}>
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 flex-1">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              toggleGoalExpansion(goal.id)
-                            }}
-                            className="text-slate-400 hover:text-slate-600 transition-colors p-1"
-                            title={isExpanded ? "Collapse milestones" : "Expand milestones"}
-                          >
-                            <svg 
-                              className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}`} 
-                              fill="none" 
-                              stroke="currentColor" 
-                              viewBox="0 0 24 24"
-                            >
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
-                            </svg>
-                          </button>
-                          <div className="flex items-center gap-2">
-                            <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
-                            </svg>
-                            <h4 className="font-medium text-slate-900">Goal</h4>
-                          </div>
-                          <div className="flex items-center gap-2 ml-2">
-                            <p className="text-sm text-slate-700">{goal.description}</p>
-                            <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
-                              KRA: {kra?.kra_title || 'N/A'}
-                            </span>
-                          </div>
-                        </div>
+                  <div key={kraId} className="border border-slate-200 rounded-lg overflow-hidden">
+                    {/* KRA Header */}
+                    <div className="flex items-center justify-between p-3 hover:bg-slate-50 transition-colors">
+                      <button
+                        onClick={() => toggleKRAExpansion(kraId)}
+                        className="flex items-center gap-2 flex-1 text-left"
+                      >
+                        <svg
+                          className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isKRAExpanded ? 'rotate-90' : ''}`}
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                        </svg>
                         <div className="flex items-center gap-2">
-                          {/* Display rating if the goal has been rated */}
-                          {goal.rating && (
-                            <div className="flex items-center gap-1">
-                              <div className="flex items-center gap-0.5">
-                                {[1, 2, 3, 4, 5].map((star) => (
-                                  <span 
-                                    key={star}
-                                    className={`text-xs ${star <= goal.rating ? 'text-yellow-400' : 'text-gray-300'}`}
-                                  >
-                                    ★
-                                  </span>
-                                ))}
-                              </div>
-                              {goal.rating_given_by && (
-                                <span className="text-xs text-slate-500 ml-1">
-                                  rated by {goal.rating_given_by}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                          <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(goal.priority)}`}>
-                            {goal.priority}
+                          <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                          </svg>
+                          <h4 className="font-semibold text-slate-900">KRA: {kraTitle}</h4>
+                          <span className="px-2 py-0.5 bg-green-100 text-green-800 text-xs font-semibold rounded-full">
+                            {kraGoals.length} Goal{kraGoals.length !== 1 ? 's' : ''}
                           </span>
-                          {hasPermission('kra-goals-edit') ? (
-                            <div className="relative">
-                              <select
-                                value={goal.status}
-                                onChange={(e) => handleGoalStatusChange(goal.id, e.target.value)}
-                                onClick={(e) => e.stopPropagation()}
-                                disabled={updatingGoalStatus === goal.id}
-                                className={`px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(goal.status)} focus:outline-none focus:ring-2 focus:ring-green-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}
-                              >
-                                {goalStatusOptions.map(option => (
-                                  <option key={option.value} value={option.value}>
-                                    {option.label}
-                                  </option>
-                                ))}
-                              </select>
-                              {updatingGoalStatus === goal.id && (
-                                <div className="absolute inset-0 flex items-center justify-center">
-                                  <svg className="animate-spin h-3 w-3 text-green-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </div>
+                      </button>
+                      {hasPermission('kra-goals-add') && kraId !== 'unassigned' && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            // Pre-select the KRA in the form and set context
+                            setGoalModalContextKRA({ id: kraId, title: kra?.kra_title || kraTitle })
+                            setGoalForm(prev => ({
+                              ...prev,
+                              kra_id: kraId
+                            }))
+                            setShowGoalModal(true)
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-transparent bg-green-800 text-white hover:bg-green-900 transition-all duration-200 ml-2"
+                          title="Add Goal to this KRA"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"/>
+                          </svg>
+                          Add Goal
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Goals under KRA */}
+                    {isKRAExpanded && (
+                      <div className="border-t border-slate-200 bg-slate-50">
+                        <div className="p-3 space-y-3">
+                          {kraGoals.length === 0 ? (
+                            <div className="text-center py-4">
+                              <p className="text-sm text-slate-500 mb-3">No goals assigned to this KRA</p>
+                              {hasPermission('kra-goals-add') && kraId !== 'unassigned' && (
+                                <button
+                                  onClick={() => {
+                                    // Pre-select the KRA in the form and set context
+                                    setGoalModalContextKRA({ id: kraId, title: kra?.kra_title || kraTitle })
+                                    setGoalForm(prev => ({
+                                      ...prev,
+                                      kra_id: kraId
+                                    }))
+                                    setShowGoalModal(true)
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-transparent bg-green-800 text-white hover:bg-green-900 transition-all duration-200"
+                                  title="Add Goal to this KRA"
+                                >
+                                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"/>
                                   </svg>
-                                </div>
+                                  Add Goal
+                                </button>
                               )}
                             </div>
                           ) : (
-                            <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(goal.status)}`}>
-                              {goal.status}
-                            </span>
-                          )}
-                          {currentView === 'archived' ? (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                handleRestoreItem({...goal, type: 'goal'})
-                              }}
-                              className="p-1 rounded transition-colors flex items-center text-green-500 hover:text-green-700 hover:bg-green-50"
-                              title="Restore to live status"
-                            >
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-                              </svg>
-                            </button>
-                          ) : hasPermission('kra-goals-delete') && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                handleDeleteGoal(goal.id)
-                              }}
-                              disabled={deletingGoal === goal.id}
-                              className={`p-1 rounded transition-colors flex items-center ${
-                                deletingGoal === goal.id
-                                  ? 'text-red-300 cursor-not-allowed'
-                                  : 'text-red-500 hover:text-red-700 hover:bg-red-50'
-                              }`}
-                              title={deletingGoal === goal.id ? 'Deleting...' : 'Delete goal'}
-                            >
-                              {deletingGoal === goal.id ? (
-                                <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                </svg>
-                              ) : (
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                                </svg>
-                              )}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-4 text-xs text-slate-600 ml-8 mt-1">
-                        <span>Weightage: {goal.weightage}%</span>
-                        <span>•</span>
-                        <span>Start: {goal.start_date}</span>
-                        <span>•</span>
-                        <span>Target: {goal.target_date}</span>
-                        <span>•</span>
-                        <span>{goalMilestones.length} milestone{goalMilestones.length !== 1 ? 's' : ''}</span>
-                      </div>
-                    </div>
-
-                    {/* Expandable Drag-and-Drop Table */}
-                    {isExpanded && (
-                      <div className="border-t border-slate-200 bg-slate-50">
-                        <div className="p-4">
-                          <h5 className="text-sm font-semibold text-slate-900 mb-3">Milestone Management</h5>
-                          <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-                            <table className="w-full">
-                              <thead className="bg-slate-100">
-                                <tr>
-                                  {getStatusColumns().map(column => (
-                                    <th key={column.key} className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase tracking-wider">
-                                      {column.label}
-                                    </th>
-                                  ))}
-                                </tr>
-                              </thead>
-                              <tbody className="bg-white divide-y divide-slate-200">
-                                <tr>
-                                  {getStatusColumns().map(column => (
-                                    <td 
-                                      key={column.key}
-                                      className="px-4 py-3 min-h-[100px] align-top"
-                                      onDragOver={handleDragOver}
-                                      onDrop={(e) => handleDrop(e, column.key)}
-                                    >
-                                      <div className={`min-h-[80px] p-2 rounded-lg ${column.color} border-2 border-dashed border-slate-300`}>
-                                        {getMilestonesByStatus(goal.id, column.key).map(milestone => (
-                                          <div
-                                            key={milestone.id}
-                                            draggable
-                                            onMouseDown={() => {
-                                              // Reset drag flag on mouse down
-                                              isDraggingRef.current = false
-                                            }}
-                                            onDragStart={(e) => handleDragStart(e, milestone)}
-                                            onDragEnd={handleDragEnd}
-                                            className="bg-white border border-slate-200 rounded-lg p-2 mb-2 hover:shadow-sm transition-all cursor-move"
+                            kraGoals.map(goal => {
+                              const isExpanded = expandedGoals.has(goal.id)
+                              const goalMilestones = getMilestonesForGoal(goal.id)
+                              
+                              return (
+                                <div key={goal.id} className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                                  {/* Goal Header */}
+                                  <div className="p-2 hover:bg-slate-50 transition-colors cursor-pointer" onClick={() => handleCardClick({...goal, type: 'goal'})}>
+                                    <div className="flex items-center justify-between">
+                                      <div className="flex items-center gap-2 flex-1">
+                                        <button
+                                          onClick={(e) => {
+                                            e.stopPropagation()
+                                            toggleGoalExpansion(goal.id)
+                                          }}
+                                          className="text-slate-400 hover:text-slate-600 transition-colors p-1"
+                                          title={isExpanded ? "Collapse milestones" : "Expand milestones"}
+                                        >
+                                          <svg 
+                                            className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}`} 
+                                            fill="none" 
+                                            stroke="currentColor" 
+                                            viewBox="0 0 24 24"
                                           >
-                                            <div className="flex items-center justify-between">
-                                              <div 
-                                                className="flex-1 cursor-pointer"
-                                                onClick={(e) => {
-                                                  // Only open modal if it wasn't a drag operation
-                                                  if (!isDraggingRef.current) {
-                                                    e.stopPropagation()
-                                                    handleCardClick({...milestone, type: 'milestone'})
-                                                  }
-                                                }}
-                                              >
-                                                <p className="text-sm font-medium text-slate-900">{milestone.description}</p>
-                                                <div className="flex items-center gap-2 mt-1">
-                                                  <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(milestone.priority)}`}>
-                                                    {milestone.priority}
-                                                  </span>
-                                                  <span className="text-xs text-slate-500">
-                                                    {milestone.start_date} - {milestone.target_date}
-                                                  </span>
-                                                </div>
-                                              </div>
-                                              <div className="flex items-center gap-1">
-                                                {currentView === 'archived' ? (
-                                                  <button
-                                                    onClick={(e) => {
-                                                      e.stopPropagation()
-                                                      handleRestoreItem({...milestone, type: 'milestone'})
-                                                    }}
-                                                    onMouseDown={(e) => e.stopPropagation()}
-                                                    onDragStart={(e) => e.stopPropagation()}
-                                                    className="p-1 rounded transition-colors flex items-center text-green-500 hover:text-green-700 hover:bg-green-50"
-                                                    title="Restore to live status"
-                                                  >
-                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-                                                    </svg>
-                                                  </button>
-                                                ) : hasPermission('kra-milestones-delete') && (
-                                                  <button
-                                                    onClick={(e) => {
-                                                      e.stopPropagation()
-                                                      handleDeleteMilestone(milestone.id)
-                                                    }}
-                                                    onMouseDown={(e) => e.stopPropagation()}
-                                                    onDragStart={(e) => e.stopPropagation()}
-                                                    disabled={deletingMilestone === milestone.id}
-                                                    className={`p-1 rounded transition-colors flex items-center ${
-                                                      deletingMilestone === milestone.id
-                                                        ? 'text-red-300 cursor-not-allowed'
-                                                        : 'text-red-500 hover:text-red-700 hover:bg-red-50'
-                                                    }`}
-                                                    title={deletingMilestone === milestone.id ? 'Deleting...' : 'Delete milestone'}
-                                                  >
-                                                    {deletingMilestone === milestone.id ? (
-                                                      <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                                      </svg>
-                                                    ) : (
-                                                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                                                      </svg>
-                                                    )}
-                                                  </button>
-                                                )}
-                                              </div>
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                                          </svg>
+                                        </button>
+                                        <div className="flex items-center gap-2">
+                                          <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
+                                          </svg>
+                                          <h4 className="font-medium text-slate-900">Goal</h4>
+                                        </div>
+                                        <div className="flex items-center gap-2 ml-2">
+                                          <p className="text-sm text-slate-700">{goal.description}</p>
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        {/* Display rating if the goal has been rated */}
+                                        {goal.rating && (
+                                          <div className="flex items-center gap-1">
+                                            <div className="flex items-center gap-0.5">
+                                              {[1, 2, 3, 4, 5].map((star) => (
+                                                <span 
+                                                  key={star}
+                                                  className={`text-xs ${star <= goal.rating ? 'text-yellow-400' : 'text-gray-300'}`}
+                                                >
+                                                  ★
+                                                </span>
+                                              ))}
                                             </div>
-                                          </div>
-                                        ))}
-                                        {getMilestonesByStatus(goal.id, column.key).length === 0 && (
-                                          <div className="text-center text-slate-400 text-sm py-4">
-                                            {column.key === 'milestones' ? 'goals that don\'t fit into specific KRAs' : 'Drop milestones here'}
+                                            {goal.rating_given_by && (
+                                              <span className="text-xs text-slate-500 ml-1">
+                                                rated by {goal.rating_given_by}
+                                              </span>
+                                            )}
                                           </div>
                                         )}
+                                        <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(goal.priority)}`}>
+                                          {goal.priority}
+                                        </span>
+                                        {hasPermission('kra-goals-edit') ? (
+                                          <div className="relative">
+                                            <select
+                                              value={goal.status}
+                                              onChange={(e) => handleGoalStatusChange(goal.id, e.target.value)}
+                                              onClick={(e) => e.stopPropagation()}
+                                              disabled={updatingGoalStatus === goal.id}
+                                              className={`px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(goal.status)} focus:outline-none focus:ring-2 focus:ring-green-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}
+                                            >
+                                              {goalStatusOptions.map(option => (
+                                                <option key={option.value} value={option.value}>
+                                                  {option.label}
+                                                </option>
+                                              ))}
+                                            </select>
+                                            {updatingGoalStatus === goal.id && (
+                                              <div className="absolute inset-0 flex items-center justify-center">
+                                                <svg className="animate-spin h-3 w-3 text-green-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                </svg>
+                                              </div>
+                                            )}
+                                          </div>
+                                        ) : (
+                                          <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(goal.status)}`}>
+                                            {goal.status}
+                                          </span>
+                                        )}
+                                        {hasPermission('kra-milestones-add') && currentView !== 'archived' && (
+                                        <button
+                                          onClick={(e) => {
+                                            e.stopPropagation()
+                                            // Pre-select the goal in the form and set context
+                                            setMilestoneModalContextGoal({ id: goal.id, description: goal.description })
+                                            setMilestoneForm(prev => ({
+                                              ...prev,
+                                              goal_id: goal.id.toString()
+                                            }))
+                                            setShowMilestoneModal(true)
+                                          }}
+                                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-all duration-200"
+                                          title="Add Milestone to this Goal"
+                                        >
+                                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"/>
+                                          </svg>
+                                          Add Milestone
+                                        </button>
+                                      )}
+                                        {currentView === 'archived' ? (
+                                          <button
+                                            onClick={(e) => {
+                                              e.stopPropagation()
+                                              handleRestoreItem({...goal, type: 'goal'})
+                                            }}
+                                            className="p-1 rounded transition-colors flex items-center text-green-500 hover:text-green-700 hover:bg-green-50"
+                                            title="Restore to live status"
+                                          >
+                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                                            </svg>
+                                          </button>
+                                          
+                                        ) : hasPermission('kra-goals-delete') && (
+                                          <button
+                                            onClick={(e) => {
+                                              e.stopPropagation()
+                                              handleDeleteGoal(goal.id)
+                                            }}
+                                            disabled={deletingGoal === goal.id}
+                                            className={`p-1 rounded transition-colors flex items-center ${
+                                              deletingGoal === goal.id
+                                                ? 'text-red-300 cursor-not-allowed'
+                                                : 'text-red-500 hover:text-red-700 hover:bg-red-50'
+                                            }`}
+                                            title={deletingGoal === goal.id ? 'Deleting...' : 'Delete goal'}
+                                          >
+                                            {deletingGoal === goal.id ? (
+                                              <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                              </svg>
+                                            ) : (
+                                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                              </svg>
+                                            )}
+                                          </button>
+                                        )}
                                       </div>
-                                    </td>
-                                  ))}
-                                </tr>
-                              </tbody>
-                            </table>
-                          </div>
+                                    </div>
+                                    <div className="flex items-center justify-between text-xs text-slate-600 ml-8 mt-1">
+                                      <div className="flex items-center gap-4">
+                                        <span>Weightage: {goal.weightage}%</span>
+                                        <span>•</span>
+                                        <span>Start: {goal.start_date}</span>
+                                        <span>•</span>
+                                        <span>Target: {goal.target_date}</span>
+                                        <span>•</span>
+                                        <span>{goalMilestones.length} milestone{goalMilestones.length !== 1 ? 's' : ''}</span>
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {/* Expandable Drag-and-Drop Table for Milestones */}
+                                  {isExpanded && (
+                                    <div className="border-t border-slate-200 bg-slate-50">
+                                      <div className="p-4">
+                                        <h5 className="text-sm font-semibold text-slate-900 mb-3">Milestone Management</h5>
+                                        <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
+                                          <table className="w-full">
+                                            <thead className="bg-slate-100">
+                                              <tr>
+                                                {getStatusColumns().map(column => (
+                                                  <th key={column.key} className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase tracking-wider">
+                                                    {column.label}
+                                                  </th>
+                                                ))}
+                                              </tr>
+                                            </thead>
+                                            <tbody className="bg-white divide-y divide-slate-200">
+                                              <tr>
+                                                {getStatusColumns().map(column => (
+                                                  <td 
+                                                    key={column.key}
+                                                    className="px-4 py-3 min-h-[100px] align-top"
+                                                    onDragOver={handleDragOver}
+                                                    onDrop={(e) => handleDrop(e, column.key)}
+                                                  >
+                                                    <div className={`min-h-[80px] p-2 rounded-lg ${column.color} border-2 border-dashed border-slate-300`}>
+                                                      {getMilestonesByStatus(goal.id, column.key).map(milestone => (
+                                                        <div
+                                                          key={milestone.id}
+                                                          draggable
+                                                          onMouseDown={() => {
+                                                            // Reset drag flag on mouse down
+                                                            isDraggingRef.current = false
+                                                          }}
+                                                          onDragStart={(e) => handleDragStart(e, milestone)}
+                                                          onDragEnd={handleDragEnd}
+                                                          className="bg-white border border-slate-200 rounded-lg p-2 mb-2 hover:shadow-sm transition-all cursor-move"
+                                                        >
+                                                          <div className="flex items-center justify-between">
+                                                            <div 
+                                                              className="flex-1 cursor-pointer"
+                                                              onClick={(e) => {
+                                                                // Only open modal if it wasn't a drag operation
+                                                                if (!isDraggingRef.current) {
+                                                                  e.stopPropagation()
+                                                                  handleCardClick({...milestone, type: 'milestone'})
+                                                                }
+                                                              }}
+                                                            >
+                                                              <p className="text-sm font-medium text-slate-900">{milestone.description}</p>
+                                                              <div className="flex items-center gap-2 mt-1">
+                                                                <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(milestone.priority)}`}>
+                                                                  {milestone.priority}
+                                                                </span>
+                                                                <span className="text-xs text-slate-500">
+                                                                  {milestone.start_date} - {milestone.target_date}
+                                                                </span>
+                                                              </div>
+                                                            </div>
+                                                            <div className="flex items-center gap-1">
+                                                              {currentView === 'archived' ? (
+                                                                <button
+                                                                  onClick={(e) => {
+                                                                    e.stopPropagation()
+                                                                    handleRestoreItem({...milestone, type: 'milestone'})
+                                                                  }}
+                                                                  onMouseDown={(e) => e.stopPropagation()}
+                                                                  onDragStart={(e) => e.stopPropagation()}
+                                                                  className="p-1 rounded transition-colors flex items-center text-green-500 hover:text-green-700 hover:bg-green-50"
+                                                                  title="Restore to live status"
+                                                                >
+                                                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                                                                  </svg>
+                                                                </button>
+                                                              ) : hasPermission('kra-milestones-delete') && (
+                                                                <button
+                                                                  onClick={(e) => {
+                                                                    e.stopPropagation()
+                                                                    handleDeleteMilestone(milestone.id)
+                                                                  }}
+                                                                  onMouseDown={(e) => e.stopPropagation()}
+                                                                  onDragStart={(e) => e.stopPropagation()}
+                                                                  disabled={deletingMilestone === milestone.id}
+                                                                  className={`p-1 rounded transition-colors flex items-center ${
+                                                                    deletingMilestone === milestone.id
+                                                                      ? 'text-red-300 cursor-not-allowed'
+                                                                      : 'text-red-500 hover:text-red-700 hover:bg-red-50'
+                                                                  }`}
+                                                                  title={deletingMilestone === milestone.id ? 'Deleting...' : 'Delete milestone'}
+                                                                >
+                                                                  {deletingMilestone === milestone.id ? (
+                                                                    <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                                    </svg>
+                                                                  ) : (
+                                                                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                                                    </svg>
+                                                                  )}
+                                                                </button>
+                                                              )}
+                                                            </div>
+                                                          </div>
+                                                        </div>
+                                                      ))}
+                                                      {getMilestonesByStatus(goal.id, column.key).length === 0 && (
+                                                        <div className="text-center text-slate-400 text-sm py-4">
+                                                          {column.key === 'milestones' ? 'Drop milestones here' : 'Drop milestones here'}
+                                                        </div>
+                                                      )}
+                                                    </div>
+                                                  </td>
+                                                ))}
+                                              </tr>
+                                            </tbody>
+                                          </table>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              )
+                            })
+                          )}
                         </div>
                       </div>
                     )}
                   </div>
                 )
               })}
-
             </div>
           )}
         </div>
@@ -2119,6 +2633,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                   onClick={() => {
                     setShowGoalModal(false)
                     setError(null)
+                    setGoalModalContextKRA(null)
                   }}
                   className="text-slate-400 hover:text-slate-600 transition-colors"
                 >
@@ -2140,20 +2655,26 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
             )}
             <div className="px-6 py-4 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Select KRA <span className="text-red-500">*</span></label>
-                <select
-                  value={goalForm.kra_id}
-                  onChange={(e) => setGoalForm({...goalForm, kra_id: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
-                  required
-                >
-                  <option value="">Select KRA</option>
-                  {employeeAssignments.map(assignment => (
-                    <option key={assignment.kra_id} value={assignment.kra_id}>
-                      {assignment.kra?.kra_title}
-                    </option>
-                  ))}
-                </select>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Selected KRA <span className="text-red-500">*</span></label>
+                {goalModalContextKRA ? (
+                  <div className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm bg-slate-100 text-slate-700">
+                    {goalModalContextKRA.title}
+                  </div>
+                ) : (
+                  <select
+                    value={goalForm.kra_id}
+                    onChange={(e) => setGoalForm({...goalForm, kra_id: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                    required
+                  >
+                    <option value="">Select KRA</option>
+                    {employeeAssignments.map(assignment => (
+                      <option key={assignment.kra_id} value={assignment.kra_id}>
+                        {assignment.kra?.kra_title}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
               
               <div>
@@ -2227,6 +2748,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                 onClick={() => {
                   setShowGoalModal(false)
                   setError(null)
+                  setGoalModalContextKRA(null)
                 }}
                 className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
               >
@@ -2265,6 +2787,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                   onClick={() => {
                     setShowMilestoneModal(false)
                     setError(null)
+                    setMilestoneModalContextGoal(null)
                   }}
                   className="text-slate-400 hover:text-slate-600 transition-colors"
                 >
@@ -2286,25 +2809,31 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
             )}
             <div className="px-6 py-4 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Select Goal <span className="text-red-500">*</span></label>
-                <select
-                  value={milestoneForm.goal_id}
-                  onChange={(e) => setMilestoneForm({...milestoneForm, goal_id: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
-                  required
-                >
-                  <option value="">Select Goal</option>
-                  {goals.filter(goal => {
-                    // Only show goals that are live and have status 'backlog' or 'in_progress'
-                    const isLive = goal.live_or_archived === 'live'
-                    const validStatus = goal.status === 'backlog' || goal.status === 'in_progress'
-                    return isLive && validStatus
-                  }).map(goal => (
-                    <option key={goal.id} value={goal.id}>
-                      {goal.description}
-                    </option>
-                  ))}
-                </select>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Selected Goal <span className="text-red-500">*</span></label>
+                {milestoneModalContextGoal ? (
+                  <div className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm bg-slate-100 text-slate-700">
+                    {milestoneModalContextGoal.description}
+                  </div>
+                ) : (
+                  <select
+                    value={milestoneForm.goal_id}
+                    onChange={(e) => setMilestoneForm({...milestoneForm, goal_id: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                    required
+                  >
+                    <option value="">Select Goal</option>
+                    {goals.filter(goal => {
+                      // Only show goals that are live and have status 'backlog' or 'in_progress'
+                      const isLive = goal.live_or_archived === 'live'
+                      const validStatus = goal.status === 'backlog' || goal.status === 'in_progress'
+                      return isLive && validStatus
+                    }).map(goal => (
+                      <option key={goal.id} value={goal.id}>
+                        {goal.description}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
               
               <div>
@@ -2362,6 +2891,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                 onClick={() => {
                   setShowMilestoneModal(false)
                   setError(null)
+                  setMilestoneModalContextGoal(null)
                 }}
                 className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
               >
@@ -2433,7 +2963,13 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                     {savingCardDetails ? 'SAVING...' : 'SAVE'}
                   </button>
                   <button
-                    onClick={() => setShowCardDetailModal(false)}
+                    onClick={() => {
+                      setShowCardDetailModal(false)
+                      setEditingComment(null)
+                      setEditingCommentText('')
+                      setEditingSelfComment(null)
+                      setEditingSelfCommentText('')
+                    }}
                     className="text-white hover:text-gray-200 transition-colors"
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2566,21 +3102,235 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
               
               {/* Rating Section - Only show for completed goals */}
               {selectedCard?.type === 'goal' && cardDetail.status === 'completed' && (
+                <>
+                  
+                  
+                  {/* Self Rating Section - Only show for goal owner */}
+                  {isGoalOwner && (
+                    <div className="flex items-start gap-4">
+                      <label className="text-sm font-medium text-slate-700 w-24 mt-2">SELF RATING:</label>
+                      <div className="flex-1">
+                        <StarRating 
+                          rating={cardDetail.self_rating || 0} 
+                          onRatingChange={(rating) => {
+                            setCardDetail({...cardDetail, self_rating: rating})
+                            handleSelfRatingChange(selectedCard.id, rating)
+                          }}
+                          disabled={false}
+                        />
+                        <p className="text-xs text-slate-500 mt-1">Your self-assessment of this goal (1-5 stars)</p>
+                      </div>
+                    </div>
+                  )}
+
+                   {/* Self Comment Section - Only show for completed goals */}
+              {selectedCard?.type === 'goal' && cardDetail.status === 'completed' && (
                 <div className="flex items-start gap-4">
-                  <label className="text-sm font-medium text-slate-700 w-24 mt-2">RATING:</label>
+                  <label className="text-sm font-medium text-slate-700 w-24 mt-2">SELF COMMENT:</label>
                   <div className="flex-1">
-                    <StarRating 
-                      rating={cardDetail.rating || 0} 
-                      onRatingChange={(rating) => {
-                        setCardDetail({...cardDetail, rating})
-                        handleGoalRatingChange(selectedCard.id, rating)
-                      }}
-                    />
-                    <p className="text-xs text-slate-500 mt-1">Rate the completion quality of this goal (1-5 stars)</p>
+                    {/* Self Comment Display */}
+                    <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-lg p-3 bg-slate-50 mb-3">
+                      {cardDetail.self_comments && cardDetail.self_comments.length > 0 ? (
+                        <div className="space-y-3">
+                          {cardDetail.self_comments.map((comment, index) => {
+                            // Check if current user is the comment owner
+                            const isCommentOwner = getCurrentUserEmployeeId && String(comment.author) === String(getCurrentUserEmployeeId)
+                            // Check if user has delete permission
+                            const canDelete = isCommentOwner || hasPermission('kra-comments-delete')
+                            
+                            return (
+                            <div key={comment.id || index} className="flex items-start gap-3">
+                              <div className="w-1 h-8 rounded-full bg-orange-500"></div>
+                              <div className="flex-1">
+                                <div className="flex items-center justify-between mb-1">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-sm font-medium text-slate-900">
+                                      {isCommentOwner ? 'You' : getUsername(comment.author)}
+                                    </span>
+                                    <span className="text-xs text-slate-500">
+                                      {formatTimestamp(comment.created_at)}
+                                      {comment.updated_at && comment.updated_at !== comment.created_at && (
+                                        <span className="ml-1">(edited)</span>
+                                      )}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    {/* Edit icon - only show to comment owner */}
+                                    {isCommentOwner && (
+                                      editingSelfComment === comment.id ? (
+                                        <>
+                                          <button
+                                            onClick={() => {
+                                              if (editingSelfCommentText.trim() && editingSelfCommentText.trim() !== comment.comment_text) {
+                                                handleUpdateSelfComment(comment.id, editingSelfCommentText)
+                                              } else {
+                                                setEditingSelfComment(null)
+                                                setEditingSelfCommentText('')
+                                              }
+                                            }}
+                                            disabled={updatingSelfComment === comment.id}
+                                            className={`p-1 rounded transition-colors flex items-center ${
+                                              updatingSelfComment === comment.id
+                                                ? 'text-green-300 cursor-not-allowed'
+                                                : 'text-green-600 hover:text-green-700 hover:bg-green-50'
+                                            }`}
+                                            title={updatingSelfComment === comment.id ? 'Saving...' : 'Save changes'}
+                                          >
+                                            {updatingSelfComment === comment.id ? (
+                                              <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                              </svg>
+                                            ) : (
+                                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
+                                              </svg>
+                                            )}
+                                          </button>
+                                        <button
+                                          onMouseDown={(e) => {
+                                            e.preventDefault() // Prevent input blur
+                                          }}
+                                          onClick={() => {
+                                            setEditingSelfComment(null)
+                                            setEditingSelfCommentText('') // Revert to original
+                                          }}
+                                          disabled={updatingSelfComment === comment.id}
+                                          className={`p-1 rounded transition-colors ${
+                                            updatingSelfComment === comment.id
+                                              ? 'text-slate-300 cursor-not-allowed'
+                                              : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'
+                                          }`}
+                                          title="Cancel editing"
+                                        >
+                                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                                          </svg>
+                                        </button>
+                                        </>
+                                      ) : (
+                                        <button
+                                          onClick={() => {
+                                            setEditingSelfComment(comment.id)
+                                            setEditingSelfCommentText(comment.comment_text)
+                                          }}
+                                          className="p-1 rounded transition-colors text-slate-500 hover:text-slate-700 hover:bg-slate-100"
+                                          title="Edit self comment"
+                                        >
+                                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                                          </svg>
+                                        </button>
+                                      )
+                                    )}
+                                    {/* Delete icon - show to comment owner OR users with kra-comments-delete permission */}
+                                    {canDelete && (
+                                      <button
+                                        onClick={() => handleDeleteSelfComment(comment.id)}
+                                        disabled={deletingSelfComment === comment.id}
+                                        className={`p-1 rounded transition-colors flex items-center ${
+                                          deletingSelfComment === comment.id
+                                            ? 'text-red-300 cursor-not-allowed'
+                                            : 'text-red-500 hover:text-red-700 hover:bg-red-50'
+                                        }`}
+                                        title={deletingSelfComment === comment.id ? 'Deleting...' : 'Delete self comment'}
+                                      >
+                                        {deletingSelfComment === comment.id ? (
+                                          <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                          </svg>
+                                        ) : (
+                                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                          </svg>
+                                        )}
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                                {editingSelfComment === comment.id ? (
+                                  <input
+                                    type="text"
+                                    value={editingSelfCommentText}
+                                    onChange={(e) => setEditingSelfCommentText(e.target.value)}
+                                    onKeyPress={(e) => {
+                                      if (e.key === 'Enter' && updatingSelfComment !== comment.id) {
+                                        handleUpdateSelfComment(comment.id, editingSelfCommentText)
+                                      }
+                                    }}
+                                    onBlur={() => {
+                                      // Don't auto-save on blur - only save on explicit actions (tick button or Enter key)
+                                      // This prevents accidental saves when clicking cancel
+                                      if (updatingSelfComment === comment.id) {
+                                        return
+                                      }
+                                      // If text is unchanged or empty, just clear editing state
+                                      if (!editingSelfCommentText.trim() || editingSelfCommentText.trim() === comment.comment_text) {
+                                        setEditingSelfComment(null)
+                                        setEditingSelfCommentText('')
+                                      }
+                                    }}
+                                    disabled={updatingSelfComment === comment.id}
+                                    className={`w-full px-2 py-1 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800 ${
+                                      updatingSelfComment === comment.id ? 'opacity-50 cursor-not-allowed' : ''
+                                    }`}
+                                    autoFocus
+                                  />
+                                ) : (
+                                  <p className="text-sm text-slate-700">{comment.comment_text}</p>
+                                )}
+                              </div>
+                            </div>
+                            )
+                          })}
+                        </div>
+                      ) : (
+                        <p className="text-sm text-slate-500 text-center py-4">No self comment yet</p>
+                      )}
+                    </div>
+                    
+                    {/* Add Self Comment Input - Only show to goal owner */}
+                    {isGoalOwner && (
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={newSelfComment}
+                          onChange={(e) => setNewSelfComment(e.target.value)}
+                          placeholder="Add your self comment..."
+                          className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
+                          onKeyPress={(e) => e.key === 'Enter' && handleAddSelfComment()}
+                        />
+                        <button
+                          onClick={handleAddSelfComment}
+                          disabled={!newSelfComment.trim() || isAddingSelfComment}
+                          className="px-4 py-2 text-sm font-medium text-white bg-green-700 rounded-md hover:bg-green-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {isAddingSelfComment ? 'Adding...' : 'ADD'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
+                </>
+              )}
               
+
+              <div className="flex items-start gap-4">
+                    <label className="text-sm font-medium text-slate-700 w-24 mt-2">RATING:</label>
+                    <div className="flex-1">
+                      <StarRating 
+                        rating={cardDetail.rating || 0} 
+                        onRatingChange={(rating) => {
+                          setCardDetail({...cardDetail, rating})
+                          handleGoalRatingChange(selectedCard.id, rating)
+                        }}
+                        disabled={!hasPermission('kra-goals-edit')}
+                      />
+                      <p className="text-xs text-slate-500 mt-1">Rate the completion quality of this goal (1-5 stars)</p>
+                    </div>
+                  </div>
               {/* Comments Section */}
               <div className="flex items-start gap-4">
                 <label className="text-sm font-medium text-slate-700 w-24 mt-2">COMMENTS:</label>
@@ -2591,7 +3341,13 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                       <p className="text-sm text-slate-500 text-center py-4">No comments yet</p>
                     ) : (
                       <div className="space-y-3">
-                        {cardDetail.comments.map((comment, index) => (
+                        {cardDetail.comments.map((comment, index) => {
+                          // Check if current user is the comment owner
+                          const isCommentOwner = user && comment.author === (user.name || user.displayName)
+                          // Check if user has delete permission
+                          const canDelete = hasPermission('kra-comments-delete')
+                          
+                          return (
                           <div key={comment.id || index} className="flex items-start gap-3">
                             <div className={`w-1 h-8 rounded-full ${
                               comment.comment_type === 'system' ? 'bg-green-500' : 'bg-orange-500'
@@ -2606,34 +3362,136 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                     {formatTimestamp(comment.created_at)}
                                   </span>
                                 </div>
-                                {hasPermission('kra-comments-delete') && comment.comment_type !== 'system' && (
-                                  <button
-                                    onClick={() => handleDeleteComment(comment.id)}
-                                    disabled={deletingComment === comment.id}
-                                    className={`p-1 rounded transition-colors flex items-center ${
-                                      deletingComment === comment.id
-                                        ? 'text-red-300 cursor-not-allowed'
-                                        : 'text-red-500 hover:text-red-700 hover:bg-red-50'
-                                    }`}
-                                    title={deletingComment === comment.id ? 'Deleting...' : 'Delete comment'}
-                                  >
-                                    {deletingComment === comment.id ? (
-                                      <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                      </svg>
+                                <div className="flex items-center gap-1">
+                                  {/* Edit icon - only show to comment owner */}
+                                  {isCommentOwner && comment.comment_type !== 'system' && (
+                                    editingComment === comment.id ? (
+                                      <>
+                                        <button
+                                          onClick={() => {
+                                            if (editingCommentText.trim() && editingCommentText.trim() !== comment.comment_text) {
+                                              handleUpdateComment(comment.id, editingCommentText)
+                                            } else {
+                                              setEditingComment(null)
+                                              setEditingCommentText('')
+                                            }
+                                          }}
+                                          disabled={updatingComment === comment.id}
+                                          className={`p-1 rounded transition-colors flex items-center ${
+                                            updatingComment === comment.id
+                                              ? 'text-green-300 cursor-not-allowed'
+                                              : 'text-green-600 hover:text-green-700 hover:bg-green-50'
+                                          }`}
+                                          title={updatingComment === comment.id ? 'Saving...' : 'Save changes'}
+                                        >
+                                          {updatingComment === comment.id ? (
+                                            <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                            </svg>
+                                          ) : (
+                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
+                                            </svg>
+                                          )}
+                                        </button>
+                                        <button
+                                          onMouseDown={(e) => {
+                                            e.preventDefault() // Prevent input blur
+                                          }}
+                                          onClick={() => {
+                                            setEditingComment(null)
+                                            setEditingCommentText('') // Revert to original
+                                          }}
+                                          disabled={updatingComment === comment.id}
+                                          className={`p-1 rounded transition-colors ${
+                                            updatingComment === comment.id
+                                              ? 'text-slate-300 cursor-not-allowed'
+                                              : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'
+                                          }`}
+                                          title="Cancel editing"
+                                        >
+                                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                                          </svg>
+                                        </button>
+                                      </>
                                     ) : (
-                                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                                      </svg>
-                                    )}
-                                  </button>
-                                )}
+                                      <button
+                                        onClick={() => {
+                                          setEditingComment(comment.id)
+                                          setEditingCommentText(comment.comment_text)
+                                        }}
+                                        className="p-1 rounded transition-colors text-slate-500 hover:text-slate-700 hover:bg-slate-100"
+                                        title="Edit comment"
+                                      >
+                                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                                        </svg>
+                                      </button>
+                                    )
+                                  )}
+                                  {/* Delete icon - show to users with kra-comments-delete permission */}
+                                  {canDelete && comment.comment_type !== 'system' && (
+                                    <button
+                                      onClick={() => handleDeleteComment(comment.id)}
+                                      disabled={deletingComment === comment.id}
+                                      className={`p-1 rounded transition-colors flex items-center ${
+                                        deletingComment === comment.id
+                                          ? 'text-red-300 cursor-not-allowed'
+                                          : 'text-red-500 hover:text-red-700 hover:bg-red-50'
+                                      }`}
+                                      title={deletingComment === comment.id ? 'Deleting...' : 'Delete comment'}
+                                    >
+                                      {deletingComment === comment.id ? (
+                                        <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                        </svg>
+                                      ) : (
+                                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                        </svg>
+                                      )}
+                                    </button>
+                                  )}
+                                </div>
                               </div>
-                              <p className="text-sm text-slate-700">{comment.comment_text}</p>
+                              {editingComment === comment.id ? (
+                                <input
+                                  type="text"
+                                  value={editingCommentText}
+                                  onChange={(e) => setEditingCommentText(e.target.value)}
+                                  onKeyPress={(e) => {
+                                    if (e.key === 'Enter' && updatingComment !== comment.id) {
+                                      handleUpdateComment(comment.id, editingCommentText)
+                                    }
+                                  }}
+                                  onBlur={() => {
+                                    // Don't auto-save on blur - only save on explicit actions (tick button or Enter key)
+                                    // This prevents accidental saves when clicking cancel
+                                    if (updatingComment === comment.id) {
+                                      return
+                                    }
+                                    // If text is unchanged or empty, just clear editing state
+                                    if (!editingCommentText.trim() || editingCommentText.trim() === comment.comment_text) {
+                                      setEditingComment(null)
+                                      setEditingCommentText('')
+                                    }
+                                  }}
+                                  disabled={updatingComment === comment.id}
+                                  className={`w-full px-2 py-1 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800 ${
+                                    updatingComment === comment.id ? 'opacity-50 cursor-not-allowed' : ''
+                                  }`}
+                                  autoFocus
+                                />
+                              ) : (
+                                <p className="text-sm text-slate-700">{comment.comment_text}</p>
+                              )}
                             </div>
                           </div>
-                        ))}
+                          )
+                        })}
                       </div>
                     )}
                   </div>
@@ -2658,6 +3516,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                   </div>
                 </div>
               </div>
+              
+             
             </div>
           </div>
         </div>
