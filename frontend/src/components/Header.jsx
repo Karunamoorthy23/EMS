@@ -366,7 +366,7 @@ const Header = () => {
                 </svg>
                 {pendingUpdatesCount > 0 && (
                   <span className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center">
-                    {pendingUpdatesCount > 9 ? '9+' : pendingUpdatesCount}
+                    {pendingUpdatesCount > 4 ? '4+' : pendingUpdatesCount}
                   </span>
                 )}
               </button>
@@ -440,9 +440,9 @@ const Header = () => {
                                 }`}>
                                   {update.update_type === 'CREATE' ? 'NEW' : 'UPDATE'}
                                 </span>
-                                <p className="text-sm text-slate-900 font-medium truncate">
+                              <p className="text-sm text-slate-900 font-medium truncate">
                                   {update.employee_name || update.employee_email || 'Unknown Employee'}
-                                </p>
+                              </p>
                               </div>
                               <p className="text-xs text-slate-500 mt-1">
                                 {update.employee_email && (
