@@ -45,6 +45,7 @@ from routes.overall_kra_allocation_routes import overall_kra_bp
 from routes.program_routes import program_bp
 from routes.performance_evaluator_routes import performance_evaluator_bp
 from routes.morale_routes import morale_bp, peer_questions_bp
+from routes.zoho_webhook_routes import zoho_webhook_bp
 
 # Import middlewares
 from middlewares.error_handlers import register_error_handlers, register_jwt_error_handlers
@@ -103,6 +104,7 @@ def create_app(config_name=None):
     app.register_blueprint(peer_questions_bp, url_prefix='/api/culture')
     
     app.register_blueprint(gantt_bp, url_prefix='/api/gantt')
+    app.register_blueprint(zoho_webhook_bp)  # Routes: /onboarding/zoho
     
     # Root route - serve frontend or API info
     @app.route('/')

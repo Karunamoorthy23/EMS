@@ -23,6 +23,7 @@ import AuditLog from './pages/AuditLog.jsx'
 import AdminLogin from './pages/AdminLogin.jsx'
 import AdminDashboard from './pages/AdminDashboard.jsx'
 import Culture from './pages/culture/Culture.jsx'
+import CompareEmployeeUpdate from './pages/CompareEmployeeUpdate.jsx'
 
 // Styles
 import './styles/index.css'
@@ -160,6 +161,12 @@ function App() {
                 <Route path="/goals-milestones" element={
                   <ProtectedRoute>
                     <GoalsAndMilestonesStandalone />
+                  </ProtectedRoute>
+                } />
+                
+                <Route path="/pending-updates/:updateId/compare" element={
+                  <ProtectedRoute>
+                    <CompareEmployeeUpdate />
                   </ProtectedRoute>
                 } />
                 
