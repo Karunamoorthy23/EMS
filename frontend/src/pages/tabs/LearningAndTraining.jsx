@@ -229,7 +229,8 @@ const LearningAndTraining = () => {
                     endDate: sub.end_date, // Map from database format
                     progress: sub.progress || 0,
                     change_count: sub.change_count || 0, // Preserve change_count from database
-                    base_dates: sub.base_dates || null // Include base dates from database
+                    base_dates: sub.base_dates || null, // Include base dates from database
+                    url: sub.url || sub.URL || null // Include URL from database
                   }))
                 }))
                 console.log(`Participant ${participantKey} - Using module_data from employee_program_participation, modules:`, modules)
@@ -565,7 +566,8 @@ const LearningAndTraining = () => {
                   startDate: s.start_date,
                   endDate: s.end_date,
                   progress: s.progress || 0,
-                  change_count: s.change_count || 0
+                  change_count: s.change_count || 0,
+                  url: s.url || s.URL || null // Include URL from database
                 }))
               }))
             }
@@ -1574,7 +1576,8 @@ const LearningAndTraining = () => {
                 startDate: sub.start_date, // Map from database format
                 endDate: sub.end_date, // Map from database format
                 progress: sub.progress || 0,
-                change_count: sub.change_count || 0 // Preserve change_count from database
+                change_count: sub.change_count || 0, // Preserve change_count from database
+                url: sub.url || sub.URL || null // Include URL from database
               }))
             }))
             console.log(`Participant ${participantKey} - Using module_data from database, modules:`, modules)
@@ -1586,14 +1589,15 @@ const LearningAndTraining = () => {
               startDate: module.startDate,
               endDate: module.endDate,
               change_count: 0,
-              submodules: (module.submodules || []).map(sub => ({
-                ...sub,
-                name: sub.name,
-                startDate: sub.startDate,
-                endDate: sub.endDate,
-                progress: sub.progress || 0,
-                change_count: 0
-              }))
+                submodules: (module.submodules || []).map(sub => ({
+                  ...sub,
+                  name: sub.name,
+                  startDate: sub.startDate,
+                  endDate: sub.endDate,
+                  progress: sub.progress || 0,
+                  change_count: 0,
+                  url: sub.url || sub.URL || null // Include URL from program data
+                }))
             }))
             console.log(`Participant ${participantKey} - Falling back to program modules`)
           }
@@ -2086,7 +2090,8 @@ const LearningAndTraining = () => {
                 endDate: s.end_date,
                 progress: s.progress || 0,
                 change_count: s.change_count || 0,
-                base_dates: s.base_dates || null // Include base dates from database
+                base_dates: s.base_dates || null, // Include base dates from database
+                url: s.url || s.URL || null // Include URL from database
               }))
             }))
           }
@@ -2558,6 +2563,19 @@ const LearningAndTraining = () => {
                                 ? submoduleChangesData.change_count
                                 : (submodule.change_count || 0)
                               
+                              // Get URL from submodule (check multiple possible field names and nested structures)
+                              // Also try to get from program modules if not in participation data
+                              let submoduleUrl = submodule.url || submodule.URL || submodule.submodule_url || null
+                              
+                              // Fallback to program module data if URL not found in participation data
+                              if (!submoduleUrl && selectedProgram && selectedProgram.modules) {
+                                const programModule = selectedProgram.modules[moduleIdx]
+                                if (programModule && programModule.submodules && programModule.submodules[subIdx]) {
+                                  const programSubmodule = programModule.submodules[subIdx]
+                                  submoduleUrl = programSubmodule.url || programSubmodule.URL || null
+                                }
+                              }
+                              
                               return (
                                 <tr 
                                   key={`${participant.id}-module-${moduleIdx}-sub-${subIdx}`} 
@@ -2565,8 +2583,20 @@ const LearningAndTraining = () => {
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <td className="px-4 py-2 pl-20">
-                                    <div className="flex items-center gap-2 text-xs text-slate-600">
-                                      <span>{submodule.name}</span>
+                                    <div className="flex items-center gap-2 text-xs">
+                                      {submoduleUrl && typeof submoduleUrl === 'string' && submoduleUrl.trim() ? (
+                                        <a
+                                          href={submoduleUrl.startsWith('http://') || submoduleUrl.startsWith('https://') ? submoduleUrl : `https://${submoduleUrl}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="font-medium text-green-600 hover:text-green-800 underline decoration-green-600 hover:decoration-green-800 cursor-pointer"
+                                          onClick={(e) => e.stopPropagation()}
+                                        >
+                                          {submodule.name}
+                                        </a>
+                                      ) : (
+                                        <span className="text-slate-600">{submodule.name}</span>
+                                      )}
                                     </div>
                                   </td>
                                   <td className="px-4 py-2 text-xs text-slate-700" onClick={(e) => e.stopPropagation()}>
