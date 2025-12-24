@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import Header from '../components/Header.jsx'
 import ProjectGantt from '../components/ProjectGantt.jsx'
@@ -25,6 +25,9 @@ const ProjectDetails = () => {
     'Digital', 'Elastic', 'Data Engineering', 'ML', 'Agents', 
     'Looker', 'Infra', 'GenAI', 'Cloud'
   ])
+  const [documentation, setDocumentation] = useState(null)
+  const [savingDocumentation, setSavingDocumentation] = useState(false)
+  const [expandedSections, setExpandedSections] = useState({})
 
   // Fetch project details
   const fetchProject = async () => {
@@ -236,6 +239,28 @@ const ProjectDetails = () => {
     }
   }
 
+  // Fetch project documentation
+  const fetchDocumentation = async () => {
+    const token = getCookie(TOKEN)
+    if (!token) return
+
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/projects/${id}/documentation`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        setDocumentation(data.documentation)
+      }
+    } catch (error) {
+      console.error('Error fetching documentation:', error)
+    }
+  }
+
   // Add custom practice to backend
   const addCustomPractice = async (practiceName) => {
     const token = getCookie(TOKEN)
@@ -277,6 +302,12 @@ const ProjectDetails = () => {
     }
   }, [id])
 
+  useEffect(() => {
+    if (id && activeTab === 'documents') {
+      fetchDocumentation()
+    }
+  }, [id, activeTab])
+
   const getStatusColor = (status) => {
     switch (status) {
       case 'Active':
@@ -284,7 +315,7 @@ const ProjectDetails = () => {
       case 'Planning':
         return 'bg-yellow-100 text-yellow-800'
       case 'Completed':
-        return 'bg-blue-100 text-blue-800'
+        return 'bg-green-100 text-green-800'
       case 'On Hold':
         return 'bg-red-100 text-red-800'
       default:
@@ -478,7 +509,7 @@ const ProjectDetails = () => {
               <button 
                 onClick={handleEditProject}
                 disabled={!hasPermission('project-edit')}
-                className={`${hasPermission('project-edit') ? 'bg-blue-600 hover:bg-blue-700' : 'bg-gray-400 cursor-not-allowed'} px-3 py-1.5 text-xs text-white rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed`}
+                className={`${hasPermission('project-edit') ? 'bg-green-600 hover:bg-green-700' : 'bg-gray-400 cursor-not-allowed'} px-3 py-1.5 text-xs text-white rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed`}
                 title={hasPermission('project-edit') ? "Edit Project" : "Edit Project (No Permission)"}
               >
                 Edit Project
@@ -496,7 +527,7 @@ const ProjectDetails = () => {
                 onClick={() => setActiveTab(tab.toLowerCase())}
                 className={`px-6 py-2 text-sm font-medium border-b-2 transition-colors ${
                   activeTab === tab.toLowerCase()
-                    ? 'border-blue-600 text-blue-600 bg-blue-50'
+                    ? 'border-green-600 text-green-600 bg-green-50'
                     : 'border-transparent text-slate-600 hover:text-slate-800 hover:bg-slate-50'
                 }`}
               >
@@ -826,14 +857,16 @@ const ProjectDetails = () => {
         )}
 
         {activeTab === 'documents' && (
-          <div className="bg-white border border-slate-200 rounded-lg p-6">
-            <div className="text-center py-8">
-              <div className="text-lg font-semibold text-slate-700 mb-3">Project Documents</div>
-              <div className="text-sm text-slate-600">
-                This section will manage project documents, files, and documentation with version control.
-              </div>
-            </div>
-          </div>
+          <ProjectDocumentationTab
+            projectId={id}
+            documentation={documentation}
+            employees={employees}
+            onSave={fetchDocumentation}
+            savingDocumentation={savingDocumentation}
+            setSavingDocumentation={setSavingDocumentation}
+            expandedSections={expandedSections}
+            setExpandedSections={setExpandedSections}
+          />
         )}
       </div>
 
@@ -852,6 +885,780 @@ const ProjectDetails = () => {
           availablePractices={availablePractices}
         />
       )}
+    </div>
+  )
+}
+
+// Owner Multi-Select Component
+const OwnerMultiSelect = ({ label, employees, selectedIds, onChange }) => {
+  const [isOpen, setIsOpen] = useState(false)
+  const [searchTerm, setSearchTerm] = useState('')
+  const dropdownRef = useRef(null)
+
+  const activeEmployees = useMemo(() => {
+    return employees
+      .filter(emp => (emp.employee_status || 'Active') === 'Active')
+      .map(emp => ({
+        id: emp.id,
+        name: `${emp.first_name || ''} ${emp.last_name || ''}`.trim(),
+        designation: emp.designation || '',
+        department: emp.department || ''
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }, [employees])
+
+  const selectedEmployees = useMemo(() => {
+    return activeEmployees.filter(emp => selectedIds.includes(emp.id))
+  }, [activeEmployees, selectedIds])
+
+  const filteredEmployees = useMemo(() => {
+    if (!searchTerm.trim()) return activeEmployees
+    
+    const searchLower = searchTerm.toLowerCase()
+    return activeEmployees.filter(emp =>
+      emp.name.toLowerCase().includes(searchLower) ||
+      emp.designation.toLowerCase().includes(searchLower) ||
+      emp.department.toLowerCase().includes(searchLower)
+    )
+  }, [activeEmployees, searchTerm])
+
+  const handleToggle = (employeeId) => {
+    const newSelection = selectedIds.includes(employeeId)
+      ? selectedIds.filter(v => v !== employeeId)
+      : [...selectedIds, employeeId]
+    onChange(newSelection)
+  }
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsOpen(false)
+        setSearchTerm('')
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  return (
+    <div className="relative" ref={dropdownRef}>
+      <label className="block text-sm font-medium text-slate-700 mb-2">
+        {label}
+      </label>
+
+      {/* Selected Employees Display */}
+      {selectedEmployees.length > 0 && (
+        <div className="mb-3 p-3 bg-slate-50 border border-slate-200 rounded-lg max-h-32 overflow-y-auto">
+          <div className="flex flex-wrap gap-2">
+            {selectedEmployees.map(emp => (
+              <div
+                key={emp.id}
+                className="flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-lg"
+              >
+                <span className="text-sm text-slate-900">{emp.name}</span>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleToggle(emp.id)
+                  }}
+                  className="text-slate-400 hover:text-red-600 transition-colors"
+                  title="Remove"
+                >
+                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+                  </svg>
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Dropdown Trigger */}
+      <div
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full px-4 py-3 border border-slate-300 rounded-lg cursor-pointer bg-white flex items-center justify-between hover:border-slate-400 transition-colors"
+      >
+        <span className={selectedEmployees.length > 0 ? 'text-slate-900' : 'text-slate-500'}>
+          {selectedEmployees.length > 0 
+            ? `${selectedEmployees.length} employee${selectedEmployees.length !== 1 ? 's' : ''} selected`
+            : 'Click to select employees...'
+          }
+        </span>
+        <svg className={`w-5 h-5 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="currentColor" viewBox="0 0 24 24">
+          <path d="M7 10l5 5 5-5z"/>
+        </svg>
+      </div>
+
+      {/* Dropdown */}
+      {isOpen && (
+        <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-96 overflow-hidden">
+          {/* Search Input */}
+          <div className="p-3 border-b border-slate-200">
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search employees..."
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+              onClick={(e) => e.stopPropagation()}
+            />
+          </div>
+
+          {/* Employee List */}
+          <div className="max-h-64 overflow-y-auto">
+            {filteredEmployees.length > 0 ? (
+              filteredEmployees.map(emp => {
+                const isSelected = selectedIds.includes(emp.id)
+                return (
+                  <div
+                    key={emp.id}
+                    onClick={() => handleToggle(emp.id)}
+                    className={`px-4 py-3 cursor-pointer hover:bg-slate-50 flex items-center gap-3 ${
+                      isSelected ? 'bg-green-50' : ''
+                    }`}
+                  >
+                    <div className={`w-5 h-5 border-2 rounded flex items-center justify-center ${
+                      isSelected ? 'bg-green-600 border-green-600' : 'border-slate-300'
+                    }`}>
+                      {isSelected && (
+                        <svg className="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 24 24">
+                          <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                        </svg>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium text-slate-900">{emp.name}</div>
+                      <div className="text-xs text-slate-500">
+                        {emp.designation} {emp.department ? `• ${emp.department}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })
+            ) : (
+              <div className="px-4 py-8 text-center text-slate-500 text-sm">
+                No employees found
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Project Documentation Tab Component
+const ProjectDocumentationTab = ({ 
+  projectId, 
+  documentation, 
+  employees, 
+  onSave, 
+  savingDocumentation, 
+  setSavingDocumentation,
+  expandedSections,
+  setExpandedSections
+}) => {
+  const [docData, setDocData] = useState({
+    owners: {
+      project_owner_id: [],
+      product_owner_id: [],
+      technical_owner_id: []
+    },
+    ideation_and_discovery: {
+      vision_brd_problem_statement: '',
+      market_user_research: '',
+      gtm_strategy: ''
+    },
+    planning: {
+      product_roadmap: '',
+      project_planner_release_roadmap: '',
+      scope_changes: '',
+      rtm: '',
+      technical_pm_risk_assessment: ''
+    },
+    design_architecture: {
+      architecture_document: '',
+      architecture_review: '',
+      hld_lld_document: '',
+      ui_ux_wireframes: '',
+      cloud_cost_estimate: ''
+    },
+    data_foundation_setup: {
+      golden_dataset_creation: '',
+      edge_case_data_coverage: '',
+      data_reset_mechanism: ''
+    },
+    mvp_build_phase: {
+      mvp_prototype: '',
+      feature_development: '',
+      api_integration_documentation: ''
+    },
+    engineering_quality_process: {
+      sprint_artifacts_dod_acceptance_criteria: '',
+      code_review: '',
+      cicd_pipeline_setup: '',
+      environment_setup: ''
+    },
+    testing_validation: {
+      test_case_preparation: '',
+      unit_integration_testing: '',
+      qa_validation: '',
+      qa_failure_handling: '',
+      uat_testing: ''
+    },
+    release_closure: {
+      sprint_review_retrospective: '',
+      release_notes: ''
+    },
+    launch_enablement: {
+      feature_deck: '',
+      product_documentation: '',
+      marketing_material: ''
+    }
+  })
+
+  useEffect(() => {
+    if (documentation) {
+      // Handle backward compatibility for owners (convert single IDs to arrays)
+      const owners = documentation.owners || {}
+      const normalizedOwners = {
+        project_owner_id: Array.isArray(owners.project_owner_id) 
+          ? owners.project_owner_id 
+          : (owners.project_owner_id ? [owners.project_owner_id] : []),
+        product_owner_id: Array.isArray(owners.product_owner_id) 
+          ? owners.product_owner_id 
+          : (owners.product_owner_id ? [owners.product_owner_id] : []),
+        technical_owner_id: Array.isArray(owners.technical_owner_id) 
+          ? owners.technical_owner_id 
+          : (owners.technical_owner_id ? [owners.technical_owner_id] : [])
+      }
+
+      // Helper function to normalize field values (convert old URL strings/objects to arrays)
+      const normalizeField = (fieldValue) => {
+        if (!fieldValue) return ''
+        if (typeof fieldValue === 'string') {
+          if (fieldValue === 'N/A') return 'N/A'
+          if (fieldValue.startsWith('http')) {
+            // Convert old URL string to array with one link
+            return [{ title: '', url: fieldValue }]
+          }
+          return fieldValue // Date string
+        }
+        if (Array.isArray(fieldValue)) {
+          // Already an array, return as is
+          return fieldValue
+        }
+        if (typeof fieldValue === 'object' && fieldValue !== null) {
+          // Single link object, convert to array
+          if (fieldValue.url !== undefined || fieldValue.title !== undefined) {
+            return [fieldValue]
+          }
+        }
+        return fieldValue // Other types
+      }
+
+      const normalizeSection = (sectionData) => {
+        if (!sectionData) return {}
+        const normalized = {}
+        for (const [key, value] of Object.entries(sectionData)) {
+          normalized[key] = normalizeField(value)
+        }
+        return normalized
+      }
+
+      setDocData({
+        owners: normalizedOwners,
+        ideation_and_discovery: normalizeSection(documentation.ideation_and_discovery) || {
+          vision_brd_problem_statement: '',
+          market_user_research: '',
+          gtm_strategy: ''
+        },
+        planning: normalizeSection(documentation.planning) || {
+          product_roadmap: '',
+          project_planner_release_roadmap: '',
+          scope_changes: '',
+          rtm: '',
+          technical_pm_risk_assessment: ''
+        },
+        design_architecture: normalizeSection(documentation.design_architecture) || {
+          architecture_document: '',
+          architecture_review: '',
+          hld_lld_document: '',
+          ui_ux_wireframes: '',
+          cloud_cost_estimate: ''
+        },
+        data_foundation_setup: normalizeSection(documentation.data_foundation_setup) || {
+          golden_dataset_creation: '',
+          edge_case_data_coverage: '',
+          data_reset_mechanism: ''
+        },
+        mvp_build_phase: normalizeSection(documentation.mvp_build_phase) || {
+          mvp_prototype: '',
+          feature_development: '',
+          api_integration_documentation: ''
+        },
+        engineering_quality_process: normalizeSection(documentation.engineering_quality_process) || {
+          sprint_artifacts_dod_acceptance_criteria: '',
+          code_review: '',
+          cicd_pipeline_setup: '',
+          environment_setup: ''
+        },
+        testing_validation: normalizeSection(documentation.testing_validation) || {
+          test_case_preparation: '',
+          unit_integration_testing: '',
+          qa_validation: '',
+          qa_failure_handling: '',
+          uat_testing: ''
+        },
+        release_closure: normalizeSection(documentation.release_closure) || {
+          sprint_review_retrospective: '',
+          release_notes: ''
+        },
+        launch_enablement: normalizeSection(documentation.launch_enablement) || {
+          feature_deck: '',
+          product_documentation: '',
+          marketing_material: ''
+        }
+      })
+    }
+  }, [documentation])
+
+  // State for new link inputs (keyed by section_field)
+  const [newLinkInputs, setNewLinkInputs] = useState({})
+  // State for tracking which link is being edited (keyed by section_field)
+  const [editingLinkIndex, setEditingLinkIndex] = useState({})
+
+  const toggleSection = (sectionKey) => {
+    setExpandedSections(prev => ({
+      ...prev,
+      [sectionKey]: !prev[sectionKey]
+    }))
+  }
+
+  const handleFieldChange = (section, field, value) => {
+    setDocData(prev => ({
+      ...prev,
+      [section]: {
+        ...prev[section],
+        [field]: value
+      }
+    }))
+  }
+
+  const getNewLinkInput = (section, field) => {
+    const key = `${section}_${field}`
+    return newLinkInputs[key] || { title: '', url: '' }
+  }
+
+  const setNewLinkInput = (section, field, value) => {
+    const key = `${section}_${field}`
+    setNewLinkInputs(prev => ({
+      ...prev,
+      [key]: value
+    }))
+  }
+
+  const getEditingLinkIndex = (section, field) => {
+    const key = `${section}_${field}`
+    return editingLinkIndex[key] !== undefined ? editingLinkIndex[key] : null
+  }
+
+  const setEditingLinkIndexForField = (section, field, index) => {
+    const key = `${section}_${field}`
+    setEditingLinkIndex(prev => ({
+      ...prev,
+      [key]: index
+    }))
+  }
+
+  const handleOwnerChange = (field, employeeIds) => {
+    setDocData(prev => ({
+      ...prev,
+      owners: {
+        ...prev.owners,
+        [field]: Array.isArray(employeeIds) ? employeeIds : []
+      }
+    }))
+  }
+
+  const handleSave = async () => {
+    const token = getCookie(TOKEN)
+    if (!token) {
+      alert('Authentication required')
+      return
+    }
+
+    setSavingDocumentation(true)
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/projects/${projectId}/documentation`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(docData)
+      })
+
+      if (!response.ok) {
+        throw new Error('Failed to save documentation')
+      }
+
+      alert('Documentation saved successfully')
+      if (onSave) {
+        onSave()
+      }
+    } catch (err) {
+      console.error('Error saving documentation:', err)
+      alert('Failed to save documentation')
+    } finally {
+      setSavingDocumentation(false)
+    }
+  }
+
+  const renderInputField = (section, field, label) => {
+    const value = docData[section]?.[field] || ''
+    const isLinkArray = Array.isArray(value)
+    const isLinkObject = typeof value === 'object' && value !== null && !Array.isArray(value) && (value.url !== undefined || value.title !== undefined)
+    const isLink = isLinkArray || isLinkObject
+    const isDate = typeof value === 'string' && value !== '' && value !== 'N/A' && !isLink
+    const isNA = value === 'N/A'
+    
+    // Determine current type from value
+    let currentType = 'type'
+    if (isLink) {
+      currentType = 'link'
+    } else if (isNA) {
+      currentType = 'na'
+    } else if (isDate) {
+      currentType = 'date'
+    }
+
+    // Get links array (handle both array and single object for backward compatibility)
+    const linksArray = isLinkArray ? value : (isLinkObject ? [value] : [])
+    const newLink = getNewLinkInput(section, field)
+    const editingIndex = getEditingLinkIndex(section, field)
+    const isEditing = editingIndex !== null
+
+    const handleAddLink = () => {
+      if (newLink.title && newLink.url) {
+        if (isEditing) {
+          // Update existing link
+          const updatedLinks = [...linksArray]
+          updatedLinks[editingIndex] = { title: newLink.title, url: newLink.url }
+          handleFieldChange(section, field, updatedLinks)
+          setNewLinkInput(section, field, { title: '', url: '' })
+          setEditingLinkIndexForField(section, field, null)
+        } else {
+          // Add new link
+          const updatedLinks = [...linksArray, { title: newLink.title, url: newLink.url }]
+          handleFieldChange(section, field, updatedLinks)
+          setNewLinkInput(section, field, { title: '', url: '' })
+        }
+      }
+    }
+
+    const handleEditLink = (index) => {
+      setEditingLinkIndexForField(section, field, index)
+      setNewLinkInput(section, field, { ...linksArray[index] })
+    }
+
+    const handleCancelEdit = () => {
+      setNewLinkInput(section, field, { title: '', url: '' })
+      setEditingLinkIndexForField(section, field, null)
+    }
+
+    const handleDeleteLink = (index) => {
+      const updatedLinks = linksArray.filter((_, i) => i !== index)
+      handleFieldChange(section, field, updatedLinks.length > 0 ? updatedLinks : '')
+      // If deleting the link being edited, cancel edit
+      if (editingIndex === index) {
+        handleCancelEdit()
+      }
+    }
+    
+    return (
+      <div className="mb-4">
+        <label className="block text-sm font-medium text-slate-700 mb-1">{label}</label>
+        <div className="flex gap-2 items-center">
+          <select
+            value={currentType}
+            onChange={(e) => {
+              if (e.target.value === 'type') {
+                handleFieldChange(section, field, '')
+              } else if (e.target.value === 'na') {
+                handleFieldChange(section, field, 'N/A')
+              } else if (e.target.value === 'date') {
+                handleFieldChange(section, field, new Date().toISOString().split('T')[0])
+              } else if (e.target.value === 'link') {
+                handleFieldChange(section, field, [])
+              }
+            }}
+            className="px-3 py-2 h-10 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+          >
+            <option value="type">Select Type</option>
+            <option value="date">Date</option>
+            <option value="na">N/A</option>
+            <option value="link">Link</option>
+          </select>
+          {(currentType === 'link' || currentType === 'date' || currentType === 'na') && (
+            <>
+              {currentType === 'link' ? (
+                <div className="flex-1">
+                  {/* Input fields for adding new link */}
+                  <div className="flex gap-2 items-center">
+                    <input
+                      type="url"
+                      value={newLink.title}
+                      onChange={(e) => setNewLinkInput(section, field, { ...newLink, title: e.target.value })}
+                      placeholder="Link Title"
+                      className="flex-1 px-3 py-2 h-10 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                    />
+                    <input
+                      type="text"
+                      value={newLink.url}
+                      onChange={(e) => setNewLinkInput(section, field, { ...newLink, url: e.target.value })}
+                      placeholder="Link URL"
+                      className="flex-1 px-3 py-2 h-10 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddLink}
+                      disabled={!newLink.title || !newLink.url}
+                      className="px-4 py-2 h-10 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 whitespace-nowrap"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d={isEditing ? "M5 13l4 4L19 7" : "M12 4v16m8-8H4"} />
+                      </svg>
+                      {isEditing ? 'Update' : 'Add'}
+                    </button>
+                    {isEditing && (
+                      <button
+                        type="button"
+                        onClick={handleCancelEdit}
+                        className="px-4 py-2 h-10 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 flex items-center gap-2 whitespace-nowrap"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                  
+                  {/* Display added links */}
+                  {linksArray.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mt-3">
+                      {linksArray.map((link, index) => (
+                        <div key={index} className="flex items-center gap-2">
+                          <a
+                            href={link.url.startsWith('http') ? link.url : `https://${link.url}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 px-3 py-1.5 bg-green-50 text-green-700 rounded-lg hover:bg-green-100 transition-colors text-sm font-medium border border-green-200"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                            </svg>
+                            {link.title}
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => handleEditLink(index)}
+                            className="text-slate-600 hover:text-green-600 transition-colors"
+                            title="Edit link"
+                          >
+                            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                              <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteLink(index)}
+                            className="text-red-600 hover:text-red-800 transition-colors"
+                            title="Remove link"
+                          >
+                            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                              <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+                            </svg>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : currentType === 'na' ? (
+                <input
+                  type="text"
+                  value="N/A"
+                  disabled
+                  className="flex-1 px-3 py-2 h-10 border border-slate-300 rounded-lg bg-slate-100"
+                />
+              ) : (
+                <input
+                  type="date"
+                  value={value}
+                  onChange={(e) => handleFieldChange(section, field, e.target.value)}
+                  onClick={(e) => {
+                    e.target.showPicker?.()
+                  }}
+                  onFocus={(e) => {
+                    e.target.showPicker?.()
+                  }}
+                  className="flex-1 px-3 py-2 h-10 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 cursor-pointer"
+                />
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  const renderSection = (sectionKey, title, fields) => {
+    const isExpanded = expandedSections[sectionKey]
+    return (
+      <div className="mb-4 border border-slate-200 rounded-lg">
+        <button
+          onClick={() => toggleSection(sectionKey)}
+          className="w-full px-4 py-3 bg-slate-50 hover:bg-slate-100 flex items-center justify-between rounded-t-lg"
+        >
+          <span className="font-semibold text-slate-900">{title}</span>
+          <svg
+            className={`w-5 h-5 text-slate-600 transform transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+        {isExpanded && (
+          <div className="p-4">
+            {fields.map(({ key, label }) => renderInputField(sectionKey, key, label))}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-lg p-6">
+      <div className="flex justify-between items-center mb-6">
+        <h2 className="text-lg font-semibold text-slate-900">Project Documentation</h2>
+        <button
+          onClick={handleSave}
+          disabled={savingDocumentation}
+          className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+        >
+          {savingDocumentation ? (
+            <>
+              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+              Saving...
+            </>
+          ) : (
+            'Save Documentation'
+          )}
+        </button>
+      </div>
+
+      {/* Owners Details */}
+      <div className="mb-6 border border-slate-200 rounded-lg">
+        <button
+          onClick={() => toggleSection('owners')}
+          className="w-full px-4 py-3 bg-slate-50 hover:bg-slate-100 flex items-center justify-between rounded-t-lg"
+        >
+          <span className="font-semibold text-slate-900">Owners Details</span>
+          <svg
+            className={`w-5 h-5 text-slate-600 transform transition-transform ${expandedSections.owners ? 'rotate-180' : ''}`}
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+        {expandedSections.owners && (
+          <div className="p-4 space-y-4">
+            <OwnerMultiSelect
+              label="Project Owner"
+              employees={employees}
+              selectedIds={docData.owners?.project_owner_id || []}
+              onChange={(ids) => handleOwnerChange('project_owner_id', ids)}
+            />
+            <OwnerMultiSelect
+              label="Product Owner"
+              employees={employees}
+              selectedIds={docData.owners?.product_owner_id || []}
+              onChange={(ids) => handleOwnerChange('product_owner_id', ids)}
+            />
+            <OwnerMultiSelect
+              label="Technical Owner"
+              employees={employees}
+              selectedIds={docData.owners?.technical_owner_id || []}
+              onChange={(ids) => handleOwnerChange('technical_owner_id', ids)}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Document Sections */}
+      {renderSection('ideation_and_discovery', '1️ Ideation & Discovery (Initial Stage)', [
+        { key: 'vision_brd_problem_statement', label: 'Vision / BRD / Problem Statement' },
+        { key: 'market_user_research', label: 'Market & User Research' },
+        { key: 'gtm_strategy', label: 'GTM – Go-To-Market Strategy' }
+      ])}
+
+      {renderSection('planning', '2️ Planning & Strategy', [
+        { key: 'product_roadmap', label: 'Product Roadmap' },
+        { key: 'project_planner_release_roadmap', label: 'Project Planner / Release Roadmap' },
+        { key: 'scope_changes', label: 'Scope Changes' },
+        { key: 'rtm', label: 'RTM – Requirement Traceability Matrix' },
+        { key: 'technical_pm_risk_assessment', label: 'Technical + PM Risk Assessment' }
+      ])}
+
+      {renderSection('design_architecture', '3️ Design & Architecture', [
+        { key: 'architecture_document', label: 'Architecture Document' },
+        { key: 'architecture_review', label: 'Architecture Review' },
+        { key: 'hld_lld_document', label: 'High-Level / Low-Level Design Document' },
+        { key: 'ui_ux_wireframes', label: 'UI/UX Wireframes' },
+        { key: 'cloud_cost_estimate', label: 'Cloud Cost Estimate' }
+      ])}
+
+      {renderSection('data_foundation_setup', '4️ Data & Foundation Setup (if data-driven)', [
+        { key: 'golden_dataset_creation', label: 'Golden Dataset Creation' },
+        { key: 'edge_case_data_coverage', label: 'Edge Case Data Coverage' },
+        { key: 'data_reset_mechanism', label: 'Data Reset Mechanism' }
+      ])}
+
+      {renderSection('mvp_build_phase', '5️ MVP & Build Phase', [
+        { key: 'mvp_prototype', label: 'MVP / Prototype' },
+        { key: 'feature_development', label: 'Feature Development' },
+        { key: 'api_integration_documentation', label: 'API / Integration Documentation' }
+      ])}
+
+      {renderSection('engineering_quality_process', '6️ Engineering Quality & Process', [
+        { key: 'sprint_artifacts_dod_acceptance_criteria', label: 'Sprint Artifacts – DoD, Acceptance Criteria' },
+        { key: 'code_review', label: 'Code Review' },
+        { key: 'cicd_pipeline_setup', label: 'CI/CD Pipeline Setup' },
+        { key: 'environment_setup', label: 'Environment Setup (Dev / QA / UAT)' }
+      ])}
+
+      {renderSection('testing_validation', '7️ Testing & Validation', [
+        { key: 'test_case_preparation', label: 'Test Case Preparation' },
+        { key: 'unit_integration_testing', label: 'Unit & Integration Testing' },
+        { key: 'qa_validation', label: 'QA Validation' },
+        { key: 'qa_failure_handling', label: 'QA Failure Handling' },
+        { key: 'uat_testing', label: 'UAT Testing' }
+      ])}
+
+      {renderSection('release_closure', '8️ Release & Closure', [
+        { key: 'sprint_review_retrospective', label: 'Sprint Review & Retrospective' },
+        { key: 'release_notes', label: 'Release Notes' }
+      ])}
+
+      {renderSection('launch_enablement', '9️ Launch & Enablement (Final Stage)', [
+        { key: 'feature_deck', label: 'Feature Deck' },
+        { key: 'product_documentation', label: 'Product Documentation' },
+        { key: 'marketing_material', label: 'Marketing Material' }
+      ])}
     </div>
   )
 }
@@ -996,7 +1803,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
               type="file"
               accept=".zip,.pdf,.doc,.docx,.txt,.md,.json,.yml,.yaml,.csv,.xls,.xlsx,.ppt,.pptx"
               onChange={handleFileSelect}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-3"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 mb-3"
             />
             <p className="text-xs text-slate-500 mb-3">
               Supported formats: PDF, DOC, DOCX, TXT, XLSX, XLS, PPT, PPTX
@@ -1034,16 +1841,16 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
               
               {/* Newly selected file */}
               {selectedFile && (
-                <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <svg className="w-5 h-5 text-blue-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-5 h-5 text-green-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                       </svg>
-                      <span className="text-sm text-blue-700 truncate" title={selectedFile.name}>
+                      <span className="text-sm text-green-700 truncate" title={selectedFile.name}>
                         {selectedFile.name}
                       </span>
-                      <span className="text-xs text-blue-500">(New)</span>
+                      <span className="text-xs text-green-500">(New)</span>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
                       <button
@@ -1075,7 +1882,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
               type="text"
               value={editData.name}
               onChange={(e) => setEditData({...editData, name: e.target.value})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
             />
           </div>
           <div>
@@ -1083,7 +1890,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
             <textarea
               value={editData.description || ''}
               onChange={(e) => setEditData({...editData, description: e.target.value})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
               rows="3"
             />
           </div>
@@ -1093,7 +1900,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
               <select
                 value={editData.status}
                 onChange={(e) => setEditData({...editData, status: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
               >
                 <option value="Planning">Planning</option>
                 <option value="Active">Active</option>
@@ -1106,7 +1913,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
               <select
                 value={editData.priority || 'Medium'}
                 onChange={(e) => setEditData({...editData, priority: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
               >
                 <option value="Low">Low</option>
                 <option value="Medium">Medium</option>
@@ -1121,7 +1928,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                 type="date"
                 value={editData.start_date}
                 onChange={(e) => setEditData({...editData, start_date: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
               />
             </div>
             <div>
@@ -1130,7 +1937,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                 type="date"
                 value={editData.end_date || ''}
                 onChange={(e) => setEditData({...editData, end_date: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
               />
             </div>
           </div>
@@ -1142,7 +1949,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
               max="100"
               value={editData.progress_percentage}
               onChange={(e) => setEditData({...editData, progress_percentage: parseInt(e.target.value)})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
             />
           </div>
           <div className="grid grid-cols-2 gap-4">
@@ -1154,7 +1961,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                 step="0.01"
                 value={editData.budget || ''}
                 onChange={(e) => setEditData({...editData, budget: parseFloat(e.target.value) || ''})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                 placeholder="Enter total budget"
               />
             </div>
@@ -1166,7 +1973,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                 step="0.01"
                 value={editData.spent_budget || ''}
                 onChange={(e) => setEditData({...editData, spent_budget: parseFloat(e.target.value) || 0})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                 placeholder="Enter spent amount"
               />
             </div>
@@ -1176,7 +1983,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
             <select
               value={editData.project_type || ''}
               onChange={(e) => setEditData({...editData, project_type: e.target.value, custom_project_type: '', customer_id: null})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
             >
               <option value="">Select Project Type</option>
               <option value="Customer Projects">Customer Projects</option>
@@ -1200,7 +2007,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                     onKeyDown={handleCustomerKeyDown}
                     onFocus={() => setShowCustomerDropdown(true)}
                     placeholder="Search customers..."
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                     required
                   />
                   {showCustomerDropdown && (
@@ -1233,7 +2040,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                 <select
                   value={editData.custom_project_type || ''}
                   onChange={(e) => setEditData({...editData, custom_project_type: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                 >
                   <option value="">Select Custom Project Type (Optional)</option>
                   <option value="Staff Augmented">Staff Augmented</option>
@@ -1247,7 +2054,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
             <select
               value={editData.practice || ''}
               onChange={(e) => setEditData({...editData, practice: e.target.value})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
             >
               <option value="">Select Practice</option>
               {availablePractices.map(practice => (
@@ -1260,7 +2067,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                 type="text"
                 value={editData.practice_other || ''}
                 onChange={(e) => setEditData({...editData, practice_other: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mt-2"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 mt-2"
                 placeholder="Enter custom practice name"
               />
             )}
@@ -1271,7 +2078,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
               <select
                 value={editData.project_manager_id || ''}
                 onChange={(e) => setEditData({...editData, project_manager_id: e.target.value ? parseInt(e.target.value) : null})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
               >
                 <option value="">Select Project Manager</option>
                 {employees
@@ -1300,7 +2107,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
           <button
             onClick={handleSave}
             disabled={updatingProject}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
           >
             {updatingProject ? (
               <>

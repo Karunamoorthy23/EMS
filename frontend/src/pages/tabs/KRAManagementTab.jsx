@@ -327,6 +327,8 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
           top: `${position.top}px`,
           left: `${position.left}px`,
         }}
+        onMouseEnter={() => setIsMouseOverDropdown(true)}
+        onMouseLeave={() => setIsMouseOverDropdown(false)}
       >
         <div className={`bg-white rounded-lg shadow-xl border border-slate-200 p-2 text-xs w-48 relative ${positionAbove ? 'mb-2' : 'mt-2'}`}>
           {/* Arrow - positioned at top when below badge, at bottom when above badge */}
@@ -352,7 +354,14 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
               </svg>
             </button>
           </div>
-          <ul className="space-y-1 max-h-40 overflow-y-auto">
+          <ul 
+            className="space-y-1 max-h-60 overflow-y-auto overflow-x-hidden pr-1 scrollable-dropdown" 
+            style={{ scrollbarWidth: 'thin', scrollbarColor: '#cbd5e1 #f1f5f9' }}
+            onScroll={(e) => {
+              // Stop scroll event from bubbling to window listeners
+              e.stopPropagation()
+            }}
+          >
             {items.map((item, idx) => (
               <li key={idx} className="text-slate-700 px-1 py-0.5 hover:bg-slate-50 rounded">
                 {item}
@@ -367,6 +376,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
 
   // State for portal dropdown
   const [activeDropdown, setActiveDropdown] = useState(null)
+  const [isMouseOverDropdown, setIsMouseOverDropdown] = useState(false)
   const dropdownRef = useRef(null)
 
   const handleDropdownOpen = (event, items, type) => {
@@ -435,6 +445,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
 
   const handleDropdownClose = () => {
     setActiveDropdown(null)
+    setIsMouseOverDropdown(false)
   }
 
   // Close dropdown when clicking outside or scrolling
@@ -455,8 +466,29 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
       setActiveDropdown(null)
     }
 
-    const handleScroll = () => {
-      // Close dropdown when scrolling to prevent it from staying in fixed position
+    const handleScroll = (event) => {
+      // Don't close if mouse is over the dropdown (user is interacting with it)
+      if (isMouseOverDropdown) {
+        return
+      }
+      
+      // Check if scroll is happening inside the dropdown
+      if (dropdownRef.current) {
+        const scrollableList = dropdownRef.current.querySelector('ul.scrollable-dropdown')
+        const target = event.target || event.currentTarget
+        
+        // Check if the scroll event is from the dropdown's scrollable list
+        if (scrollableList && (target === scrollableList || scrollableList.contains(target))) {
+          return // Don't close if scrolling inside the dropdown list
+        }
+        
+        // Check if the scroll is happening anywhere inside the dropdown container
+        if (dropdownRef.current.contains(target)) {
+          return // Don't close if scrolling inside the dropdown
+        }
+      }
+      
+      // Close dropdown when scrolling outside
       setActiveDropdown(null)
     }
 
@@ -498,8 +530,19 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
       return <span className="text-slate-700">{validItems[0]}</span>
     }
 
-    const firstItem = validItems[0]
-    const remainingCount = validItems.length - 1
+    // Show at least 2 items before showing count
+    const displayedItems = validItems.slice(0, 2)
+    const remainingCount = validItems.length - 2
+    
+    // If only 2 items, show both without badge
+    if (validItems.length === 2) {
+      return (
+        <span className="text-slate-700">
+          {displayedItems.join(', ')}
+        </span>
+      )
+    }
+
     // Compare arrays by value, not reference
     const itemsKey = validItems.join('|')
     const activeKey = activeDropdown ? `${activeDropdown.type}|${activeDropdown.items.join('|')}` : null
@@ -507,8 +550,8 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
 
     return (
       <div className="flex items-center gap-1">
-        <span className="text-slate-700 truncate max-w-[150px]" title={firstItem}>
-          {firstItem}
+        <span className="text-slate-700 truncate max-w-[200px]" title={displayedItems.join(', ')}>
+          {displayedItems.join(', ')}
         </span>
         <button
           type="button"
@@ -832,7 +875,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                     </td>
                     <td className="py-3 px-4 text-slate-700">
                       {kra.year ? (
-                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
                           {kra.year}
                         </span>
                       ) : (

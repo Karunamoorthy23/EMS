@@ -366,7 +366,7 @@ const SkillsBulkImport = ({ onClose, onImportComplete }) => {
               <div
                 className={`border-2 border-dashed rounded-xl p-12 text-center transition-all ${
                   dragActive
-                    ? 'border-blue-400 bg-blue-50'
+                    ? 'border-green-400 bg-green-50'
                     : 'border-slate-300 hover:border-slate-400'
                 }`}
                 onDragEnter={handleDrag}
@@ -454,16 +454,16 @@ const SkillsBulkImport = ({ onClose, onImportComplete }) => {
                     </div>
                   </div>
                   
-                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                  <div className="bg-green-50 border border-green-200 rounded-lg p-4">
                     <div className="flex items-center">
-                      <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center mr-3">
-                        <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center mr-3">
+                        <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
                         </svg>
                       </div>
                       <div>
-                        <div className="text-2xl font-bold text-blue-900">{analysisResult.assignments || 0}</div>
-                        <div className="text-sm text-blue-700">Skill Assignments</div>
+                        <div className="text-2xl font-bold text-green-900">{analysisResult.assignments || 0}</div>
+                        <div className="text-sm text-green-700">Skill Assignments</div>
                       </div>
                     </div>
                   </div>
@@ -515,7 +515,7 @@ const SkillsBulkImport = ({ onClose, onImportComplete }) => {
                             <td className="px-3 py-2">
                               <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                                 row.proficiency_level === 'Expert' ? 'bg-green-100 text-green-800' :
-                                row.proficiency_level === 'Advanced' || row.proficiency_level === 'Advance' ? 'bg-blue-100 text-blue-800' :
+                                row.proficiency_level === 'Advanced' || row.proficiency_level === 'Advance' ? 'bg-green-100 text-green-800' :
                                 row.proficiency_level === 'Intermediate' ? 'bg-green-100 text-green-800' :
                                 'bg-gray-100 text-gray-800'
                               }`}>

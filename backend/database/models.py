@@ -767,25 +767,16 @@ class OverallKRAAllocation(db.Model):
     employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
     year = db.Column(db.Integer, nullable=False)
     
-    # JSON structure:
+    # JSON structure (normalized - stores only IDs):
     # {
     #   "kra_allocations": [
     #     {
     #       "kra_id": 1,
-    #       "kra_name": "Team Leadership",
-    #       "kra_rating": 4.5,
-    #       "goals": [
-    #         {
-    #           "goal_id": 1,
-    #           "goal_description": "Conduct Weekly Meetings",
-    #           "goal_rating": 4.0,
-    #           "rated_by": "Manager Name",
-    #           "rated_by_id": 123
-    #         }
-    #       ]
+    #       "goal_ids": [1, 2, 3]
     #     }
     #   ]
     # }
+    # Full details are fetched from KRA and Goal tables when needed via enrich_allocation_data()
     allocation_data = db.Column(db.JSON, nullable=False)
     
     # System fields
@@ -901,6 +892,7 @@ class Goal(db.Model):
     status = db.Column(db.String(20), nullable=False, default='backlog')
     rating = db.Column(db.Integer, nullable=True)  # 1-5 star rating
     rating_given_by = db.Column(db.String(255), nullable=True)  # Name of the person who gave the rating
+    self_rating = db.Column(db.Integer, nullable=True)  # 1-5 star self rating by goal owner
     live_or_archived = db.Column(db.String(20), nullable=False, default='live')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -912,6 +904,7 @@ class Goal(db.Model):
     kra = db.relationship('KRA', backref='goals')
     milestones = db.relationship('Milestone', backref='goal', cascade='all, delete-orphan')
     comments = db.relationship('GoalComment', backref='goal', cascade='all, delete-orphan')
+    self_comments = db.relationship('SelfGoalComment', backref='goal', cascade='all, delete-orphan')
     
     def to_dict(self):
         return {
@@ -927,6 +920,7 @@ class Goal(db.Model):
             'status': self.status,
             'rating': self.rating,
             'rating_given_by': self.rating_given_by,
+            'self_rating': self.self_rating,
             'live_or_archived': self.live_or_archived,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
@@ -993,6 +987,27 @@ class GoalComment(db.Model):
             'author': self.author,
             'comment_type': self.comment_type,
             'created_at': self.created_at.isoformat() if self.created_at else None
+        }
+
+
+class SelfGoalComment(db.Model):
+    __tablename__ = 'self_goal_comments'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    goal_id = db.Column(db.Integer, db.ForeignKey('goals.id'), nullable=False)
+    comment_text = db.Column(db.Text, nullable=False)
+    author = db.Column(db.String(255), nullable=False)  # Employee ID or email of the goal owner
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'goal_id': self.goal_id,
+            'comment_text': self.comment_text,
+            'author': self.author,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }
 
 
@@ -1479,6 +1494,53 @@ class PendingUpdate(db.Model):
             'status': self.status,
             'normalized_data': self.normalized_data,
             'reviewed_by': self.reviewed_by,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
+class ProjectDocumentation(db.Model):
+    """Project documentation table - stores project documentation details"""
+    __tablename__ = 'project_documentation'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='CASCADE'), nullable=False, unique=True)
+    
+    # Owners - JSON format: {"project_owner_id": 1, "product_owner_id": 2, "technical_owner_id": 3}
+    owners = db.Column(db.JSON, nullable=True)
+    
+    # Document sections - each stored as JSON with sub-values
+    ideation_and_discovery = db.Column(db.JSON, nullable=True)  # Vision/BRD, Market Research, GTM Strategy
+    planning = db.Column(db.JSON, nullable=True)  # Product Roadmap, Project Planner, Scope Changes, RTM, Risk Assessment
+    design_architecture = db.Column(db.JSON, nullable=True)  # Architecture Document, Architecture Review, HLD/LLD, UI/UX, Cloud Cost
+    data_foundation_setup = db.Column(db.JSON, nullable=True)  # Golden Dataset, Edge Case Data, Data Reset
+    mvp_build_phase = db.Column(db.JSON, nullable=True)  # MVP/Prototype, Feature Development, API Documentation
+    engineering_quality_process = db.Column(db.JSON, nullable=True)  # Sprint Artifacts, Code Review, CI/CD, Environment Setup
+    testing_validation = db.Column(db.JSON, nullable=True)  # Test Cases, Unit/Integration Testing, QA Validation, QA Failure, UAT
+    release_closure = db.Column(db.JSON, nullable=True)  # Sprint Review, Release Notes
+    launch_enablement = db.Column(db.JSON, nullable=True)  # Feature Deck, Product Documentation, Marketing Material
+    
+    # System fields
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    project = db.relationship('Project', foreign_keys=[project_id], backref='documentation')
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'project_id': self.project_id,
+            'owners': self.owners,
+            'ideation_and_discovery': self.ideation_and_discovery,
+            'planning': self.planning,
+            'design_architecture': self.design_architecture,
+            'data_foundation_setup': self.data_foundation_setup,
+            'mvp_build_phase': self.mvp_build_phase,
+            'engineering_quality_process': self.engineering_quality_process,
+            'testing_validation': self.testing_validation,
+            'release_closure': self.release_closure,
+            'launch_enablement': self.launch_enablement,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }

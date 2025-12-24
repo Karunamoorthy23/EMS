@@ -1183,7 +1183,7 @@ def delete_employee(employee_id):
         from database.models import (
             ProjectAllocation, EmployeeSkill, Project, 
             KRAAssignment, EmployeeHierarchy, Certificate, EmployeeCertificate,
-            OverallKRAAllocation, Goal
+            Goal
         )
         
         # Delete related records first to avoid foreign key constraint violations
@@ -1222,11 +1222,7 @@ def delete_employee(employee_id):
             'KRA assignments deletion'
         )
         
-        # Delete overall KRA allocations
-        safe_delete_operation(
-            lambda: [db.session.delete(a) for a in OverallKRAAllocation.query.filter_by(employee_id=employee_id).all()],
-            'overall KRA allocations deletion'
-        )
+        # Note: OverallKRAAllocation table has been eliminated - no longer needed
         
         # Delete goals
         safe_delete_operation(

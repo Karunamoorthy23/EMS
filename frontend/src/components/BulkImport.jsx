@@ -228,10 +228,10 @@ const BulkImport = ({ onClose, onImportComplete }) => {
   const downloadTemplate = () => {
     // Create a sample Excel template for Employee Import
     const templateData = [
-      ['Employee ID', 'First Name', 'Last Name', 'Email address', 'Mobile Number', 'Date of Birth', 'Parent Department', 'Department', 'Designation', 'City', 'State', 'Country', 'Employee Status', 'Employment Type', 'Date of Joining', 'Total Experience', 'Reporting Manager Name'],
-      ['EMP001', 'John', 'Doe', 'john.doe@example.com', '1234567890', new Date('1990-01-15'), 'Engineering', 'Software Development', 'Senior Developer', 'Bangalore', 'Karnataka', 'India', 'Active', 'Full-time', new Date('2020-01-15'), '5.5', 'Jane Smith'],
-      ['EMP002', 'Jane', 'Smith', 'jane.smith@example.com', '0987654321', new Date('1988-03-20'), 'Engineering', 'Quality Assurance', 'QA Lead', 'Mumbai', 'Maharashtra', 'India', 'Active', 'Full-time', new Date('2019-06-01'), '7.2', 'Bob Johnson'],
-      ['EMP003', 'Bob', 'Johnson', 'bob.johnson@example.com', '1122334455', new Date('1992-07-10'), 'Sales', 'Business Development', 'Sales Executive', 'Delhi', 'Delhi', 'India', 'Active', 'Contract', new Date('2021-03-15'), '3.0', 'Alice Williams']
+      ['Employee ID', 'First Name', 'Last Name', 'Email address', 'Mobile Number', 'Date of Birth', 'Parent Department', 'Department', 'Designation', 'City', 'State', 'Country', 'Employee Status', 'Employment Type', 'Date of Joining', 'Current Experience', 'Total Experience', 'Age', 'Reporting Manager Name'],
+      ['EMP001', 'John', 'Doe', 'john.doe@example.com', '1234567890', new Date('1990-01-15'), 'Engineering', 'Software Development', 'Senior Developer', 'Bangalore', 'Karnataka', 'India', 'Active', 'Full-time', new Date('2020-01-15'), 2.5, 5.5, 34.5, 'Jane Smith'],
+      ['EMP002', 'Jane', 'Smith', 'jane.smith@example.com', '0987654321', new Date('1988-03-20'), 'Engineering', 'Quality Assurance', 'QA Lead', 'Mumbai', 'Maharashtra', 'India', 'Active', 'Full-time', new Date('2019-06-01'), 4.2, 7.2, 36.8, 'Bob Johnson'],
+      ['EMP003', 'Bob', 'Johnson', 'bob.johnson@example.com', '1122334455', new Date('1992-07-10'), 'Sales', 'Business Development', 'Sales Executive', 'Delhi', 'Delhi', 'India', 'Active', 'Contract', new Date('2021-03-15'), 1.0, 3.0, 32.5, 'Alice Williams']
     ]
 
     // Create workbook and worksheet
@@ -241,9 +241,9 @@ const BulkImport = ({ onClose, onImportComplete }) => {
     // Set column widths (wider for date columns to prevent ### display)
     ws['!cols'] = [
       { wch: 12 }, // Employee ID
-      { wch: 12 }, // First Name
-      { wch: 12 }, // Last Name
-      { wch: 25 }, // Email address
+      { wch: 15 }, // First Name
+      { wch: 15 }, // Last Name
+      { wch: 30 }, // Email address
       { wch: 15 }, // Mobile Number
       { wch: 15 }, // Date of Birth (wider for date display)
       { wch: 18 }, // Parent Department
@@ -255,8 +255,10 @@ const BulkImport = ({ onClose, onImportComplete }) => {
       { wch: 15 }, // Employee Status
       { wch: 15 }, // Employment Type
       { wch: 15 }, // Date of Joining (wider for date display)
+      { wch: 15 }, // Current Experience
       { wch: 15 }, // Total Experience
-      { wch: 20 }  // Reporting Manager Name
+      { wch: 10 }, // Age
+      { wch: 25 }  // Reporting Manager Name
     ]
 
     // Format date columns (columns F and O are 0-indexed, so 5 and 14)
@@ -279,6 +281,19 @@ const BulkImport = ({ onClose, onImportComplete }) => {
             ws[cellAddress].v = ''
             ws[cellAddress].t = 's' // 's' for string
           }
+        }
+      }
+    }
+
+    // Format numeric columns (Current Experience, Total Experience, Age) - columns 15, 16, 17 (0-indexed)
+    const numericColumns = [15, 16, 17] // Current Experience, Total Experience, Age
+    for (let col of numericColumns) {
+      for (let row = 1; row <= range.e.r; row++) { // Start from row 1 (skip header)
+        const cellAddress = XLSX.utils.encode_cell({ r: row, c: col })
+        if (ws[cellAddress] && typeof ws[cellAddress].v === 'number') {
+          // Set Excel number format with 2 decimal places
+          ws[cellAddress].z = '0.00'
+          ws[cellAddress].t = 'n' // 'n' for number
         }
       }
     }
@@ -408,7 +423,17 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="font-medium">Current Experience</span>
+                    <span className="text-slate-500">(Optional)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
                     <span className="font-medium">Total Experience</span>
+                    <span className="text-slate-500">(Optional)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="font-medium">Age</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -418,7 +443,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                   </div>
                 </div>
                 <div className="mt-3 p-3 bg-green-100 rounded text-sm text-green-800">
-                  <strong>Note:</strong> Employee Status should be one of: Active, Inactive, Resigned, Terminated. Employment Type should be one of: Full-time, Part-time, Contract, Permanent, Intern. Date format should be YYYY-MM-DD or MM/DD/YYYY. Experience should be in years (e.g., 5.5 for 5 years 6 months).
+                  <strong>Note:</strong> Employee Status should be one of: Active, Inactive, Resigned, Terminated. Employment Type should be one of: Full-time, Part-time, Contract, Permanent, Intern. Date format should be YYYY-MM-DD or MM/DD/YYYY. Current Experience and Total Experience should be in decimal format (e.g., 2.5 for 2 years 6 months, 5.5 for 5 years 6 months). Age should be in decimal format (e.g., 26.5).
                 </div>
               </div>
 
@@ -426,7 +451,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
               <div
                 className={`border-2 border-dashed rounded-xl p-12 text-center transition-all ${
                   dragActive
-                    ? 'border-blue-400 bg-blue-50'
+                    ? 'border-green-400 bg-green-50'
                     : 'border-slate-300 hover:border-slate-400'
                 }`}
                 onDragEnter={handleDrag}
@@ -435,8 +460,8 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                 onDrop={handleDrop}
               >
                 <div className="space-y-4">
-                  <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto">
-                    <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
+                    <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
                     </svg>
                   </div>
@@ -481,7 +506,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
 
           {currentStep === 'analyzing' && (
             <div className="text-center py-12">
-              <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-600 mx-auto mb-4"></div>
+              <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-green-600 mx-auto mb-4"></div>
               <h3 className="text-lg font-semibold text-slate-900 mb-2">Analyzing File</h3>
               <p className="text-slate-600">
                 Please wait while we analyze <strong>{file?.name}</strong>...
@@ -542,24 +567,24 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                     </div>
                   </div>
                   
-                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                  <div className="bg-green-50 border border-green-200 rounded-lg p-4">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center">
-                        <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center mr-3">
-                          <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center mr-3">
+                          <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
                           </svg>
                         </div>
                         <div>
-                          <div className="text-2xl font-bold text-blue-900">{analysisResult.perfect_match_count || 0}</div>
-                          <div className="text-sm text-blue-700">Perfect Matches</div>
+                          <div className="text-2xl font-bold text-green-900">{analysisResult.perfect_match_count || 0}</div>
+                          <div className="text-sm text-green-700">Perfect Matches</div>
                         </div>
                       </div>
                       {analysisResult.perfect_match_count > 0 && (
                         <button
                           type="button"
                           onClick={() => handleBulkAction('perfect_matches', 'skip')}
-                          className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded-md hover:bg-blue-200 transition-colors"
+                          className="px-2 py-1 text-xs bg-green-100 text-green-700 rounded-md hover:bg-green-200 transition-colors"
                           title="Skip all perfect matches (no changes needed)"
                         >
                           Skip All
@@ -587,7 +612,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                         <button
                           type="button"
                           onClick={() => handleBulkAction('potential_duplicates', 'update')}
-                          className="px-3 py-1 text-xs bg-blue-100 text-blue-700 rounded-md hover:bg-blue-200 transition-colors"
+                          className="px-3 py-1 text-xs bg-green-100 text-green-700 rounded-md hover:bg-green-200 transition-colors"
                           title="Accept all updates"
                         >
                           Accept All Updates
@@ -735,8 +760,8 @@ const BulkImport = ({ onClose, onImportComplete }) => {
 
           {currentStep === 'importing' && (
             <div className="text-center py-12">
-              <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+              <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600"></div>
               </div>
               <h3 className="text-lg font-semibold text-slate-900 mb-2">Importing Employees...</h3>
               <p className="text-slate-600">Please wait while we process your data</p>
@@ -771,7 +796,7 @@ const DuplicateComparison = ({ duplicate, index, userDecision, onDecisionChange 
         {/* Existing Employee */}
         <div className="bg-slate-50 rounded-lg p-4">
           <h5 className="font-medium text-slate-900 mb-3 flex items-center">
-            <span className="w-2 h-2 bg-blue-500 rounded-full mr-2"></span>
+            <span className="w-2 h-2 bg-green-500 rounded-full mr-2"></span>
             Existing Employee ({existing_employee.employee_id})
           </h5>
           <div className="space-y-2">
@@ -829,8 +854,8 @@ const DuplicateComparison = ({ duplicate, index, userDecision, onDecisionChange 
             onClick={() => onDecisionChange('update')}
             className={`px-4 py-2 rounded-lg font-medium transition-colors ${
               userDecision === 'update'
-                ? 'bg-blue-600 text-white'
-                : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+                ? 'bg-green-600 text-white'
+                : 'bg-green-50 text-green-700 hover:bg-green-100'
             }`}
           >
             Update Existing

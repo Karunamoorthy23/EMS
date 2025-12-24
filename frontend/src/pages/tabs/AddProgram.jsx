@@ -1042,7 +1042,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                               <button
                                                 type="button"
                                                 onClick={(e) => handleOpenAddSubmoduleModal(moduleIndex, e)}
-                                                className="text-blue-600 hover:text-blue-800 transition-colors"
+                                                className="text-green-600 hover:text-green-800 transition-colors"
                                                 title="Add Submodule"
                                               >
                                                 <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
@@ -1143,7 +1143,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                                 href={module.submodules[0].url.startsWith('http') ? module.submodules[0].url : `https://${module.submodules[0].url}`}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="text-xs text-blue-600 hover:underline break-all"
+                                                className="text-xs text-green-600 hover:underline break-all"
                                               >
                                                 {module.submodules[0].url}
                                               </a>
@@ -1287,7 +1287,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                                 href={submodule.url.startsWith('http') ? submodule.url : `https://${submodule.url}`}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="text-xs text-blue-600 hover:underline break-all"
+                                                className="text-xs text-green-600 hover:underline break-all"
                                               >
                                                 {submodule.url}
                                               </a>

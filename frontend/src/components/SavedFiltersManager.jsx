@@ -299,8 +299,8 @@ const SavedFiltersManager = ({
                 key={filter.id}
                 className={`group inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-200 border cursor-pointer ${
                   isActive
-                    ? 'bg-blue-50 text-blue-700 border-blue-500'
-                    : 'bg-white text-slate-700 border-slate-300 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700'
+                    ? 'bg-green-50 text-green-700 border-green-500'
+                    : 'bg-white text-slate-700 border-slate-300 hover:border-green-500 hover:bg-green-50 hover:text-green-700'
                 }`}
               >
                 <button
@@ -348,7 +348,7 @@ const SavedFiltersManager = ({
                   value={filterName}
                   onChange={(e) => setFilterName(e.target.value)}
                   placeholder="e.g., DevOps Filter"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                   autoFocus
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleCreateFilter()
@@ -388,7 +388,7 @@ const SavedFiltersManager = ({
                 <button
                   onClick={handleCreateFilter}
                   disabled={loading || !filterName.trim()}
-                  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors disabled:bg-slate-300 disabled:cursor-not-allowed"
+                  className="px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 transition-colors disabled:bg-slate-300 disabled:cursor-not-allowed"
                 >
                   {loading ? 'Saving...' : 'Save Filter'}
                 </button>
