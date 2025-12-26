@@ -55,19 +55,19 @@ const PreviewEmployeeUpdate = () => {
       
       await apiClient.put(endpoint)
       
-      // Refresh employee data if approved (employee was created)
-      if (confirmAction === 'approve') {
-        try {
-          await refreshEmployees()
-          console.log('Employee data refreshed after approval')
-        } catch (refreshError) {
-          console.error('Error refreshing employees:', refreshError)
-          // Don't fail the whole operation if refresh fails
-        }
+      // Always refresh employee data first (for both approve and reject) to ensure data is up-to-date
+      // This prevents infinite refresh issues when navigating to the Workforce page
+      // The refreshEmployees() function calls the Employees API and updates the context state
+      try {
+        await refreshEmployees()
+        console.log('Employee data refreshed before navigation')
+      } catch (refreshError) {
+        console.error('Error refreshing employees:', refreshError)
+        // Continue navigation even if refresh fails
       }
       
-      // Navigate back to dashboard after successful action
-      navigate('/workforce?refresh=' + Date.now())
+      // Navigate back to workforce after successful action and data refresh
+      navigate('/workforce')
     } catch (err) {
       console.error(`Error ${confirmAction}ing update:`, err)
       alert(`Failed to ${confirmAction} update. Please try again.`)
