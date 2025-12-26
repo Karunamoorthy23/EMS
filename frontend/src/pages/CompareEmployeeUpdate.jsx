@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import Header from '../components/Header.jsx'
+import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import apiClient from '../utils/auth.js'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 
@@ -54,18 +55,18 @@ const CompareEmployeeUpdate = () => {
       
       await apiClient.put(endpoint)
       
-      // Refresh employee data if approved (employee was created/updated)
-      if (confirmAction === 'approve') {
-        try {
-          await refreshEmployees()
-          console.log('Employee data refreshed after approval')
-        } catch (refreshError) {
-          console.error('Error refreshing employees:', refreshError)
-          // Continue navigation even if refresh fails
-        }
+      // Always refresh employee data first (for both approve and reject) to ensure data is up-to-date
+      // This prevents infinite refresh issues when navigating to the Workforce page
+      // The refreshEmployees() function calls the Employees API and updates the context state
+      try {
+        await refreshEmployees()
+        console.log('Employee data refreshed before navigation')
+      } catch (refreshError) {
+        console.error('Error refreshing employees:', refreshError)
+        // Continue navigation even if refresh fails
       }
       
-      // Navigate back to workforce after successful action
+      // Navigate back to workforce after successful action and data refresh
       navigate('/workforce')
     } catch (err) {
       console.error(`Error ${confirmAction}ing update:`, err)
@@ -92,13 +93,10 @@ const CompareEmployeeUpdate = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-100">
+      <div className="h-screen bg-slate-100 overflow-hidden">
         <Header />
-        <div className="flex items-center justify-center h-screen">
-          <div className="text-center">
-            <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-            <p className="text-slate-600">Loading comparison data...</p>
-          </div>
+        <div className="flex items-center justify-center h-[calc(100vh-64px)]">
+          <LoadingSpinner message="Loading comparison data..." size="medium" />
         </div>
       </div>
     )
@@ -108,15 +106,18 @@ const CompareEmployeeUpdate = () => {
     return (
       <div className="min-h-screen bg-slate-100">
         <Header />
-        <div className="container mx-auto px-4 py-8">
-          <div className="bg-red-50 border border-red-200 rounded-lg p-6">
-            <h2 className="text-xl font-semibold text-red-800 mb-2">Error</h2>
+        <div className="w-[97%] mx-auto px-6 py-2">
+          <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+            <h2 className="text-lg font-semibold text-red-800 mb-2">Error</h2>
             <p className="text-red-600">{error}</p>
             <button
               onClick={() => navigate('/workforce')}
-              className="mt-4 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+              className="mt-4 text-slate-600 hover:text-slate-800 flex items-center gap-2"
             >
-              Go Back
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+              </svg>
+              Back to Workforce
             </button>
           </div>
         </div>
@@ -133,44 +134,42 @@ const CompareEmployeeUpdate = () => {
   return (
     <div className="min-h-screen bg-slate-100">
       <Header />
-      <div className="container mx-auto px-4 py-8">
-        {/* Header */}
-        <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-6 mb-6">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-4">
+      <div className="w-[97%] mx-auto px-6 py-2">
+        {/* Back Button */}
+        <div className="mb-2">
               <button
                 onClick={() => navigate('/workforce')}
-                className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-2"
+            className="text-slate-600 hover:text-slate-800 flex items-center gap-2"
               >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
                 </svg>
                 Back to Workforce
               </button>
             </div>
-          </div>
-          <div className="flex items-center justify-between">
+
+        {/* Header */}
+        <div className="bg-white border border-slate-200 rounded-lg p-3 mb-2">
+          <div className="flex justify-between items-center">
             <div>
-              <h1 className="text-2xl font-bold text-slate-900 mb-2">
-                Compare Employee Update
-              </h1>
-              <p className="text-slate-600">
+              <h1 className="page-title text-xl">Compare Employee Update</h1>
+              <p className="page-subtitle">
                 <span className="font-semibold">{employee_name}</span>
-                {employee_email && <span className="ml-2 text-slate-500">({employee_email})</span>}
+                {employee_email && <span className="ml-2">({employee_email})</span>}
               </p>
             </div>
-            <div className="flex gap-3">
+            <div className="flex gap-2">
               <button
                 onClick={handleReject}
                 disabled={isProcessing}
-                className="px-6 py-2.5 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-3 py-1.5 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Reject
               </button>
               <button
                 onClick={handleApprove}
                 disabled={isProcessing}
-                className="px-6 py-2.5 text-sm font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-3 py-1.5 text-xs font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Approve
               </button>
@@ -179,29 +178,29 @@ const CompareEmployeeUpdate = () => {
         </div>
 
         {/* Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-          <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-4">
-            <div className="text-sm text-slate-600 mb-1">Total Fields</div>
-            <div className="text-2xl font-bold text-slate-900">{changed_count + unchanged_count}</div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mb-2">
+          <div className="bg-white border border-slate-200 rounded-lg p-3">
+            <div className="text-xs text-slate-600 mb-1">Total Fields</div>
+            <div className="text-xl font-bold text-slate-900">{changed_count + unchanged_count}</div>
           </div>
-          <div className="bg-blue-50 rounded-lg shadow-sm border border-blue-200 p-4">
-            <div className="text-sm text-blue-600 mb-1">Changed Fields</div>
-            <div className="text-2xl font-bold text-blue-700">{changed_count}</div>
+          <div className="bg-white border border-blue-200 rounded-lg p-3">
+            <div className="text-xs text-blue-600 mb-1">Changed Fields</div>
+            <div className="text-xl font-bold text-blue-700">{changed_count}</div>
           </div>
-          <div className="bg-slate-50 rounded-lg shadow-sm border border-slate-200 p-4">
-            <div className="text-sm text-slate-600 mb-1">Unchanged Fields</div>
-            <div className="text-2xl font-bold text-slate-700">{unchanged_count}</div>
+          <div className="bg-white border border-slate-200 rounded-lg p-3">
+            <div className="text-xs text-slate-600 mb-1">Unchanged Fields</div>
+            <div className="text-xl font-bold text-slate-700">{unchanged_count}</div>
           </div>
         </div>
 
         {/* Changed Fields Table */}
         {changed_fields.length > 0 && (
-          <div className="bg-white rounded-lg shadow-sm border border-slate-200 mb-6">
-            <div className="px-6 py-4 border-b border-slate-200">
-              <h2 className="text-lg font-semibold text-slate-900">
+          <div className="bg-white border border-slate-200 rounded-lg mb-2">
+            <div className="bg-slate-50 border-b border-slate-200 px-6 py-3 rounded-t-lg">
+              <h2 className="section-title">
                 Changed Fields ({changed_count})
               </h2>
-              <p className="text-sm text-slate-500 mt-1">
+              <p className="text-xs text-slate-500 mt-1">
                 Fields that will be updated if approved
               </p>
             </div>
@@ -248,11 +247,11 @@ const CompareEmployeeUpdate = () => {
 
         {/* Unchanged Fields Table (Collapsible) */}
         {unchanged_fields.length > 0 && (
-          <div className="bg-white rounded-lg shadow-sm border border-slate-200">
+          <div className="bg-white border border-slate-200 rounded-lg">
             <details className="group">
-              <summary className="px-6 py-4 border-b border-slate-200 cursor-pointer list-none">
+              <summary className="bg-slate-50 border-b border-slate-200 px-6 py-3 cursor-pointer list-none rounded-t-lg">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-semibold text-slate-900">
+                  <h2 className="section-title">
                     Unchanged Fields ({unchanged_count})
                   </h2>
                   <svg
@@ -264,7 +263,7 @@ const CompareEmployeeUpdate = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
                   </svg>
                 </div>
-                <p className="text-sm text-slate-500 mt-1">
+                <p className="text-xs text-slate-500 mt-1">
                   Fields that will remain the same
                 </p>
               </summary>
@@ -304,8 +303,8 @@ const CompareEmployeeUpdate = () => {
 
         {/* No Changes Message */}
         {changed_fields.length === 0 && (
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-6 text-center">
-            <p className="text-blue-800 font-medium">
+          <div className="bg-white border border-slate-200 rounded-lg p-4 text-center">
+            <p className="text-slate-700 font-medium">
               No changes detected. All fields match the existing employee record.
             </p>
           </div>
@@ -324,7 +323,7 @@ const CompareEmployeeUpdate = () => {
           }}
         >
           <div
-            className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 mx-auto"
+            className="bg-white rounded-lg shadow-lg max-w-md w-full p-4 mx-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-4 mb-4">

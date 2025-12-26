@@ -14,10 +14,79 @@ import hmac
 import hashlib
 import logging
 import os
+import re
 from datetime import datetime, date
 from typing import Dict, Optional, Any
+from decimal import Decimal, InvalidOperation
 
 logger = logging.getLogger(__name__)
+
+
+def parse_experience_string(experience_str: str) -> Optional[Decimal]:
+    """
+    Parse experience string from Zoho format to decimal years.
+    
+    Conversion rules:
+    - Years: Keep as-is (1 year = 1.0, 2 years = 2.0)
+    - Months: Each month = 0.01 (1 month = 0.01, 5 months = 0.05, 11 months = 0.11)
+    - Combined: Add them (1 year 1 month = 1.01, 2 years 9 months = 2.9)
+    
+    Handles formats like:
+    - "5 month(s)" -> 0.05
+    - "2 year(s) 9 month(s)" -> 2.9
+    - "11 month(s)" -> 0.11
+    - "1 month(s)" -> 0.01
+    - "1 year(s)" -> 1.0
+    - "1 year(s) 1 month(s)" -> 1.01
+    
+    Args:
+        experience_str: Experience string from Zoho
+        
+    Returns:
+        Decimal value in years, or None if parsing fails
+    """
+    if not experience_str or not isinstance(experience_str, str):
+        return None
+    
+    experience_str = experience_str.strip()
+    
+    # If it's already a number, try to parse it directly
+    try:
+        cleaned = experience_str.replace(',', '').strip()
+        # Check if it's a pure number (with optional decimal point and optional negative sign)
+        if re.match(r'^-?\d+(\.\d+)?$', cleaned):
+            return Decimal(cleaned)
+    except (ValueError, InvalidOperation):
+        pass
+    
+    # Try to parse "X year(s) Y month(s)" format
+    try:
+        total_years = Decimal('0')
+        
+        # Extract years: "2 year(s)" or "2 years" (case insensitive)
+        year_match = re.search(r'(\d+(?:\.\d+)?)\s*year(?:s)?', experience_str, re.IGNORECASE)
+        if year_match:
+            total_years += Decimal(year_match.group(1))
+        
+        # Extract months: "9 month(s)" or "9 months" (case insensitive)
+        month_match = re.search(r'(\d+(?:\.\d+)?)\s*month(?:s)?', experience_str, re.IGNORECASE)
+        if month_match:
+            months = Decimal(month_match.group(1))
+            # Convert months: each month = 0.01
+            total_years += months * Decimal('0.01')
+        
+        # If we found at least one value, return it
+        if year_match or month_match:
+            # Round to 2 decimal places to match database precision
+            return round(total_years, 2)
+        
+    except (ValueError, InvalidOperation, TypeError) as e:
+        logger.warning(f'Error parsing experience string "{experience_str}": {str(e)}')
+        return None
+    
+    # If no pattern matched, return None
+    logger.warning(f'Could not parse experience format: "{experience_str}"')
+    return None
 
 
 def get_zoho_webhook_secret() -> str:
@@ -161,6 +230,9 @@ def normalize_zoho_employee_data(zoho_payload: Dict[str, Any]) -> Dict[str, Any]
         # Handle 'total_experience' (Zoho may send it with space or underscore)
         if zoho_field == 'total_experience':
             value = zoho_payload.get('total_experience') or zoho_payload.get('total experience')
+        # Handle 'current_experience' (Zoho may send it with space or underscore)
+        elif zoho_field == 'current_experience':
+            value = zoho_payload.get('current_experience') or zoho_payload.get('current experience')
         # Handle work_location - extract state if it's a dict, or use as-is if string
         elif zoho_field == 'work_location':
             work_location = zoho_payload.get('work_location') or zoho_payload.get('work_location (state)')
@@ -176,6 +248,26 @@ def normalize_zoho_employee_data(zoho_payload: Dict[str, Any]) -> Dict[str, Any]
         # Only include non-empty values (exclude None, empty strings, empty lists, empty dicts)
         if value is not None and value != '':
             normalized[employee_field] = value
+    
+    # Parse experience fields - convert "X year(s) Y month(s)" to decimal years
+    experience_fields = ['current_experience', 'total_experience']
+    for field in experience_fields:
+        if field in normalized and normalized[field]:
+            try:
+                if isinstance(normalized[field], str):
+                    parsed_value = parse_experience_string(normalized[field])
+                    if parsed_value is not None:
+                        # Store as string representation for JSONB (will be converted to Decimal on approval)
+                        normalized[field] = str(parsed_value)
+                    else:
+                        # If parsing fails, remove the field
+                        normalized.pop(field, None)
+                elif isinstance(normalized[field], (int, float, Decimal)):
+                    # Already numeric, keep as string for JSONB
+                    normalized[field] = str(normalized[field])
+            except Exception as e:
+                logger.warning(f'Error parsing experience field {field}: {str(e)}')
+                normalized.pop(field, None)
     
     # Parse date fields - convert to ISO format strings (YYYY-MM-DD) for JSONB storage
     # JSONB stores dates as strings, so we normalize to ISO format for consistency

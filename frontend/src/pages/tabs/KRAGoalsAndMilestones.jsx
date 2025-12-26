@@ -529,6 +529,12 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     }
     // Clear context when opened from top button (not from Goal context)
     setMilestoneModalContextGoal(null)
+    // Reset form dates when opening from top button
+    setMilestoneForm(prev => ({
+      ...prev,
+      start_date: '',
+      target_date: ''
+    }))
     setShowMilestoneModal(true)
   }
 
@@ -554,6 +560,28 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     }
     if (!goalForm.weightage || goalForm.weightage === 0) {
       setError('Please select a weightage')
+      return
+    }
+    
+    // Validate total weightage per KRA (must be <= 100%)
+    const existingGoalsForKRA = goals.filter(g => 
+      g.kra_id === parseInt(goalForm.kra_id) && 
+      g.live_or_archived === 'live'
+    )
+    const totalExistingWeightage = existingGoalsForKRA.reduce((sum, goal) => {
+      const weight = getGoalWeight(goal) || 0
+      return sum + weight
+    }, 0)
+    
+    const newTotalWeightage = totalExistingWeightage + goalForm.weightage
+    
+    if (newTotalWeightage > 100) {
+      const remainingWeightage = 100 - totalExistingWeightage
+      setError(
+        `Total weightage cannot exceed 100%. ` +
+        `Current total for this KRA: ${totalExistingWeightage}%. ` +
+        `You can add up to ${remainingWeightage}% more.`
+      )
       return
     }
     
@@ -629,6 +657,45 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     if (!milestoneForm.target_date) {
       setError('Please select a target date')
       return
+    }
+    
+    // Validate that milestone dates fall within the goal's date range
+    const selectedGoal = goals.find(g => g.id === parseInt(milestoneForm.goal_id))
+    if (selectedGoal) {
+      const goalStartDate = new Date(selectedGoal.start_date)
+      const goalTargetDate = new Date(selectedGoal.target_date)
+      const milestoneStartDate = new Date(milestoneForm.start_date)
+      const milestoneTargetDate = new Date(milestoneForm.target_date)
+      
+      // Check if milestone start date is before goal start date
+      if (milestoneStartDate < goalStartDate) {
+        setError(`Milestone start date must be on or after the goal start date (${selectedGoal.start_date})`)
+        return
+      }
+      
+      // Check if milestone start date is after goal target date
+      if (milestoneStartDate > goalTargetDate) {
+        setError(`Milestone start date must be on or before the goal target date (${selectedGoal.target_date})`)
+        return
+      }
+      
+      // Check if milestone target date is before goal start date
+      if (milestoneTargetDate < goalStartDate) {
+        setError(`Milestone target date must be on or after the goal start date (${selectedGoal.start_date})`)
+        return
+      }
+      
+      // Check if milestone target date is after goal target date
+      if (milestoneTargetDate > goalTargetDate) {
+        setError(`Milestone target date must be on or before the goal target date (${selectedGoal.target_date})`)
+        return
+      }
+      
+      // Check if milestone start date is after milestone target date
+      if (milestoneStartDate > milestoneTargetDate) {
+        setError('Milestone start date must be on or before the milestone target date')
+        return
+      }
     }
     
     setSavingMilestone(true)
@@ -2796,7 +2863,9 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                             setMilestoneModalContextGoal({ id: goal.id, description: goal.description })
                                             setMilestoneForm(prev => ({
                                               ...prev,
-                                              goal_id: goal.id.toString()
+                                              goal_id: goal.id.toString(),
+                                              start_date: '',
+                                              target_date: ''
                                             }))
                                             setShowMilestoneModal(true)
                                           }}
@@ -3207,6 +3276,52 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                       <option key={value} value={value}>{value}%</option>
                     ))}
                   </select>
+                  {goalForm.kra_id && (() => {
+                    const existingGoalsForKRA = goals.filter(g => 
+                      g.kra_id === parseInt(goalForm.kra_id) && 
+                      g.live_or_archived === 'live'
+                    )
+                    const totalExistingWeightage = existingGoalsForKRA.reduce((sum, goal) => {
+                      const weight = getGoalWeight(goal) || 0
+                      return sum + weight
+                    }, 0)
+                    const newTotalWeightage = totalExistingWeightage + (goalForm.weightage || 0)
+                    const remainingWeightage = 100 - totalExistingWeightage
+                    
+                    return (
+                      <div className="mt-2">
+                        <div className={`text-xs px-2 py-1 rounded ${
+                          newTotalWeightage > 100 
+                            ? 'bg-red-50 text-red-700 border border-red-200' 
+                            : newTotalWeightage === 100
+                            ? 'bg-green-50 text-green-700 border border-green-200'
+                            : 'bg-slate-50 text-slate-700 border border-slate-200'
+                        }`}>
+                          <div className="flex items-center justify-between">
+                            <span>Current Total:</span>
+                            <span className="font-semibold">{totalExistingWeightage}%</span>
+                          </div>
+                          {goalForm.weightage > 0 && (
+                            <div className="flex items-center justify-between mt-1">
+                              <span>New Total:</span>
+                              <span className={`font-semibold ${
+                                newTotalWeightage > 100 ? 'text-red-600' : 
+                                newTotalWeightage === 100 ? 'text-green-600' : 
+                                'text-slate-600'
+                              }`}>
+                                {newTotalWeightage}%
+                              </span>
+                            </div>
+                          )}
+                          {remainingWeightage > 0 && goalForm.weightage === 0 && (
+                            <div className="mt-1 text-slate-600">
+                              Remaining: {remainingWeightage}%
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })()}
                 </div>
               </div>
               
@@ -3307,7 +3422,16 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                 ) : (
                   <select
                     value={milestoneForm.goal_id}
-                    onChange={(e) => setMilestoneForm({...milestoneForm, goal_id: e.target.value})}
+                    onChange={(e) => {
+                      const newGoalId = e.target.value
+                      // Reset dates when goal changes to ensure they're within the new goal's range
+                      setMilestoneForm({
+                        ...milestoneForm,
+                        goal_id: newGoalId,
+                        start_date: '',
+                        target_date: ''
+                      })
+                    }}
                     className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     required
                   >
@@ -3360,6 +3484,18 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                     type="date"
                     value={milestoneForm.start_date}
                     onChange={(e) => setMilestoneForm({...milestoneForm, start_date: e.target.value})}
+                    min={(() => {
+                      const selectedGoal = milestoneModalContextGoal 
+                        ? goals.find(g => g.id === milestoneModalContextGoal.id)
+                        : goals.find(g => g.id === parseInt(milestoneForm.goal_id))
+                      return selectedGoal?.start_date || ''
+                    })()}
+                    max={(() => {
+                      const selectedGoal = milestoneModalContextGoal 
+                        ? goals.find(g => g.id === milestoneModalContextGoal.id)
+                        : goals.find(g => g.id === parseInt(milestoneForm.goal_id))
+                      return selectedGoal?.target_date || ''
+                    })()}
                     className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     required
                   />
@@ -3370,6 +3506,21 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                     type="date"
                     value={milestoneForm.target_date}
                     onChange={(e) => setMilestoneForm({...milestoneForm, target_date: e.target.value})}
+                    min={(() => {
+                      const selectedGoal = milestoneModalContextGoal 
+                        ? goals.find(g => g.id === milestoneModalContextGoal.id)
+                        : goals.find(g => g.id === parseInt(milestoneForm.goal_id))
+                      // Ensure target date is at least the milestone start date (if set)
+                      const goalStart = selectedGoal?.start_date || ''
+                      const milestoneStart = milestoneForm.start_date || goalStart
+                      return milestoneStart || goalStart
+                    })()}
+                    max={(() => {
+                      const selectedGoal = milestoneModalContextGoal 
+                        ? goals.find(g => g.id === milestoneModalContextGoal.id)
+                        : goals.find(g => g.id === parseInt(milestoneForm.goal_id))
+                      return selectedGoal?.target_date || ''
+                    })()}
                     className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
                     required
                   />

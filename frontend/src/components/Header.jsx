@@ -163,12 +163,17 @@ const Header = () => {
 
   // Fetch pending updates count on mount and when page becomes visible
   useEffect(() => {
+    // Only fetch if user has permission (skip if permissions are still loading)
+    if (!permissionsLoading && !hasPermission('pending-updates-view')) {
+      return
+    }
+    
     // Fetch immediately on mount
     fetchPendingUpdatesCount()
     
     // Fetch when page becomes visible (user switches back to tab)
     const handleVisibilityChange = () => {
-      if (!document.hidden) {
+      if (!document.hidden && (permissionsLoading || hasPermission('pending-updates-view'))) {
         fetchPendingUpdatesCount()
       }
     }
@@ -179,15 +184,18 @@ const Header = () => {
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [permissionsLoading])
 
   // Fetch full list and refresh count when dropdown opens
   useEffect(() => {
-    if (showNotificationDropdown) {
+    // Only fetch if user has permission and dropdown is open
+    if (showNotificationDropdown && (permissionsLoading || hasPermission('pending-updates-view'))) {
       fetchPendingUpdates()
       fetchPendingUpdatesCount() // Refresh count when opening dropdown
     }
-  }, [showNotificationDropdown])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showNotificationDropdown, permissionsLoading])
 
   // Format time ago
   const formatTimeAgo = (dateString) => {
@@ -351,28 +359,29 @@ const Header = () => {
           
           {/* Right side - Notification Bell and User Menu */}
           <div className="flex items-center gap-4">
-            {/* Notification Bell */}
-            <div className="relative">
-              <button 
-                onClick={() => {
-                  setShowNotificationDropdown(!showNotificationDropdown)
-                  setShowActivityDropdown(false)
-                }}
-                className="text-slate-500 hover:text-slate-700 relative p-2 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-lg transition-colors"
-                title={pendingUpdatesCount > 0 ? `${pendingUpdatesCount} pending employee update${pendingUpdatesCount > 1 ? 's' : ''}` : 'Employee updates notifications'}
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
-                </svg>
-                {pendingUpdatesCount > 0 && (
-                  <span className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center">
-                    {pendingUpdatesCount > 4 ? '4+' : pendingUpdatesCount}
-                  </span>
-                )}
-              </button>
-              
-              {/* Notification Dropdown */}
-              {showNotificationDropdown && (
+            {/* Notification Bell - Only show if user has permission */}
+            {(permissionsLoading || hasPermission('pending-updates-view')) && (
+              <div className="relative">
+                <button 
+                  onClick={() => {
+                    setShowNotificationDropdown(!showNotificationDropdown)
+                    setShowActivityDropdown(false)
+                  }}
+                  className="text-slate-500 hover:text-slate-700 relative p-2 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-lg transition-colors"
+                  title={pendingUpdatesCount > 0 ? `${pendingUpdatesCount} pending employee update${pendingUpdatesCount > 1 ? 's' : ''}` : 'Employee updates notifications'}
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                  </svg>
+                  {pendingUpdatesCount > 0 && (
+                    <span className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center">
+                      {pendingUpdatesCount > 4 ? '4+' : pendingUpdatesCount}
+                    </span>
+                  )}
+                </button>
+                
+                {/* Notification Dropdown */}
+                {showNotificationDropdown && (
                 <div className="absolute right-0 mt-2 w-96 bg-white backdrop-blur-sm border border-slate-200 rounded-xl shadow-xl z-50 animate-fade-in">
                   <div className="p-4">
                     <div className="flex items-center justify-between mb-4">
@@ -462,6 +471,17 @@ const Header = () => {
                                     Compare
                                   </button>
                                 )}
+                                {update.update_type === 'CREATE' && (
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      navigate(`/pending-updates/${update.id}/preview`)
+                                    }}
+                                    className="px-3 py-1.5 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-1"
+                                  >
+                                    Preview
+                                  </button>
+                                )}
                                 <button
                                   onClick={(e) => handleApprove(update.id, e)}
                                   className="flex-1 px-3 py-1.5 text-xs font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-1"
@@ -490,7 +510,8 @@ const Header = () => {
                   </div>
                 </div>
               )}
-            </div>
+              </div>
+            )}
             
             {/* User Menu */}
             <div className="flex items-center gap-3">
