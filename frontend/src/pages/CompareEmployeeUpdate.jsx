@@ -61,13 +61,12 @@ const CompareEmployeeUpdate = () => {
           console.log('Employee data refreshed after approval')
         } catch (refreshError) {
           console.error('Error refreshing employees:', refreshError)
-          // Don't fail the whole operation if refresh fails
+          // Continue navigation even if refresh fails
         }
       }
       
-      // Navigate back to dashboard after successful action
-      // Add timestamp to force refresh
-      navigate('/workforce?refresh=' + Date.now())
+      // Navigate back to workforce after successful action
+      navigate('/workforce')
     } catch (err) {
       console.error(`Error ${confirmAction}ing update:`, err)
       alert(`Failed to ${confirmAction} update. Please try again.`)
