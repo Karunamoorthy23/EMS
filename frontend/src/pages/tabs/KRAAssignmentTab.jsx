@@ -1345,6 +1345,11 @@ const KRAAssignmentTab = () => {
                                   </div>
                                   
                                   <div className="flex items-center gap-2">
+                                    {getKraYear(kra) && (
+                                      <span className="px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
+                                        {getKraYear(kra)}
+                                      </span>
+                                    )}
                                     <span className={`px-2 py-1 rounded-full text-xs font-medium ${getImpactColor(kra.impact)}`}>
                                       {kra.impact}
                                     </span>
@@ -1606,6 +1611,11 @@ const KRAAssignmentTab = () => {
                           </div>
                           
                           <div className="flex items-center gap-2">
+                            {getKraYear(assignment.kra) && (
+                              <span className="px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
+                                {getKraYear(assignment.kra)}
+                              </span>
+                            )}
                             <span className={`px-2 py-1 rounded-full text-xs font-medium ${getImpactColor(assignment.kra.impact)}`}>
                               {assignment.kra.impact}
                             </span>
