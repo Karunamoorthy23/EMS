@@ -123,6 +123,31 @@ def create_customer():
                         last_name=last_name
                     ).first()
             
+            # Strategy 5: Try case-insensitive full name match
+            if not manager:
+                name_parts = manager_name.split()
+                if len(name_parts) >= 2:
+                    first_name = name_parts[0]
+                    last_name = ' '.join(name_parts[1:])
+                    manager = Employee.query.filter(
+                        func.lower(Employee.first_name) == func.lower(first_name),
+                        func.lower(Employee.last_name) == func.lower(last_name)
+                    ).first()
+            
+            # Strategy 6: Try matching by concatenated full name (handles different name part distributions)
+            if not manager:
+                # Try matching the full name as stored in database (first_name + ' ' + last_name)
+                # Use simple concatenation (works in most databases)
+                manager = Employee.query.filter(
+                    func.lower(Employee.first_name + ' ' + Employee.last_name) == func.lower(manager_name)
+                ).first()
+            
+            # Strategy 7: Try partial match (name contains or starts with employee name)
+            if not manager:
+                manager = Employee.query.filter(
+                    func.lower(Employee.first_name + ' ' + Employee.last_name).like(func.lower(manager_name) + '%')
+                ).first()
+            
             if manager:
                 data['account_manager_id'] = manager.id
             else:
@@ -289,7 +314,7 @@ def update_customer(customer_id):
             if not manager:
                 manager = Employee.query.filter_by(employee_id=manager_name).first()
             
-            # Strategy 4: Try matching full name
+            # Strategy 4: Try matching full name (first_name + last_name)
             if not manager:
                 name_parts = manager_name.split()
                 if len(name_parts) >= 2:
@@ -299,6 +324,31 @@ def update_customer(customer_id):
                         first_name=first_name,
                         last_name=last_name
                     ).first()
+            
+            # Strategy 5: Try case-insensitive full name match
+            if not manager:
+                name_parts = manager_name.split()
+                if len(name_parts) >= 2:
+                    first_name = name_parts[0]
+                    last_name = ' '.join(name_parts[1:])
+                    manager = Employee.query.filter(
+                        func.lower(Employee.first_name) == func.lower(first_name),
+                        func.lower(Employee.last_name) == func.lower(last_name)
+                    ).first()
+            
+            # Strategy 6: Try matching by concatenated full name (handles different name part distributions)
+            if not manager:
+                # Try matching the full name as stored in database (first_name + ' ' + last_name)
+                # Use simple concatenation (works in most databases)
+                manager = Employee.query.filter(
+                    func.lower(Employee.first_name + ' ' + Employee.last_name) == func.lower(manager_name)
+                ).first()
+            
+            # Strategy 7: Try partial match (name contains or starts with employee name)
+            if not manager:
+                manager = Employee.query.filter(
+                    func.lower(Employee.first_name + ' ' + Employee.last_name).like(func.lower(manager_name) + '%')
+                ).first()
             
             if manager:
                 data['account_manager_id'] = manager.id

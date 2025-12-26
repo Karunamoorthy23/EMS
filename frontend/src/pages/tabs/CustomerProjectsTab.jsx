@@ -1220,7 +1220,9 @@ const CustomerProjectsTab = ({
           name: projectData.customer_name,
           customer_location: projectData.customer_location,
           domain_account: actualDomainAccount,
-          account_manager_name: projectData.account_manager_name,
+          // Send account_manager_id if available (preferred), otherwise send name
+          account_manager_id: projectData.account_manager_id || undefined,
+          account_manager_name: projectData.account_manager_id ? undefined : projectData.account_manager_name,
           account_status: projectData.account_status,
           expiry_date: projectData.expiry_date,
           description: projectData.description
@@ -1299,7 +1301,9 @@ const CustomerProjectsTab = ({
           name: customerData.customer_name,
           customer_location: customerData.customer_location,
           domain_account: actualDomainAccount,
-          account_manager_name: customerData.account_manager_name,
+          // Send account_manager_id if available (preferred), otherwise send name
+          account_manager_id: customerData.account_manager_id || undefined,
+          account_manager_name: customerData.account_manager_id ? undefined : customerData.account_manager_name,
           account_status: customerData.account_status,
           expiry_date: customerData.expiry_date,
           description: customerData.description

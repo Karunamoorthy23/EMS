@@ -133,7 +133,8 @@ def create_participation_records(program, participant_ids, current_user_id):
                         'status': 'Not Started',
                         'change_count': 0,
                         'last_modified': None,
-                        'modified_by': None
+                        'modified_by': None,
+                        'url': submodule.get('url') or submodule.get('URL') or None
                     }
                     module_entry['submodules'].append(submodule_entry)
             
@@ -275,6 +276,9 @@ def sync_modules_to_participations(program_id, new_modules):
                             # Only update name if it changed
                             updated_submodule['submodule_name'] = new_submodule_name
                             updated_submodule['submodule_index'] = sub_idx
+                            # Update URL if provided in new submodule data
+                            if new_submodule.get('url') or new_submodule.get('URL'):
+                                updated_submodule['url'] = new_submodule.get('url') or new_submodule.get('URL')
                             # Preserve all other fields (dates, progress, change_count, etc.)
                             updated_submodules.append(updated_submodule)
                         else:
@@ -294,7 +298,8 @@ def sync_modules_to_participations(program_id, new_modules):
                                 'status': 'Not Started',
                                 'change_count': 0,
                                 'last_modified': None,
-                                'modified_by': None
+                                'modified_by': None,
+                                'url': new_submodule.get('url') or new_submodule.get('URL') or None
                             }
                             updated_submodules.append(new_submodule_entry)
                     
@@ -411,7 +416,8 @@ def create_module_entry_from_program_module(module, module_index):
             'status': 'Not Started',
             'change_count': 0,
             'last_modified': None,
-            'modified_by': None
+            'modified_by': None,
+            'url': submodule.get('url') or submodule.get('URL') or None
         }
         submodules.append(submodule_entry)
     
@@ -1088,7 +1094,8 @@ def update_participant(program_id, employee_id):
                                 'status': 'Not Started',
                                 'change_count': 0,
                                 'last_modified': None,
-                                'modified_by': None
+                                'modified_by': None,
+                                'url': submodule.get('url') or submodule.get('URL') or None
                             }
                             module_entry['submodules'].append(submodule_entry)
                     

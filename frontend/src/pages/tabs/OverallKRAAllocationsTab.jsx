@@ -667,6 +667,24 @@ const OverallKRAAllocationsTab = () => {
     return (sum / ratings.length).toFixed(2)
   }
 
+  // Calculate overall self rating for an employee (average of all KRA self ratings)
+  const calculateOverallSelfRating = (kraAllocations) => {
+    if (!kraAllocations || kraAllocations.length === 0) return 0
+    
+    const selfRatings = kraAllocations
+      .map(kra => {
+        // Use calculated weighted self rating if available
+        const calculatedSelfRating = calculateKraWeightedSelfRating(kra)
+        return calculatedSelfRating
+      })
+      .filter(rating => rating !== null && rating !== undefined && !Number.isNaN(rating))
+    
+    if (selfRatings.length === 0) return 0
+    
+    const sum = selfRatings.reduce((a, b) => a + b, 0)
+    return (sum / selfRatings.length).toFixed(2)
+  }
+
   // Filter allocations by year, quarter, search term, and hierarchy permission (frontend filtering)
   const filteredAllocations = useMemo(() => {
     let filtered = allocations
@@ -1446,6 +1464,7 @@ const OverallKRAAllocationsTab = () => {
                 const isExpanded = expandedEmployees.has(employeeId)
                 const kraAllocations = allocation.allocation_data?.kra_allocations || []
                 const overallRating = calculateOverallRating(kraAllocations)
+                const overallSelfRating = calculateOverallSelfRating(kraAllocations)
                 
                 return (
                   <div key={allocation.id} className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
@@ -1479,17 +1498,20 @@ const OverallKRAAllocationsTab = () => {
                           )}
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-3">
+                        {/* Self Rating */}
+                        {overallSelfRating > 0 && (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs text-slate-500">Self:</span>
+                            {renderFractionalStarRating(parseFloat(overallSelfRating))}
+                            <span className="text-sm font-semibold text-slate-900">({overallSelfRating}/5)</span>
+                          </div>
+                        )}
+                        {/* Manager Rating */}
                         {overallRating > 0 && (
-                          <div className="flex items-center gap-1">
-                            <svg
-                              className="w-4 h-4 text-yellow-400"
-                              fill="currentColor"
-                              viewBox="0 0 20 20"
-                              xmlns="http://www.w3.org/2000/svg"
-                            >
-                              <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                            </svg>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs text-slate-500">Manager:</span>
+                            {renderFractionalStarRating(parseFloat(overallRating))}
                             <span className="text-sm font-semibold text-slate-900">({overallRating}/5)</span>
                           </div>
                         )}
@@ -1586,6 +1608,7 @@ const OverallKRAAllocationsTab = () => {
                                                 <th className="px-2 py-1.5 text-left font-semibold text-slate-700 text-xs">End Date</th>
                                                 <th className="px-2 py-1.5 text-left font-semibold text-slate-700 text-xs">Status</th>
                                                 <th className="px-2 py-1.5 text-left font-semibold text-slate-700 text-xs">Weightage</th>
+                                                <th className="px-2 py-1.5 text-left font-semibold text-slate-700 text-xs">Self Rating</th>
                                                 <th className="px-2 py-1.5 text-left font-semibold text-slate-700 text-xs">Rating</th>
                                                 <th className="px-2 py-1.5 text-left font-semibold text-slate-700 text-xs">Rated By</th>
                                               </tr>
@@ -1619,6 +1642,16 @@ const OverallKRAAllocationsTab = () => {
                                                     </td>
                                                     <td className="px-2 py-2 text-slate-600 text-xs">{goal.weightage ? `${goal.weightage}%` : '0%'}</td>
                                                     <td className="px-2 py-2">
+                                                      {goal.self_rating ? (
+                                                        <div className="flex items-center gap-0.5">
+                                                          {renderStarRating(goal.self_rating)}
+                                                          <span className="text-xs text-slate-600 ml-0.5">({goal.self_rating}/5)</span>
+                                                        </div>
+                                                      ) : (
+                                                        <span className="text-slate-400 text-xs">Not rated</span>
+                                                      )}
+                                                    </td>
+                                                    <td className="px-2 py-2">
                                                       {goal.goal_rating ? (
                                                         <div className="flex items-center gap-0.5">
                                                           {renderFractionalStarRating(goal.goal_rating)}
@@ -1629,7 +1662,7 @@ const OverallKRAAllocationsTab = () => {
                                                       )}
                                                     </td>
                                                     <td className="px-2 py-2 text-slate-600 text-xs">
-                                                      {goal.rated_by && goal.rated_by !== 'N/A' ? goal.rated_by : '-'}
+                                                      {goal.rating_given_by && goal.rating_given_by !== 'N/A' ? goal.rating_given_by : '-'}
                                                     </td>
                                                   </tr>
                                               ))}

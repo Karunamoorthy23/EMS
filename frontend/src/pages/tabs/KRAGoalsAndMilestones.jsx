@@ -3807,207 +3807,212 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
               )}
                 </>
               )}
-              
 
-              <div className="flex items-start gap-4">
-                    <label className="text-sm font-medium text-slate-700 w-24 mt-2">MANAGER'S RATING:</label>
-                    <div className="flex-1">
-                      <StarRating 
-                        rating={cardDetail.rating || 0} 
-                        onRatingChange={(rating) => {
-                          setCardDetail({...cardDetail, rating})
-                          handleGoalRatingChange(selectedCard.id, rating)
-                        }}
-                        disabled={!hasPermission('kra-goals-edit')}
-                      />
-                      <p className="text-xs text-slate-500 mt-1">Rate the completion quality of this goal (1-5 stars)</p>
-                    </div>
-                  </div>
-              {/* Comments Section */}
-              <div className="flex items-start gap-4">
-                <label className="text-sm font-medium text-slate-700 w-24 mt-2">COMMENTS:</label>
-                <div className="flex-1">
-                  {/* Comments Display */}
-                  <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-lg p-3 bg-slate-50 mb-3">
-                    {cardDetail.comments.length === 0 ? (
-                      <p className="text-sm text-slate-500 text-center py-4">No comments yet</p>
-                    ) : (
-                      <div className="space-y-3">
-                        {cardDetail.comments.map((comment, index) => {
-                          // Check if current user is the comment owner
-                          const isCommentOwner = user && comment.author === (user.name || user.displayName)
-                          // Check if user has delete permission
-                          const canDelete = hasPermission('kra-comments-delete')
-                          
-                          return (
-                          <div key={comment.id || index} className="flex items-start gap-3">
-                            <div className={`w-1 h-8 rounded-full ${
-                              comment.comment_type === 'system' ? 'bg-green-500' : 'bg-orange-500'
-                            }`}></div>
-                            <div className="flex-1">
-                              <div className="flex items-center justify-between mb-1">
-                                <div className="flex items-center gap-2">
-                                  <span className="text-sm font-medium text-slate-900">
-                                    {comment.comment_type === 'system' ? 'System' : getUsername(comment.author)}
-                                  </span>
-                                  <span className="text-xs text-slate-500">
-                                    {formatTimestamp(comment.created_at)}
-                                  </span>
-                                </div>
-                                <div className="flex items-center gap-1">
-                                  {/* Edit icon - only show to comment owner */}
-                                  {isCommentOwner && comment.comment_type !== 'system' && (
-                                    editingComment === comment.id ? (
-                                      <>
-                                        <button
-                                          onClick={() => {
-                                            if (editingCommentText.trim() && editingCommentText.trim() !== comment.comment_text) {
-                                              handleUpdateComment(comment.id, editingCommentText)
-                                            } else {
-                                              setEditingComment(null)
-                                              setEditingCommentText('')
-                                            }
-                                          }}
-                                          disabled={updatingComment === comment.id}
-                                          className={`p-1 rounded transition-colors flex items-center ${
-                                            updatingComment === comment.id
-                                              ? 'text-green-300 cursor-not-allowed'
-                                              : 'text-green-600 hover:text-green-700 hover:bg-green-50'
-                                          }`}
-                                          title={updatingComment === comment.id ? 'Saving...' : 'Save changes'}
-                                        >
-                                          {updatingComment === comment.id ? (
-                                            <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                            </svg>
-                                          ) : (
-                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
-                                            </svg>
-                                          )}
-                                        </button>
-                                        <button
-                                          onMouseDown={(e) => {
-                                            e.preventDefault() // Prevent input blur
-                                          }}
-                                          onClick={() => {
-                                            setEditingComment(null)
-                                            setEditingCommentText('') // Revert to original
-                                          }}
-                                          disabled={updatingComment === comment.id}
-                                          className={`p-1 rounded transition-colors ${
-                                            updatingComment === comment.id
-                                              ? 'text-slate-300 cursor-not-allowed'
-                                              : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'
-                                          }`}
-                                          title="Cancel editing"
-                                        >
-                                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
-                                          </svg>
-                                        </button>
-                                      </>
-                                    ) : (
-                                      <button
-                                        onClick={() => {
-                                          setEditingComment(comment.id)
-                                          setEditingCommentText(comment.comment_text)
-                                        }}
-                                        className="p-1 rounded transition-colors text-slate-500 hover:text-slate-700 hover:bg-slate-100"
-                                        title="Edit comment"
-                                      >
-                                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
-                                        </svg>
-                                      </button>
-                                    )
-                                  )}
-                                  {/* Delete icon - show to users with kra-comments-delete permission */}
-                                  {canDelete && comment.comment_type !== 'system' && (
-                                    <button
-                                      onClick={() => handleDeleteComment(comment.id)}
-                                      disabled={deletingComment === comment.id}
-                                      className={`p-1 rounded transition-colors flex items-center ${
-                                        deletingComment === comment.id
-                                          ? 'text-red-300 cursor-not-allowed'
-                                          : 'text-red-500 hover:text-red-700 hover:bg-red-50'
-                                      }`}
-                                      title={deletingComment === comment.id ? 'Deleting...' : 'Delete comment'}
-                                    >
-                                      {deletingComment === comment.id ? (
-                                        <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                        </svg>
-                                      ) : (
-                                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                                        </svg>
-                                      )}
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                              {editingComment === comment.id ? (
-                                <input
-                                  type="text"
-                                  value={editingCommentText}
-                                  onChange={(e) => setEditingCommentText(e.target.value)}
-                                  onKeyPress={(e) => {
-                                    if (e.key === 'Enter' && updatingComment !== comment.id) {
-                                      handleUpdateComment(comment.id, editingCommentText)
-                                    }
-                                  }}
-                                  onBlur={() => {
-                                    // Don't auto-save on blur - only save on explicit actions (tick button or Enter key)
-                                    // This prevents accidental saves when clicking cancel
-                                    if (updatingComment === comment.id) {
-                                      return
-                                    }
-                                    // If text is unchanged or empty, just clear editing state
-                                    if (!editingCommentText.trim() || editingCommentText.trim() === comment.comment_text) {
-                                      setEditingComment(null)
-                                      setEditingCommentText('')
-                                    }
-                                  }}
-                                  disabled={updatingComment === comment.id}
-                                  className={`w-full px-2 py-1 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800 ${
-                                    updatingComment === comment.id ? 'opacity-50 cursor-not-allowed' : ''
-                                  }`}
-                                  autoFocus
-                                />
-                              ) : (
-                                <p className="text-sm text-slate-700">{comment.comment_text}</p>
-                              )}
-                            </div>
-                          </div>
-                          )
-                        })}
-                      </div>
-                    )}
-                  </div>
-                  
-                  {/* Add Comment Input */}
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={newComment}
-                      onChange={(e) => setNewComment(e.target.value)}
-                      placeholder="Add a comment..."
-                      className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
-                      onKeyPress={(e) => e.key === 'Enter' && handleAddComment()}
+              {/* Manager's Rating Section - Only show for completed goals */}
+              {selectedCard?.type === 'goal' && cardDetail.status === 'completed' && (
+                <div className="flex items-start gap-4">
+                  <label className="text-sm font-medium text-slate-700 w-24 mt-2">MANAGER'S RATING:</label>
+                  <div className="flex-1">
+                    <StarRating 
+                      rating={cardDetail.rating || 0} 
+                      onRatingChange={(rating) => {
+                        setCardDetail({...cardDetail, rating})
+                        handleGoalRatingChange(selectedCard.id, rating)
+                      }}
+                      disabled={!hasPermission('kra-goals-edit')}
                     />
-                    <button
-                      onClick={handleAddComment}
-                      disabled={!newComment.trim() || isAddingComment}
-                      className="px-4 py-2 text-sm font-medium text-white bg-green-700 rounded-md hover:bg-green-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {isAddingComment ? 'Adding...' : 'ADD'}
-                    </button>
+                    <p className="text-xs text-slate-500 mt-1">Rate the completion quality of this goal (1-5 stars)</p>
                   </div>
                 </div>
-              </div>
+              )}
+              
+              {/* Comments Section - Show for completed goals OR all milestones */}
+              {(selectedCard?.type === 'milestone' || (selectedCard?.type === 'goal' && cardDetail.status === 'completed')) && (
+                <div className="flex items-start gap-4">
+                  <label className="text-sm font-medium text-slate-700 w-24 mt-2">COMMENTS:</label>
+                  <div className="flex-1">
+                    {/* Comments Display */}
+                    <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-lg p-3 bg-slate-50 mb-3">
+                      {cardDetail.comments.length === 0 ? (
+                        <p className="text-sm text-slate-500 text-center py-4">No comments yet</p>
+                      ) : (
+                        <div className="space-y-3">
+                          {cardDetail.comments.map((comment, index) => {
+                            // Check if current user is the comment owner
+                            const isCommentOwner = user && comment.author === (user.name || user.displayName)
+                            // Check if user has delete permission
+                            const canDelete = hasPermission('kra-comments-delete')
+                            
+                            return (
+                            <div key={comment.id || index} className="flex items-start gap-3">
+                              <div className={`w-1 h-8 rounded-full ${
+                                comment.comment_type === 'system' ? 'bg-green-500' : 'bg-orange-500'
+                              }`}></div>
+                              <div className="flex-1">
+                                <div className="flex items-center justify-between mb-1">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-sm font-medium text-slate-900">
+                                      {comment.comment_type === 'system' ? 'System' : getUsername(comment.author)}
+                                    </span>
+                                    <span className="text-xs text-slate-500">
+                                      {formatTimestamp(comment.created_at)}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    {/* Edit icon - only show to comment owner */}
+                                    {isCommentOwner && comment.comment_type !== 'system' && (
+                                      editingComment === comment.id ? (
+                                        <>
+                                          <button
+                                            onClick={() => {
+                                              if (editingCommentText.trim() && editingCommentText.trim() !== comment.comment_text) {
+                                                handleUpdateComment(comment.id, editingCommentText)
+                                              } else {
+                                                setEditingComment(null)
+                                                setEditingCommentText('')
+                                              }
+                                            }}
+                                            disabled={updatingComment === comment.id}
+                                            className={`p-1 rounded transition-colors flex items-center ${
+                                              updatingComment === comment.id
+                                                ? 'text-green-300 cursor-not-allowed'
+                                                : 'text-green-600 hover:text-green-700 hover:bg-green-50'
+                                            }`}
+                                            title={updatingComment === comment.id ? 'Saving...' : 'Save changes'}
+                                          >
+                                            {updatingComment === comment.id ? (
+                                              <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                              </svg>
+                                            ) : (
+                                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
+                                              </svg>
+                                            )}
+                                          </button>
+                                          <button
+                                            onMouseDown={(e) => {
+                                              e.preventDefault() // Prevent input blur
+                                            }}
+                                            onClick={() => {
+                                              setEditingComment(null)
+                                              setEditingCommentText('') // Revert to original
+                                            }}
+                                            disabled={updatingComment === comment.id}
+                                            className={`p-1 rounded transition-colors ${
+                                              updatingComment === comment.id
+                                                ? 'text-slate-300 cursor-not-allowed'
+                                                : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'
+                                            }`}
+                                            title="Cancel editing"
+                                          >
+                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                                            </svg>
+                                          </button>
+                                        </>
+                                      ) : (
+                                        <button
+                                          onClick={() => {
+                                            setEditingComment(comment.id)
+                                            setEditingCommentText(comment.comment_text)
+                                          }}
+                                          className="p-1 rounded transition-colors text-slate-500 hover:text-slate-700 hover:bg-slate-100"
+                                          title="Edit comment"
+                                        >
+                                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                                          </svg>
+                                        </button>
+                                      )
+                                    )}
+                                    {/* Delete icon - show to users with kra-comments-delete permission */}
+                                    {canDelete && comment.comment_type !== 'system' && (
+                                      <button
+                                        onClick={() => handleDeleteComment(comment.id)}
+                                        disabled={deletingComment === comment.id}
+                                        className={`p-1 rounded transition-colors flex items-center ${
+                                          deletingComment === comment.id
+                                            ? 'text-red-300 cursor-not-allowed'
+                                            : 'text-red-500 hover:text-red-700 hover:bg-red-50'
+                                        }`}
+                                        title={deletingComment === comment.id ? 'Deleting...' : 'Delete comment'}
+                                      >
+                                        {deletingComment === comment.id ? (
+                                          <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                          </svg>
+                                        ) : (
+                                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                          </svg>
+                                        )}
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                                {editingComment === comment.id ? (
+                                  <input
+                                    type="text"
+                                    value={editingCommentText}
+                                    onChange={(e) => setEditingCommentText(e.target.value)}
+                                    onKeyPress={(e) => {
+                                      if (e.key === 'Enter' && updatingComment !== comment.id) {
+                                        handleUpdateComment(comment.id, editingCommentText)
+                                      }
+                                    }}
+                                    onBlur={() => {
+                                      // Don't auto-save on blur - only save on explicit actions (tick button or Enter key)
+                                      // This prevents accidental saves when clicking cancel
+                                      if (updatingComment === comment.id) {
+                                        return
+                                      }
+                                      // If text is unchanged or empty, just clear editing state
+                                      if (!editingCommentText.trim() || editingCommentText.trim() === comment.comment_text) {
+                                        setEditingComment(null)
+                                        setEditingCommentText('')
+                                      }
+                                    }}
+                                    disabled={updatingComment === comment.id}
+                                    className={`w-full px-2 py-1 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800 ${
+                                      updatingComment === comment.id ? 'opacity-50 cursor-not-allowed' : ''
+                                    }`}
+                                    autoFocus
+                                  />
+                                ) : (
+                                  <p className="text-sm text-slate-700">{comment.comment_text}</p>
+                                )}
+                              </div>
+                            </div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                    
+                    {/* Add Comment Input */}
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={newComment}
+                        onChange={(e) => setNewComment(e.target.value)}
+                        placeholder="Add a comment..."
+                        className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800"
+                        onKeyPress={(e) => e.key === 'Enter' && handleAddComment()}
+                      />
+                      <button
+                        onClick={handleAddComment}
+                        disabled={!newComment.trim() || isAddingComment}
+                        className="px-4 py-2 text-sm font-medium text-white bg-green-700 rounded-md hover:bg-green-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {isAddingComment ? 'Adding...' : 'ADD'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
               
              
             </div>

@@ -1608,13 +1608,8 @@ const EmployeeProfile = () => {
                                     <div className="flex-1">
                                       <div className="flex items-center gap-1.5 flex-wrap">
                                         <span className="text-xs font-medium text-slate-900">
-                                          {assignment.kra?.kra_name || assignment.kra_name}
+                                          {assignment.kra?.kra_title || assignment.kra_title || assignment.kra?.kra_name || assignment.kra_name}
                                         </span>
-                                        {assignment.kra?.description || assignment.description ? (
-                                          <span className="text-xs text-slate-500">
-                                            {assignment.kra?.description || assignment.description}
-                                          </span>
-                                        ) : null}
                                         {kraYear && (
                                           <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800">
                                             {kraYear}
