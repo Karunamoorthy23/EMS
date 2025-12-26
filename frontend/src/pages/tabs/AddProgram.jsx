@@ -943,7 +943,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                         <button
                           type="button"
                           onClick={handleOpenAddModuleModal}
-                          className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm font-semibold transition-all duration-200 flex items-center gap-2"
+                          className="px-4 py-2 bg-green-700 hover:bg-green-700 text-white rounded-lg text-sm font-semibold transition-all duration-200 flex items-center gap-2"
                         >
                           <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                             <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
@@ -1019,7 +1019,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                                   e.stopPropagation()
                                                   handleSaveModule(moduleIndex)
                                                 }}
-                                                className="px-3 py-1 text-sm font-medium text-green-600 hover:text-green-800 hover:bg-green-50 rounded transition-colors"
+                                                className="px-3 py-1 text-sm font-medium text-green-700 hover:text-green-800 hover:bg-green-50 rounded transition-colors"
                                                 title="Save changes"
                                               >
                                                 Save
@@ -1042,7 +1042,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                               <button
                                                 type="button"
                                                 onClick={(e) => handleOpenAddSubmoduleModal(moduleIndex, e)}
-                                                className="text-green-600 hover:text-green-800 transition-colors"
+                                                className="text-green-700 hover:text-green-800 transition-colors"
                                                 title="Add Submodule"
                                               >
                                                 <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
@@ -1052,7 +1052,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                               <button
                                                 type="button"
                                                 onClick={(e) => handleEditModule(moduleIndex, e)}
-                                                className="text-green-600 hover:text-green-800 transition-colors"
+                                                className="text-green-700 hover:text-green-800 transition-colors"
                                                 title="Edit Module"
                                               >
                                                 <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
@@ -1143,7 +1143,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                                 href={module.submodules[0].url.startsWith('http') ? module.submodules[0].url : `https://${module.submodules[0].url}`}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="text-xs text-green-600 hover:underline break-all"
+                                                className="text-xs text-green-700 hover:underline break-all"
                                               >
                                                 {module.submodules[0].url}
                                               </a>
@@ -1162,7 +1162,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                                       e.stopPropagation()
                                                       handleSaveSubmodule()
                                                     }}
-                                                    className="px-3 py-1 text-sm font-medium text-green-600 hover:text-green-800 hover:bg-green-50 rounded transition-colors"
+                                                    className="px-3 py-1 text-sm font-medium text-green-700 hover:text-green-800 hover:bg-green-50 rounded transition-colors"
                                                     title="Save changes"
                                                   >
                                                     Save
@@ -1185,7 +1185,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                                   <button
                                                     type="button"
                                                     onClick={(e) => handleEditSubmodule(moduleIndex, 0, e)}
-                                                    className="text-green-600 hover:text-green-800 transition-colors"
+                                                    className="text-green-700 hover:text-green-800 transition-colors"
                                                     title="Edit"
                                                   >
                                                     <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
@@ -1287,7 +1287,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                                 href={submodule.url.startsWith('http') ? submodule.url : `https://${submodule.url}`}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="text-xs text-green-600 hover:underline break-all"
+                                                className="text-xs text-green-700 hover:underline break-all"
                                               >
                                                 {submodule.url}
                                               </a>
@@ -1306,7 +1306,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                                       e.stopPropagation()
                                                       handleSaveSubmodule()
                                                     }}
-                                                    className="px-3 py-1 text-sm font-medium text-green-600 hover:text-green-800 hover:bg-green-50 rounded transition-colors"
+                                                    className="px-3 py-1 text-sm font-medium text-green-700 hover:text-green-800 hover:bg-green-50 rounded transition-colors"
                                                     title="Save changes"
                                                   >
                                                     Save
@@ -1329,7 +1329,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                                                   <button
                                                     type="button"
                                                     onClick={(e) => handleEditSubmodule(moduleIndex, actualSubIndex, e)}
-                                                    className="text-green-600 hover:text-green-800 transition-colors"
+                                                    className="text-green-700 hover:text-green-800 transition-colors"
                                                     title="Edit"
                                                   >
                                                     <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
@@ -1435,27 +1435,27 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                         <p className="text-green-800 text-sm mb-3">Your Excel file must contain the following columns:</p>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
                           <div className="flex items-center gap-2">
-                            <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                            <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                             <span className="font-medium">Modules</span>
-                            <span className="text-green-600">(Required)</span>
+                            <span className="text-green-700">(Required)</span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                            <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                             <span className="font-medium">Submodules</span>
-                            <span className="text-green-600">(Required)</span>
+                            <span className="text-green-700">(Required)</span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                            <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                             <span className="font-medium">Start date</span>
                             <span className="text-slate-500">(Optional)</span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                            <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                             <span className="font-medium">End date</span>
                             <span className="text-slate-500">(Optional)</span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                            <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                             <span className="font-medium">Url</span>
                             <span className="text-slate-500">(Optional)</span>
                           </div>
@@ -1469,7 +1469,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                       <div className="border-2 border-dashed border-slate-300 rounded-xl p-12 text-center hover:border-slate-400 transition-all">
                         <div className="space-y-4">
                           <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
-                            <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-8 h-8 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
                             </svg>
                           </div>
@@ -1595,7 +1595,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                             <button
                               type="button"
                               onClick={handleAddSubmoduleToNewModule}
-                              className="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+                              className="px-3 py-1.5 bg-green-700 hover:bg-green-700 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
                             >
                               <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                                 <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
@@ -1696,7 +1696,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                       <button
                         type="button"
                         onClick={handleAddModule}
-                        className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+                        className="px-6 py-2 bg-green-700 text-white rounded-lg hover:bg-green-700 transition-colors"
                       >
                         Add
                       </button>
@@ -1805,7 +1805,7 @@ const AddProgram = ({ employees, onCancel, onSubmit }) => {
                       <button
                         type="button"
                         onClick={handleAddSubmodule}
-                        className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+                        className="px-6 py-2 bg-green-700 text-white rounded-lg hover:bg-green-700 transition-colors"
                       >
                         Add
                       </button>

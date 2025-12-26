@@ -750,7 +750,7 @@ const EvaluateTab = ({ editData }) => {
                         }
                       }}
                       placeholder={isEmployeeSelected ? "Select rating..." : "Select an employee first"}
-                      className={`block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 ${
+                      className={`block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700 ${
                         isEmployeeSelected 
                           ? 'cursor-pointer bg-white' 
                           : 'cursor-not-allowed bg-slate-50 text-slate-400'
@@ -851,7 +851,7 @@ const EvaluateTab = ({ editData }) => {
                   onChange={(e) => handleEmployeeSearchChange(e.target.value)}
                   onFocus={() => setShowEmployeeDropdown(true)}
                   placeholder="Search employees..."
-                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                 />
               {employeeSearchTerm && (
                 <button
@@ -932,7 +932,7 @@ const EvaluateTab = ({ editData }) => {
                 onClick={handlePeriodInputClick}
                 onFocus={() => setShowPeriodDropdown(true)}
                 placeholder="Select period..."
-                className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 cursor-pointer bg-white"
+                className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700 cursor-pointer bg-white"
               />
               {periodSearchTerm && (
                 <button
@@ -1045,7 +1045,7 @@ const EvaluateTab = ({ editData }) => {
           <span className="text-sm font-medium flex-1">{success}</span>
           <button
             onClick={() => setSuccess(null)}
-            className="text-green-500 hover:text-green-700 flex-shrink-0"
+            className="text-green-700 hover:text-green-700 flex-shrink-0"
             type="button"
             aria-label="Close notification"
           >
@@ -1089,7 +1089,7 @@ const EvaluateTab = ({ editData }) => {
           ))}
           
           {/* Summary Panel */}
-          <div className="border-2 border-green-600 rounded-lg p-6 bg-green-50 mb-6">
+          <div className="border-2 border-green-700 rounded-lg p-6 bg-green-50 mb-6">
             <h3 className="text-sm font-semibold uppercase text-green-800 mb-4">Evaluation Summary</h3>
             <div className="grid grid-cols-5 gap-4">
               <div className="bg-green-700 text-white p-5 rounded-lg text-center">

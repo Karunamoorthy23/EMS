@@ -51,7 +51,7 @@ const ResourceAssignmentModal = ({ isOpen, onClose, roles, employees, onAssign }
                             </div>
                             <div className="flex-1 ml-4">
                                 <select
-                                    className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                                    className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-green-700 focus:border-green-700"
                                     value={assignments[role] || ''}
                                     onChange={(e) => handleAssignmentChange(role, e.target.value)}
                                 >
@@ -73,7 +73,7 @@ const ResourceAssignmentModal = ({ isOpen, onClose, roles, employees, onAssign }
                         onClick={handleSubmit}
                         disabled={!isValid}
                         className={`px-6 py-2 rounded font-medium transition-colors ${isValid
-                            ? 'bg-green-600 text-white hover:bg-green-700'
+                            ? 'bg-green-700 text-white hover:bg-green-700'
                             : 'bg-gray-300 text-gray-500 cursor-not-allowed'
                             }`}
                     >

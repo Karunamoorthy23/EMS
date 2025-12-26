@@ -725,7 +725,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                     onFocus={() => setShowEmployeeDropdown(true)}
                     placeholder="Search employees..."
               required
-                    className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                    className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                   />
                   {employeeSearchTerm && (
                     <button
@@ -802,7 +802,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                     onFocus={() => setShowPeriodDropdown(true)}
                     placeholder="Select period..."
               required
-                    className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 cursor-pointer bg-white"
+                    className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700 cursor-pointer bg-white"
                   />
                   {periodSearchTerm && (
                     <button
@@ -932,7 +932,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                             ? 'opacity-50 cursor-not-allowed'
                             : moraleScore === score
                             ? 'bg-green-700 text-white border-green-700 shadow-md scale-105'
-                            : 'bg-white text-slate-900 border-slate-300 hover:border-green-500 hover:shadow-sm'
+                            : 'bg-white text-slate-900 border-slate-300 hover:border-green-700 hover:shadow-sm'
                         }`}
                       >
                         {score}
@@ -972,7 +972,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                             ? 'opacity-50 cursor-not-allowed'
                             : engagementScore === score
                             ? 'bg-green-700 text-white border-green-700 shadow-md scale-105'
-                            : 'bg-white text-slate-900 border-slate-300 hover:border-green-500 hover:shadow-sm'
+                            : 'bg-white text-slate-900 border-slate-300 hover:border-green-700 hover:shadow-sm'
                         }`}
                       >
                         {score}
@@ -1017,7 +1017,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                             ? 'opacity-50 cursor-not-allowed'
                             : enpsScore === score
                             ? 'bg-green-700 text-white border-green-700 shadow-md scale-105'
-                            : `${getNpsClass(score)} text-slate-900 border-slate-300 hover:border-green-500`
+                            : `${getNpsClass(score)} text-slate-900 border-slate-300 hover:border-green-700`
                         }`}
                       >
                         {score}
@@ -1050,7 +1050,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                 required
               disabled={!selectedEmployeeId}
                 rows="4"
-              className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
               placeholder="Example: Employee seemed excited about new project. Energy levels higher than last month..."
               />
             </div>
@@ -1070,7 +1070,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                 onChange={(e) => setSessionNotes(e.target.value)}
               disabled={!selectedEmployeeId}
                 rows="4"
-              className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
               placeholder="Follow-ups, action items, red flags to escalate..."
               />
           </div>
@@ -1087,14 +1087,14 @@ const EntryTab = ({ onNavigateToView, editData }) => {
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <label className={`bg-white border border-slate-200 rounded-lg p-4 shadow-sm flex items-start gap-3 transition-all duration-200 ${
-                !selectedEmployeeId ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-green-500 hover:shadow-md'
+                !selectedEmployeeId ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-green-700 hover:shadow-md'
               }`}>
               <input
                 type="checkbox"
                 checked={oneOnOneOccurred}
                 onChange={(e) => setOneOnOneOccurred(e.target.checked)}
                   disabled={!selectedEmployeeId}
-                  className="w-4 h-4 mt-0.5 text-green-700 border-slate-300 rounded focus:ring-green-500 focus:ring-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-4 h-4 mt-0.5 text-green-700 border-slate-300 rounded focus:ring-green-700 focus:ring-1 disabled:opacity-50 disabled:cursor-not-allowed"
               />
                 <div className="flex-1">
                   <div className="font-semibold text-sm text-slate-900 mb-1">1:1 with Direct Manager</div>
@@ -1102,14 +1102,14 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                 </div>
             </label>
               <label className={`bg-white border border-slate-200 rounded-lg p-4 shadow-sm flex items-start gap-3 transition-all duration-200 ${
-                !selectedEmployeeId ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-green-500 hover:shadow-md'
+                !selectedEmployeeId ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-green-700 hover:shadow-md'
               }`}>
               <input
                 type="checkbox"
                 checked={skipLevelOccurred}
                 onChange={(e) => setSkipLevelOccurred(e.target.checked)}
                   disabled={!selectedEmployeeId}
-                  className="w-4 h-4 mt-0.5 text-green-700 border-slate-300 rounded focus:ring-green-500 focus:ring-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-4 h-4 mt-0.5 text-green-700 border-slate-300 rounded focus:ring-green-700 focus:ring-1 disabled:opacity-50 disabled:cursor-not-allowed"
               />
                 <div className="flex-1">
                   <div className="font-semibold text-sm text-slate-900 mb-1">Skip-Level Meeting</div>
@@ -1129,7 +1129,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
             <p className="text-sm text-slate-600 mb-2">
               <strong>12 total questions</strong> across 6 categories. <strong>3 are randomly enabled</strong> per session. Others are disabled and auto-filled as N/A.
             </p>
-            <p className="text-xs text-green-600 mb-3 p-2 bg-green-50 rounded-md">
+            <p className="text-xs text-green-700 mb-3 p-2 bg-green-50 rounded-md">
               <strong>Randomization purpose:</strong> Prevents survey fatigue. Over time, all questions get answered.
             </p>
           
@@ -1180,7 +1180,7 @@ const EntryTab = ({ onNavigateToView, editData }) => {
                           required
                           disabled={!selectedEmployeeId}
                           rows="3"
-                          className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                          className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
                           placeholder="Explain why..."
                         />
                       </div>
@@ -1293,7 +1293,7 @@ const EmployeeMultiSelect = ({ allEmployees, selectedIds, onChange, questionNumb
         className={`w-full px-3 py-2 border border-slate-300 rounded-lg min-h-[42px] flex items-center flex-wrap gap-2 ${
           disabled 
             ? 'opacity-50 cursor-not-allowed bg-slate-50' 
-            : 'cursor-pointer focus:ring-2 focus:ring-green-500 focus:border-green-500'
+            : 'cursor-pointer focus:ring-2 focus:ring-green-700 focus:border-green-700'
         }`}
       >
         {selectedIds.length === 0 ? (
@@ -1330,7 +1330,7 @@ const EmployeeMultiSelect = ({ allEmployees, selectedIds, onChange, questionNumb
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search employees..."
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-green-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-green-700"
               onClick={(e) => e.stopPropagation()}
             />
           </div>
@@ -1358,7 +1358,7 @@ const EmployeeMultiSelect = ({ allEmployees, selectedIds, onChange, questionNumb
                       type="checkbox"
                       checked={isSelected}
                       onChange={() => {}}
-                      className="w-4 h-4 text-green-700 border-slate-300 rounded focus:ring-green-500"
+                      className="w-4 h-4 text-green-700 border-slate-300 rounded focus:ring-green-700"
                     />
                     <div>
                       <div className="font-medium">{`${emp.first_name} ${emp.last_name}`}</div>

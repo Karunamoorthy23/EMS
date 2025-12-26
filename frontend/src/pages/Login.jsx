@@ -82,7 +82,7 @@ const Login = () => {
                     }}
                   />
                   <div 
-                    className="w-16 h-16 bg-green-600 rounded-2xl flex items-center justify-center" 
+                    className="w-16 h-16 bg-green-700 rounded-2xl flex items-center justify-center" 
                     style={{ display: 'none' }}
                   >
                     <span className="text-2xl font-bold text-white">SS</span>

@@ -216,7 +216,7 @@ const RolesTab = () => {
             </div>
             <button
               onClick={openCreateModal}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-green-700 rounded-lg hover:bg-green-700 transition-colors"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
@@ -281,7 +281,7 @@ const RolesTab = () => {
                       <div className="flex items-center justify-end gap-2">
                         <button
                           onClick={() => handleEdit(role)}
-                          className="text-green-600 hover:text-green-800 transition-colors p-1 rounded hover:bg-green-50"
+                          className="text-green-700 hover:text-green-800 transition-colors p-1 rounded hover:bg-green-50"
                           title="Edit role"
                         >
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -367,7 +367,7 @@ const RolesTab = () => {
                     value={formData.role_name}
                     onChange={(e) => setFormData({ ...formData, role_name: e.target.value })}
                     disabled={submitting}
-                    className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
+                    className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700 ${
                       submitting ? 'bg-gray-100 cursor-not-allowed' : ''
                     }`}
                     required
@@ -382,7 +382,7 @@ const RolesTab = () => {
                     onChange={(e) => setFormData({ ...formData, role_description: e.target.value })}
                     rows={3}
                     disabled={submitting}
-                    className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
+                    className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700 ${
                       submitting ? 'bg-gray-100 cursor-not-allowed' : ''
                     }`}
                   />
@@ -406,7 +406,7 @@ const RolesTab = () => {
                         value={permissionSearchTerm}
                         onChange={(e) => setPermissionSearchTerm(e.target.value)}
                         disabled={submitting}
-                        className={`w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm ${
+                        className={`w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700 text-sm ${
                           submitting ? 'bg-gray-100 cursor-not-allowed' : ''
                         }`}
                       />
@@ -432,7 +432,7 @@ const RolesTab = () => {
                       className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
                         submitting 
                           ? 'text-gray-400 bg-gray-100 cursor-not-allowed' 
-                          : 'text-green-600 bg-green-50 hover:bg-green-100'
+                          : 'text-green-700 bg-green-50 hover:bg-green-100'
                       }`}
                     >
                       Select All
@@ -467,7 +467,7 @@ const RolesTab = () => {
                             checked={formData.permission_ids.includes(permission.id)}
                             onChange={() => handlePermissionToggle(permission.id)}
                             disabled={submitting}
-                            className="rounded border-slate-300 text-green-600 focus:ring-green-500"
+                            className="rounded border-slate-300 text-green-700 focus:ring-green-700"
                           />
                           <span className={`text-sm ${
                             submitting ? 'text-gray-400' : 'text-slate-700'
@@ -501,8 +501,8 @@ const RolesTab = () => {
                 disabled={submitting}
                 className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors flex items-center gap-2 ${
                   submitting 
-                    ? 'bg-green-400 cursor-not-allowed' 
-                    : 'bg-green-600 hover:bg-green-700'
+                    ? 'bg-green-700 cursor-not-allowed' 
+                    : 'bg-green-700 hover:bg-green-700'
                 }`}
               >
                 {submitting && (

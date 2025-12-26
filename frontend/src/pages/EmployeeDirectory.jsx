@@ -164,7 +164,7 @@ const MultiSelect = ({
                     e.stopPropagation()
                     handleOptionToggle(value)
                   }}
-                  className="text-green-600 hover:text-green-800"
+                  className="text-green-700 hover:text-green-800"
                 >
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
@@ -215,7 +215,7 @@ const MultiSelect = ({
                   type="checkbox"
                   checked={allFilteredSelected}
                   onChange={handleSelectAll}
-                  className="rounded border-gray-300 text-green-600 focus:ring-green-800"
+                  className="rounded border-gray-300 text-green-700 focus:ring-green-800"
                 />
                 <span className="text-sm font-medium text-slate-900">
                   {allFilteredSelected ? 'Deselect All' : 'Select All'}
@@ -240,7 +240,7 @@ const MultiSelect = ({
                     type="checkbox"
                     checked={currentValues.includes(option.value)}
                     onChange={() => handleOptionToggle(option.value)}
-                    className="rounded border-gray-300 text-green-600 focus:ring-green-800"
+                    className="rounded border-gray-300 text-green-700 focus:ring-green-800"
                   />
                   <span className="text-sm text-slate-900">{option.label}</span>
                 </label>
@@ -1174,7 +1174,7 @@ const EmployeeDirectory = ({
   const SortIcon = ({ column }) => (
     <svg
       className={`w-4 h-4 transition-transform duration-200 ${sortConfig.key === column && sortConfig.direction === 'desc' ? 'rotate-180' : ''
-        } ${sortConfig.key === column ? 'text-green-600' : 'text-slate-400'}`}
+        } ${sortConfig.key === column ? 'text-green-700' : 'text-slate-400'}`}
       fill="none"
       stroke="currentColor"
       viewBox="0 0 24 24"
@@ -1187,7 +1187,7 @@ const EmployeeDirectory = ({
   const LoadingSpinner = () => (
     <div className="flex items-center justify-center py-12">
       <div className="flex flex-col items-center gap-4">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700"></div>
         <p className="text-slate-600 font-medium">Loading employees...</p>
       </div>
     </div>
@@ -1234,7 +1234,7 @@ const EmployeeDirectory = ({
       {permissionsLoading && (
         <div className="flex items-center justify-center py-12">
           <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600 mx-auto mb-4"></div>
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700 mx-auto mb-4"></div>
             <p className="text-slate-600">Loading Employee Directory...</p>
           </div>
         </div>
@@ -1256,7 +1256,7 @@ const EmployeeDirectory = ({
                 <div className="bg-green-50 border border-green-200 rounded-lg p-4 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">
-                      <svg className="w-3 h-3 text-green-600" fill="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-3 h-3 text-green-700" fill="currentColor" viewBox="0 0 24 24">
                         <path fillRule="evenodd" d="M19.916 4.626a.75.75 0 01.208 1.04l-9 13.5a.75.75 0 01-1.154.114l-6-6a.75.75 0 011.06-1.06l5.353 5.353 8.493-12.739a.75.75 0 011.04-.208z" clipRule="evenodd" />
                       </svg>
                     </div>
@@ -1264,7 +1264,7 @@ const EmployeeDirectory = ({
                   </div>
                   <button
                     onClick={() => setSuccessMessage('')}
-                    className="text-green-600 hover:text-green-800 transition-colors"
+                    className="text-green-700 hover:text-green-800 transition-colors"
                     title="Close message"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1921,7 +1921,7 @@ const EmployeeDirectory = ({
                                                     </div>
                                                   </div>
                                                   <div className="text-right">
-                                                    <div className="font-semibold text-green-600">
+                                                    <div className="font-semibold text-green-700">
                                                       {project.allocation_percentage}%
                                                     </div>
                                                     <div className="text-xs text-slate-500">
@@ -1971,12 +1971,12 @@ const EmployeeDirectory = ({
                       Showing <span className="font-bold text-slate-900">{filteredAndSortedEmployees.length}</span> of <span className="font-bold text-slate-900">{allEmployees.length}</span> employees
                     </div>
                     {aiFilteredEmployees ? (
-                      <div className="text-xs text-green-600 bg-green-50 px-2 py-1 rounded-full font-medium">
+                      <div className="text-xs text-green-700 bg-green-50 px-2 py-1 rounded-full font-medium">
                         AI Filtered
                       </div>
                     ) : null}
                     {searchTerm && (
-                      <div className="text-xs text-green-600 bg-green-50 px-2 py-1 rounded-full font-medium">
+                      <div className="text-xs text-green-700 bg-green-50 px-2 py-1 rounded-full font-medium">
                         Search: "{searchTerm}"
                       </div>
                     )}
@@ -2033,7 +2033,7 @@ const EmployeeDirectory = ({
             {/* Modal Header */}
             <div className="flex items-center justify-between p-6 border-b border-slate-200">
               <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-green-600 rounded-xl flex items-center justify-center">
+                <div className="w-12 h-12 bg-green-700 rounded-xl flex items-center justify-center">
                   <span className="text-white font-bold text-lg">
                     {(selectedEmployee.first_name || selectedEmployee.firstName || '').charAt(0)}
                     {(selectedEmployee.last_name || selectedEmployee.lastName || '').charAt(0)}
@@ -2285,7 +2285,7 @@ const EmployeeDirectory = ({
                 {hasPermission('workforce-employees-edit') && (
                   <button
                     onClick={() => handleEditFromRow(selectedEmployee)}
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white font-medium rounded-lg hover:bg-green-700 transition-colors"
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-green-700 text-white font-medium rounded-lg hover:bg-green-700 transition-colors"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />

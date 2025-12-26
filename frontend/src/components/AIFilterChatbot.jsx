@@ -198,7 +198,7 @@ const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage })
       <div className="fixed bottom-6 right-6 z-50">
         <button
           onClick={() => setIsMinimized(false)}
-          className="bg-green-600 hover:bg-green-700 text-white rounded-full p-4 shadow-lg transition-all duration-300 hover:scale-110 group"
+          className="bg-green-700 hover:bg-green-700 text-white rounded-full p-4 shadow-lg transition-all duration-300 hover:scale-110 group"
         >
           <svg
             className="w-6 h-6"
@@ -215,7 +215,7 @@ const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage })
           </svg>
           {/* Notification dot if there are pending filters */}
           {readyToApply && (
-            <div className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full animate-pulse"></div>
+            <div className="absolute -top-1 -right-1 w-3 h-3 bg-green-700 rounded-full animate-pulse"></div>
           )}
         </button>
         {/* Tooltip */}
@@ -430,7 +430,7 @@ const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage })
               <button
                 onClick={handleApplyFilters}
                 disabled={isApplying}
-                className="px-3 py-1 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-1 text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-3 py-1 bg-green-700 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-1 text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <svg
                   className="w-3 h-3"

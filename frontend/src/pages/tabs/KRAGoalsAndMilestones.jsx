@@ -2884,7 +2884,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                               e.stopPropagation()
                                               handleRestoreItem({...goal, type: 'goal'})
                                             }}
-                                            className="p-1 rounded transition-colors flex items-center text-green-500 hover:text-green-700 hover:bg-green-50"
+                                            className="p-1 rounded transition-colors flex items-center text-green-700 hover:text-green-700 hover:bg-green-50"
                                             title="Restore to live status"
                                           >
                                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -3001,7 +3001,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                                                   }}
                                                                   onMouseDown={(e) => e.stopPropagation()}
                                                                   onDragStart={(e) => e.stopPropagation()}
-                                                                  className="p-1 rounded transition-colors flex items-center text-green-500 hover:text-green-700 hover:bg-green-50"
+                                                                  className="p-1 rounded transition-colors flex items-center text-green-700 hover:text-green-700 hover:bg-green-50"
                                                                   title="Restore to live status"
                                                                 >
                                                                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -3110,13 +3110,13 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                           handleRestoreItem({...goal, type: 'goal'})
                         }}
                         disabled={restoringItem === goal.id}
-                        className="p-1 rounded transition-colors flex items-center text-green-500 hover:text-green-700 hover:bg-green-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="p-1 rounded transition-colors flex items-center text-green-700 hover:text-green-700 hover:bg-green-50 disabled:opacity-50 disabled:cursor-not-allowed"
                         title={restoringItem === goal.id ? "Restoring..." : "Restore to live status"}
                       >
                         {restoringItem === goal.id ? (
                           <div className="flex items-center gap-1">
-                            <div className="animate-spin rounded-full h-4 w-4 border-2 border-green-500 border-t-transparent"></div>
-                            <span className="text-xs text-green-600">Restoring...</span>
+                            <div className="animate-spin rounded-full h-4 w-4 border-2 border-green-700 border-t-transparent"></div>
+                            <span className="text-xs text-green-700">Restoring...</span>
                           </div>
                         ) : (
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -3157,13 +3157,13 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                           handleRestoreItem({...milestone, type: 'milestone'})
                         }}
                         disabled={restoringItem === milestone.id}
-                        className="p-1 rounded transition-colors flex items-center text-green-500 hover:text-green-700 hover:bg-green-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="p-1 rounded transition-colors flex items-center text-green-700 hover:text-green-700 hover:bg-green-50 disabled:opacity-50 disabled:cursor-not-allowed"
                         title={restoringItem === milestone.id ? "Restoring..." : "Restore to live status"}
                       >
                         {restoringItem === milestone.id ? (
                           <div className="flex items-center gap-1">
-                            <div className="animate-spin rounded-full h-4 w-4 border-2 border-green-500 border-t-transparent"></div>
-                            <span className="text-xs text-green-600">Restoring...</span>
+                            <div className="animate-spin rounded-full h-4 w-4 border-2 border-green-700 border-t-transparent"></div>
+                            <span className="text-xs text-green-700">Restoring...</span>
                           </div>
                         ) : (
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -3223,7 +3223,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                   <select
                     value={goalForm.kra_id}
                     onChange={(e) => setGoalForm({...goalForm, kra_id: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                     required
                   >
                     <option value="">Select KRA</option>
@@ -3243,7 +3243,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                   onChange={(e) => setGoalForm({...goalForm, description: e.target.value})}
                   rows="3"
                   placeholder="Enter goal description..."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                   required
                 />
               </div>
@@ -3254,7 +3254,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                   <select
                     value={goalForm.priority}
                     onChange={(e) => setGoalForm({...goalForm, priority: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                     required
                   >
                     <option value="critical">Critical</option>
@@ -3268,7 +3268,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                   <select
                     value={goalForm.weightage}
                     onChange={(e) => setGoalForm({...goalForm, weightage: parseInt(e.target.value) || 0})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                     required
                   >
                     <option value="0">Select Weightage</option>
@@ -3306,7 +3306,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                               <span>New Total:</span>
                               <span className={`font-semibold ${
                                 newTotalWeightage > 100 ? 'text-red-600' : 
-                                newTotalWeightage === 100 ? 'text-green-600' : 
+                                newTotalWeightage === 100 ? 'text-green-700' : 
                                 'text-slate-600'
                               }`}>
                                 {newTotalWeightage}%
@@ -3332,7 +3332,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                     type="date"
                     value={goalForm.start_date}
                     onChange={(e) => setGoalForm({...goalForm, start_date: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                     required
                   />
                 </div>
@@ -3342,7 +3342,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                     type="date"
                     value={goalForm.target_date}
                     onChange={(e) => setGoalForm({...goalForm, target_date: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                     required
                   />
                 </div>
@@ -3364,7 +3364,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                 disabled={savingGoal}
                 className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors flex items-center gap-2 ${
                   savingGoal 
-                    ? 'bg-green-400 cursor-not-allowed' 
+                    ? 'bg-green-700 cursor-not-allowed' 
                     : 'bg-green-700 hover:bg-green-800'
                 }`}
               >
@@ -3432,7 +3432,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                         target_date: ''
                       })
                     }}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                     required
                   >
                     <option value="">Select Goal</option>
@@ -3457,7 +3457,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                   onChange={(e) => setMilestoneForm({...milestoneForm, description: e.target.value})}
                   rows="3"
                   placeholder="Enter milestone description..."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                   required
                 />
               </div>
@@ -3467,7 +3467,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                 <select
                   value={milestoneForm.priority}
                   onChange={(e) => setMilestoneForm({...milestoneForm, priority: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                   required
                 >
                   <option value="critical">Critical</option>
@@ -3496,7 +3496,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                         : goals.find(g => g.id === parseInt(milestoneForm.goal_id))
                       return selectedGoal?.target_date || ''
                     })()}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                     required
                   />
                 </div>
@@ -3521,7 +3521,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                         : goals.find(g => g.id === parseInt(milestoneForm.goal_id))
                       return selectedGoal?.target_date || ''
                     })()}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                     required
                   />
                 </div>
@@ -3543,7 +3543,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                 disabled={savingMilestone}
                 className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors flex items-center gap-2 ${
                   savingMilestone 
-                    ? 'bg-green-400 cursor-not-allowed' 
+                    ? 'bg-green-700 cursor-not-allowed' 
                     : 'bg-green-700 hover:bg-green-800'
                 }`}
               >
@@ -3591,8 +3591,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                     disabled={savingCardDetails}
                     className={`px-3 py-1.5 text-xs font-medium text-white rounded-lg transition-colors flex items-center gap-2 ${
                       savingCardDetails 
-                        ? 'bg-green-500 cursor-not-allowed' 
-                        : 'bg-green-700 hover:bg-green-600'
+                        ? 'bg-green-700 cursor-not-allowed' 
+                        : 'bg-green-700 hover:bg-green-700'
                     }`}
                   >
                     {savingCardDetails && (
@@ -3649,7 +3649,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                   value={cardDetail.description}
                   onChange={(e) => setCardDetail({...cardDetail, description: e.target.value})}
                   rows="3"
-                      className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 resize-none"
+                      className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700 resize-none"
                 />
               </div>
               
@@ -3670,7 +3670,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                           handleMilestoneStatusChange(selectedCard.id, newStatus)
                         }
                       }}
-                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                     >
                       {selectedCard?.type === 'goal' ? (
                         goalStatusOptions.map(option => (
@@ -3694,7 +3694,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                     <select
                       value={cardDetail.priority}
                       onChange={(e) => setCardDetail({...cardDetail, priority: e.target.value})}
-                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                      className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                     >
                       <option value="critical">Critical</option>
                       <option value="high">High</option>
@@ -3716,7 +3716,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                         type="date"
                         value={cardDetail.start_date}
                         onChange={(e) => setCardDetail({...cardDetail, start_date: e.target.value})}
-                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                       />
                     </div>
                     <div>
@@ -3725,7 +3725,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                         type="date"
                         value={cardDetail.target_date}
                         onChange={(e) => setCardDetail({...cardDetail, target_date: e.target.value})}
-                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                       />
                     </div>
                     <div>
@@ -3734,7 +3734,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                         type="date"
                         value={cardDetail.actual_end_date}
                         onChange={(e) => setCardDetail({...cardDetail, actual_end_date: e.target.value})}
-                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                        className="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                       />
                     </div>
                   </div>
@@ -3815,7 +3815,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                             className={`p-1 rounded transition-colors flex items-center ${
                                               updatingSelfComment === comment.id
                                                 ? 'text-green-300 cursor-not-allowed'
-                                                : 'text-green-600 hover:text-green-700 hover:bg-green-50'
+                                                : 'text-green-700 hover:text-green-700 hover:bg-green-50'
                                             }`}
                                             title={updatingSelfComment === comment.id ? 'Saving...' : 'Save changes'}
                                           >
@@ -3997,7 +3997,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                             return (
                             <div key={comment.id || index} className="flex items-start gap-3">
                               <div className={`w-1 h-8 rounded-full ${
-                                comment.comment_type === 'system' ? 'bg-green-500' : 'bg-orange-500'
+                                comment.comment_type === 'system' ? 'bg-green-700' : 'bg-orange-500'
                               }`}></div>
                               <div className="flex-1">
                                 <div className="flex items-center justify-between mb-1">
@@ -4027,7 +4027,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                             className={`p-1 rounded transition-colors flex items-center ${
                                               updatingComment === comment.id
                                                 ? 'text-green-300 cursor-not-allowed'
-                                                : 'text-green-600 hover:text-green-700 hover:bg-green-50'
+                                                : 'text-green-700 hover:text-green-700 hover:bg-green-50'
                                             }`}
                                             title={updatingComment === comment.id ? 'Saving...' : 'Save changes'}
                                           >

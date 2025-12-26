@@ -557,7 +557,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
           type="button"
           className={`dropdown-badge inline-flex items-center justify-center text-xs font-bold px-1.5 py-0.5 rounded-full transition-colors ${
             isActive
-              ? 'bg-green-600 text-white'
+              ? 'bg-green-700 text-white'
               : 'bg-green-100 text-green-700 hover:bg-green-200'
           }`}
           onClick={(e) => {
@@ -942,7 +942,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                           {/* KRA Description Card */}
                           <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
                             <div className="flex items-center gap-2 mb-3">
-                              <div className="w-2 h-2 bg-green-600 rounded-full"></div>
+                              <div className="w-2 h-2 bg-green-700 rounded-full"></div>
                               <h4 className="font-semibold text-slate-900 text-sm">
                                 KRA Description
                               </h4>
@@ -955,7 +955,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                           {/* Expectations Card */}
                           <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
                             <div className="flex items-center gap-2 mb-3">
-                              <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                              <div className="w-2 h-2 bg-green-700 rounded-full"></div>
                               <h4 className="font-semibold text-slate-900 text-sm">
                                 Expectations / Outcomes
                               </h4>

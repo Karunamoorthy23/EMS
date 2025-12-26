@@ -301,52 +301,52 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
                 <p className="text-green-800 text-sm mb-3">Your Excel file must contain the following columns:</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Employee ID</span>
-                    <span className="text-green-600">(Required)</span>
+                    <span className="text-green-700">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">First Name</span>
-                    <span className="text-green-600">(Required)</span>
+                    <span className="text-green-700">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Last Name</span>
-                    <span className="text-green-600">(Required)</span>
+                    <span className="text-green-700">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Certificate Name</span>
-                    <span className="text-green-600">(Required)</span>
+                    <span className="text-green-700">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Category</span>
-                    <span className="text-green-600">(Required)</span>
+                    <span className="text-green-700">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Status</span>
-                    <span className="text-green-600">(Required)</span>
+                    <span className="text-green-700">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Difficulty Level</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Issued By</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Start Date</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">End Date</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
@@ -360,7 +360,7 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
               <div
                 className={`border-2 border-dashed rounded-xl p-12 text-center transition-all ${
                   dragActive
-                    ? 'border-green-400 bg-green-50'
+                    ? 'border-green-700 bg-green-50'
                     : 'border-slate-300 hover:border-slate-400'
                 }`}
                 onDragEnter={handleDrag}
@@ -370,7 +370,7 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
               >
                 <div className="space-y-4">
                   <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
-                    <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-8 h-8 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
                     </svg>
                   </div>
@@ -413,7 +413,7 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
 
           {currentStep === 'analyzing' && (
             <div className="text-center py-12">
-              <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-green-600 mx-auto mb-4"></div>
+              <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-green-700 mx-auto mb-4"></div>
               <h3 className="text-lg font-semibold text-slate-900 mb-2">Analyzing File</h3>
               <p className="text-slate-600">
                 Please wait while we analyze <strong>{file?.name}</strong>...
@@ -437,7 +437,7 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
                   <div className="bg-green-50 border border-green-200 rounded-lg p-4">
                     <div className="flex items-center">
                       <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center mr-3">
-                        <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
                       </div>
@@ -451,7 +451,7 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
                   <div className="bg-green-50 border border-green-200 rounded-lg p-4">
                     <div className="flex items-center">
                       <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center mr-3">
-                        <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
                         </svg>
                       </div>
@@ -560,7 +560,7 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
           {currentStep === 'complete' && importResult && (
             <div className="text-center py-12">
               <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-8 h-8 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
                 </svg>
               </div>
@@ -615,7 +615,7 @@ const CertificateBulkImport = ({ onClose, onImportComplete }) => {
           {currentStep === 'importing' && (
             <div className="text-center py-12">
               <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600"></div>
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-700"></div>
               </div>
               <h3 className="text-lg font-semibold text-slate-900 mb-2">Importing Certificates...</h3>
               <p className="text-slate-600">Please wait while we process your data</p>

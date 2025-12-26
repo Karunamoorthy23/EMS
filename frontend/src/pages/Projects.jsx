@@ -1896,7 +1896,7 @@ const Projects = () => {
                       <div className="text-lg font-bold text-green-900">{formatCurrency(budgetStats.totalBudget)}</div>
                     </div>
                     <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
-                      <div className="text-sm font-medium text-green-600">Total Spent</div>
+                      <div className="text-sm font-medium text-green-700">Total Spent</div>
                       <div className="text-lg font-bold text-green-900">{formatCurrency(budgetStats.totalSpent)}</div>
                     </div>
                   </>
@@ -1904,7 +1904,7 @@ const Projects = () => {
                 {currentView === 'forecast' && (
                   <>
                     <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
-                      <div className="text-sm font-medium text-green-600">Total Employees</div>
+                      <div className="text-sm font-medium text-green-700">Total Employees</div>
                       <div className="text-lg font-bold text-green-900">{employees.length}</div>
                     </div>
                     <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
@@ -2016,7 +2016,7 @@ const Projects = () => {
                 {currentView === 'analytics' && (
                   <>
                     <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
-                      <div className="text-sm font-medium text-green-600">Allocation Efficiency</div>
+                      <div className="text-sm font-medium text-green-700">Allocation Efficiency</div>
                       <div className="text-lg font-bold text-green-900">92%</div>
                     </div>
                     <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
@@ -2032,7 +2032,7 @@ const Projects = () => {
                       <div className="text-lg font-bold text-green-900">{customers.length}</div>
                     </div>
                     <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
-                      <div className="text-sm font-medium text-green-600">Total Projects</div>
+                      <div className="text-sm font-medium text-green-700">Total Projects</div>
                       <div className="text-lg font-bold text-green-900">
                         {(() => {
                           return customers.reduce((sum, customer) => {

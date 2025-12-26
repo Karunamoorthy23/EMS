@@ -509,7 +509,7 @@ const ProjectDetails = () => {
               <button 
                 onClick={handleEditProject}
                 disabled={!hasPermission('project-edit')}
-                className={`${hasPermission('project-edit') ? 'bg-green-600 hover:bg-green-700' : 'bg-gray-400 cursor-not-allowed'} px-3 py-1.5 text-xs text-white rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed`}
+                className={`${hasPermission('project-edit') ? 'bg-green-700 hover:bg-green-700' : 'bg-gray-400 cursor-not-allowed'} px-3 py-1.5 text-xs text-white rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed`}
                 title={hasPermission('project-edit') ? "Edit Project" : "Edit Project (No Permission)"}
               >
                 Edit Project
@@ -527,7 +527,7 @@ const ProjectDetails = () => {
                 onClick={() => setActiveTab(tab.toLowerCase())}
                 className={`px-6 py-2 text-sm font-medium border-b-2 transition-colors ${
                   activeTab === tab.toLowerCase()
-                    ? 'border-green-600 text-green-600 bg-green-50'
+                    ? 'border-green-700 text-green-700 bg-green-50'
                     : 'border-transparent text-slate-600 hover:text-slate-800 hover:bg-slate-50'
                 }`}
               >
@@ -606,7 +606,7 @@ const ProjectDetails = () => {
                         <div className="flex items-center gap-2">
                           <div className="flex-1 bg-slate-200 rounded-full h-2">
                             <div 
-                              className="bg-green-500 h-2 rounded-full transition-all duration-300" 
+                              className="bg-green-700 h-2 rounded-full transition-all duration-300" 
                               style={{ width: `${project.progress_percentage}%` }}
                             ></div>
                           </div>
@@ -1000,7 +1000,7 @@ const OwnerMultiSelect = ({ label, employees, selectedIds, onChange }) => {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search employees..."
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
               onClick={(e) => e.stopPropagation()}
             />
           </div>
@@ -1019,7 +1019,7 @@ const OwnerMultiSelect = ({ label, employees, selectedIds, onChange }) => {
                     }`}
                   >
                     <div className={`w-5 h-5 border-2 rounded flex items-center justify-center ${
-                      isSelected ? 'bg-green-600 border-green-600' : 'border-slate-300'
+                      isSelected ? 'bg-green-700 border-green-700' : 'border-slate-300'
                     }`}>
                       {isSelected && (
                         <svg className="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 24 24">
@@ -1394,7 +1394,7 @@ const ProjectDocumentationTab = ({
                 handleFieldChange(section, field, [])
               }
             }}
-            className="px-3 py-2 h-10 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+            className="px-3 py-2 h-10 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
           >
             <option value="type">Select Type</option>
             <option value="date">Date</option>
@@ -1412,20 +1412,20 @@ const ProjectDocumentationTab = ({
                       value={newLink.title}
                       onChange={(e) => setNewLinkInput(section, field, { ...newLink, title: e.target.value })}
                       placeholder="Link Title"
-                      className="flex-1 px-3 py-2 h-10 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                      className="flex-1 px-3 py-2 h-10 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                     />
                     <input
                       type="text"
                       value={newLink.url}
                       onChange={(e) => setNewLinkInput(section, field, { ...newLink, url: e.target.value })}
                       placeholder="Link URL"
-                      className="flex-1 px-3 py-2 h-10 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                      className="flex-1 px-3 py-2 h-10 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                     />
                     <button
                       type="button"
                       onClick={handleAddLink}
                       disabled={!newLink.title || !newLink.url}
-                      className="px-4 py-2 h-10 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 whitespace-nowrap"
+                      className="px-4 py-2 h-10 bg-green-700 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 whitespace-nowrap"
                     >
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d={isEditing ? "M5 13l4 4L19 7" : "M12 4v16m8-8H4"} />
@@ -1462,7 +1462,7 @@ const ProjectDocumentationTab = ({
                           <button
                             type="button"
                             onClick={() => handleEditLink(index)}
-                            className="text-slate-600 hover:text-green-600 transition-colors"
+                            className="text-slate-600 hover:text-green-700 transition-colors"
                             title="Edit link"
                           >
                             <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
@@ -1502,7 +1502,7 @@ const ProjectDocumentationTab = ({
                   onFocus={(e) => {
                     e.target.showPicker?.()
                   }}
-                  className="flex-1 px-3 py-2 h-10 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 cursor-pointer"
+                  className="flex-1 px-3 py-2 h-10 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 cursor-pointer"
                 />
               )}
             </>
@@ -1546,7 +1546,7 @@ const ProjectDocumentationTab = ({
         <button
           onClick={handleSave}
           disabled={savingDocumentation}
-          className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+          className="px-4 py-2 bg-green-700 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
         >
           {savingDocumentation ? (
             <>
@@ -1803,7 +1803,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
               type="file"
               accept=".zip,.pdf,.doc,.docx,.txt,.md,.json,.yml,.yaml,.csv,.xls,.xlsx,.ppt,.pptx"
               onChange={handleFileSelect}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 mb-3"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 mb-3"
             />
             <p className="text-xs text-slate-500 mb-3">
               Supported formats: PDF, DOC, DOCX, TXT, XLSX, XLS, PPT, PPTX
@@ -1844,13 +1844,13 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                 <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <svg className="w-5 h-5 text-green-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-5 h-5 text-green-700 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                       </svg>
                       <span className="text-sm text-green-700 truncate" title={selectedFile.name}>
                         {selectedFile.name}
                       </span>
-                      <span className="text-xs text-green-500">(New)</span>
+                      <span className="text-xs text-green-700">(New)</span>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
                       <button
@@ -1882,7 +1882,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
               type="text"
               value={editData.name}
               onChange={(e) => setEditData({...editData, name: e.target.value})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
             />
           </div>
           <div>
@@ -1890,7 +1890,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
             <textarea
               value={editData.description || ''}
               onChange={(e) => setEditData({...editData, description: e.target.value})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
               rows="3"
             />
           </div>
@@ -1900,7 +1900,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
               <select
                 value={editData.status}
                 onChange={(e) => setEditData({...editData, status: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
               >
                 <option value="Planning">Planning</option>
                 <option value="Active">Active</option>
@@ -1913,7 +1913,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
               <select
                 value={editData.priority || 'Medium'}
                 onChange={(e) => setEditData({...editData, priority: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
               >
                 <option value="Low">Low</option>
                 <option value="Medium">Medium</option>
@@ -1928,7 +1928,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                 type="date"
                 value={editData.start_date}
                 onChange={(e) => setEditData({...editData, start_date: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
               />
             </div>
             <div>
@@ -1937,7 +1937,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                 type="date"
                 value={editData.end_date || ''}
                 onChange={(e) => setEditData({...editData, end_date: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
               />
             </div>
           </div>
@@ -1949,7 +1949,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
               max="100"
               value={editData.progress_percentage}
               onChange={(e) => setEditData({...editData, progress_percentage: parseInt(e.target.value)})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
             />
           </div>
           <div className="grid grid-cols-2 gap-4">
@@ -1961,7 +1961,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                 step="0.01"
                 value={editData.budget || ''}
                 onChange={(e) => setEditData({...editData, budget: parseFloat(e.target.value) || ''})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                 placeholder="Enter total budget"
               />
             </div>
@@ -1973,7 +1973,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                 step="0.01"
                 value={editData.spent_budget || ''}
                 onChange={(e) => setEditData({...editData, spent_budget: parseFloat(e.target.value) || 0})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                 placeholder="Enter spent amount"
               />
             </div>
@@ -1983,7 +1983,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
             <select
               value={editData.project_type || ''}
               onChange={(e) => setEditData({...editData, project_type: e.target.value, custom_project_type: '', customer_id: null})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
             >
               <option value="">Select Project Type</option>
               <option value="Customer Projects">Customer Projects</option>
@@ -2007,7 +2007,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                     onKeyDown={handleCustomerKeyDown}
                     onFocus={() => setShowCustomerDropdown(true)}
                     placeholder="Search customers..."
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                     required
                   />
                   {showCustomerDropdown && (
@@ -2040,7 +2040,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                 <select
                   value={editData.custom_project_type || ''}
                   onChange={(e) => setEditData({...editData, custom_project_type: e.target.value})}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                 >
                   <option value="">Select Custom Project Type (Optional)</option>
                   <option value="Staff Augmented">Staff Augmented</option>
@@ -2054,7 +2054,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
             <select
               value={editData.practice || ''}
               onChange={(e) => setEditData({...editData, practice: e.target.value})}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
             >
               <option value="">Select Practice</option>
               {availablePractices.map(practice => (
@@ -2067,7 +2067,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
                 type="text"
                 value={editData.practice_other || ''}
                 onChange={(e) => setEditData({...editData, practice_other: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 mt-2"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 mt-2"
                 placeholder="Enter custom practice name"
               />
             )}
@@ -2078,7 +2078,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
               <select
                 value={editData.project_manager_id || ''}
                 onChange={(e) => setEditData({...editData, project_manager_id: e.target.value ? parseInt(e.target.value) : null})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
               >
                 <option value="">Select Project Manager</option>
                 {employees
@@ -2107,7 +2107,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, updatingProject, employ
           <button
             onClick={handleSave}
             disabled={updatingProject}
-            className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            className="px-4 py-2 bg-green-700 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
           >
             {updatingProject ? (
               <>

@@ -339,7 +339,7 @@ const AnalyticsTab = ({ onNavigateToView }) => {
               value={filters.name}
               onChange={(e) => handleFilterChange('name', e.target.value)}
               placeholder="Search by name or role..."
-              className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+              className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-green-700 focus:border-green-700"
             />
           </div>
           <div className="min-w-[150px]">
@@ -349,7 +349,7 @@ const AnalyticsTab = ({ onNavigateToView }) => {
             <select
               value={filters.department}
               onChange={(e) => handleFilterChange('department', e.target.value)}
-              className="w-full px-3 py-1.5 border border-slate-300 text-sm rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+              className="w-full px-3 py-1.5 border border-slate-300 text-sm rounded-lg focus:ring-2 focus:ring-green-700 focus:border-green-700"
             >
               <option value="">All Departments</option>
               {departments.map(dept => (
@@ -371,7 +371,7 @@ const AnalyticsTab = ({ onNavigateToView }) => {
                   onClick={handlePeriodInputClick}
                   onFocus={() => setShowPeriodDropdown(true)}
                   placeholder="Select period..."
-                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 cursor-pointer bg-white"
+                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700 cursor-pointer bg-white"
                 />
                 {periodSearchTerm && (
                   <button

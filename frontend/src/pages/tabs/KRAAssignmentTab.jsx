@@ -15,7 +15,7 @@ const Notification = ({ type, message, onClose, isVisible }) => {
 
   const bgColor = type === 'success' ? 'bg-green-50 border-green-200' : type === 'info' ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'
   const textColor = type === 'success' ? 'text-green-800' : type === 'info' ? 'text-green-800' : 'text-red-800'
-  const iconColor = type === 'success' ? 'text-green-400' : type === 'info' ? 'text-green-400' : 'text-red-400'
+  const iconColor = type === 'success' ? 'text-green-700' : type === 'info' ? 'text-green-700' : 'text-red-400'
   const titleColor = type === 'success' ? 'text-green-900' : type === 'info' ? 'text-green-900' : 'text-red-900'
 
   return (
@@ -48,8 +48,8 @@ const Notification = ({ type, message, onClose, isVisible }) => {
           <button
             onClick={onClose}
             className={`inline-flex ${textColor} hover:opacity-75 focus:outline-none focus:ring-2 focus:ring-offset-2 ${
-              type === 'success' ? 'focus:ring-green-500' : 
-              type === 'info' ? 'focus:ring-green-500' : 
+              type === 'success' ? 'focus:ring-green-700' : 
+              type === 'info' ? 'focus:ring-green-700' : 
               'focus:ring-red-500'
             }`}
           >
@@ -1075,7 +1075,7 @@ const KRAAssignmentTab = () => {
           type="button"
           className={`dropdown-badge inline-flex items-center justify-center text-xs font-bold px-1.5 py-0.5 rounded-full transition-colors ${
             isActive
-              ? 'bg-green-600 text-white'
+              ? 'bg-green-700 text-white'
               : 'bg-green-100 text-green-700 hover:bg-green-200'
           }`}
           onClick={(e) => {
@@ -1274,7 +1274,7 @@ const KRAAssignmentTab = () => {
                     type="checkbox"
                     checked={showOnlyUnassigned}
                     onChange={(e) => setShowOnlyUnassigned(e.target.checked)}
-                    className="rounded border-slate-300 text-green-700 focus:ring-green-500"
+                    className="rounded border-slate-300 text-green-700 focus:ring-green-700"
                   />
                   Show only unassigned
                 </label>
@@ -1399,7 +1399,7 @@ const KRAAssignmentTab = () => {
                                   {kra.expectations && kra.expectations.length > 0 && (
                                     <div className="bg-white rounded-lg border border-slate-200 p-4">
                                       <h5 className="font-semibold text-sm text-slate-900 mb-3 flex items-center gap-2">
-                                        <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
                                         </svg>
                                         Expectations / Outcomes
@@ -1448,7 +1448,7 @@ const KRAAssignmentTab = () => {
                                   onChange={(e) => handleEmployeeSearchChange(e.target.value)}
                                   onFocus={() => setShowEmployeeDropdown(true)}
                                   placeholder="Search employees..."
-                                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                                 />
                                 {employeeSearchTerm && (
                                   <button
@@ -1563,7 +1563,7 @@ const KRAAssignmentTab = () => {
                       } ${
                         isDragging ? 'opacity-50' : ''
                       } ${
-                        isDragOver ? 'border-green-500 border-2 shadow-md' : ''
+                        isDragOver ? 'border-green-700 border-2 shadow-md' : ''
                       }`}
                     >
                       <div className="p-3">
@@ -1673,7 +1673,7 @@ const KRAAssignmentTab = () => {
                           {assignment.kra.expectations && assignment.kra.expectations.length > 0 && (
                             <div className="bg-white rounded-lg border border-slate-200 p-4">
                               <h5 className="font-semibold text-sm text-slate-900 mb-3 flex items-center gap-2">
-                                <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
                                 </svg>
                                 Expectations / Outcomes
@@ -1716,9 +1716,9 @@ const KRAAssignmentTab = () => {
                   disabled={saving}
                   className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 ${
                     saving
-                      ? 'bg-green-400 cursor-not-allowed'
+                      ? 'bg-green-700 cursor-not-allowed'
                       : saveSuccess
-                      ? 'bg-green-600 text-white'
+                      ? 'bg-green-700 text-white'
                       : 'bg-green-700 text-white hover:bg-green-800'
                   }`}
                 >

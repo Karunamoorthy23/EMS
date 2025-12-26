@@ -284,7 +284,7 @@ const SearchableDropdown = ({
           onFocus={handleInputFocus}
           placeholder={placeholder}
           disabled={disabled}
-          className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
+          className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700 ${
             disabled ? 'bg-slate-100 cursor-not-allowed' : ''
           }`}
         />
@@ -425,7 +425,7 @@ const ProjectCompletionPopup = ({ isOpen, onClose, projectData }) => {
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-slate-600">Completed Projects:</span>
-                  <span className="text-sm font-medium text-green-600">{projectData.completed_projects}</span>
+                  <span className="text-sm font-medium text-green-700">{projectData.completed_projects}</span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-slate-600">Incomplete Projects:</span>
@@ -452,7 +452,7 @@ const ProjectCompletionPopup = ({ isOpen, onClose, projectData }) => {
 
             <div className="bg-green-50 border border-green-200 rounded-lg p-4">
               <div className="flex items-start">
-                <svg className="w-5 h-5 text-green-400 mr-2 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-5 h-5 text-green-700 mr-2 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                 </svg>
                 <div>
@@ -753,7 +753,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     name="customer_name"
                     value={formData.customer_name}
                     onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
+                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700 ${
                       errors.customer_name ? 'border-red-300' : 'border-slate-300'
                     }`}
                     placeholder="Enter customer name"
@@ -810,7 +810,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                         name="custom_domain"
                         value={formData.custom_domain}
                         onChange={handleInputChange}
-                        className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
+                        className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700 ${
                           errors.custom_domain ? 'border-red-300' : 'border-slate-300'
                         }`}
                         placeholder="Enter custom domain"
@@ -875,7 +875,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     name="account_status"
                     value={formData.account_status}
                     onChange={handleInputChange}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700"
                   >
                     <option value="Planning">Planning</option>
                     <option value="Active">Active</option>
@@ -893,7 +893,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     name="expiry_date"
                     value={formData.expiry_date}
                     onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
+                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700 ${
                       errors.expiry_date ? 'border-red-300' : 'border-slate-300'
                     }`}
                   />
@@ -911,7 +911,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     value={formData.description}
                     onChange={handleInputChange}
                     rows={3}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700"
                     placeholder="Enter customer description"
                   />
                 </div>
@@ -1779,7 +1779,7 @@ const CustomerProjectsTab = ({
                                                   <div className="w-full bg-slate-200 rounded-full h-1.5 mt-1">
                                                     <div 
                                                       className={`h-1.5 rounded-full transition-all duration-300 ${
-                                                        avgUtilization >= 80 ? 'bg-green-500' :
+                                                        avgUtilization >= 80 ? 'bg-green-700' :
                                                         avgUtilization >= 60 ? 'bg-yellow-500' :
                                                         avgUtilization >= 40 ? 'bg-orange-500' :
                                                         'bg-red-500'

@@ -204,7 +204,7 @@ const KRAForm = ({
         <button
           type="button"
           onClick={() => setIsOpen(!isOpen)}
-          className={`w-full px-3 py-2 text-left border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 bg-white flex items-center justify-between text-sm ${
+          className={`w-full px-3 py-2 text-left border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 bg-white flex items-center justify-between text-sm ${
             errors.year ? 'border-red-300' : 'border-slate-300'
           }`}
           disabled={loading}
@@ -464,7 +464,7 @@ const KRAForm = ({
               type="text"
               value={formData.kra_title || ''}
               onChange={(e) => handleInputChange('kra_title', e.target.value)}
-              className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 ${
+              className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 ${
                 errors.kra_title ? 'border-red-300' : 'border-slate-300'
               }`}
               placeholder="Enter KRA title"
@@ -556,7 +556,7 @@ const KRAForm = ({
               value={formData.description || ''}
               onChange={(e) => handleInputChange('description', e.target.value)}
               rows={4}
-              className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 ${
+              className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 ${
                 errors.description ? 'border-red-300' : 'border-slate-300'
               }`}
               placeholder="Describe the KRA in detail"

@@ -74,8 +74,8 @@ const EmployeeDetail = () => {
 
   const certificationColors = [
     'bg-emerald-600',
-    'bg-green-600',
-    'bg-green-600'
+    'bg-green-700',
+    'bg-green-700'
   ]
 
   return (
@@ -101,7 +101,7 @@ const EmployeeDetail = () => {
           <div className="flex items-start justify-between">
             <div className="flex items-start gap-6">
               {/* Avatar */}
-              <div className="avatar avatar-lg bg-green-600">
+              <div className="avatar avatar-lg bg-green-700">
                 <span>{employee.avatar}</span>
               </div>
               
@@ -121,7 +121,7 @@ const EmployeeDetail = () => {
             <div className="flex items-center gap-3">
               <Link 
                 to={`/employee/${id}/edit`}
-                className="group bg-green-600 hover:bg-green-700 text-white p-3 rounded-xl transition-all duration-300 hover:scale-105 shadow-lg hover:shadow-xl"
+                className="group bg-green-700 hover:bg-green-700 text-white p-3 rounded-xl transition-all duration-300 hover:scale-105 shadow-lg hover:shadow-xl"
                 title="Edit Employee"
               >
                 <svg className="w-5 h-5 group-hover:rotate-12 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -148,7 +148,7 @@ const EmployeeDetail = () => {
           <div className="card p-6 animate-slide-in">
             <div className="flex items-center gap-3 mb-6">
               <div className="w-10 h-10 bg-green-100 rounded-xl flex items-center justify-center">
-                <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-5 h-5 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 8l7.89 4.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
                 </svg>
               </div>
@@ -185,7 +185,7 @@ const EmployeeDetail = () => {
           <div className="card p-6 animate-slide-in">
             <div className="flex items-center gap-3 mb-6">
               <div className="w-10 h-10 bg-green-100 rounded-xl flex items-center justify-center">
-                <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-5 h-5 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2-2v2"/>
                 </svg>
               </div>
@@ -201,7 +201,7 @@ const EmployeeDetail = () => {
               <div className="flex items-center gap-3">
                 <div className="w-2 h-2 bg-slate-400 rounded-full"></div>
                 <span className="text-slate-600 text-sm font-medium">Manager</span>
-                <span className="text-green-600 hover:text-green-700 font-semibold cursor-pointer">
+                <span className="text-green-700 hover:text-green-700 font-semibold cursor-pointer">
                   {employee.manager}
                 </span>
               </div>
@@ -321,7 +321,7 @@ const EmployeeDetail = () => {
                     <div className="flex-1">
                       <Link 
                         to={`/employee/${report.id}`}
-                        className="text-slate-900 font-semibold hover:text-green-600 transition-colors group-hover:text-green-600"
+                        className="text-slate-900 font-semibold hover:text-green-700 transition-colors group-hover:text-green-700"
                       >
                         {report.name}
                       </Link>

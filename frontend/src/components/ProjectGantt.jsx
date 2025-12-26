@@ -2520,7 +2520,7 @@ const ProjectGantt = ({ projectId, project }) => {
     const getRowClassName = () => {
       let base = 'text-xs cursor-pointer transition-all duration-150'
       if (isSelected) {
-        return `${base} bg-green-100 ring-2 ring-green-400 shadow-sm`
+        return `${base} bg-green-100 ring-2 ring-green-700 shadow-sm`
       }
       if (isHovered) {
         if (type === 'milestone') return `${base} bg-green-200 shadow-sm`
@@ -2755,7 +2755,7 @@ const ProjectGantt = ({ projectId, project }) => {
                               e.stopPropagation()
                               handleAddTask(msIdx)
                             }}
-                            className="text-xs text-green-600 hover:underline"
+                            className="text-xs text-green-700 hover:underline"
                             title="Add Task"
                           >
                             + Task
@@ -2781,7 +2781,7 @@ const ProjectGantt = ({ projectId, project }) => {
                               e.stopPropagation()
                               handleAddSubtask(msIdx, tIdx)
                             }}
-                            className="text-xs text-green-600 hover:underline"
+                            className="text-xs text-green-700 hover:underline"
                             title="Add Subtask"
                           >
                             + Subtask
@@ -3566,7 +3566,7 @@ const ProjectGantt = ({ projectId, project }) => {
                       <div className="flex gap-1 justify-center">
                         <button
                           onClick={() => handleAddTask(idx)}
-                          className="text-xs text-green-600 hover:underline"
+                          className="text-xs text-green-700 hover:underline"
                           title="Add Task"
                         >
                           + Task
@@ -3698,7 +3698,7 @@ const ProjectGantt = ({ projectId, project }) => {
                             <div className="flex gap-1 justify-center">
                               <button
                                 onClick={() => handleAddSubtask(idx, tIdx)}
-                                className="text-xs text-green-600 hover:underline"
+                                className="text-xs text-green-700 hover:underline"
                                 title="Add Subtask"
                               >
                                 + Subtask
@@ -4130,7 +4130,7 @@ const ProjectGantt = ({ projectId, project }) => {
 
           {aiPlanStatus === 'not_started' && (
             <button onClick={() => handleAIGenerate()} disabled={aiGenerating}
-              className="px-3 py-1 text-xs bg-green-600 text-white rounded disabled:opacity-50">
+              className="px-3 py-1 text-xs bg-green-700 text-white rounded disabled:opacity-50">
               {aiGenerating ? 'Generating…' : 'AI Generate'}
             </button>
           )}
@@ -4141,7 +4141,7 @@ const ProjectGantt = ({ projectId, project }) => {
                 {aiGenerating ? 'Regenerating…' : 'Regenerate'}
               </button>
               <button onClick={handleSave} disabled={isSaving}
-                className="px-3 py-1 text-xs bg-green-600 text-white rounded disabled:opacity-50">
+                className="px-3 py-1 text-xs bg-green-700 text-white rounded disabled:opacity-50">
                 {isSaving ? 'Saving…' : 'Save'}
               </button>
             </>
@@ -4243,7 +4243,7 @@ const ProjectGantt = ({ projectId, project }) => {
                   {/* 3-color progress bar */}
                   {completedPercent > 0 && (
                     <div
-                      className="absolute inset-y-0 left-0 bg-green-500 rounded-l transition-all duration-300 flex items-center justify-center"
+                      className="absolute inset-y-0 left-0 bg-green-700 rounded-l transition-all duration-300 flex items-center justify-center"
                       style={{ width: `${completedPercent}%` }}
                     >
                       {completedPercent >= 10 && (
@@ -4371,7 +4371,7 @@ const ProjectGantt = ({ projectId, project }) => {
                   Download
                 </button>
               <button onClick={handleEditMode}
-                className="px-1 py-1 text-xs bg-green-600 text-white rounded hover:bg-green-700 transition-colors flex items-center gap-1">
+                className="px-1 py-1 text-xs bg-green-700 text-white rounded hover:bg-green-700 transition-colors flex items-center gap-1">
                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                 </svg>
@@ -4383,7 +4383,7 @@ const ProjectGantt = ({ projectId, project }) => {
               <div className="flex items-center gap-2">
                 <button 
                   onClick={handleAddMilestone}
-                  className="px-1 py-1 text-xs bg-green-600 text-white rounded hover:bg-green-700 transition-colors flex items-center gap-1"
+                  className="px-1 py-1 text-xs bg-green-700 text-white rounded hover:bg-green-700 transition-colors flex items-center gap-1"
                   title="Add a new milestone"
                 >
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -4392,7 +4392,7 @@ const ProjectGantt = ({ projectId, project }) => {
                   Add Milestone
                 </button>
                 <button onClick={handleSave} disabled={isSaving}
-                  className="px-1 py-1 text-xs bg-green-600 text-white rounded hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1">
+                  className="px-1 py-1 text-xs bg-green-700 text-white rounded hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1">
                   {isSaving ? (
                     <>
                       <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -4441,7 +4441,7 @@ const ProjectGantt = ({ projectId, project }) => {
                   type="text"
                   value={addFormData.title}
                   onChange={(e) => setAddFormData({ ...addFormData, title: e.target.value })}
-                  className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-green-500"
+                  className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-green-700"
                   required
                 />
               </div>
@@ -4451,7 +4451,7 @@ const ProjectGantt = ({ projectId, project }) => {
                   type="date"
                   value={addFormData.start_date}
                   onChange={(e) => setAddFormData({ ...addFormData, start_date: e.target.value })}
-                  className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-green-500"
+                  className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-green-700"
                 />
               </div>
               <div className="mb-4">
@@ -4460,7 +4460,7 @@ const ProjectGantt = ({ projectId, project }) => {
                   type="date"
                   value={addFormData.end_date}
                   onChange={(e) => setAddFormData({ ...addFormData, end_date: e.target.value })}
-                  className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-green-500"
+                  className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-green-700"
                 />
               </div>
               <div className="mb-4">
@@ -4468,7 +4468,7 @@ const ProjectGantt = ({ projectId, project }) => {
                 <select
                   value={addFormData.priority}
                   onChange={(e) => setAddFormData({ ...addFormData, priority: e.target.value })}
-                  className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-green-500"
+                  className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-green-700"
                 >
                   <option value="High">High</option>
                   <option value="Medium">Medium</option>
@@ -4483,7 +4483,7 @@ const ProjectGantt = ({ projectId, project }) => {
                   max="100"
                   value={addFormData.completion}
                   onChange={(e) => setAddFormData({ ...addFormData, completion: Number(e.target.value) })}
-                  className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-green-500"
+                  className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-green-700"
                 />
               </div>
               <div className="mb-4">
@@ -4494,7 +4494,7 @@ const ProjectGantt = ({ projectId, project }) => {
                   options={employeeOptions.map(e => ({ value: e.id, label: e.name }))}
                   onChange={(value) => setAddFormData({ ...addFormData, assigned_employee_id: value })}
                   placeholder="Select employee"
-                    inputClassName="p-2 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-green-500"
+                    inputClassName="p-2 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-green-700"
                 />
                 </div>
               </div>
@@ -4508,7 +4508,7 @@ const ProjectGantt = ({ projectId, project }) => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700"
+                  className="px-4 py-2 bg-green-700 text-white rounded hover:bg-green-700"
                 >
                   Add {addType}
                 </button>

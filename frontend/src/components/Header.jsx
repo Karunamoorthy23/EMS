@@ -484,7 +484,7 @@ const Header = () => {
                                 )}
                                 <button
                                   onClick={(e) => handleApprove(update.id, e)}
-                                  className="flex-1 px-3 py-1.5 text-xs font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-1"
+                                  className="flex-1 px-3 py-1.5 text-xs font-medium text-white bg-green-700 hover:bg-green-700 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-green-700 focus:ring-offset-1"
                                 >
                                   Approve
                                 </button>
@@ -590,7 +590,7 @@ const Header = () => {
                 : 'bg-red-100'
             }`}>
               {confirmAction.type === 'approve' ? (
-                <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                 </svg>
               ) : (
@@ -663,7 +663,7 @@ const Header = () => {
               disabled={isProcessingAction}
               className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1 flex items-center gap-2 justify-center min-w-[100px] ${
                 confirmAction.type === 'approve'
-                  ? 'bg-green-600 hover:bg-green-700 focus:ring-green-500 disabled:bg-green-400 disabled:cursor-not-allowed'
+                  ? 'bg-green-700 hover:bg-green-700 focus:ring-green-700 disabled:bg-green-700 disabled:cursor-not-allowed'
                   : 'bg-red-600 hover:bg-red-700 focus:ring-red-500 disabled:bg-red-400 disabled:cursor-not-allowed'
               }`}
             >

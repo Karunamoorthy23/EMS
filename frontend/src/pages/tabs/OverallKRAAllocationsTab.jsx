@@ -1183,7 +1183,7 @@ const OverallKRAAllocationsTab = () => {
                   disabled={generating || selectedYears.length === 0}
                   className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
                     generating || selectedYears.length === 0
-                      ? 'bg-green-600 cursor-not-allowed text-white'
+                      ? 'bg-green-700 cursor-not-allowed text-white'
                       : 'bg-green-800 text-white hover:bg-green-900'
                   }`}
                 >

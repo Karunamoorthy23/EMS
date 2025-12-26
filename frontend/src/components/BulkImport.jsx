@@ -347,97 +347,97 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                 <p className="text-green-800 text-sm mb-3">Your Excel file must contain the following columns:</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Employee ID</span>
-                    <span className="text-green-600">(Required)</span>
+                    <span className="text-green-700">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">First Name</span>
-                    <span className="text-green-600">(Required)</span>
+                    <span className="text-green-700">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Last Name</span>
-                    <span className="text-green-600">(Required)</span>
+                    <span className="text-green-700">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Email address</span>
-                    <span className="text-green-600">(Required)</span>
+                    <span className="text-green-700">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Mobile Number</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Date of Birth</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Parent Department</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Department</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Designation</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">City</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">State</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Country</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Employee Status</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Employment Type</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Date of Joining</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Current Experience</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Total Experience</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Age</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Reporting Manager Name</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
@@ -451,7 +451,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
               <div
                 className={`border-2 border-dashed rounded-xl p-12 text-center transition-all ${
                   dragActive
-                    ? 'border-green-400 bg-green-50'
+                    ? 'border-green-700 bg-green-50'
                     : 'border-slate-300 hover:border-slate-400'
                 }`}
                 onDragEnter={handleDrag}
@@ -461,7 +461,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
               >
                 <div className="space-y-4">
                   <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
-                    <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-8 h-8 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
                     </svg>
                   </div>
@@ -506,7 +506,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
 
           {currentStep === 'analyzing' && (
             <div className="text-center py-12">
-              <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-green-600 mx-auto mb-4"></div>
+              <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-green-700 mx-auto mb-4"></div>
               <h3 className="text-lg font-semibold text-slate-900 mb-2">Analyzing File</h3>
               <p className="text-slate-600">
                 Please wait while we analyze <strong>{file?.name}</strong>...
@@ -531,7 +531,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center">
                         <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center mr-3">
-                          <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
                           </svg>
                         </div>
@@ -571,7 +571,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center">
                         <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center mr-3">
-                          <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
                           </svg>
                         </div>
@@ -712,7 +712,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
           {currentStep === 'complete' && importResult && (
             <div className="text-center py-12">
               <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-8 h-8 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
                 </svg>
               </div>
@@ -761,7 +761,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
           {currentStep === 'importing' && (
             <div className="text-center py-12">
               <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600"></div>
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-700"></div>
               </div>
               <h3 className="text-lg font-semibold text-slate-900 mb-2">Importing Employees...</h3>
               <p className="text-slate-600">Please wait while we process your data</p>
@@ -796,7 +796,7 @@ const DuplicateComparison = ({ duplicate, index, userDecision, onDecisionChange 
         {/* Existing Employee */}
         <div className="bg-slate-50 rounded-lg p-4">
           <h5 className="font-medium text-slate-900 mb-3 flex items-center">
-            <span className="w-2 h-2 bg-green-500 rounded-full mr-2"></span>
+            <span className="w-2 h-2 bg-green-700 rounded-full mr-2"></span>
             Existing Employee ({existing_employee.employee_id})
           </h5>
           <div className="space-y-2">
@@ -822,7 +822,7 @@ const DuplicateComparison = ({ duplicate, index, userDecision, onDecisionChange 
         {/* Import Data */}
         <div className="bg-slate-50 rounded-lg p-4">
           <h5 className="font-medium text-slate-900 mb-3 flex items-center">
-            <span className="w-2 h-2 bg-green-500 rounded-full mr-2"></span>
+            <span className="w-2 h-2 bg-green-700 rounded-full mr-2"></span>
             Import Data
           </h5>
           <div className="space-y-2">
@@ -854,7 +854,7 @@ const DuplicateComparison = ({ duplicate, index, userDecision, onDecisionChange 
             onClick={() => onDecisionChange('update')}
             className={`px-4 py-2 rounded-lg font-medium transition-colors ${
               userDecision === 'update'
-                ? 'bg-green-600 text-white'
+                ? 'bg-green-700 text-white'
                 : 'bg-green-50 text-green-700 hover:bg-green-100'
             }`}
           >
@@ -876,7 +876,7 @@ const DuplicateComparison = ({ duplicate, index, userDecision, onDecisionChange 
             onClick={() => onDecisionChange('create_separate')}
             className={`px-4 py-2 rounded-lg font-medium transition-colors ${
               userDecision === 'create_separate'
-                ? 'bg-green-600 text-white'
+                ? 'bg-green-700 text-white'
                 : 'bg-green-50 text-green-700 hover:bg-green-100'
             }`}
           >

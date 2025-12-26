@@ -90,7 +90,7 @@ const MultiSelect = ({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-2 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 bg-white text-left flex items-center justify-between"
+        className="w-full px-2 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700 bg-white text-left flex items-center justify-between"
       >
         <span className="text-black">
           {getDisplayText()}
@@ -130,7 +130,7 @@ const MultiSelect = ({
                       e.stopPropagation()
                       handleOptionToggle(value)
                     }}
-                    className="text-green-600 hover:text-green-800"
+                    className="text-green-700 hover:text-green-800"
                   >
                     <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
@@ -153,7 +153,7 @@ const MultiSelect = ({
                 placeholder={searchPlaceholder}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full px-2 py-1.5 pl-6 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                className="w-full px-2 py-1.5 pl-6 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                 onClick={(e) => e.stopPropagation()}
               />
               <svg className="absolute left-1.5 top-1.5 w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -181,7 +181,7 @@ const MultiSelect = ({
                   type="checkbox"
                   checked={allFilteredSelected}
                   onChange={handleSelectAll}
-                  className="rounded border-gray-300 text-green-600 focus:ring-green-500 w-3 h-3"
+                  className="rounded border-gray-300 text-green-700 focus:ring-green-700 w-3 h-3"
                 />
                 <span className="text-sm font-medium text-black">
                   {allFilteredSelected ? 'Deselect All' : 'Select All'}
@@ -206,7 +206,7 @@ const MultiSelect = ({
                     type="checkbox"
                     checked={currentValues.includes(option.value)}
                     onChange={() => handleOptionToggle(option.value)}
-                    className="rounded border-gray-300 text-green-600 focus:ring-green-500 w-3 h-3"
+                    className="rounded border-gray-300 text-green-700 focus:ring-green-700 w-3 h-3"
                   />
                   <span className="text-sm text-black py-1.5">{option.label}</span>
                 </label>
