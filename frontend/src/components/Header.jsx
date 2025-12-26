@@ -462,6 +462,17 @@ const Header = () => {
                                     Compare
                                   </button>
                                 )}
+                                {update.update_type === 'CREATE' && (
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      navigate(`/pending-updates/${update.id}/preview`)
+                                    }}
+                                    className="px-3 py-1.5 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-1"
+                                  >
+                                    Preview
+                                  </button>
+                                )}
                                 <button
                                   onClick={(e) => handleApprove(update.id, e)}
                                   className="flex-1 px-3 py-1.5 text-xs font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-1"

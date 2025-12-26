@@ -24,6 +24,7 @@ import AdminLogin from './pages/AdminLogin.jsx'
 import AdminDashboard from './pages/AdminDashboard.jsx'
 import Culture from './pages/culture/Culture.jsx'
 import CompareEmployeeUpdate from './pages/CompareEmployeeUpdate.jsx'
+import PreviewEmployeeUpdate from './pages/PreviewEmployeeUpdate.jsx'
 
 // Styles
 import './styles/index.css'
@@ -167,6 +168,12 @@ function App() {
                 <Route path="/pending-updates/:updateId/compare" element={
                   <ProtectedRoute>
                     <CompareEmployeeUpdate />
+                  </ProtectedRoute>
+                } />
+                
+                <Route path="/pending-updates/:updateId/preview" element={
+                  <ProtectedRoute>
+                    <PreviewEmployeeUpdate />
                   </ProtectedRoute>
                 } />
                 

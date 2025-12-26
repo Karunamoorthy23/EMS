@@ -522,17 +522,39 @@ def approve_pending_update(update_id):
         
         # Handle numeric fields - convert strings to Decimal/Numeric
         from decimal import Decimal, InvalidOperation
+        from utils.zoho_utils import parse_experience_string
+        
         numeric_fields = ['age', 'current_experience', 'total_experience', 'billing_rate_per_hour']
         for field in numeric_fields:
             if field in data and data[field] is not None:
                 try:
                     if isinstance(data[field], str):
-                        # Remove any non-numeric characters except decimal point
-                        cleaned = data[field].strip().replace(',', '')
-                        if cleaned:
-                            data[field] = Decimal(cleaned)
+                        # Special handling for experience fields
+                        if field in ['current_experience', 'total_experience']:
+                            # Try parsing as experience string first (handles "X year(s) Y month(s)" format)
+                            parsed = parse_experience_string(data[field])
+                            if parsed is not None:
+                                data[field] = parsed
+                            else:
+                                # Fallback to regular numeric parsing (for already converted values like "2.9")
+                                cleaned = data[field].strip().replace(',', '')
+                                if cleaned:
+                                    try:
+                                        data[field] = Decimal(cleaned)
+                                    except (ValueError, InvalidOperation):
+                                        data[field] = None
+                                else:
+                                    data[field] = None
                         else:
-                            data[field] = None
+                            # Regular numeric fields - remove any non-numeric characters except decimal point
+                            cleaned = data[field].strip().replace(',', '')
+                            if cleaned:
+                                try:
+                                    data[field] = Decimal(cleaned)
+                                except (ValueError, InvalidOperation):
+                                    data[field] = None
+                            else:
+                                data[field] = None
                     elif isinstance(data[field], (int, float)):
                         data[field] = Decimal(str(data[field]))
                 except (ValueError, InvalidOperation, TypeError) as e:
@@ -783,24 +805,44 @@ def get_pending_update_comparison(update_id):
         comparison_fields = [field for field in all_fields if field not in exclude_fields]
         
         # Build comparison array
+        # Numeric fields that should be compared as floats
+        numeric_fields = {'age', 'current_experience', 'total_experience', 'billing_rate_per_hour'}
+        
         comparison = []
         for field in sorted(comparison_fields):
             existing_value = existing_data.get(field)
             incoming_value = incoming_data.get(field)
             
-            # Normalize values for comparison (handle None, empty strings, dates)
-            def normalize_value(val):
+            # Normalize values for comparison (handle None, empty strings, dates, Decimal)
+            def normalize_value(val, is_numeric_field=False):
                 if val is None:
                     return None
                 if isinstance(val, str) and val.strip() == '':
                     return None
+                # Handle Decimal types - convert to float for consistent comparison
+                from decimal import Decimal
+                if isinstance(val, Decimal):
+                    return float(val)
+                # Handle numeric string representations (from JSONB serialization) - only for numeric fields
+                if isinstance(val, str) and is_numeric_field:
+                    try:
+                        # Try to parse as float for numeric fields
+                        cleaned = val.strip().replace(',', '')
+                        if cleaned:
+                            return float(cleaned)
+                    except (ValueError, TypeError):
+                        pass  # Not a numeric string, return as-is
+                # Handle numeric types - convert to float for consistent comparison
+                if isinstance(val, (int, float)):
+                    return float(val)
                 # Handle date objects
                 if hasattr(val, 'isoformat'):
                     return val.isoformat() if hasattr(val, 'isoformat') else str(val)
                 return val
             
-            existing_normalized = normalize_value(existing_value)
-            incoming_normalized = normalize_value(incoming_value)
+            is_numeric = field in numeric_fields
+            existing_normalized = normalize_value(existing_value, is_numeric)
+            incoming_normalized = normalize_value(incoming_value, is_numeric)
             
             # Check if values are different
             is_changed = existing_normalized != incoming_normalized
@@ -837,6 +879,111 @@ def get_pending_update_comparison(update_id):
         logger.error(f'Error getting comparison data: {str(e)}', exc_info=True)
         return jsonify({
             'error': 'Internal server error getting comparison data',
+            'code': 'INTERNAL_ERROR'
+        }), 500
+
+
+@zoho_webhook_bp.route('/api/pending-updates/<int:update_id>/preview', methods=['GET'])
+@jwt_required()
+def get_pending_update_preview(update_id):
+    """
+    Get preview data for CREATE type pending update (new employee)
+    
+    Args:
+        update_id: ID of the pending update to preview
+        
+    Returns:
+        200: Preview data with incoming employee data
+        404: Pending update not found
+        400: Update is not a CREATE type
+    """
+    try:
+        # Get pending update
+        pending_update = PendingUpdate.query.get(update_id)
+        
+        if not pending_update:
+            return jsonify({
+                'error': 'Pending update not found',
+                'code': 'NOT_FOUND'
+            }), 404
+        
+        # Only allow preview for CREATE type
+        if pending_update.update_type != 'CREATE':
+            return jsonify({
+                'error': 'Preview is only available for CREATE type',
+                'code': 'INVALID_UPDATE_TYPE',
+                'update_type': pending_update.update_type
+            }), 400
+        
+        # Get normalized incoming data
+        incoming_data = pending_update.normalized_data or {}
+        
+        # Filter out internal/system fields
+        exclude_fields = {'id', 'created_at', 'updated_at', 'photo', 'department_id', 
+                         'project_manager_id', 'designation_id', 'reviewed_by'}
+        
+        # Build preview array from incoming data only
+        preview_fields = []
+        for field in sorted(incoming_data.keys()):
+            if field not in exclude_fields:
+                incoming_value = incoming_data.get(field)
+                
+                # Normalize values for display (handle None, empty strings, dates, Decimal)
+                def normalize_value(val):
+                    if val is None:
+                        return None
+                    if isinstance(val, str) and val.strip() == '':
+                        return None
+                    # Handle Decimal types - convert to float for consistent display
+                    from decimal import Decimal
+                    if isinstance(val, Decimal):
+                        return float(val)
+                    # Handle numeric string representations (from JSONB serialization)
+                    if isinstance(val, str):
+                        try:
+                            # Try to parse as float for numeric fields
+                            cleaned = val.strip().replace(',', '')
+                            if cleaned:
+                                return float(cleaned)
+                        except (ValueError, TypeError):
+                            pass  # Not a numeric string, return as-is
+                    # Handle numeric types - convert to float for consistent display
+                    if isinstance(val, (int, float)):
+                        return float(val)
+                    # Handle date objects
+                    if hasattr(val, 'isoformat'):
+                        return val.isoformat() if hasattr(val, 'isoformat') else str(val)
+                    return val
+                
+                incoming_normalized = normalize_value(incoming_value)
+                
+                preview_fields.append({
+                    'field': field,
+                    'field_label': field.replace('_', ' ').title(),
+                    'incoming_value': incoming_normalized
+                })
+        
+        # Extract employee name and email for display
+        employee_name = f"{incoming_data.get('first_name', '')} {incoming_data.get('last_name', '')}".strip()
+        if not employee_name:
+            employee_name = incoming_data.get('email', 'New Employee')
+        
+        return jsonify({
+            'pending_update_id': update_id,
+            'update_type': pending_update.update_type,
+            'employee_id': None,  # No existing employee for CREATE
+            'employee_name': employee_name,
+            'employee_email': incoming_data.get('email'),
+            'existing_data': None,  # No existing data for CREATE
+            'incoming_data': incoming_data,
+            'preview_fields': preview_fields,  # All fields for preview
+            'total_fields': len(preview_fields)
+        }), 200
+        
+    except Exception as e:
+        logger.error(f'Error getting preview data: {str(e)}', exc_info=True)
+        return jsonify({
+            'error': 'Internal server error getting preview data',
             'code': 'INTERNAL_ERROR'
         }), 500
 
