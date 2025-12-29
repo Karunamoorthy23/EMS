@@ -1750,13 +1750,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     }))
   }, [employeeAssignments])
 
-  // Initialize selectedYears to all years when year options are available
-  useEffect(() => {
-    if (getYearOptions.length > 0 && selectedYears.length === 0) {
-      setSelectedYears(getYearOptions.map(opt => opt.value))
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [getYearOptions])
+  // Note: selectedYears starts as empty array, which means "All Years" by default
 
   // Group goals by KRA
   const getGoalsByKRA = useMemo(() => {
@@ -2537,12 +2531,12 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
               <div className="mt-3 flex justify-end">
                 <button
                   onClick={() => {
-                    // Reset to all years (default)
-                    setSelectedYears(getYearOptions.map(opt => opt.value))
+                    // Reset to empty array (All Years)
+                    setSelectedYears([])
                     setSelectedImpacts([])
                   }}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
-                  disabled={selectedYears.length === getYearOptions.length && selectedImpacts.length === 0}
+                  disabled={selectedYears.length === 0 && selectedImpacts.length === 0}
                 >
                   Clear all filters
                 </button>

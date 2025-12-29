@@ -291,13 +291,7 @@ const OverallKRAAllocationsTab = () => {
     }))
   }, [allocations])
 
-  // Initialize selectedYears to all years when year options are available
-  useEffect(() => {
-    if (getYearOptions.length > 0 && selectedYears.length === 0) {
-      setSelectedYears(getYearOptions.map(opt => opt.value))
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [getYearOptions])
+  // Note: selectedYears starts as empty array, which means "All Years" by default
 
   // Quarter options
   const quarterOptions = [
@@ -1388,15 +1382,15 @@ const OverallKRAAllocationsTab = () => {
               <div className="mt-3 flex justify-end">
                 <button
                   onClick={() => {
-                    // Reset to all years (default)
-                    setSelectedYears(getYearOptions.map(opt => opt.value))
+                    // Reset to empty array (All Years)
+                    setSelectedYears([])
                     setSelectedQuarters([])
                     setSelectedDepartments([])
                     setSelectedRoles([])
                     setSelectedLocations([])
                   }}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
-                  disabled={selectedYears.length === getYearOptions.length && selectedQuarters.length === 0 && selectedDepartments.length === 0 && selectedRoles.length === 0 && selectedLocations.length === 0}
+                  disabled={selectedYears.length === 0 && selectedQuarters.length === 0 && selectedDepartments.length === 0 && selectedRoles.length === 0 && selectedLocations.length === 0}
                 >
                   Clear all filters
                 </button>

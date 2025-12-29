@@ -151,13 +151,7 @@ const KRAAssignmentTab = () => {
     }))
   }, [availableKRAs])
 
-  // Initialize selectedYears to all years when year options are available
-  useEffect(() => {
-    if (getYearOptions.length > 0 && selectedYears.length === 0) {
-      setSelectedYears(getYearOptions.map(opt => opt.value))
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [getYearOptions])
+  // Note: selectedYears starts as empty array, which means "All Years" by default
 
   // Get year from KRA
   const getKraYear = (kra) => {
@@ -1247,11 +1241,11 @@ const KRAAssignmentTab = () => {
                 <button
                   onClick={() => {
                     setFilters({ department: [], role: [] })
-                    // Reset to all years (default)
-                    setSelectedYears(getYearOptions.map(opt => opt.value))
+                    // Reset to empty array (All Years)
+                    setSelectedYears([])
                   }}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
-                  disabled={filters.department.length === 0 && filters.role.length === 0 && selectedYears.length === getYearOptions.length}
+                  disabled={filters.department.length === 0 && filters.role.length === 0 && selectedYears.length === 0}
                 >
                   Clear all filters
                 </button>
