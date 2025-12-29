@@ -898,6 +898,15 @@ const OverallKRAAllocationsTab = () => {
             .map(year => typeof year === 'string' ? year : year.toString())
         )].sort().join(';')
 
+        // Build Goals Count column: "KRA title1 - goals: N; KRA title2 - goals: N; ..."
+        const goalsCountList = kraAllocations
+          .map(kra => {
+            const kraTitle = kra.kra_name || kra.kra_title || 'N/A'
+            const goalsCount = (kra.goals || []).length
+            return `${kraTitle} - goals: ${goalsCount}`
+          })
+          .join('; ')
+
         // Calculate overall self rating (weighted average across all KRAs)
         const selfRatings = kraAllocations
           .map(kra => calculateKraWeightedSelfRating(kra))
@@ -928,6 +937,7 @@ const OverallKRAAllocationsTab = () => {
           'Department': employee.department || '',
           'KRA List Count': kraAllocations.length,
           'KRA Years': kraYears || '',
+          'Goals Count': goalsCountList || '',
           'Self Rating': overallSelfRating || '',
           'Manager Rating': overallManagerRating || ''
         })
@@ -950,6 +960,7 @@ const OverallKRAAllocationsTab = () => {
         { wch: 20 }, // Department
         { wch: 12 }, // KRA List Count
         { wch: 20 }, // KRA Years
+        { wch: 50 }, // Goals Count
         { wch: 12 }, // Self Rating
         { wch: 14 }  // Manager Rating
       ]
@@ -1194,6 +1205,15 @@ const OverallKRAAllocationsTab = () => {
             </div>
             
             <div className="flex items-center gap-2">
+              {/* Total Employees Count */}
+              <div className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg">
+                <svg className="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+                </svg>
+                <span className="text-slate-900 font-semibold">{filteredAllocations.length}</span>
+                <span className="text-slate-600">Employee{filteredAllocations.length !== 1 ? 's' : ''} with KRA</span>
+              </div>
+
               {/* Sort Button */}
               <button
                 onClick={handleSortToggle}
