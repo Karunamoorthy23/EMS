@@ -7,6 +7,7 @@ import { useKRAAssignments } from '../../hooks/useKRAAssignments.js'
 import { getApiBaseUrl, TOKEN } from '../../utils/constants.js'
 import { getCookie } from '../../utils/helpers.js'
 import MultiSelect from '../../components/MultiSelect.jsx'
+import * as XLSX from 'xlsx'
 
 const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
   const location = useLocation()
@@ -2286,6 +2287,144 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     { key: 'done', label: 'DONE', color: 'bg-green-100' }
   ]
 
+  // Export Goals & Milestones to CSV
+  const handleExport = () => {
+    if (!hasPermission('kra-goals-view')) {
+      alert('You do not have permission to export Goals & Milestones data.')
+      return
+    }
+
+    if (!selectedEmployee) {
+      alert('Please select an employee first.')
+      return
+    }
+
+    // Use getGoalsByKRA which already applies all filters (year, impact, live/archived)
+    const goalsByKRA = getGoalsByKRA
+    // Use getFilteredMilestones which already applies live/archived filter
+    const filteredMilestones = getFilteredMilestones()
+    const exportData = []
+
+    // Process each KRA and its goals
+    Object.entries(goalsByKRA).forEach(([kraId, { kra, goals: kraGoals }]) => {
+      kraGoals.forEach(goal => {
+        // Get KRA details
+        const kraTitle = kra?.kra_title || (kraId === 'unassigned' ? 'Unassigned' : 'Unknown KRA')
+        const kraYear = kra?.year || ''
+        const kraImpact = kra?.impact || ''
+
+        // Create goal row
+        const goalRow = {
+          'Type': 'Goal',
+          'Employee Name': selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '',
+          'Employee ID': selectedEmployee?.id || '',
+          'KRA Title': kraTitle,
+          'KRA Year': kraYear,
+          'KRA Impact': kraImpact,
+          'Goal Description': goal.description || '',
+          'Goal Priority': goal.priority || '',
+          'Goal Weightage (%)': getGoalWeight(goal) || 0,
+          'Goal Start Date': goal.start_date || '',
+          'Goal Target Date': goal.target_date || '',
+          'Goal Status': goal.status || '',
+          'Goal Rating': goal.rating || '',
+          'Goal Self Rating': goal.self_rating || '',
+          'Goal Rating Given By': goal.rating_given_by || '',
+          'Milestone Description': '',
+          'Milestone Priority': '',
+          'Milestone Start Date': '',
+          'Milestone Target Date': '',
+          'Milestone Actual End Date': '',
+          'Milestone Status': '',
+          'Milestone Rating': '',
+          'Milestone Self Rating': ''
+        }
+        exportData.push(goalRow)
+
+        // Get milestones for this goal
+        const goalMilestones = filteredMilestones.filter(m => m.goal_id === goal.id)
+        goalMilestones.forEach(milestone => {
+          // Create milestone row with parent goal info
+          const milestoneRow = {
+            'Type': 'Milestone',
+            'Employee Name': selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '',
+            'Employee ID': selectedEmployee?.id || '',
+            'KRA Title': kraTitle,
+            'KRA Year': kraYear,
+            'KRA Impact': kraImpact,
+            'Goal Description': goal.description || '',
+            'Goal Priority': goal.priority || '',
+            'Goal Weightage (%)': getGoalWeight(goal) || 0,
+            'Goal Start Date': goal.start_date || '',
+            'Goal Target Date': goal.target_date || '',
+            'Goal Status': goal.status || '',
+            'Goal Rating': goal.rating || '',
+            'Goal Self Rating': goal.self_rating || '',
+            'Goal Rating Given By': goal.rating_given_by || '',
+            'Milestone Description': milestone.description || '',
+            'Milestone Priority': milestone.priority || '',
+            'Milestone Start Date': milestone.start_date || '',
+            'Milestone Target Date': milestone.target_date || '',
+            'Milestone Actual End Date': milestone.actual_end_date || '',
+            'Milestone Status': milestone.status || '',
+            'Milestone Rating': milestone.rating || '',
+            'Milestone Self Rating': milestone.self_rating || ''
+          }
+          exportData.push(milestoneRow)
+        })
+      })
+    })
+
+    if (exportData.length === 0) {
+      alert('No data to export.')
+      return
+    }
+
+    // Create worksheet from JSON data
+    const worksheet = XLSX.utils.json_to_sheet(exportData)
+
+    // Set column widths for better readability
+    // Date columns get wider widths (15) to prevent truncation
+    // Text columns get appropriate widths based on content
+    const columnWidths = [
+      { wch: 12 }, // Type
+      { wch: 20 }, // Employee Name
+      { wch: 12 }, // Employee ID
+      { wch: 30 }, // KRA Title
+      { wch: 12 }, // KRA Year
+      { wch: 12 }, // KRA Impact
+      { wch: 40 }, // Goal Description (wider for longer descriptions)
+      { wch: 12 }, // Goal Priority
+      { wch: 15 }, // Goal Weightage (%)
+      { wch: 15 }, // Goal Start Date (wider for date display)
+      { wch: 15 }, // Goal Target Date (wider for date display)
+      { wch: 15 }, // Goal Status
+      { wch: 12 }, // Goal Rating
+      { wch: 15 }, // Goal Self Rating
+      { wch: 20 }, // Goal Rating Given By
+      { wch: 40 }, // Milestone Description (wider for longer descriptions)
+      { wch: 12 }, // Milestone Priority
+      { wch: 15 }, // Milestone Start Date (wider for date display)
+      { wch: 15 }, // Milestone Target Date (wider for date display)
+      { wch: 15 }, // Milestone Actual End Date (wider for date display)
+      { wch: 18 }, // Milestone Status
+      { wch: 12 }, // Milestone Rating
+      { wch: 15 }  // Milestone Self Rating
+    ]
+    worksheet['!cols'] = columnWidths
+
+    // Create workbook
+    const workbook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Goals & Tasks')
+
+    // Generate filename with current date
+    const dateStr = new Date().toISOString().split('T')[0]
+    const fileName = `KRA_Goals_Tasks_Export_${selectedEmployee.first_name}_${selectedEmployee.last_name}_${dateStr}.xlsx`
+
+    // Write file and trigger download
+    XLSX.writeFile(workbook, fileName)
+  }
+
   if (!hasPermission('kra-goals-view')) {
     return (
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
@@ -2442,6 +2581,20 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
 
           {/* Action Buttons */}
           <div className="flex gap-2">
+            {/* Export Button */}
+            {hasPermission('kra-goals-view') && (
+              <button
+                onClick={handleExport}
+                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+                title="Export Goals & Tasks to Excel"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                Export
+              </button>
+            )}
+
             {/* Filters Button */}
             <button
               onClick={() => setShowFilters(!showFilters)}
