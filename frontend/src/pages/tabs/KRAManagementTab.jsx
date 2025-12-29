@@ -74,13 +74,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     }))
   }, [kras])
 
-  // Initialize selectedYears to all years when year options are available
-  useEffect(() => {
-    if (getYearOptions.length > 0 && selectedYears.length === 0) {
-      setSelectedYears(getYearOptions.map(opt => opt.value))
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [getYearOptions])
+  // Note: selectedYears starts as empty array, which means "All Years" by default
 
   // Get year from KRA
   const getKraYear = (kra) => {
@@ -148,8 +142,8 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
       role: [],
       impact: []
     })
-    // Reset to all years (default)
-    setSelectedYears(getYearOptions.map(opt => opt.value))
+    // Reset to empty array (All Years)
+    setSelectedYears([])
   }
 
   const toggleExpand = (kraId) => {
