@@ -75,6 +75,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
   const [showMilestoneModal, setShowMilestoneModal] = useState(false)
   const [showCardDetailModal, setShowCardDetailModal] = useState(false)
   const [selectedCard, setSelectedCard] = useState(null)
+  const [showKRADetailModal, setShowKRADetailModal] = useState(false)
+  const [selectedKRA, setSelectedKRA] = useState(null)
   const [goalModalContextKRA, setGoalModalContextKRA] = useState(null) // Track if goal modal opened from KRA context
   const [milestoneModalContextGoal, setMilestoneModalContextGoal] = useState(null) // Track if milestone modal opened from Goal context
   
@@ -123,6 +125,10 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
   const [expandedKRAs, setExpandedKRAs] = useState(new Set()) // Track expanded KRAs by KRA ID
   const [milestoneStatuses, setMilestoneStatuses] = useState({})
   const [draggedMilestone, setDraggedMilestone] = useState(null)
+  
+  // State for expanded descriptions (read more feature)
+  const [expandedGoalDescriptions, setExpandedGoalDescriptions] = useState(new Set())
+  const [expandedMilestoneDescriptions, setExpandedMilestoneDescriptions] = useState(new Set())
   
   const employeeDropdownRef = useRef(null)
   const hasAutoSelectedRef = useRef(false) // Track if we've already auto-selected from URL
@@ -1708,6 +1714,60 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     })
   }
 
+  // Expand all KRAs
+  const expandAllKRAs = () => {
+    const allKRAIds = Object.keys(getGoalsByKRA)
+    setExpandedKRAs(new Set(allKRAIds))
+  }
+
+  // Collapse all KRAs
+  const collapseAllKRAs = () => {
+    setExpandedKRAs(new Set())
+  }
+
+  // Toggle expand/collapse all KRAs
+  const toggleExpandAllKRAs = () => {
+    const allKRAIds = Object.keys(getGoalsByKRA)
+    const allExpanded = allKRAIds.length > 0 && allKRAIds.every(id => expandedKRAs.has(id))
+    
+    if (allExpanded) {
+      collapseAllKRAs()
+    } else {
+      expandAllKRAs()
+    }
+  }
+
+  // Toggle goal description expansion
+  const toggleGoalDescription = (goalId) => {
+    setExpandedGoalDescriptions(prev => {
+      const newSet = new Set(prev)
+      if (newSet.has(goalId)) {
+        newSet.delete(goalId)
+      } else {
+        newSet.add(goalId)
+      }
+      return newSet
+    })
+  }
+
+  // Toggle milestone description expansion
+  const toggleMilestoneDescription = (milestoneId) => {
+    setExpandedMilestoneDescriptions(prev => {
+      const newSet = new Set(prev)
+      if (newSet.has(milestoneId)) {
+        newSet.delete(milestoneId)
+      } else {
+        newSet.add(milestoneId)
+      }
+      return newSet
+    })
+  }
+
+  // Check if description is long enough to need truncation
+  const isLongDescription = (text) => {
+    return text && text.length > 80
+  }
+
   // Impact options
   const impactOptions = [
     { value: 'Low', label: 'Low' },
@@ -1855,6 +1915,12 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     
     return grouped
   }, [goals, currentView, employeeAssignments, selectedYears, selectedImpacts, getYearOptions])
+
+  // Check if all KRAs are expanded
+  const areAllKRAsExpanded = useMemo(() => {
+    const allKRAIds = Object.keys(getGoalsByKRA)
+    return allKRAIds.length > 0 && allKRAIds.every(id => expandedKRAs.has(id))
+  }, [getGoalsByKRA, expandedKRAs])
 
   // Calculate average KRA rating for all KRAs
   const calculateAverageKraRating = useMemo(() => {
@@ -2581,6 +2647,31 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
 
           {/* Action Buttons */}
           <div className="flex gap-2">
+            {/* Expand/Collapse All KRA Button */}
+            {selectedEmployee && Object.keys(getGoalsByKRA).length > 0 && (
+              <button
+                onClick={toggleExpandAllKRAs}
+                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+                title={areAllKRAsExpanded ? "Collapse All KRAs" : "Expand All KRAs to show all goals"}
+              >
+                {areAllKRAsExpanded ? (
+                  <>
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 15l7-7 7 7"/>
+                    </svg>
+                    Collapse All KRA
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/>
+                    </svg>
+                    Expand All KRA
+                  </>
+                )}
+              </button>
+            )}
+
             {/* Export Button */}
             {hasPermission('kra-goals-view') && (
               <button
@@ -2801,7 +2892,19 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                           <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                           </svg>
-                          <h4 className="font-semibold text-slate-900">KRA: {kraTitle}</h4>
+                          <h4 
+                            className="font-semibold text-slate-900 hover:text-green-700 cursor-pointer transition-colors"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              if (kra) {
+                                setSelectedKRA(kra)
+                                setShowKRADetailModal(true)
+                              }
+                            }}
+                            title="Click to view KRA details"
+                          >
+                            KRA: {kraTitle}
+                          </h4>
                           {kra?.year && (
                             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
                               {kra.year}
@@ -2902,14 +3005,17 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                 <div key={goal.id} className="bg-white border border-slate-200 rounded-lg overflow-hidden">
                                   {/* Goal Header */}
                                   <div className="p-2 hover:bg-slate-50 transition-colors cursor-pointer" onClick={() => handleCardClick({...goal, type: 'goal'})}>
-                                    <div className="flex items-center justify-between">
-                                      <div className="flex items-center gap-2 flex-1">
+                                    {expandedGoalDescriptions.has(goal.id) ? (
+                                      /* Expanded Layout: Goal label on top, description on left, sidebar on right */
+                                      <div className="flex flex-col gap-3">
+                                        {/* Goal Label at Top */}
+                                        <div className="flex items-center gap-2">
                                         <button
                                           onClick={(e) => {
                                             e.stopPropagation()
                                             toggleGoalExpansion(goal.id)
                                           }}
-                                          className="text-slate-400 hover:text-slate-600 transition-colors p-1"
+                                            className="text-slate-400 hover:text-slate-600 transition-colors p-1 flex-shrink-0"
                                           title={isExpanded ? "Collapse milestones" : "Expand milestones"}
                                         >
                                           <svg 
@@ -2927,8 +3033,239 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                           </svg>
                                           <h4 className="font-medium text-slate-900">Goal</h4>
                                         </div>
-                                        <div className="flex items-center gap-2 ml-2">
-                                          <p className="text-sm text-slate-700">{goal.description}</p>
+                                        </div>
+                                        
+                                        {/* Two Column Layout: Description (Left) and Sidebar (Right) */}
+                                        <div className="flex gap-4 items-start">
+                                          {/* Left: Description Box */}
+                                          <div className="flex-1 min-w-0">
+                                            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                                              <span 
+                                                className="text-sm text-slate-700 leading-relaxed block"
+                                                style={{
+                                                  whiteSpace: 'normal',
+                                                  wordWrap: 'break-word',
+                                                  overflowWrap: 'break-word'
+                                                }}
+                                              >
+                                                {goal.description}
+                                                {isLongDescription(goal.description) && (
+                                                  <button
+                                                    onClick={(e) => {
+                                                      e.stopPropagation()
+                                                      toggleGoalDescription(goal.id)
+                                                    }}
+                                                    className="text-xs text-green-700 hover:text-green-800 font-medium ml-1"
+                                                  >
+                                                    read less
+                                                  </button>
+                                                )}
+                                              </span>
+                                            </div>
+                                          </div>
+                                          
+                                          {/* Right: Sidebar with Ratings and Actions */}
+                                          <div className="flex flex-col gap-2 items-start flex-shrink-0" style={{ minWidth: '200px' }}>
+                                            {/* Display self rating if available */}
+                                            {goal.self_rating ? (
+                                              <div className="flex items-center gap-1">
+                                                <span className="text-xs text-slate-500">Self:</span>
+                                                <div className="flex items-center gap-0.5">
+                                                  {[1, 2, 3, 4, 5].map((star) => (
+                                                    <span 
+                                                      key={star}
+                                                      className={`text-xs ${star <= goal.self_rating ? 'text-yellow-400' : 'text-gray-300'}`}
+                                                    >
+                                                      ★
+                                                    </span>
+                                                  ))}
+                                                </div>
+                                              </div>
+                                            ) : null}
+                                            
+                                            {/* Display manager's rating if the goal has been rated */}
+                                            {goal.rating ? (
+                                              <div className="flex flex-col gap-1">
+                                                <div className="flex items-center gap-1">
+                                                  <span className="text-xs text-slate-500">Manager:</span>
+                                                  <div className="flex items-center gap-0.5">
+                                                    {[1, 2, 3, 4, 5].map((star) => (
+                                                      <span 
+                                                        key={star}
+                                                        className={`text-xs ${star <= goal.rating ? 'text-yellow-400' : 'text-gray-300'}`}
+                                                      >
+                                                        ★
+                                                      </span>
+                                                    ))}
+                                                  </div>
+                                                </div>
+                                                {goal.rating_given_by && (
+                                                  <span className="text-xs text-slate-500">
+                                                    Rated by {goal.rating_given_by}
+                                                  </span>
+                                                )}
+                                              </div>
+                                            ) : null}
+                                            
+                                            {/* Priority and Status in same row */}
+                                            <div className="flex items-center gap-2">
+                                              <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(goal.priority)}`}>
+                                                {goal.priority}
+                                              </span>
+                                              
+                                              {hasPermission('kra-goals-edit') ? (
+                                                <div className="relative">
+                                                  <select
+                                                    value={goal.status}
+                                                    onChange={(e) => handleGoalStatusChange(goal.id, e.target.value)}
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    disabled={updatingGoalStatus === goal.id}
+                                                    className={`px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(goal.status)} focus:outline-none focus:ring-2 focus:ring-green-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}
+                                                  >
+                                                    {goalStatusOptions.map(option => (
+                                                      <option key={option.value} value={option.value}>
+                                                        {option.label}
+                                                      </option>
+                                                    ))}
+                                                  </select>
+                                                  {updatingGoalStatus === goal.id && (
+                                                    <div className="absolute inset-0 flex items-center justify-center">
+                                                      <svg className="animate-spin h-3 w-3 text-green-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                      </svg>
+                                                    </div>
+                                                  )}
+                                                </div>
+                                              ) : (
+                                                <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(goal.status)}`}>
+                                                  {goal.status}
+                                                </span>
+                                              )}
+                                            </div>
+                                            
+                                            {/* Add Milestone and Delete in same row */}
+                                            <div className="flex items-center gap-2">
+                                              {hasPermission('kra-milestones-add') && currentView !== 'archived' && (
+                                                <button
+                                                  onClick={(e) => {
+                                                    e.stopPropagation()
+                                                    setMilestoneModalContextGoal({ id: goal.id, description: goal.description })
+                                                    setMilestoneForm(prev => ({
+                                                      ...prev,
+                                                      goal_id: goal.id.toString(),
+                                                      start_date: '',
+                                                      target_date: ''
+                                                    }))
+                                                    setShowMilestoneModal(true)
+                                                  }}
+                                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 bg-green-800 text-white hover:bg-green-700 transition-all duration-200 flex-1 justify-center"
+                                                  title="Add Milestone to this Goal"
+                                                >
+                                                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"/>
+                                                  </svg>
+                                                  Add Milestone
+                                                </button>
+                                              )}
+                                              
+                                              {currentView === 'archived' ? (
+                                                <button
+                                                  onClick={(e) => {
+                                                    e.stopPropagation()
+                                                    handleRestoreItem({...goal, type: 'goal'})
+                                                  }}
+                                                  className="p-1 rounded transition-colors flex items-center text-green-700 hover:text-green-700 hover:bg-green-50"
+                                                  title="Restore to live status"
+                                                >
+                                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                                                  </svg>
+                                                </button>
+                                              ) : hasPermission('kra-goals-delete') && (
+                                                <button
+                                                  onClick={(e) => {
+                                                    e.stopPropagation()
+                                                    handleDeleteGoal(goal.id)
+                                                  }}
+                                                  disabled={deletingGoal === goal.id}
+                                                  className={`p-1 rounded transition-colors flex items-center ${
+                                                    deletingGoal === goal.id
+                                                      ? 'text-red-300 cursor-not-allowed'
+                                                      : 'text-red-500 hover:text-red-700 hover:bg-red-50'
+                                                  }`}
+                                                  title={deletingGoal === goal.id ? 'Deleting...' : 'Delete goal'}
+                                                >
+                                                  {deletingGoal === goal.id ? (
+                                                    <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                    </svg>
+                                                  ) : (
+                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                                    </svg>
+                                                  )}
+                                                </button>
+                                              )}
+                                            </div>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      /* Collapsed Layout: Horizontal with inline description */
+                                      <div className="flex items-center justify-between gap-4">
+                                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                                          <button
+                                            onClick={(e) => {
+                                              e.stopPropagation()
+                                              toggleGoalExpansion(goal.id)
+                                            }}
+                                            className="text-slate-400 hover:text-slate-600 transition-colors p-1 flex-shrink-0"
+                                            title={isExpanded ? "Collapse milestones" : "Expand milestones"}
+                                          >
+                                            <svg 
+                                              className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}`} 
+                                              fill="none" 
+                                              stroke="currentColor" 
+                                              viewBox="0 0 24 24"
+                                            >
+                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
+                                            </svg>
+                                          </button>
+                                          <div className="flex items-center gap-2 flex-shrink-0">
+                                            <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
+                                            </svg>
+                                            <h4 className="font-medium text-slate-900">Goal</h4>
+                                          </div>
+                                          <div className="flex items-baseline gap-1 flex-1 min-w-0" style={{ overflow: 'hidden' }}>
+                                            <span 
+                                              className="text-sm text-slate-700"
+                                              style={{
+                                                display: 'inline-block',
+                                                maxWidth: 'calc(100% - 90px)',
+                                                whiteSpace: 'nowrap',
+                                                overflow: 'hidden',
+                                                textOverflow: 'ellipsis',
+                                                minWidth: 0,
+                                                flex: '1 1 0%'
+                                              }}
+                                            >
+                                              {goal.description}
+                                            </span>
+                                            {isLongDescription(goal.description) && (
+                                              <button
+                                                onClick={(e) => {
+                                                  e.stopPropagation()
+                                                  toggleGoalDescription(goal.id)
+                                                }}
+                                                className="text-xs text-green-700 hover:text-green-800 font-medium flex-shrink-0"
+                                                style={{ marginLeft: '4px' }}
+                                              >
+                                                read more
+                                              </button>
+                                            )}
                                         </div>
                                       </div>
                                       <div className="flex items-center gap-3">
@@ -3006,7 +3343,6 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                         <button
                                           onClick={(e) => {
                                             e.stopPropagation()
-                                            // Pre-select the goal in the form and set context
                                             setMilestoneModalContextGoal({ id: goal.id, description: goal.description })
                                             setMilestoneForm(prev => ({
                                               ...prev,
@@ -3067,7 +3403,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                         )}
                                       </div>
                                     </div>
-                                    <div className="flex items-center justify-between text-xs text-slate-600 ml-8 mt-1">
+                                    )}
+                                    <div className={`flex items-center justify-between text-xs text-slate-600 ${expandedGoalDescriptions.has(goal.id) ? 'ml-8 mt-2' : 'ml-8 mt-1'}`}>
                                       <div className="flex items-center gap-4">
                                         <span>Weightage: {goal.weightage}%</span>
                                         <span>•</span>
@@ -3086,11 +3423,11 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                       <div className="p-4">
                                         <h5 className="text-sm font-semibold text-slate-900 mb-3">Milestone Management</h5>
                                         <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-                                          <table className="w-full">
+                                          <table className="w-full" style={{ tableLayout: 'fixed' }}>
                                             <thead className="bg-slate-100">
                                               <tr>
                                                 {getStatusColumns().map(column => (
-                                                  <th key={column.key} className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase tracking-wider">
+                                                  <th key={column.key} className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase tracking-wider" style={{ width: '25%' }}>
                                                     {column.label}
                                                   </th>
                                                 ))}
@@ -3101,11 +3438,11 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                                 {getStatusColumns().map(column => (
                                                   <td 
                                                     key={column.key}
-                                                    className="px-4 py-3 min-h-[100px] align-top"
+                                                    className="px-2 py-2 min-h-[100px] align-top"
                                                     onDragOver={handleDragOver}
                                                     onDrop={(e) => handleDrop(e, column.key)}
                                                   >
-                                                    <div className={`min-h-[80px] p-2 rounded-lg ${column.color} border-2 border-dashed border-slate-300`}>
+                                                    <div className={`min-h-[80px] p-1 rounded-lg ${column.color} border-2 border-dashed border-slate-300`}>
                                                       {getMilestonesByStatus(goal.id, column.key).map(milestone => (
                                                         <div
                                                           key={milestone.id}
@@ -3120,7 +3457,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                                         >
                                                           <div className="flex items-center justify-between">
                                                             <div 
-                                                              className="flex-1 cursor-pointer"
+                                                              className="flex-1 cursor-pointer min-w-0 overflow-hidden"
                                                               onClick={(e) => {
                                                                 // Only open modal if it wasn't a drag operation
                                                                 if (!isDraggingRef.current) {
@@ -3129,7 +3466,69 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                                                 }
                                                               }}
                                                             >
-                                                              <p className="text-sm font-medium text-slate-900">{milestone.description}</p>
+                                                              <div 
+                                                                className="flex flex-col gap-1 flex-1 min-w-0"
+                                                                style={{
+                                                                  alignItems: 'flex-start'
+                                                                }}
+                                                              >
+                                                                {expandedMilestoneDescriptions.has(milestone.id) ? (
+                                                                  <>
+                                                                    <span 
+                                                                      className="text-sm font-medium text-slate-900"
+                                                                      style={{
+                                                                        display: 'inline',
+                                                                        whiteSpace: 'normal',
+                                                                        wordWrap: 'break-word',
+                                                                        overflowWrap: 'break-word'
+                                                                      }}
+                                                                    >
+                                                                      {milestone.description}
+                                                                      {isLongDescription(milestone.description) && (
+                                                                        <button
+                                                                          onClick={(e) => {
+                                                                            e.stopPropagation()
+                                                                            toggleMilestoneDescription(milestone.id)
+                                                                          }}
+                                                                          className="text-xs text-green-700 hover:text-green-800 font-medium ml-1"
+                                                                        >
+                                                                          read less
+                                                                        </button>
+                                                                      )}
+                                                                    </span>
+                                                                  </>
+                                                                ) : (
+                                                                  <>
+                                                                    <span 
+                                                                      className="text-sm font-medium text-slate-900"
+                                                                      style={{
+                                                                        display: '-webkit-box',
+                                                                        WebkitLineClamp: 2,
+                                                                        WebkitBoxOrient: 'vertical',
+                                                                        overflow: 'hidden',
+                                                                        textOverflow: 'ellipsis',
+                                                                        lineHeight: '1.4',
+                                                                        maxHeight: '2.8em',
+                                                                        wordWrap: 'break-word',
+                                                                        overflowWrap: 'break-word'
+                                                                      }}
+                                                                    >
+                                                                      {milestone.description}
+                                                                    </span>
+                                                                    {isLongDescription(milestone.description) && (
+                                                                      <button
+                                                                        onClick={(e) => {
+                                                                          e.stopPropagation()
+                                                                          toggleMilestoneDescription(milestone.id)
+                                                                        }}
+                                                                        className="text-xs text-green-700 hover:text-green-800 font-medium self-start"
+                                                                      >
+                                                                        read more
+                                                                      </button>
+                                                                    )}
+                                                                  </>
+                                                                )}
+                                                              </div>
                                                               <div className="flex items-center gap-2 mt-1">
                                                                 <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(milestone.priority)}`}>
                                                                   {milestone.priority}
@@ -3245,7 +3644,70 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                             KRA: {kra?.kra_title || 'N/A'}
                           </span>
                         </div>
-                        <p className="text-sm text-slate-700">{goal.description}</p>
+                        <div 
+                          className="flex items-baseline gap-1 flex-1 min-w-0"
+                          style={{
+                            flexDirection: expandedGoalDescriptions.has(goal.id) ? 'column' : 'row',
+                            alignItems: expandedGoalDescriptions.has(goal.id) ? 'flex-start' : 'baseline',
+                            overflow: 'hidden'
+                          }}
+                        >
+                          {expandedGoalDescriptions.has(goal.id) ? (
+                            <>
+                              <span 
+                                className="text-sm text-slate-700"
+                                style={{
+                                  display: 'inline',
+                                  whiteSpace: 'normal',
+                                  wordWrap: 'break-word',
+                                  overflowWrap: 'break-word'
+                                }}
+                              >
+                                {goal.description}
+                                {isLongDescription(goal.description) && (
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      toggleGoalDescription(goal.id)
+                                    }}
+                                    className="text-xs text-green-700 hover:text-green-800 font-medium ml-1"
+                                  >
+                                    read less
+                                  </button>
+                                )}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span 
+                                className="text-sm text-slate-700"
+                                style={{
+                                  display: 'inline-block',
+                                  maxWidth: 'calc(100% - 90px)',
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  minWidth: 0,
+                                  flex: '1 1 0%'
+                                }}
+                              >
+                                {goal.description}
+                              </span>
+                              {isLongDescription(goal.description) && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    toggleGoalDescription(goal.id)
+                                  }}
+                                  className="text-xs text-green-700 hover:text-green-800 font-medium flex-shrink-0"
+                                  style={{ marginLeft: '4px' }}
+                                >
+                                  read more
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </div>
                     <div className="flex items-center gap-2">
                       <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(goal.priority)}`}>
@@ -3292,7 +3754,69 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                             KRA: {kra?.kra_title || 'N/A'}
                           </span>
                         </div>
-                        <p className="text-sm text-slate-700">{milestone.description}</p>
+                        <div 
+                          className="flex flex-col gap-1 flex-1 min-w-0"
+                          style={{
+                            alignItems: 'flex-start'
+                          }}
+                        >
+                          {expandedMilestoneDescriptions.has(milestone.id) ? (
+                            <>
+                              <span 
+                                className="text-sm text-slate-700"
+                                style={{
+                                  display: 'inline',
+                                  whiteSpace: 'normal',
+                                  wordWrap: 'break-word',
+                                  overflowWrap: 'break-word'
+                                }}
+                              >
+                                {milestone.description}
+                                {isLongDescription(milestone.description) && (
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      toggleMilestoneDescription(milestone.id)
+                                    }}
+                                    className="text-xs text-green-700 hover:text-green-800 font-medium ml-1"
+                                  >
+                                    read less
+                                  </button>
+                                )}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span 
+                                className="text-sm text-slate-700"
+                                style={{
+                                  display: '-webkit-box',
+                                  WebkitLineClamp: 2,
+                                  WebkitBoxOrient: 'vertical',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  lineHeight: '1.4',
+                                  maxHeight: '2.8em',
+                                  wordWrap: 'break-word',
+                                  overflowWrap: 'break-word'
+                                }}
+                              >
+                                {milestone.description}
+                              </span>
+                              {isLongDescription(milestone.description) && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    toggleMilestoneDescription(milestone.id)
+                                  }}
+                                  className="text-xs text-green-700 hover:text-green-800 font-medium self-start"
+                                >
+                                  read more
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </div>
                     <div className="flex items-center gap-2">
                       <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(milestone.priority)}`}>
@@ -3331,8 +3855,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
       {/* Add Goal Modal */}
       {showGoalModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" style={{marginTop: '0px'}}>
-          <div className="bg-white rounded-xl shadow-xl max-w-md w-full mx-4">
-            <div className="px-6 py-2 border-b border-slate-200">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full mx-4 max-h-[90vh] flex flex-col">
+            <div className="px-6 py-2 border-b border-slate-200 flex-shrink-0">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-slate-900">Add New Goal</h3>
                 <button
@@ -3350,7 +3874,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
               </div>
             </div>
             {error && (
-              <div className="px-6 py-3 bg-red-50 border-l-4 border-red-400">
+              <div className="px-6 py-3 bg-red-50 border-l-4 border-red-400 flex-shrink-0">
                 <div className="flex items-center">
                   <svg className="w-5 h-5 text-red-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
@@ -3359,7 +3883,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                 </div>
               </div>
             )}
-            <div className="px-6 py-4 space-y-4">
+            <div className="px-6 py-4 space-y-4 overflow-y-auto flex-1 min-h-0">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Selected KRA <span className="text-red-500">*</span></label>
                 {goalModalContextKRA ? (
@@ -3388,7 +3912,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                 <textarea
                   value={goalForm.description}
                   onChange={(e) => setGoalForm({...goalForm, description: e.target.value})}
-                  rows="3"
+                  rows="6"
                   placeholder="Enter goal description..."
                   className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                   required
@@ -3495,7 +4019,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                 </div>
               </div>
             </div>
-            <div className="px-6 py-4 border-t border-slate-200 flex justify-end gap-2">
+            <div className="px-6 py-4 border-t border-slate-200 flex justify-end gap-2 flex-shrink-0">
               <button
                 onClick={() => {
                   setShowGoalModal(false)
@@ -3531,8 +4055,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
       {/* Add Milestone Modal */}
       {showMilestoneModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" style={{marginTop: '0px'}}>
-          <div className="bg-white rounded-xl shadow-xl max-w-md w-full mx-4">
-            <div className="px-6 py-2 border-b border-slate-200">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full mx-4 max-h-[90vh] flex flex-col">
+            <div className="px-6 py-2 border-b border-slate-200 flex-shrink-0">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-slate-900">Add New Milestone/Task</h3>
                 <button
@@ -3550,7 +4074,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
               </div>
             </div>
             {error && (
-              <div className="px-6 py-3 bg-red-50 border-l-4 border-red-400">
+              <div className="px-6 py-3 bg-red-50 border-l-4 border-red-400 flex-shrink-0">
                 <div className="flex items-center">
                   <svg className="w-5 h-5 text-red-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
@@ -3559,11 +4083,19 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                 </div>
               </div>
             )}
-            <div className="px-6 py-4 space-y-4">
+            <div className="px-6 py-4 space-y-4 overflow-y-auto flex-1 min-h-0">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Selected Goal <span className="text-red-500">*</span></label>
                 {milestoneModalContextGoal ? (
-                  <div className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm bg-slate-100 text-slate-700">
+                  <div 
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm bg-slate-100 text-slate-700"
+                    style={{
+                      maxHeight: '120px',
+                      overflowY: 'auto',
+                      wordWrap: 'break-word',
+                      overflowWrap: 'break-word'
+                    }}
+                  >
                     {milestoneModalContextGoal.description}
                   </div>
                 ) : (
@@ -3602,7 +4134,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                 <textarea
                   value={milestoneForm.description}
                   onChange={(e) => setMilestoneForm({...milestoneForm, description: e.target.value})}
-                  rows="3"
+                  rows="6"
                   placeholder="Enter milestone description..."
                   className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                   required
@@ -3674,7 +4206,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                 </div>
               </div>
             </div>
-            <div className="px-6 py-4 border-t border-slate-200 flex justify-end gap-2">
+            <div className="px-6 py-4 border-t border-slate-200 flex justify-end gap-2 flex-shrink-0">
               <button
                 onClick={() => {
                   setShowMilestoneModal(false)
@@ -3795,7 +4327,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                 <textarea
                   value={cardDetail.description}
                   onChange={(e) => setCardDetail({...cardDetail, description: e.target.value})}
-                  rows="3"
+                  rows="6"
                       className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700 resize-none"
                 />
               </div>
@@ -4313,6 +4845,107 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
               )}
               
              
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* KRA Detail Modal */}
+      {showKRADetailModal && selectedKRA && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" style={{marginTop: '0px'}}>
+          <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] flex flex-col">
+            {/* Header */}
+            <div className="px-6 py-3 border-b border-slate-200 bg-green-800 flex-shrink-0">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-semibold text-white">KRA Details</h3>
+                <button
+                  onClick={() => {
+                    setShowKRADetailModal(false)
+                    setSelectedKRA(null)
+                  }}
+                  className="text-white hover:text-gray-200 transition-colors"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            {/* Content - Scrollable */}
+            <div className="px-6 py-4 overflow-y-auto flex-1 min-h-0">
+              <div className="space-y-6">
+                {/* KRA Title */}
+                <div>
+                  <h4 className="text-base font-semibold text-slate-900 mb-2">KRA Title</h4>
+                  <p className="text-slate-700 text-sm">{selectedKRA.kra_title || 'N/A'}</p>
+                </div>
+
+                {/* Year and Impact */}
+                <div className="grid grid-cols-2 gap-4">
+                  {selectedKRA.year && (
+                    <div>
+                      <span className="text-sm font-semibold text-slate-700 mr-2">Year</span>
+                      <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-blue-100 text-blue-800">
+                        {selectedKRA.year}
+                      </span>
+                    </div>
+                  )}
+                  {selectedKRA.impact && (
+                    <div>
+                      <span className="text-sm font-semibold text-slate-700 mr-2">Impact</span>
+                      <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold border ${getImpactBadgeStyling(selectedKRA.impact)}`}>
+                        {selectedKRA.impact}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* KRA Description */}
+                <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
+                  <div className="flex items-center gap-2 mb-3">
+                    <div className="w-2 h-2 bg-green-700 rounded-full"></div>
+                    <h4 className="font-semibold text-slate-900 text-sm">
+                      KRA Description
+                    </h4>
+                  </div>
+                  <p className="text-slate-700 text-sm leading-relaxed">
+                    {selectedKRA.description || 'No description provided'}
+                  </p>
+                </div>
+
+                {/* Expectations / Outcomes */}
+                <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
+                  <div className="flex items-center gap-2 mb-3">
+                    <div className="w-2 h-2 bg-green-700 rounded-full"></div>
+                    <h4 className="font-semibold text-slate-900 text-sm">
+                      Expectations / Outcomes
+                    </h4>
+                  </div>
+                  {selectedKRA.expectations && selectedKRA.expectations.length > 0 ? (
+                    <ul className="list-disc pl-4 space-y-1 text-slate-700 text-sm">
+                      {selectedKRA.expectations.map((exp, index) => (
+                        <li key={index}>{exp}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-slate-500 text-sm">No expectations defined</p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 border-t border-slate-200 flex justify-end flex-shrink-0">
+              <button
+                onClick={() => {
+                  setShowKRADetailModal(false)
+                  setSelectedKRA(null)
+                }}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>

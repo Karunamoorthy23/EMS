@@ -1010,6 +1010,77 @@ const OverallKRAAllocationsTab = () => {
     })
   }
 
+  // Expand all KRAs for all employees
+  const expandAllKRAs = () => {
+    const allKRAKeys = new Set()
+    
+    filteredAllocations.forEach((allocation) => {
+      const employee = allocation.employee
+      if (!employee) return
+      
+      const employeeId = employee.id
+      const kraAllocations = allocation.allocation_data?.kra_allocations || []
+      
+      kraAllocations.forEach((kra, kraIndex) => {
+        const kraKey = `${employeeId}-${kra.kra_id || kraIndex}`
+        allKRAKeys.add(kraKey)
+      })
+    })
+    
+    setExpandedKRAs(allKRAKeys)
+  }
+
+  // Collapse all KRAs
+  const collapseAllKRAs = () => {
+    setExpandedKRAs(new Set())
+  }
+
+  // Toggle expand/collapse all KRAs
+  const toggleExpandAllKRAs = () => {
+    const allKRAKeys = new Set()
+    
+    filteredAllocations.forEach((allocation) => {
+      const employee = allocation.employee
+      if (!employee) return
+      
+      const employeeId = employee.id
+      const kraAllocations = allocation.allocation_data?.kra_allocations || []
+      
+      kraAllocations.forEach((kra, kraIndex) => {
+        const kraKey = `${employeeId}-${kra.kra_id || kraIndex}`
+        allKRAKeys.add(kraKey)
+      })
+    })
+    
+    const allExpanded = allKRAKeys.size > 0 && Array.from(allKRAKeys).every(key => expandedKRAs.has(key))
+    
+    if (allExpanded) {
+      collapseAllKRAs()
+    } else {
+      expandAllKRAs()
+    }
+  }
+
+  // Check if all KRAs are expanded
+  const areAllKRAsExpanded = useMemo(() => {
+    const allKRAKeys = new Set()
+    
+    filteredAllocations.forEach((allocation) => {
+      const employee = allocation.employee
+      if (!employee) return
+      
+      const employeeId = employee.id
+      const kraAllocations = allocation.allocation_data?.kra_allocations || []
+      
+      kraAllocations.forEach((kra, kraIndex) => {
+        const kraKey = `${employeeId}-${kra.kra_id || kraIndex}`
+        allKRAKeys.add(kraKey)
+      })
+    })
+    
+    return allKRAKeys.size > 0 && Array.from(allKRAKeys).every(key => expandedKRAs.has(key))
+  }, [filteredAllocations, expandedKRAs])
+
   // Format date helper
   const formatDate = (dateString) => {
     if (!dateString) return 'N/A'
@@ -1213,6 +1284,31 @@ const OverallKRAAllocationsTab = () => {
                 <span className="text-slate-900 font-semibold">{filteredAllocations.length}</span>
                 <span className="text-slate-600">Employee{filteredAllocations.length !== 1 ? 's' : ''} with KRA</span>
               </div>
+
+              {/* Expand/Collapse All KRA Button */}
+              {filteredAllocations.length > 0 && (
+                <button
+                  onClick={toggleExpandAllKRAs}
+                  className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+                  title={areAllKRAsExpanded ? "Collapse All KRAs" : "Expand All KRAs to show all goals"}
+                >
+                  {areAllKRAsExpanded ? (
+                    <>
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 15l7-7 7 7"/>
+                      </svg>
+                      Collapse All KRA
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/>
+                      </svg>
+                      Expand All KRA
+                    </>
+                  )}
+                </button>
+              )}
 
               {/* Sort Button */}
               <button
