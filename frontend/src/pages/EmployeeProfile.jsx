@@ -557,6 +557,13 @@ const EmployeeProfile = () => {
     return status
   }
 
+  // Check if description is long (more than 2 lines)
+  const isLongDescription = (text) => {
+    if (!text) return false
+    // Rough estimate: if text is longer than ~100 characters, it's likely more than 2 lines
+    return text.length > 100
+  }
+
   // Get skill level color helper
   const getSkillLevelColor = (level) => {
     switch (level?.toLowerCase()) {
@@ -1657,18 +1664,17 @@ const EmployeeProfile = () => {
                                       <h4 className="text-xs font-semibold text-slate-700 mb-1.5">Goals</h4>
                                       {goals.length > 0 ? (
                                         <div className="overflow-x-auto">
-                                          <table className="w-full text-xs">
+                                          <table className="w-full text-xs table-fixed">
                                             <thead className="bg-slate-100">
                                               <tr>
-                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">Goal Description</th>
-                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">Quarter</th>
-                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">Start Date</th>
-                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">End Date</th>
-                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">Status</th>
-                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">Weightage</th>
-                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">Self Rating</th>
-                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">Rating</th>
-                                                <th className="px-2 py-1 text-left font-semibold text-slate-700">Rated By</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700" style={{ width: '250px' }}>Goal Description</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700" style={{ width: '80px' }}>Quarter</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700" style={{ width: '110px' }}>Start Date</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700" style={{ width: '110px' }}>End Date</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700" style={{ width: '100px' }}>Status</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700" style={{ width: '90px' }}>Weightage</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700" style={{ width: '120px' }}>Self Rating</th>
+                                                <th className="px-2 py-1 text-left font-semibold text-slate-700" style={{ width: '120px' }}>Rating</th>
                                               </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-200 bg-white">
@@ -1677,33 +1683,48 @@ const EmployeeProfile = () => {
                                                 return (
                                                   <tr 
                                                     key={goal.id} 
-                                                    className="hover:bg-slate-50 cursor-pointer"
+                                                    className="hover:bg-slate-50 cursor-pointer transition-colors"
                                                     onClick={() => handleGoalClick(goal)}
+                                                    title="Click to view full goal details"
                                                   >
-                                                    <td className="px-2 py-1.5">
-                                                      <div className="flex items-center gap-1.5">
-                                                        <svg className="w-3.5 h-3.5 text-green-800" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <td className="px-2 py-1.5" style={{ width: '250px' }}>
+                                                      <div className="flex items-start gap-1.5">
+                                                        <svg className="w-3.5 h-3.5 text-green-800 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
                                                         </svg>
-                                                        <span className="text-xs text-slate-900">{goal.description}</span>
+                                                        <span 
+                                                          className="text-xs text-slate-900 flex-1"
+                                                          style={{
+                                                            display: '-webkit-box',
+                                                            WebkitLineClamp: 2,
+                                                            WebkitBoxOrient: 'vertical',
+                                                            overflow: 'hidden',
+                                                            textOverflow: 'ellipsis'
+                                                          }}
+                                                        >
+                                                          {goal.description}
+                                                        </span>
                                                       </div>
+                                                      {isLongDescription(goal.description) && (
+                                                        <span className="text-green-700 text-[10px] mt-0.5 block ml-6">Click to view full description...</span>
+                                                      )}
                                                     </td>
-                                                    <td className="px-2 py-1.5">
+                                                    <td className="px-2 py-1.5" style={{ width: '80px' }}>
                                                       {quarter && (
                                                         <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800">
                                                           {quarter}
                                                         </span>
                                                       )}
                                                     </td>
-                                                    <td className="px-2 py-1.5 text-xs text-slate-600">{goal.start_date ? formatDate(goal.start_date) : 'N/A'}</td>
-                                                    <td className="px-2 py-1.5 text-xs text-slate-600">{goal.target_date ? formatDate(goal.target_date) : 'N/A'}</td>
-                                                    <td className="px-2 py-1.5">
+                                                    <td className="px-2 py-1.5 text-xs text-slate-600" style={{ width: '110px' }}>{goal.start_date ? formatDate(goal.start_date) : 'N/A'}</td>
+                                                    <td className="px-2 py-1.5 text-xs text-slate-600" style={{ width: '110px' }}>{goal.target_date ? formatDate(goal.target_date) : 'N/A'}</td>
+                                                    <td className="px-2 py-1.5" style={{ width: '100px' }}>
                                                       <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-semibold ${getStatusColor(goal.status)}`}>
                                                         {formatStatusDisplay(goal.status)}
                                                       </span>
                                                     </td>
-                                                    <td className="px-2 py-1.5 text-xs text-slate-600">{getGoalWeightDisplay(goal)}</td>
-                                                    <td className="px-2 py-1.5">
+                                                    <td className="px-2 py-1.5 text-xs text-slate-600" style={{ width: '90px' }}>{getGoalWeightDisplay(goal)}</td>
+                                                    <td className="px-2 py-1.5" style={{ width: '120px' }}>
                                                       {goal.self_rating ? (
                                                         <div className="flex items-center gap-0.5">
                                                           {renderStarRating(goal.self_rating)}
@@ -1713,7 +1734,7 @@ const EmployeeProfile = () => {
                                                         <span className="text-xs text-slate-400">Not rated</span>
                                                       )}
                                                     </td>
-                                                    <td className="px-2 py-1.5">
+                                                    <td className="px-2 py-1.5" style={{ width: '120px' }}>
                                                       {goal.rating ? (
                                                         <div className="flex items-center gap-0.5">
                                                           {renderStarRating(goal.rating)}
@@ -1722,9 +1743,6 @@ const EmployeeProfile = () => {
                                                       ) : (
                                                         <span className="text-xs text-slate-400">Not rated</span>
                                                       )}
-                                                    </td>
-                                                    <td className="px-2 py-1.5 text-xs text-slate-600">
-                                                      {goal.rating_given_by ? goal.rating_given_by : '-'}
                                                     </td>
                                                   </tr>
                                                 )
@@ -1786,45 +1804,78 @@ const EmployeeProfile = () => {
             
             <div className="px-6 py-4 space-y-6">
               {/* Description */}
-              <div className="flex items-start gap-4">
-                <label className="text-sm font-medium text-slate-700 w-24 mt-2">DESCRIPTION:</label>
-                <textarea
-                  value={selectedGoal.description || ''}
-                  readOnly
-                  rows="3"
-                  className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm bg-slate-50 resize-none"
-                />
+              <div>
+                <label className="text-sm font-medium text-slate-700 mb-2 block">DESCRIPTION:</label>
+                <div className="px-3 py-2 border border-slate-300 rounded-md text-sm bg-slate-50 text-slate-900 whitespace-pre-wrap">
+                  {selectedGoal.description || 'N/A'}
+                </div>
               </div>
               
-              {/* Rating Section */}
-              {selectedGoal.rating && (
-                <div className="flex items-start gap-4">
-                  <label className="text-sm font-medium text-slate-700 w-24 mt-2">RATING:</label>
-                  <div className="flex-1">
-                    <div className="flex items-center gap-1 mb-2">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <svg
-                          key={star}
-                          className={`w-5 h-5 ${star <= selectedGoal.rating ? 'text-yellow-400' : 'text-gray-300'}`}
-                          fill="currentColor"
-                          viewBox="0 0 20 20"
-                          xmlns="http://www.w3.org/2000/svg"
-                        >
-                          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                        </svg>
-                      ))}
-                      <span className="ml-2 text-sm text-slate-600">
-                        {selectedGoal.rating} star{selectedGoal.rating !== 1 ? 's' : ''}
+              {/* Details Grid */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-medium text-slate-500 uppercase">Quarter</label>
+                  <p className="text-sm text-slate-900 mt-1">
+                    {selectedGoal.start_date && getQuarterFromDate(selectedGoal.start_date) ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800">
+                        {getQuarterFromDate(selectedGoal.start_date)}
                       </span>
-                    </div>
-                    {selectedGoal.rating_given_by && (
-                      <p className="text-xs text-slate-500 mt-1">
-                        Rated by {selectedGoal.rating_given_by}
-                      </p>
-                    )}
-                  </div>
+                    ) : 'N/A'}
+                  </p>
                 </div>
-              )}
+                <div>
+                  <label className="text-xs font-medium text-slate-500 uppercase">Status</label>
+                  <p className="text-sm text-slate-900 mt-1">
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${getStatusColor(selectedGoal.status)}`}>
+                      {formatStatusDisplay(selectedGoal.status)}
+                    </span>
+                  </p>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-500 uppercase">Start Date</label>
+                  <p className="text-sm text-slate-900 mt-1">{selectedGoal.start_date ? formatDate(selectedGoal.start_date) : 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-500 uppercase">End Date</label>
+                  <p className="text-sm text-slate-900 mt-1">{selectedGoal.target_date ? formatDate(selectedGoal.target_date) : 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-500 uppercase">Weightage</label>
+                  <p className="text-sm text-slate-900 mt-1">{getGoalWeightDisplay(selectedGoal)}</p>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-500 uppercase">Rated By</label>
+                  <p className="text-sm text-slate-900 mt-1">
+                    {selectedGoal.rating_given_by ? selectedGoal.rating_given_by : '-'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Ratings */}
+              <div className="grid grid-cols-2 gap-4 pt-4 border-t border-slate-200">
+                <div>
+                  <label className="text-xs font-medium text-slate-500 uppercase mb-2 block">Self Rating</label>
+                  {selectedGoal.self_rating ? (
+                    <div className="flex items-center gap-2">
+                      {renderStarRating(selectedGoal.self_rating)}
+                      <span className="text-sm font-semibold text-slate-900">({selectedGoal.self_rating}/5)</span>
+                    </div>
+                  ) : (
+                    <span className="text-sm text-slate-400">Not rated</span>
+                  )}
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-500 uppercase mb-2 block">Manager Rating</label>
+                  {selectedGoal.rating ? (
+                    <div className="flex items-center gap-2">
+                      {renderStarRating(selectedGoal.rating)}
+                      <span className="text-sm font-semibold text-slate-900">({selectedGoal.rating}/5)</span>
+                    </div>
+                  ) : (
+                    <span className="text-sm text-slate-400">Not rated</span>
+                  )}
+                </div>
+              </div>
               
               {/* Comments Section */}
               <div className="flex items-start gap-4">

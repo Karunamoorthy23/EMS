@@ -2963,7 +2963,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"/>
                           </svg>
-                          Add Goal
+                          Goal
                         </button>
                       )}
                     </div>
@@ -2992,7 +2992,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"/>
                                   </svg>
-                                  Add Goal
+                                  Goal
                                 </button>
                               )}
                             </div>
@@ -3041,7 +3041,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                           <div className="flex-1 min-w-0">
                                             <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
                                               <span 
-                                                className="text-sm text-slate-700 leading-relaxed block"
+                                                className="text-xs text-slate-700 leading-relaxed block"
                                                 style={{
                                                   whiteSpace: 'normal',
                                                   wordWrap: 'break-word',
@@ -3085,7 +3085,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                             
                                             {/* Display manager's rating if the goal has been rated */}
                                             {goal.rating ? (
-                                              <div className="flex flex-col gap-1">
+                                              <div className="flex flex-col gap-2">
                                                 <div className="flex items-center gap-1">
                                                   <span className="text-xs text-slate-500">Manager:</span>
                                                   <div className="flex items-center gap-0.5">
@@ -3099,11 +3099,6 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                                     ))}
                                                   </div>
                                                 </div>
-                                                {goal.rating_given_by && (
-                                                  <span className="text-xs text-slate-500">
-                                                    Rated by {goal.rating_given_by}
-                                                  </span>
-                                                )}
                                               </div>
                                             ) : null}
                                             
@@ -3165,7 +3160,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"/>
                                                   </svg>
-                                                  Add Milestone
+                                                  Milestone
                                                 </button>
                                               )}
                                               
@@ -3300,11 +3295,6 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                                 </span>
                                               ))}
                                             </div>
-                                            {goal.rating_given_by && (
-                                              <span className="text-xs text-slate-500 ml-1">
-                                                Rated by {goal.rating_given_by}
-                                              </span>
-                                            )}
                                           </div>
                                         ) : null}
                                         <span className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(goal.priority)}`}>
@@ -3358,7 +3348,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"/>
                                           </svg>
-                                          Add Milestone
+                                          Milestone
                                         </button>
                                       )}
                                         {currentView === 'archived' ? (
@@ -3406,13 +3396,13 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                     )}
                                     <div className={`flex items-center justify-between text-xs text-slate-600 ${expandedGoalDescriptions.has(goal.id) ? 'ml-8 mt-2' : 'ml-8 mt-1'}`}>
                                       <div className="flex items-center gap-4">
-                                        <span>Weightage: {goal.weightage}%</span>
+                                        <span class='text-green-900' >Weightage: {goal.weightage}%</span>
                                         <span>•</span>
-                                        <span>Start: {goal.start_date}</span>
+                                        <span class='text-green-900' >Start: {goal.start_date}</span>
                                         <span>•</span>
-                                        <span>Target: {goal.target_date}</span>
+                                        <span class='text-green-900' >Target: {goal.target_date}</span>
                                         <span>•</span>
-                                        <span>{goalMilestones.length} milestone{goalMilestones.length !== 1 ? 's' : ''}</span>
+                                        <span class='text-green-900' >{goalMilestones.length} milestone{goalMilestones.length !== 1 ? 's' : ''}</span>
                                       </div>
                                     </div>
                                   </div>
@@ -3475,7 +3465,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                                                 {expandedMilestoneDescriptions.has(milestone.id) ? (
                                                                   <>
                                                                     <span 
-                                                                      className="text-sm font-medium text-slate-900"
+                                                                      className="text-xs font-medium text-slate-900"
                                                                       style={{
                                                                         display: 'inline',
                                                                         whiteSpace: 'normal',
@@ -3500,7 +3490,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                                                 ) : (
                                                                   <>
                                                                     <span 
-                                                                      className="text-sm font-medium text-slate-900"
+                                                                      className="text-xs font-medium text-slate-900"
                                                                       style={{
                                                                         display: '-webkit-box',
                                                                         WebkitLineClamp: 2,
@@ -4328,7 +4318,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                   value={cardDetail.description}
                   onChange={(e) => setCardDetail({...cardDetail, description: e.target.value})}
                   rows="6"
-                      className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700 resize-none"
+                      className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                 />
               </div>
               
@@ -4651,7 +4641,14 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                       }}
                       disabled={!hasPermission('kra-goals-edit')}
                     />
-                    <p className="text-xs text-slate-500 mt-1">Rate the completion quality of this goal (1-5 stars)</p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <p className="text-xs text-slate-500">Rate the completion quality of this goal (1-5 stars)</p>
+                      {selectedCard?.rating_given_by && (
+                        <span className="text-xs text-slate-500">
+                          • Rated by {selectedCard.rating_given_by}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
