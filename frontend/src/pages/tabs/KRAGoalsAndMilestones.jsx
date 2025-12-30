@@ -2382,8 +2382,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
         // Create goal row
         const goalRow = {
           'Type': 'Goal',
+          'Employee ID': selectedEmployee ? (selectedEmployee.employee_id || selectedEmployee.id || '') : '',
           'Employee Name': selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '',
-          'Employee ID': selectedEmployee?.id || '',
           'KRA Title': kraTitle,
           'KRA Year': kraYear,
           'KRA Impact': kraImpact,
@@ -2393,17 +2393,9 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
           'Goal Start Date': goal.start_date || '',
           'Goal Target Date': goal.target_date || '',
           'Goal Status': goal.status || '',
-          'Goal Rating': goal.rating || '',
           'Goal Self Rating': goal.self_rating || '',
-          'Goal Rating Given By': goal.rating_given_by || '',
-          'Milestone Description': '',
-          'Milestone Priority': '',
-          'Milestone Start Date': '',
-          'Milestone Target Date': '',
-          'Milestone Actual End Date': '',
-          'Milestone Status': '',
-          'Milestone Rating': '',
-          'Milestone Self Rating': ''
+          'Goal Rating': goal.rating || '',
+          'Goal Rating Given By': goal.rating_given_by || ''
         }
         exportData.push(goalRow)
 
@@ -2413,8 +2405,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
           // Create milestone row with parent goal info
           const milestoneRow = {
             'Type': 'Milestone',
+            'Employee ID': selectedEmployee ? (selectedEmployee.employee_id || selectedEmployee.id || '') : '',
             'Employee Name': selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '',
-            'Employee ID': selectedEmployee?.id || '',
             'KRA Title': kraTitle,
             'KRA Year': kraYear,
             'KRA Impact': kraImpact,
@@ -2424,17 +2416,9 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
             'Goal Start Date': goal.start_date || '',
             'Goal Target Date': goal.target_date || '',
             'Goal Status': goal.status || '',
-            'Goal Rating': goal.rating || '',
             'Goal Self Rating': goal.self_rating || '',
-            'Goal Rating Given By': goal.rating_given_by || '',
-            'Milestone Description': milestone.description || '',
-            'Milestone Priority': milestone.priority || '',
-            'Milestone Start Date': milestone.start_date || '',
-            'Milestone Target Date': milestone.target_date || '',
-            'Milestone Actual End Date': milestone.actual_end_date || '',
-            'Milestone Status': milestone.status || '',
-            'Milestone Rating': milestone.rating || '',
-            'Milestone Self Rating': milestone.self_rating || ''
+            'Goal Rating': goal.rating || '',
+            'Goal Rating Given By': goal.rating_given_by || ''
           }
           exportData.push(milestoneRow)
         })
@@ -2454,8 +2438,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     // Text columns get appropriate widths based on content
     const columnWidths = [
       { wch: 12 }, // Type
-      { wch: 20 }, // Employee Name
       { wch: 12 }, // Employee ID
+      { wch: 20 }, // Employee Name
       { wch: 30 }, // KRA Title
       { wch: 12 }, // KRA Year
       { wch: 12 }, // KRA Impact
@@ -2465,17 +2449,9 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
       { wch: 15 }, // Goal Start Date (wider for date display)
       { wch: 15 }, // Goal Target Date (wider for date display)
       { wch: 15 }, // Goal Status
-      { wch: 12 }, // Goal Rating
       { wch: 15 }, // Goal Self Rating
-      { wch: 20 }, // Goal Rating Given By
-      { wch: 40 }, // Milestone Description (wider for longer descriptions)
-      { wch: 12 }, // Milestone Priority
-      { wch: 15 }, // Milestone Start Date (wider for date display)
-      { wch: 15 }, // Milestone Target Date (wider for date display)
-      { wch: 15 }, // Milestone Actual End Date (wider for date display)
-      { wch: 18 }, // Milestone Status
-      { wch: 12 }, // Milestone Rating
-      { wch: 15 }  // Milestone Self Rating
+      { wch: 12 }, // Goal Rating
+      { wch: 20 }  // Goal Rating Given By
     ]
     worksheet['!cols'] = columnWidths
 
@@ -3004,7 +2980,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                               return (
                                 <div key={goal.id} className="bg-white border border-slate-200 rounded-lg overflow-hidden">
                                   {/* Goal Header */}
-                                  <div className="p-2 hover:bg-slate-50 transition-colors cursor-pointer" onClick={() => handleCardClick({...goal, type: 'goal'})}>
+                                  <div className="p-2 hover:bg-slate-50 transition-colors cursor-pointer" onClick={() => toggleGoalExpansion(goal.id)}>
                                     {expandedGoalDescriptions.has(goal.id) ? (
                                       /* Expanded Layout: Goal label on top, description on left, sidebar on right */
                                       <div className="flex flex-col gap-3">
@@ -3031,7 +3007,16 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                           <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
                                           </svg>
-                                          <h4 className="font-medium text-slate-900">Goal</h4>
+                                          <h4 
+                                            className="font-medium text-slate-900 hover:text-green-700 cursor-pointer transition-colors"
+                                            onClick={(e) => {
+                                              e.stopPropagation()
+                                              handleCardClick({...goal, type: 'goal'})
+                                            }}
+                                            title="Click to view goal details"
+                                          >
+                                            Goal
+                                          </h4>
                                         </div>
                                         </div>
                                         
@@ -3232,7 +3217,16 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                             <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
                                             </svg>
-                                            <h4 className="font-medium text-slate-900">Goal</h4>
+                                            <h4 
+                                              className="font-medium text-slate-900 hover:text-green-700 cursor-pointer transition-colors"
+                                              onClick={(e) => {
+                                                e.stopPropagation()
+                                                handleCardClick({...goal, type: 'goal'})
+                                              }}
+                                              title="Click to view goal details"
+                                            >
+                                              Goal
+                                            </h4>
                                           </div>
                                           <div className="flex items-baseline gap-1 flex-1 min-w-0" style={{ overflow: 'hidden' }}>
                                             <span 

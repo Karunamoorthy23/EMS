@@ -1015,12 +1015,15 @@ const OverallKRAAllocationsTab = () => {
   // Expand all KRAs for all employees
   const expandAllKRAs = () => {
     const allKRAKeys = new Set()
+    const allEmployeeIds = new Set()
     
     filteredAllocations.forEach((allocation) => {
       const employee = allocation.employee
       if (!employee) return
       
       const employeeId = employee.id
+      allEmployeeIds.add(employeeId) // Add employee ID to expand employees
+      
       const kraAllocations = allocation.allocation_data?.kra_allocations || []
       
       kraAllocations.forEach((kra, kraIndex) => {
@@ -1029,23 +1032,29 @@ const OverallKRAAllocationsTab = () => {
       })
     })
     
+    // Expand both employees and KRAs
+    setExpandedEmployees(allEmployeeIds)
     setExpandedKRAs(allKRAKeys)
   }
 
   // Collapse all KRAs
   const collapseAllKRAs = () => {
+    setExpandedEmployees(new Set())
     setExpandedKRAs(new Set())
   }
 
   // Toggle expand/collapse all KRAs
   const toggleExpandAllKRAs = () => {
     const allKRAKeys = new Set()
+    const allEmployeeIds = new Set()
     
     filteredAllocations.forEach((allocation) => {
       const employee = allocation.employee
       if (!employee) return
       
       const employeeId = employee.id
+      allEmployeeIds.add(employeeId)
+      
       const kraAllocations = allocation.allocation_data?.kra_allocations || []
       
       kraAllocations.forEach((kra, kraIndex) => {
@@ -1054,7 +1063,10 @@ const OverallKRAAllocationsTab = () => {
       })
     })
     
-    const allExpanded = allKRAKeys.size > 0 && Array.from(allKRAKeys).every(key => expandedKRAs.has(key))
+    // Check if both employees and KRAs are all expanded
+    const allEmployeesExpanded = allEmployeeIds.size > 0 && Array.from(allEmployeeIds).every(id => expandedEmployees.has(id))
+    const allKRAsExpanded = allKRAKeys.size > 0 && Array.from(allKRAKeys).every(key => expandedKRAs.has(key))
+    const allExpanded = allEmployeesExpanded && allKRAsExpanded
     
     if (allExpanded) {
       collapseAllKRAs()
@@ -1063,15 +1075,18 @@ const OverallKRAAllocationsTab = () => {
     }
   }
 
-  // Check if all KRAs are expanded
+  // Check if all KRAs and employees are expanded
   const areAllKRAsExpanded = useMemo(() => {
     const allKRAKeys = new Set()
+    const allEmployeeIds = new Set()
     
     filteredAllocations.forEach((allocation) => {
       const employee = allocation.employee
       if (!employee) return
       
       const employeeId = employee.id
+      allEmployeeIds.add(employeeId)
+      
       const kraAllocations = allocation.allocation_data?.kra_allocations || []
       
       kraAllocations.forEach((kra, kraIndex) => {
@@ -1080,8 +1095,12 @@ const OverallKRAAllocationsTab = () => {
       })
     })
     
-    return allKRAKeys.size > 0 && Array.from(allKRAKeys).every(key => expandedKRAs.has(key))
-  }, [filteredAllocations, expandedKRAs])
+    // Check if both employees and KRAs are all expanded
+    const allEmployeesExpanded = allEmployeeIds.size > 0 && Array.from(allEmployeeIds).every(id => expandedEmployees.has(id))
+    const allKRAsExpanded = allKRAKeys.size > 0 && Array.from(allKRAKeys).every(key => expandedKRAs.has(key))
+    
+    return allEmployeesExpanded && allKRAsExpanded
+  }, [filteredAllocations, expandedKRAs, expandedEmployees])
 
   // Format date helper
   const formatDate = (dateString) => {
