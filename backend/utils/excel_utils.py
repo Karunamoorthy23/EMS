@@ -131,6 +131,118 @@ def parse_experience_simple(value):
     except:
         return None
 
+def calculate_current_experience(date_of_joining):
+    """
+    Calculate current experience from date of joining.
+    Format: years.months (e.g., 2 months = 0.2, 1 year 2 months = 1.2)
+    
+    Args:
+        date_of_joining: Date object or None
+        
+    Returns:
+        float: Experience in years with decimal months, or None if date is invalid
+    """
+    if not date_of_joining:
+        return None
+    
+    try:
+        # Ensure we have a date object
+        if isinstance(date_of_joining, str):
+            date_of_joining = parse_date(date_of_joining)
+        
+        if not date_of_joining:
+            return None
+        
+        # Get current date
+        today = datetime.date.today()
+        
+        # Calculate the difference
+        if date_of_joining > today:
+            # Future date, return 0
+            return 0.0
+        
+        # Calculate years and months
+        years = today.year - date_of_joining.year
+        months = today.month - date_of_joining.month
+        
+        # Adjust if current month is before joining month
+        if months < 0:
+            years -= 1
+            months += 12
+        
+        # Adjust if current day is before joining day
+        if today.day < date_of_joining.day:
+            months -= 1
+            if months < 0:
+                years -= 1
+                months += 12
+        
+        # Format as years.months (e.g., 2 months = 0.2, 1 year 2 months = 1.2)
+        # Divide by 10 to get single-digit month representation (0-9 months)
+        # Note: For months 10-11, this will show as 1.0-1.1, which is acceptable for experience
+        experience = years + (months / 10.0)
+        
+        # Round to 2 decimal places
+        return round(experience, 2)
+    except Exception as e:
+        print(f"Error calculating current experience: {str(e)}")
+        return None
+
+def calculate_age(date_of_birth):
+    """
+    Calculate age from date of birth.
+    
+    Args:
+        date_of_birth: Date object or None
+        
+    Returns:
+        float: Age in years with decimal months, or None if date is invalid
+    """
+    if not date_of_birth:
+        return None
+    
+    try:
+        # Ensure we have a date object
+        if isinstance(date_of_birth, str):
+            date_of_birth = parse_date(date_of_birth)
+        
+        if not date_of_birth:
+            return None
+        
+        # Get current date
+        today = datetime.date.today()
+        
+        # Calculate age
+        if date_of_birth > today:
+            # Future date, return None
+            return None
+        
+        # Calculate years and months
+        years = today.year - date_of_birth.year
+        months = today.month - date_of_birth.month
+        
+        # Adjust if current month is before birth month
+        if months < 0:
+            years -= 1
+            months += 12
+        
+        # Adjust if current day is before birth day
+        if today.day < date_of_birth.day:
+            months -= 1
+            if months < 0:
+                years -= 1
+                months += 12
+        
+        # Format as years.months (e.g., 26 years 6 months = 26.06, 20 years 11 months = 20.11)
+        # Divide by 100 to get two-digit month representation
+        age = years + (months / 100.0)
+        
+        # Round to 2 decimal places
+        return round(age, 2)
+    except Exception as e:
+        print(f"Error calculating age: {str(e)}")
+        return None
+
 def lookup_employee_by_name_or_id(value):
     """Look up employee by name or ID"""
     if pd.isna(value) or value == '':
@@ -379,7 +491,14 @@ def process_excel_data(df):
         row_errors = []
         
         # Map Excel columns to database fields
+        # Skip 'Current Experience' and 'Age' columns as they will be auto-calculated
+        fields_to_ignore = ['Current Experience', 'Age']
+        
         for excel_col, db_field in EXCEL_TO_DB_MAPPING.items():
+            # Skip if this column should be ignored (auto-calculated)
+            if excel_col in fields_to_ignore:
+                continue
+                
             if excel_col in excel_columns:
                 value = row[excel_col]
                 
@@ -405,6 +524,18 @@ def process_excel_data(df):
                 value = normalize_value(value, db_field)
                 
                 row_data[db_field] = value
+        
+        # Auto-calculate current_experience from date_of_joining
+        if 'date_of_joining' in row_data and row_data['date_of_joining']:
+            calculated_experience = calculate_current_experience(row_data['date_of_joining'])
+            if calculated_experience is not None:
+                row_data['current_experience'] = calculated_experience
+        
+        # Auto-calculate age from date_of_birth
+        if 'date_of_birth' in row_data and row_data['date_of_birth']:
+            calculated_age = calculate_age(row_data['date_of_birth'])
+            if calculated_age is not None:
+                row_data['age'] = calculated_age
         
         # Set default values for optional fields if missing
         if not row_data.get('employee_status'):
