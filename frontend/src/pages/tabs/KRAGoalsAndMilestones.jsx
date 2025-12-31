@@ -105,6 +105,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     actual_end_date: '',
     rating: 0,
     self_rating: 0,
+    weightage: 0,
     comments: [],
     self_comments: []
   })
@@ -770,6 +771,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
       self_rating: card.self_rating || 0,
       comments: card.comments || [],
       self_comments: card.self_comments || [],
+      weightage: getGoalWeight(card) || 0,
       error: null
     })
     setNewComment('')
@@ -1021,7 +1023,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
             setCardDetail({
               ...updatedGoal,
               status: newStatus,
-              rating: updatedGoal.rating || 0
+              rating: updatedGoal.rating || 0,
+              weightage: getGoalWeight(updatedGoal) || 0
             })
             setShowCardDetailModal(true)
           }
@@ -2250,25 +2253,70 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
   const handleSaveCardDetails = async () => {
     if (!selectedCard || savingCardDetails) return
     
+    // Validate weightage for goals if it's being edited
+    if (selectedCard.type === 'goal' && hasPermission('kra-goal-weightage-edit')) {
+      if (!cardDetail.weightage || cardDetail.weightage === 0) {
+        setCardDetail(prev => ({
+          ...prev,
+          error: 'Please select a weightage'
+        }))
+        return
+      }
+      
+      // Validate total weightage per KRA (must be <= 100%)
+      const currentGoal = goals.find(g => g.id === selectedCard.id)
+      if (currentGoal) {
+        const existingGoalsForKRA = goals.filter(g => 
+          g.kra_id === currentGoal.kra_id && 
+          g.live_or_archived === 'live' &&
+          g.id !== selectedCard.id // Exclude current goal
+        )
+        const totalExistingWeightage = existingGoalsForKRA.reduce((sum, goal) => {
+          const weight = getGoalWeight(goal) || 0
+          return sum + weight
+        }, 0)
+        
+        const newTotalWeightage = totalExistingWeightage + cardDetail.weightage
+        
+        if (newTotalWeightage > 100) {
+          const remainingWeightage = 100 - totalExistingWeightage
+          setCardDetail(prev => ({
+            ...prev,
+            error: `Total weightage cannot exceed 100%. ` +
+              `Current total for this KRA (excluding this goal): ${totalExistingWeightage}%. ` +
+              `You can set up to ${remainingWeightage}% for this goal.`
+          }))
+          return
+        }
+      }
+    }
+    
     setSavingCardDetails(true)
     try {
       const token = getCookie(TOKEN)
       let response
       
       if (selectedCard.type === 'goal') {
+        const updatePayload = {
+          description: cardDetail.description,
+          priority: cardDetail.priority,
+          start_date: cardDetail.start_date,
+          target_date: cardDetail.target_date,
+          actual_end_date: cardDetail.actual_end_date || null
+        }
+        
+        // Include weightage if user has permission to edit it
+        if (hasPermission('kra-goal-weightage-edit')) {
+          updatePayload.weightage = cardDetail.weightage
+        }
+        
         response = await fetch(`${getApiBaseUrl()}/api/goals/${selectedCard.id}`, {
           method: 'PUT',
           headers: {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify({
-            description: cardDetail.description,
-            priority: cardDetail.priority,
-            start_date: cardDetail.start_date,
-            target_date: cardDetail.target_date,
-            actual_end_date: cardDetail.actual_end_date || null
-          })
+          body: JSON.stringify(updatePayload)
         })
       } else if (selectedCard.type === 'milestone') {
         response = await fetch(`${getApiBaseUrl()}/api/milestones/${selectedCard.id}`, {
@@ -2382,8 +2430,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
         // Create goal row
         const goalRow = {
           'Type': 'Goal',
+          'Employee ID': selectedEmployee ? (selectedEmployee.employee_id || selectedEmployee.id || '') : '',
           'Employee Name': selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '',
-          'Employee ID': selectedEmployee?.id || '',
           'KRA Title': kraTitle,
           'KRA Year': kraYear,
           'KRA Impact': kraImpact,
@@ -2393,17 +2441,9 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
           'Goal Start Date': goal.start_date || '',
           'Goal Target Date': goal.target_date || '',
           'Goal Status': goal.status || '',
-          'Goal Rating': goal.rating || '',
           'Goal Self Rating': goal.self_rating || '',
-          'Goal Rating Given By': goal.rating_given_by || '',
-          'Milestone Description': '',
-          'Milestone Priority': '',
-          'Milestone Start Date': '',
-          'Milestone Target Date': '',
-          'Milestone Actual End Date': '',
-          'Milestone Status': '',
-          'Milestone Rating': '',
-          'Milestone Self Rating': ''
+          'Goal Rating': goal.rating || '',
+          'Goal Rating Given By': goal.rating_given_by || ''
         }
         exportData.push(goalRow)
 
@@ -2413,8 +2453,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
           // Create milestone row with parent goal info
           const milestoneRow = {
             'Type': 'Milestone',
+            'Employee ID': selectedEmployee ? (selectedEmployee.employee_id || selectedEmployee.id || '') : '',
             'Employee Name': selectedEmployee ? `${selectedEmployee.first_name} ${selectedEmployee.last_name}` : '',
-            'Employee ID': selectedEmployee?.id || '',
             'KRA Title': kraTitle,
             'KRA Year': kraYear,
             'KRA Impact': kraImpact,
@@ -2424,17 +2464,9 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
             'Goal Start Date': goal.start_date || '',
             'Goal Target Date': goal.target_date || '',
             'Goal Status': goal.status || '',
-            'Goal Rating': goal.rating || '',
             'Goal Self Rating': goal.self_rating || '',
-            'Goal Rating Given By': goal.rating_given_by || '',
-            'Milestone Description': milestone.description || '',
-            'Milestone Priority': milestone.priority || '',
-            'Milestone Start Date': milestone.start_date || '',
-            'Milestone Target Date': milestone.target_date || '',
-            'Milestone Actual End Date': milestone.actual_end_date || '',
-            'Milestone Status': milestone.status || '',
-            'Milestone Rating': milestone.rating || '',
-            'Milestone Self Rating': milestone.self_rating || ''
+            'Goal Rating': goal.rating || '',
+            'Goal Rating Given By': goal.rating_given_by || ''
           }
           exportData.push(milestoneRow)
         })
@@ -2454,8 +2486,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     // Text columns get appropriate widths based on content
     const columnWidths = [
       { wch: 12 }, // Type
-      { wch: 20 }, // Employee Name
       { wch: 12 }, // Employee ID
+      { wch: 20 }, // Employee Name
       { wch: 30 }, // KRA Title
       { wch: 12 }, // KRA Year
       { wch: 12 }, // KRA Impact
@@ -2465,17 +2497,9 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
       { wch: 15 }, // Goal Start Date (wider for date display)
       { wch: 15 }, // Goal Target Date (wider for date display)
       { wch: 15 }, // Goal Status
-      { wch: 12 }, // Goal Rating
       { wch: 15 }, // Goal Self Rating
-      { wch: 20 }, // Goal Rating Given By
-      { wch: 40 }, // Milestone Description (wider for longer descriptions)
-      { wch: 12 }, // Milestone Priority
-      { wch: 15 }, // Milestone Start Date (wider for date display)
-      { wch: 15 }, // Milestone Target Date (wider for date display)
-      { wch: 15 }, // Milestone Actual End Date (wider for date display)
-      { wch: 18 }, // Milestone Status
-      { wch: 12 }, // Milestone Rating
-      { wch: 15 }  // Milestone Self Rating
+      { wch: 12 }, // Goal Rating
+      { wch: 20 }  // Goal Rating Given By
     ]
     worksheet['!cols'] = columnWidths
 
@@ -3004,7 +3028,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                               return (
                                 <div key={goal.id} className="bg-white border border-slate-200 rounded-lg overflow-hidden">
                                   {/* Goal Header */}
-                                  <div className="p-2 hover:bg-slate-50 transition-colors cursor-pointer" onClick={() => handleCardClick({...goal, type: 'goal'})}>
+                                  <div className="p-2 hover:bg-slate-50 transition-colors cursor-pointer" onClick={() => toggleGoalExpansion(goal.id)}>
                                     {expandedGoalDescriptions.has(goal.id) ? (
                                       /* Expanded Layout: Goal label on top, description on left, sidebar on right */
                                       <div className="flex flex-col gap-3">
@@ -3031,7 +3055,16 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                           <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
                                           </svg>
-                                          <h4 className="font-medium text-slate-900">Goal</h4>
+                                          <h4 
+                                            className="font-medium text-slate-900 hover:text-green-700 cursor-pointer transition-colors"
+                                            onClick={(e) => {
+                                              e.stopPropagation()
+                                              handleCardClick({...goal, type: 'goal'})
+                                            }}
+                                            title="Click to view goal details"
+                                          >
+                                            Goal
+                                          </h4>
                                         </div>
                                         </div>
                                         
@@ -3232,7 +3265,16 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                             <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
                                             </svg>
-                                            <h4 className="font-medium text-slate-900">Goal</h4>
+                                            <h4 
+                                              className="font-medium text-slate-900 hover:text-green-700 cursor-pointer transition-colors"
+                                              onClick={(e) => {
+                                                e.stopPropagation()
+                                                handleCardClick({...goal, type: 'goal'})
+                                              }}
+                                              title="Click to view goal details"
+                                            >
+                                              Goal
+                                            </h4>
                                           </div>
                                           <div className="flex items-baseline gap-1 flex-1 min-w-0" style={{ overflow: 'hidden' }}>
                                             <span 
@@ -4370,6 +4412,76 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                       <option value="medium">Medium</option>
                       <option value="low">Low</option>
                     </select>
+                  </div>
+                </div>
+              )}
+              
+              {/* Weightage - Only for goals and only if user has permission */}
+              {selectedCard?.type === 'goal' && hasPermission('kra-goal-weightage-edit') && (
+                <div className="flex items-start gap-4">
+                  <label className="text-sm font-medium text-slate-700 w-24 mt-2">WEIGHTAGE (%): <span className="text-red-500">*</span></label>
+                  <div className="flex-1">
+                    <select
+                      value={cardDetail.weightage || 0}
+                      onChange={(e) => setCardDetail({...cardDetail, weightage: parseInt(e.target.value) || 0})}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
+                      required
+                    >
+                      <option value="0">Select Weightage</option>
+                      {[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(value => (
+                        <option key={value} value={value}>{value}%</option>
+                      ))}
+                    </select>
+                    {selectedCard?.kra_id && (() => {
+                      const currentGoal = goals.find(g => g.id === selectedCard.id)
+                      if (!currentGoal) return null
+                      
+                      const existingGoalsForKRA = goals.filter(g => 
+                        g.kra_id === currentGoal.kra_id && 
+                        g.live_or_archived === 'live' &&
+                        g.id !== selectedCard.id // Exclude current goal
+                      )
+                      const totalExistingWeightage = existingGoalsForKRA.reduce((sum, goal) => {
+                        const weight = getGoalWeight(goal) || 0
+                        return sum + weight
+                      }, 0)
+                      const newTotalWeightage = totalExistingWeightage + (cardDetail.weightage || 0)
+                      const remainingWeightage = 100 - totalExistingWeightage
+                      
+                      return (
+                        <div className="mt-2">
+                          <div className={`text-xs px-2 py-1 rounded ${
+                            newTotalWeightage > 100 
+                              ? 'bg-red-50 text-red-700 border border-red-200' 
+                              : newTotalWeightage === 100
+                              ? 'bg-green-50 text-green-700 border border-green-200'
+                              : 'bg-slate-50 text-slate-700 border border-slate-200'
+                          }`}>
+                            <div className="flex items-center justify-between">
+                              <span>Current Total (other goals):</span>
+                              <span className="font-semibold">{totalExistingWeightage}%</span>
+                            </div>
+                            {cardDetail.weightage > 0 && (
+                              <div className="flex items-center justify-between mt-1">
+                                <span>New Total:</span>
+                                <span className={`font-semibold ${
+                                  newTotalWeightage > 100 ? 'text-red-600' : 
+                                  newTotalWeightage === 100 ? 'text-green-700' : 
+                                  'text-slate-600'
+                                }`}>
+                                  {newTotalWeightage}%
+                                </span>
+                              </div>
+                            )}
+                            {remainingWeightage > 0 && cardDetail.weightage === 0 && (
+                              <div className="mt-1 text-slate-600">
+                                Remaining: {remainingWeightage}%
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })()}
                   </div>
                 </div>
               )}
