@@ -340,28 +340,67 @@ def lookup_employee_by_name_or_id(value):
     except:
         return None
 
-def resolve_manager_name(value):
-    """Resolve manager name to manager ID"""
+def resolve_manager_employee_id(value):
+    """
+    Resolve reporting manager employee_id to database employee.id
+    
+    Handles two formats:
+    1. Just employee_id: "SQSHFT001" -> extracts "SQSHFT001"
+    2. Name + employee_id: "Aananth Solaiyappan SQSHFT001" -> extracts "SQSHFT001" (last word)
+    
+    This is more efficient than name-based lookup as employee_id is indexed and unique.
+    """
     if pd.isna(value) or value == '':
         return None
     
     try:
-        # Try to find by name (first_name + last_name)
-        if isinstance(value, str):
-            name_parts = value.strip().split()
-            if len(name_parts) >= 2:
-                first_name = name_parts[0]
-                last_name = ' '.join(name_parts[1:])
-                employee = Employee.query.filter_by(
-                    first_name=first_name,
-                    last_name=last_name
-                ).first()
-                if employee:
-                    return employee.id
+        # Convert to string and strip whitespace
+        value_str = str(value).strip()
+        if not value_str or value_str.lower() in ['nan', 'none', 'null', '']:
+            return None
         
+        # Extract employee_id from the string
+        # If the string contains multiple words, take the last word as employee_id
+        # Example: "Aananth Solaiyappan SQSHFT001" -> "SQSHFT001"
+        parts = value_str.split()
+        if len(parts) > 1:
+            # Multiple words - take the last word as employee_id
+            employee_id_str = parts[-1].strip()
+        else:
+            # Single word - use it as employee_id
+            employee_id_str = value_str.strip()
+        
+        if not employee_id_str:
+            return None
+        
+        # Look up employee by employee_id (this should be fast as employee_id is indexed)
+        employee = Employee.query.filter_by(employee_id=employee_id_str).first()
+        if employee:
+            print(f"Successfully resolved manager: '{value_str}' -> employee_id '{employee_id_str}' -> db_id {employee.id}")
+            return employee.id
+        
+        # If not found with last word, try the whole string as employee_id (in case it's just an ID)
+        if employee_id_str != value_str:
+            employee = Employee.query.filter_by(employee_id=value_str).first()
+            if employee:
+                print(f"Successfully resolved manager: '{value_str}' -> employee_id '{value_str}' -> db_id {employee.id}")
+                return employee.id
+        
+        # If not found, return None (don't fail the import, just set manager to None)
+        print(f"Warning: Reporting manager with employee_id '{employee_id_str}' (extracted from '{value_str}') not found in database")
         return None
-    except:
+    except Exception as e:
+        print(f"Error resolving manager employee_id '{value}': {str(e)}")
+        import traceback
+        traceback.print_exc()
         return None
+
+def resolve_manager_name(value):
+    """
+    Legacy function for backward compatibility.
+    Now delegates to resolve_manager_employee_id since we expect employee_id in the sheet.
+    """
+    return resolve_manager_employee_id(value)
 
 def validate_employee_data(row_data, row_index):
     """Validate employee data according to validation rules"""
@@ -534,7 +573,7 @@ def normalize_value(value, field_name=None):
     # Define which fields should store 'N/A' vs None
     string_fields_that_use_n_a = [
         'city', 'state', 'country', 'department', 'designation',
-        'work_location_state', 'reporting_manager_name', 'personal_email',
+        'work_location_state', 'personal_email',
         'mobile_number', 'gender', 'marital_status', 'blood_group',
         'father_name', 'expertise', 'zoho_role', 'onboarding_status',
         'passport', 'aadhaar', 'pan', 'photo'
@@ -563,13 +602,26 @@ def process_excel_data(df):
         # Skip 'Current Experience' and 'Age' columns as they will be auto-calculated
         fields_to_ignore = ['Current Experience', 'Age']
         
+        # Create a case-insensitive mapping for Excel columns
+        excel_columns_lower = {col.lower().strip(): col for col in excel_columns}
+        
         for excel_col, db_field in EXCEL_TO_DB_MAPPING.items():
             # Skip if this column should be ignored (auto-calculated)
             if excel_col in fields_to_ignore:
                 continue
-                
+            
+            # Try exact match first
+            matched_col = None
             if excel_col in excel_columns:
-                value = row[excel_col]
+                matched_col = excel_col
+            else:
+                # Try case-insensitive match
+                excel_col_lower = excel_col.lower().strip()
+                if excel_col_lower in excel_columns_lower:
+                    matched_col = excel_columns_lower[excel_col_lower]
+            
+            if matched_col:
+                value = row[matched_col]
                 
                 # Apply special handling if needed
                 if db_field in SPECIAL_HANDLING_FIELDS:
@@ -587,9 +639,16 @@ def process_excel_data(df):
                     elif handler == 'lookup_employee_by_name_or_id':
                         value = lookup_employee_by_name_or_id(value)
                     elif handler == 'resolve_manager_name':
+                        # Legacy handler - kept for backward compatibility
                         value = resolve_manager_name(value)
+                    elif handler == 'resolve_manager_employee_id':
+                        value = resolve_manager_employee_id(value)
+                        # Debug logging for manager resolution
+                        if db_field == 'reporting_manager_id':
+                            print(f"Row {row_index + 2}: Resolved reporting manager from '{row[matched_col]}' to ID: {value}")
                 
                 # Normalize the value (convert NaN to None, and None to 'N/A' for string fields)
+                # Note: reporting_manager_id is an integer, so don't normalize to 'N/A'
                 value = normalize_value(value, db_field)
                 
                 row_data[db_field] = value
@@ -634,6 +693,22 @@ def process_excel_data(df):
             # No department provided, ensure department_id is None
             row_data['department_id'] = None
             row_data.pop('department', None)
+        
+        # Remove reporting_manager_name if it exists (should only have reporting_manager_id)
+        row_data.pop('reporting_manager_name', None)
+        
+        # Ensure reporting_manager_id is explicitly set if Reporting Manager column exists in Excel
+        # Check for various column name formats (case-insensitive)
+        reporting_manager_cols = ['Reporting Manager', 'Reporting Manager Name', 'reporting_manager_name']
+        has_reporting_manager_col = any(
+            col.lower().strip() in excel_columns_lower 
+            for col in reporting_manager_cols
+        )
+        
+        if has_reporting_manager_col and 'reporting_manager_id' not in row_data:
+            # Column exists but wasn't processed (likely empty or invalid)
+            # Set to None explicitly
+            row_data['reporting_manager_id'] = None
         
         # Validate the row data
         validation_errors = validate_employee_data(row_data, row_index)
