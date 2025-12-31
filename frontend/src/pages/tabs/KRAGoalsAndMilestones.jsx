@@ -105,6 +105,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     actual_end_date: '',
     rating: 0,
     self_rating: 0,
+    weightage: 0,
     comments: [],
     self_comments: []
   })
@@ -770,6 +771,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
       self_rating: card.self_rating || 0,
       comments: card.comments || [],
       self_comments: card.self_comments || [],
+      weightage: getGoalWeight(card) || 0,
       error: null
     })
     setNewComment('')
@@ -1021,7 +1023,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
             setCardDetail({
               ...updatedGoal,
               status: newStatus,
-              rating: updatedGoal.rating || 0
+              rating: updatedGoal.rating || 0,
+              weightage: getGoalWeight(updatedGoal) || 0
             })
             setShowCardDetailModal(true)
           }
@@ -2250,25 +2253,70 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
   const handleSaveCardDetails = async () => {
     if (!selectedCard || savingCardDetails) return
     
+    // Validate weightage for goals if it's being edited
+    if (selectedCard.type === 'goal' && hasPermission('kra-goal-weightage-edit')) {
+      if (!cardDetail.weightage || cardDetail.weightage === 0) {
+        setCardDetail(prev => ({
+          ...prev,
+          error: 'Please select a weightage'
+        }))
+        return
+      }
+      
+      // Validate total weightage per KRA (must be <= 100%)
+      const currentGoal = goals.find(g => g.id === selectedCard.id)
+      if (currentGoal) {
+        const existingGoalsForKRA = goals.filter(g => 
+          g.kra_id === currentGoal.kra_id && 
+          g.live_or_archived === 'live' &&
+          g.id !== selectedCard.id // Exclude current goal
+        )
+        const totalExistingWeightage = existingGoalsForKRA.reduce((sum, goal) => {
+          const weight = getGoalWeight(goal) || 0
+          return sum + weight
+        }, 0)
+        
+        const newTotalWeightage = totalExistingWeightage + cardDetail.weightage
+        
+        if (newTotalWeightage > 100) {
+          const remainingWeightage = 100 - totalExistingWeightage
+          setCardDetail(prev => ({
+            ...prev,
+            error: `Total weightage cannot exceed 100%. ` +
+              `Current total for this KRA (excluding this goal): ${totalExistingWeightage}%. ` +
+              `You can set up to ${remainingWeightage}% for this goal.`
+          }))
+          return
+        }
+      }
+    }
+    
     setSavingCardDetails(true)
     try {
       const token = getCookie(TOKEN)
       let response
       
       if (selectedCard.type === 'goal') {
+        const updatePayload = {
+          description: cardDetail.description,
+          priority: cardDetail.priority,
+          start_date: cardDetail.start_date,
+          target_date: cardDetail.target_date,
+          actual_end_date: cardDetail.actual_end_date || null
+        }
+        
+        // Include weightage if user has permission to edit it
+        if (hasPermission('kra-goal-weightage-edit')) {
+          updatePayload.weightage = cardDetail.weightage
+        }
+        
         response = await fetch(`${getApiBaseUrl()}/api/goals/${selectedCard.id}`, {
           method: 'PUT',
           headers: {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify({
-            description: cardDetail.description,
-            priority: cardDetail.priority,
-            start_date: cardDetail.start_date,
-            target_date: cardDetail.target_date,
-            actual_end_date: cardDetail.actual_end_date || null
-          })
+          body: JSON.stringify(updatePayload)
         })
       } else if (selectedCard.type === 'milestone') {
         response = await fetch(`${getApiBaseUrl()}/api/milestones/${selectedCard.id}`, {
@@ -4364,6 +4412,76 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                       <option value="medium">Medium</option>
                       <option value="low">Low</option>
                     </select>
+                  </div>
+                </div>
+              )}
+              
+              {/* Weightage - Only for goals and only if user has permission */}
+              {selectedCard?.type === 'goal' && hasPermission('kra-goal-weightage-edit') && (
+                <div className="flex items-start gap-4">
+                  <label className="text-sm font-medium text-slate-700 w-24 mt-2">WEIGHTAGE (%): <span className="text-red-500">*</span></label>
+                  <div className="flex-1">
+                    <select
+                      value={cardDetail.weightage || 0}
+                      onChange={(e) => setCardDetail({...cardDetail, weightage: parseInt(e.target.value) || 0})}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
+                      required
+                    >
+                      <option value="0">Select Weightage</option>
+                      {[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(value => (
+                        <option key={value} value={value}>{value}%</option>
+                      ))}
+                    </select>
+                    {selectedCard?.kra_id && (() => {
+                      const currentGoal = goals.find(g => g.id === selectedCard.id)
+                      if (!currentGoal) return null
+                      
+                      const existingGoalsForKRA = goals.filter(g => 
+                        g.kra_id === currentGoal.kra_id && 
+                        g.live_or_archived === 'live' &&
+                        g.id !== selectedCard.id // Exclude current goal
+                      )
+                      const totalExistingWeightage = existingGoalsForKRA.reduce((sum, goal) => {
+                        const weight = getGoalWeight(goal) || 0
+                        return sum + weight
+                      }, 0)
+                      const newTotalWeightage = totalExistingWeightage + (cardDetail.weightage || 0)
+                      const remainingWeightage = 100 - totalExistingWeightage
+                      
+                      return (
+                        <div className="mt-2">
+                          <div className={`text-xs px-2 py-1 rounded ${
+                            newTotalWeightage > 100 
+                              ? 'bg-red-50 text-red-700 border border-red-200' 
+                              : newTotalWeightage === 100
+                              ? 'bg-green-50 text-green-700 border border-green-200'
+                              : 'bg-slate-50 text-slate-700 border border-slate-200'
+                          }`}>
+                            <div className="flex items-center justify-between">
+                              <span>Current Total (other goals):</span>
+                              <span className="font-semibold">{totalExistingWeightage}%</span>
+                            </div>
+                            {cardDetail.weightage > 0 && (
+                              <div className="flex items-center justify-between mt-1">
+                                <span>New Total:</span>
+                                <span className={`font-semibold ${
+                                  newTotalWeightage > 100 ? 'text-red-600' : 
+                                  newTotalWeightage === 100 ? 'text-green-700' : 
+                                  'text-slate-600'
+                                }`}>
+                                  {newTotalWeightage}%
+                                </span>
+                              </div>
+                            )}
+                            {remainingWeightage > 0 && cardDetail.weightage === 0 && (
+                              <div className="mt-1 text-slate-600">
+                                Remaining: {remainingWeightage}%
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })()}
                   </div>
                 </div>
               )}
