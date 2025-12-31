@@ -227,11 +227,12 @@ const BulkImport = ({ onClose, onImportComplete }) => {
 
   const downloadTemplate = () => {
     // Create a sample Excel template for Employee Import
+    // Note: Current Experience and Age are auto-calculated and should not be included
     const templateData = [
-      ['Employee ID', 'First Name', 'Last Name', 'Email address', 'Mobile Number', 'Date of Birth', 'Parent Department', 'Department', 'Designation', 'City', 'State', 'Country', 'Employee Status', 'Employment Type', 'Date of Joining', 'Current Experience', 'Total Experience', 'Age', 'Reporting Manager Name'],
-      ['EMP001', 'John', 'Doe', 'john.doe@example.com', '1234567890', new Date('1990-01-15'), 'Engineering', 'Software Development', 'Senior Developer', 'Bangalore', 'Karnataka', 'India', 'Active', 'Full-time', new Date('2020-01-15'), 2.5, 5.5, 34.5, 'Jane Smith'],
-      ['EMP002', 'Jane', 'Smith', 'jane.smith@example.com', '0987654321', new Date('1988-03-20'), 'Engineering', 'Quality Assurance', 'QA Lead', 'Mumbai', 'Maharashtra', 'India', 'Active', 'Full-time', new Date('2019-06-01'), 4.2, 7.2, 36.8, 'Bob Johnson'],
-      ['EMP003', 'Bob', 'Johnson', 'bob.johnson@example.com', '1122334455', new Date('1992-07-10'), 'Sales', 'Business Development', 'Sales Executive', 'Delhi', 'Delhi', 'India', 'Active', 'Contract', new Date('2021-03-15'), 1.0, 3.0, 32.5, 'Alice Williams']
+      ['Employee ID', 'First Name', 'Last Name', 'Email address', 'Mobile Number', 'Date of Birth', 'Parent Department', 'Department', 'Designation', 'City', 'State', 'Country', 'Employee Status', 'Employment Type', 'Date of Joining', 'Total Experience', 'Reporting Manager Name'],
+      ['EMP001', 'John', 'Doe', 'john.doe@example.com', '1234567890', new Date('1990-01-15'), 'Engineering', 'Software Development', 'Senior Developer', 'Bangalore', 'Karnataka', 'India', 'Active', 'Full-time', new Date('2020-01-15'), 5.5, 'Jane Smith EMP002'],
+      ['EMP002', 'Jane', 'Smith', 'jane.smith@example.com', '0987654321', new Date('1988-03-20'), 'Engineering', 'Quality Assurance', 'QA Lead', 'Mumbai', 'Maharashtra', 'India', 'Active', 'Full-time', new Date('2019-06-01'), 7.2, ''],
+      ['EMP003', 'Bob', 'Johnson', 'bob.johnson@example.com', '1122334455', new Date('1992-07-10'), 'Sales', 'Business Development', 'Sales Executive', 'Delhi', 'Delhi', 'India', 'Active', 'Contract', new Date('2021-03-15'), 3.0, 'Jane Smith EMP002']
     ]
 
     // Create workbook and worksheet
@@ -255,9 +256,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
       { wch: 15 }, // Employee Status
       { wch: 15 }, // Employment Type
       { wch: 15 }, // Date of Joining (wider for date display)
-      { wch: 15 }, // Current Experience
       { wch: 15 }, // Total Experience
-      { wch: 10 }, // Age
       { wch: 25 }  // Reporting Manager Name
     ]
 
@@ -285,8 +284,8 @@ const BulkImport = ({ onClose, onImportComplete }) => {
       }
     }
 
-    // Format numeric columns (Current Experience, Total Experience, Age) - columns 15, 16, 17 (0-indexed)
-    const numericColumns = [15, 16, 17] // Current Experience, Total Experience, Age
+    // Format numeric columns (Total Experience) - column 15 (0-indexed)
+    const numericColumns = [15] // Total Experience
     for (let col of numericColumns) {
       for (let row = 1; row <= range.e.r; row++) { // Start from row 1 (skip header)
         const cellAddress = XLSX.utils.encode_cell({ r: row, c: col })
@@ -423,27 +422,20 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 bg-green-700 rounded-full"></span>
-                    <span className="font-medium">Current Experience</span>
-                    <span className="text-slate-500">(Optional)</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Total Experience</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 bg-green-700 rounded-full"></span>
-                    <span className="font-medium">Age</span>
-                    <span className="text-slate-500">(Optional)</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Reporting Manager Name</span>
-                    <span className="text-slate-500">(Optional)</span>
+                    <span className="text-slate-500">(Optional - Enter manager name + employee ID like "Aananth Solaiyappan SQSHFT001" or just "SQSHFT001")</span>
                   </div>
                 </div>
+                <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded text-sm text-blue-800">
+                  <strong>Auto-Calculated Fields:</strong> Current Experience and Age are automatically calculated by the system. Current Experience is calculated from the Date of Joining (e.g., 2 months = 0.2, 1 year 2 months = 1.2). Age is calculated from the Date of Birth. These fields should not be included in your import file.
+                </div>
                 <div className="mt-3 p-3 bg-green-100 rounded text-sm text-green-800">
-                  <strong>Note:</strong> Employee Status should be one of: Active, Inactive, Resigned, Terminated. Employment Type should be one of: Full-time, Part-time, Contract, Permanent, Intern. Date format should be YYYY-MM-DD or MM/DD/YYYY. Current Experience and Total Experience should be in decimal format (e.g., 2.5 for 2 years 6 months, 5.5 for 5 years 6 months). Age should be in decimal format (e.g., 26.5).
+                  <strong>Note:</strong> Employee Status should be one of: Active, Inactive, Resigned, Terminated. Employment Type should be one of: Full-time, Part-time, Contract, Permanent, Intern. Date format should be YYYY-MM-DD or MM/DD/YYYY. Total Experience should be in decimal format (e.g., 2.5 for 2 years 6 months, 5.5 for 5 years 6 months). <strong>Reporting Manager Name</strong> can be entered as "Manager Name EmployeeID" (e.g., "Aananth Solaiyappan SQSHFT001") or just the employee ID (e.g., "SQSHFT001"). The system will extract the employee ID from the last word.
                 </div>
               </div>
 

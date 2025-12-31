@@ -127,12 +127,54 @@ def compare_employee_data(existing_employee, import_data):
     fields_to_compare = [
         'first_name', 'last_name', 'email', 'mobile_number', 'designation',
         'parent_department', 'department', 'city', 'employment_type', 'date_of_joining',
-        'reporting_manager_name', 'project_manager_id', 'hourly_rate', 'currency',
+        'reporting_manager_id', 'project_manager_id', 'hourly_rate', 'currency',
         'ask_me_about', 'skills', 'date_of_exit', 'state', 'country',
         'age', 'current_experience', 'total_experience'
     ]
     
     for field in fields_to_compare:
+        # Special handling for reporting_manager_id - get manager name for display
+        if field == 'reporting_manager_id':
+            # Get existing manager name from relationship
+            existing_value = None
+            existing_id = existing_employee.reporting_manager_id
+            if existing_id:
+                try:
+                    # Try to access the relationship (might trigger lazy load)
+                    if existing_employee.reporting_manager:
+                        existing_value = f"{existing_employee.reporting_manager.first_name} {existing_employee.reporting_manager.last_name} {existing_employee.reporting_manager.employee_id}".strip()
+                except:
+                    # If relationship access fails, just show the ID
+                    existing_value = f"ID: {existing_id}"
+            
+            # Get import manager name from reporting_manager_id
+            import_value = None
+            import_id = import_data.get('reporting_manager_id')
+            if import_id:
+                try:
+                    # Look up the manager by ID to get name
+                    manager = Employee.query.get(import_id)
+                    if manager:
+                        import_value = f"{manager.first_name} {manager.last_name} {manager.employee_id}".strip()
+                    else:
+                        import_value = f"ID: {import_id} (not found)"
+                except Exception as e:
+                    import_value = f"ID: {import_id}"
+            
+            # Compare the IDs for actual comparison, but use names for display
+            # Normalize None to None for comparison
+            existing_id_normalized = existing_id if existing_id is not None else None
+            import_id_normalized = import_id if import_id is not None else None
+            
+            if existing_id_normalized != import_id_normalized:
+                differences.append({
+                    'field': field,
+                    'field_display': get_field_display_name(field),
+                    'existing_value': existing_value or 'N/A',
+                    'import_value': import_value or 'N/A'
+                })
+            continue
+        
         existing_value = getattr(existing_employee, field, None)
         import_value = import_data.get(field)
         
@@ -144,7 +186,7 @@ def compare_employee_data(existing_employee, import_data):
             # For display purposes, convert None to 'N/A' for string fields
             string_fields_for_display = [
                 'city', 'state', 'country', 'parent_department', 'department', 'designation',
-                'work_location_state', 'reporting_manager_name', 'personal_email',
+                'work_location_state', 'personal_email',
                 'mobile_number', 'gender', 'marital_status', 'blood_group',
                 'father_name', 'expertise', 'zoho_role', 'onboarding_status'
             ]
@@ -158,6 +200,28 @@ def compare_employee_data(existing_employee, import_data):
                     display_existing = 'N/A'
                 if display_import is None or (isinstance(display_import, str) and display_import.lower().strip() in ['nan', 'none', 'null']):
                     display_import = 'N/A'
+            
+            # Handle numeric fields (age, experience) - format for display
+            if field in ['age', 'current_experience', 'total_experience']:
+                if display_existing is None:
+                    display_existing = 'N/A'
+                else:
+                    try:
+                        display_existing = float(display_existing)
+                        # Format with 2 decimal places
+                        display_existing = f"{display_existing:.2f}" if display_existing % 1 != 0 else f"{int(display_existing)}"
+                    except:
+                        display_existing = str(display_existing) if display_existing is not None else 'N/A'
+                
+                if display_import is None:
+                    display_import = 'N/A'
+                else:
+                    try:
+                        display_import = float(display_import)
+                        # Format with 2 decimal places
+                        display_import = f"{display_import:.2f}" if display_import % 1 != 0 else f"{int(display_import)}"
+                    except:
+                        display_import = str(display_import) if display_import is not None else 'N/A'
             
             differences.append({
                 'field': field,
@@ -226,7 +290,7 @@ def get_field_display_name(field):
         'city': 'Location',
         'employment_type': 'Employment Type',
         'date_of_joining': 'Hire Date',
-        'reporting_manager_name': 'Manager',
+        'reporting_manager_id': 'Reporting Manager',
         'project_manager_id': 'Project Manager',
         'hourly_rate': 'Rate',
         'currency': 'Currency',
@@ -433,6 +497,18 @@ def bulk_import_employees():
                                 # Normalize the value before setting it (convert NaN to None, then to 'N/A' for string fields)
                                 normalized_value = normalize_value(value, field)
                                 setattr(existing_employee, field, normalized_value)
+                        
+                        # Explicitly ensure current_experience and age are updated if they exist in employee_data
+                        # These are auto-calculated fields that should always be updated
+                        if 'current_experience' in employee_data:
+                            normalized_exp = normalize_value(employee_data['current_experience'], 'current_experience')
+                            existing_employee.current_experience = normalized_exp
+                            logger.info(f'Updating employee {employee_id}: current_experience = {normalized_exp} (from {employee_data.get("current_experience")})')
+                        if 'age' in employee_data:
+                            normalized_age = normalize_value(employee_data['age'], 'age')
+                            existing_employee.age = normalized_age
+                            logger.info(f'Updating employee {employee_id}: age = {normalized_age} (from {employee_data.get("age")})')
+                        
                         employees_to_update.append(existing_employee)
                         updated_count += 1
                     elif decision == 'create_separate':

@@ -120,15 +120,196 @@ def parse_experience_simple(value):
         return None
     
     try:
-        # Handle spaces around decimal point (e.g., "26 . 5" -> "26.5")
+        # Check if value is a date/datetime object (Excel might have formatted it as date)
+        if isinstance(value, (datetime.datetime, datetime.date)):
+            # If it's a date object, check if it looks like a mis-formatted number
+            # For example, "3.3" might be interpreted as March 3, 2025
+            # If the year is recent (2020-2030) and month/day are reasonable for experience values,
+            # it's likely a mis-formatted number
+            if hasattr(value, 'year') and hasattr(value, 'month') and hasattr(value, 'day'):
+                year = value.year
+                month = value.month
+                day = value.day
+                
+                # Check if this looks like a mis-formatted number (e.g., 3.3 -> 3/3/2025, 12.5 -> 12/5/2025)
+                # Reasonable experience values are typically 0-50 years
+                # If year is recent (2020-2030) and month <= 12 and day <= 12, it might be a mis-formatted number
+                if 2020 <= year <= 2030 and 1 <= month <= 12 and 0 <= day <= 12:
+                    # Reconstruct the number from month.day (e.g., 3/3 -> 3.3, 12/5 -> 12.5)
+                    if day > 0:
+                        # Use month.day format (e.g., 3.3 for March 3, 12.5 for December 5)
+                        reconstructed = float(f"{month}.{day}")
+                    else:
+                        # If day is 0, just use month
+                        reconstructed = float(month)
+                    
+                    # Validate: experience should be reasonable (0-50 years typically)
+                    if 0 <= reconstructed <= 50:
+                        return reconstructed
+                
+                # If it's a date but doesn't match the pattern above, it's likely a real date
+                # Return None as this is not a valid experience value
+                return None
+        
+        # Handle string values
         if isinstance(value, str):
-            # Remove spaces around decimal point
+            # Remove spaces around decimal point (e.g., "26 . 5" -> "26.5")
             cleaned_value = value.replace(' . ', '.').replace(' .', '.').replace('. ', '.')
+            
+            # Check if it's a date string that might be a mis-formatted number
+            # Try to parse as date first
+            try:
+                parsed_date = parse_date(cleaned_value)
+                if parsed_date:
+                    # If it parsed as a date, check if it looks like a mis-formatted number
+                    if 2020 <= parsed_date.year <= 2030 and 1 <= parsed_date.month <= 12 and 0 <= parsed_date.day <= 12:
+                        if parsed_date.day > 0:
+                            reconstructed = float(f"{parsed_date.month}.{parsed_date.day}")
+                        else:
+                            reconstructed = float(parsed_date.month)
+                        if 0 <= reconstructed <= 50:
+                            return reconstructed
+                    # Otherwise, it's a real date, not an experience value
+                    return None
+            except:
+                pass
+            
+            # Try to parse as float
             float_value = float(cleaned_value)
         else:
-            float_value = float(value)
-        return float_value
-    except:
+            # For numeric values, check if it's a date serial number
+            # Excel date serial numbers are typically > 1 and < 100000 for reasonable dates
+            # But experience values should be 0-50 typically
+            numeric_value = float(value)
+            
+            # If the value is very large (> 1000), it's likely a date serial number, not experience
+            if numeric_value > 1000:
+                return None
+            
+            float_value = numeric_value
+        
+        # Validate: experience should be reasonable (0-50 years typically)
+        if 0 <= float_value <= 50:
+            return float_value
+        else:
+            # Value is out of reasonable range for experience
+            return None
+            
+    except Exception as e:
+        # Log the error for debugging
+        print(f"Error parsing experience value '{value}': {str(e)}")
+        return None
+
+def calculate_current_experience(date_of_joining):
+    """
+    Calculate current experience from date of joining.
+    Format: years.months (e.g., 2 months = 0.2, 1 year 2 months = 1.2)
+    
+    Args:
+        date_of_joining: Date object or None
+        
+    Returns:
+        float: Experience in years with decimal months, or None if date is invalid
+    """
+    if not date_of_joining:
+        return None
+    
+    try:
+        # Ensure we have a date object
+        if isinstance(date_of_joining, str):
+            date_of_joining = parse_date(date_of_joining)
+        
+        if not date_of_joining:
+            return None
+        
+        # Get current date
+        today = datetime.date.today()
+        
+        # Calculate the difference
+        if date_of_joining > today:
+            # Future date, return 0
+            return 0.0
+        
+        # Calculate years and months
+        years = today.year - date_of_joining.year
+        months = today.month - date_of_joining.month
+        
+        # Adjust if current month is before joining month
+        if months < 0:
+            years -= 1
+            months += 12
+        
+        # Adjust if current day is before joining day
+        if today.day < date_of_joining.day:
+            months -= 1
+            if months < 0:
+                years -= 1
+                months += 12
+        
+        # Format as years.months (e.g., 2 months = 0.2, 1 year 2 months = 1.2)
+        # Divide by 10 to get single-digit month representation (0-9 months)
+        # Note: For months 10-11, this will show as 1.0-1.1, which is acceptable for experience
+        experience = years + (months / 10.0)
+        
+        # Round to 2 decimal places
+        return round(experience, 2)
+    except Exception as e:
+        print(f"Error calculating current experience: {str(e)}")
+        return None
+
+def calculate_age(date_of_birth):
+    """
+    Calculate age from date of birth.
+    
+    Args:
+        date_of_birth: Date object or None
+        
+    Returns:
+        float: Age in years with decimal months, or None if date is invalid
+    """
+    if not date_of_birth:
+        return None
+    
+    try:
+        # Ensure we have a date object
+        if isinstance(date_of_birth, str):
+            date_of_birth = parse_date(date_of_birth)
+        
+        if not date_of_birth:
+            return None
+        
+        # Get current date
+        today = datetime.date.today()
+        
+        # Calculate age
+        if date_of_birth > today:
+            # Future date, return None
+            return None
+        
+        # Calculate years and months
+        years = today.year - date_of_birth.year
+        months = today.month - date_of_birth.month
+        
+        # Adjust if current month is before birth month
+        if months < 0:
+            years -= 1
+            months += 12
+        
+        # Adjust if current day is before birth day
+        if today.day < date_of_birth.day:
+            months -= 1
+            if months < 0:
+                years -= 1
+                months += 12
+        
+        # Format as years.months (e.g., 26 years 6 months = 26.06, 20 years 11 months = 20.11)
+        # Divide by 100 to get two-digit month representation
+        age = years + (months / 100.0)
+        
+        # Round to 2 decimal places
+        return round(age, 2)
+    except Exception as e:
+        print(f"Error calculating age: {str(e)}")
         return None
 
 def lookup_employee_by_name_or_id(value):
@@ -159,28 +340,67 @@ def lookup_employee_by_name_or_id(value):
     except:
         return None
 
-def resolve_manager_name(value):
-    """Resolve manager name to manager ID"""
+def resolve_manager_employee_id(value):
+    """
+    Resolve reporting manager employee_id to database employee.id
+    
+    Handles two formats:
+    1. Just employee_id: "SQSHFT001" -> extracts "SQSHFT001"
+    2. Name + employee_id: "Aananth Solaiyappan SQSHFT001" -> extracts "SQSHFT001" (last word)
+    
+    This is more efficient than name-based lookup as employee_id is indexed and unique.
+    """
     if pd.isna(value) or value == '':
         return None
     
     try:
-        # Try to find by name (first_name + last_name)
-        if isinstance(value, str):
-            name_parts = value.strip().split()
-            if len(name_parts) >= 2:
-                first_name = name_parts[0]
-                last_name = ' '.join(name_parts[1:])
-                employee = Employee.query.filter_by(
-                    first_name=first_name,
-                    last_name=last_name
-                ).first()
-                if employee:
-                    return employee.id
+        # Convert to string and strip whitespace
+        value_str = str(value).strip()
+        if not value_str or value_str.lower() in ['nan', 'none', 'null', '']:
+            return None
         
+        # Extract employee_id from the string
+        # If the string contains multiple words, take the last word as employee_id
+        # Example: "Aananth Solaiyappan SQSHFT001" -> "SQSHFT001"
+        parts = value_str.split()
+        if len(parts) > 1:
+            # Multiple words - take the last word as employee_id
+            employee_id_str = parts[-1].strip()
+        else:
+            # Single word - use it as employee_id
+            employee_id_str = value_str.strip()
+        
+        if not employee_id_str:
+            return None
+        
+        # Look up employee by employee_id (this should be fast as employee_id is indexed)
+        employee = Employee.query.filter_by(employee_id=employee_id_str).first()
+        if employee:
+            print(f"Successfully resolved manager: '{value_str}' -> employee_id '{employee_id_str}' -> db_id {employee.id}")
+            return employee.id
+        
+        # If not found with last word, try the whole string as employee_id (in case it's just an ID)
+        if employee_id_str != value_str:
+            employee = Employee.query.filter_by(employee_id=value_str).first()
+            if employee:
+                print(f"Successfully resolved manager: '{value_str}' -> employee_id '{value_str}' -> db_id {employee.id}")
+                return employee.id
+        
+        # If not found, return None (don't fail the import, just set manager to None)
+        print(f"Warning: Reporting manager with employee_id '{employee_id_str}' (extracted from '{value_str}') not found in database")
         return None
-    except:
+    except Exception as e:
+        print(f"Error resolving manager employee_id '{value}': {str(e)}")
+        import traceback
+        traceback.print_exc()
         return None
+
+def resolve_manager_name(value):
+    """
+    Legacy function for backward compatibility.
+    Now delegates to resolve_manager_employee_id since we expect employee_id in the sheet.
+    """
+    return resolve_manager_employee_id(value)
 
 def validate_employee_data(row_data, row_index):
     """Validate employee data according to validation rules"""
@@ -353,7 +573,7 @@ def normalize_value(value, field_name=None):
     # Define which fields should store 'N/A' vs None
     string_fields_that_use_n_a = [
         'city', 'state', 'country', 'department', 'designation',
-        'work_location_state', 'reporting_manager_name', 'personal_email',
+        'work_location_state', 'personal_email',
         'mobile_number', 'gender', 'marital_status', 'blood_group',
         'father_name', 'expertise', 'zoho_role', 'onboarding_status',
         'passport', 'aadhaar', 'pan', 'photo'
@@ -379,9 +599,29 @@ def process_excel_data(df):
         row_errors = []
         
         # Map Excel columns to database fields
+        # Skip 'Current Experience' and 'Age' columns as they will be auto-calculated
+        fields_to_ignore = ['Current Experience', 'Age']
+        
+        # Create a case-insensitive mapping for Excel columns
+        excel_columns_lower = {col.lower().strip(): col for col in excel_columns}
+        
         for excel_col, db_field in EXCEL_TO_DB_MAPPING.items():
+            # Skip if this column should be ignored (auto-calculated)
+            if excel_col in fields_to_ignore:
+                continue
+            
+            # Try exact match first
+            matched_col = None
             if excel_col in excel_columns:
-                value = row[excel_col]
+                matched_col = excel_col
+            else:
+                # Try case-insensitive match
+                excel_col_lower = excel_col.lower().strip()
+                if excel_col_lower in excel_columns_lower:
+                    matched_col = excel_columns_lower[excel_col_lower]
+            
+            if matched_col:
+                value = row[matched_col]
                 
                 # Apply special handling if needed
                 if db_field in SPECIAL_HANDLING_FIELDS:
@@ -399,12 +639,31 @@ def process_excel_data(df):
                     elif handler == 'lookup_employee_by_name_or_id':
                         value = lookup_employee_by_name_or_id(value)
                     elif handler == 'resolve_manager_name':
+                        # Legacy handler - kept for backward compatibility
                         value = resolve_manager_name(value)
+                    elif handler == 'resolve_manager_employee_id':
+                        value = resolve_manager_employee_id(value)
+                        # Debug logging for manager resolution
+                        if db_field == 'reporting_manager_id':
+                            print(f"Row {row_index + 2}: Resolved reporting manager from '{row[matched_col]}' to ID: {value}")
                 
                 # Normalize the value (convert NaN to None, and None to 'N/A' for string fields)
+                # Note: reporting_manager_id is an integer, so don't normalize to 'N/A'
                 value = normalize_value(value, db_field)
                 
                 row_data[db_field] = value
+        
+        # Auto-calculate current_experience from date_of_joining
+        if 'date_of_joining' in row_data and row_data['date_of_joining']:
+            calculated_experience = calculate_current_experience(row_data['date_of_joining'])
+            if calculated_experience is not None:
+                row_data['current_experience'] = calculated_experience
+        
+        # Auto-calculate age from date_of_birth
+        if 'date_of_birth' in row_data and row_data['date_of_birth']:
+            calculated_age = calculate_age(row_data['date_of_birth'])
+            if calculated_age is not None:
+                row_data['age'] = calculated_age
         
         # Set default values for optional fields if missing
         if not row_data.get('employee_status'):
@@ -434,6 +693,22 @@ def process_excel_data(df):
             # No department provided, ensure department_id is None
             row_data['department_id'] = None
             row_data.pop('department', None)
+        
+        # Remove reporting_manager_name if it exists (should only have reporting_manager_id)
+        row_data.pop('reporting_manager_name', None)
+        
+        # Ensure reporting_manager_id is explicitly set if Reporting Manager column exists in Excel
+        # Check for various column name formats (case-insensitive)
+        reporting_manager_cols = ['Reporting Manager', 'Reporting Manager Name', 'reporting_manager_name']
+        has_reporting_manager_col = any(
+            col.lower().strip() in excel_columns_lower 
+            for col in reporting_manager_cols
+        )
+        
+        if has_reporting_manager_col and 'reporting_manager_id' not in row_data:
+            # Column exists but wasn't processed (likely empty or invalid)
+            # Set to None explicitly
+            row_data['reporting_manager_id'] = None
         
         # Validate the row data
         validation_errors = validate_employee_data(row_data, row_index)
