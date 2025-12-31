@@ -120,15 +120,84 @@ def parse_experience_simple(value):
         return None
     
     try:
-        # Handle spaces around decimal point (e.g., "26 . 5" -> "26.5")
+        # Check if value is a date/datetime object (Excel might have formatted it as date)
+        if isinstance(value, (datetime.datetime, datetime.date)):
+            # If it's a date object, check if it looks like a mis-formatted number
+            # For example, "3.3" might be interpreted as March 3, 2025
+            # If the year is recent (2020-2030) and month/day are reasonable for experience values,
+            # it's likely a mis-formatted number
+            if hasattr(value, 'year') and hasattr(value, 'month') and hasattr(value, 'day'):
+                year = value.year
+                month = value.month
+                day = value.day
+                
+                # Check if this looks like a mis-formatted number (e.g., 3.3 -> 3/3/2025, 12.5 -> 12/5/2025)
+                # Reasonable experience values are typically 0-50 years
+                # If year is recent (2020-2030) and month <= 12 and day <= 12, it might be a mis-formatted number
+                if 2020 <= year <= 2030 and 1 <= month <= 12 and 0 <= day <= 12:
+                    # Reconstruct the number from month.day (e.g., 3/3 -> 3.3, 12/5 -> 12.5)
+                    if day > 0:
+                        # Use month.day format (e.g., 3.3 for March 3, 12.5 for December 5)
+                        reconstructed = float(f"{month}.{day}")
+                    else:
+                        # If day is 0, just use month
+                        reconstructed = float(month)
+                    
+                    # Validate: experience should be reasonable (0-50 years typically)
+                    if 0 <= reconstructed <= 50:
+                        return reconstructed
+                
+                # If it's a date but doesn't match the pattern above, it's likely a real date
+                # Return None as this is not a valid experience value
+                return None
+        
+        # Handle string values
         if isinstance(value, str):
-            # Remove spaces around decimal point
+            # Remove spaces around decimal point (e.g., "26 . 5" -> "26.5")
             cleaned_value = value.replace(' . ', '.').replace(' .', '.').replace('. ', '.')
+            
+            # Check if it's a date string that might be a mis-formatted number
+            # Try to parse as date first
+            try:
+                parsed_date = parse_date(cleaned_value)
+                if parsed_date:
+                    # If it parsed as a date, check if it looks like a mis-formatted number
+                    if 2020 <= parsed_date.year <= 2030 and 1 <= parsed_date.month <= 12 and 0 <= parsed_date.day <= 12:
+                        if parsed_date.day > 0:
+                            reconstructed = float(f"{parsed_date.month}.{parsed_date.day}")
+                        else:
+                            reconstructed = float(parsed_date.month)
+                        if 0 <= reconstructed <= 50:
+                            return reconstructed
+                    # Otherwise, it's a real date, not an experience value
+                    return None
+            except:
+                pass
+            
+            # Try to parse as float
             float_value = float(cleaned_value)
         else:
-            float_value = float(value)
-        return float_value
-    except:
+            # For numeric values, check if it's a date serial number
+            # Excel date serial numbers are typically > 1 and < 100000 for reasonable dates
+            # But experience values should be 0-50 typically
+            numeric_value = float(value)
+            
+            # If the value is very large (> 1000), it's likely a date serial number, not experience
+            if numeric_value > 1000:
+                return None
+            
+            float_value = numeric_value
+        
+        # Validate: experience should be reasonable (0-50 years typically)
+        if 0 <= float_value <= 50:
+            return float_value
+        else:
+            # Value is out of reasonable range for experience
+            return None
+            
+    except Exception as e:
+        # Log the error for debugging
+        print(f"Error parsing experience value '{value}': {str(e)}")
         return None
 
 def calculate_current_experience(date_of_joining):
