@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
+import { useAuth } from '../context/AuthContext.jsx'
 import Header from '../components/Header.jsx'
 import BulkImport from '../components/BulkImport.jsx'
 import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
@@ -262,6 +263,7 @@ const EmployeeDirectory = ({
 }) => {
   const { searchEmployees, getAllEmployees, loading, deleteEmployee, updateEmployee, refreshEmployees } = useEmployees()
   const { hasPermission, loading: permissionsLoading } = usePermissions()
+  const { user } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchTerm, setSearchTerm] = useState('')
@@ -281,6 +283,15 @@ const EmployeeDirectory = ({
   const [showAIFilter, setShowAIFilter] = useState(false)
   const [aiFilteredEmployees, setAiFilteredEmployees] = useState(null)
   const [aiFilterLoading, setAiFilterLoading] = useState(false)
+  
+  // My Team filter state
+  const [selectedTeamType, setSelectedTeamType] = useState(null) // null | 'direct-reports' | 'project-teams'
+  const [showMyTeamDropdown, setShowMyTeamDropdown] = useState(false)
+  const [hasDirectReports, setHasDirectReports] = useState(false)
+  const [hasProjectTeams, setHasProjectTeams] = useState(false)
+  const [currentUserEmployeeId, setCurrentUserEmployeeId] = useState(null)
+  const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set())
+  const myTeamDropdownRef = useRef(null)
   const [showBulkImportModal, setShowBulkImportModal] = useState(false)
   const [selectedEmployee, setSelectedEmployee] = useState(null)
   const [showEmployeeModal, setShowEmployeeModal] = useState(false)
@@ -298,6 +309,142 @@ const EmployeeDirectory = ({
   const [contextMenuEmployee, setContextMenuEmployee] = useState(null)
 
   const allEmployees = getAllEmployees()
+
+  // Get current user's employee ID from email
+  useEffect(() => {
+    if (user?.email && allEmployees.length > 0) {
+      const employee = allEmployees.find(emp => emp.email === user.email)
+      if (employee) {
+        setCurrentUserEmployeeId(employee.id)
+      }
+    }
+  }, [user?.email, allEmployees])
+
+  // Check for direct reports and project teams
+  useEffect(() => {
+    if (!currentUserEmployeeId || allEmployees.length === 0) {
+      setHasDirectReports(false)
+      setHasProjectTeams(false)
+      return
+    }
+
+    // Check for direct reports
+    const directReports = allEmployees.filter(
+      emp => emp.reporting_manager_id === currentUserEmployeeId && emp.employee_status === 'Active'
+    )
+    setHasDirectReports(directReports.length > 0)
+
+    // Check for project teams - fetch projects if not provided as prop
+    const checkProjectTeams = async () => {
+      try {
+        const token = getCookie(TOKEN)
+        if (!token) {
+          setHasProjectTeams(false)
+          return
+        }
+
+        // If projects are provided as prop, use them
+        let projectsToCheck = projects
+        if (!projectsToCheck || projectsToCheck.length === 0) {
+          // Fetch projects from API
+          const response = await fetch(`${getApiBaseUrl()}/api/projects`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          })
+          
+          if (response.ok) {
+            const data = await response.json()
+            projectsToCheck = data.projects || []
+          } else {
+            setHasProjectTeams(false)
+            return
+          }
+        }
+
+        // Find projects where current user is project manager
+        const managedProjects = projectsToCheck.filter(
+          proj => proj.project_manager_id === currentUserEmployeeId
+        )
+
+        if (managedProjects.length === 0) {
+          setHasProjectTeams(false)
+          setProjectTeamEmployeeIds(new Set())
+          return
+        }
+
+        // Fetch team members for all managed projects
+        const allTeamEmployeeIds = new Set()
+        const projectIds = managedProjects.map(p => p.id)
+
+        // Fetch allocations to get project team members
+        const allocationsResponse = await fetch(`${getApiBaseUrl()}/api/allocations`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+
+        if (allocationsResponse.ok) {
+          const allocationsData = await allocationsResponse.json()
+          const allocations = allocationsData.allocations || []
+          
+          // Get employee IDs from allocations for managed projects
+          allocations.forEach(alloc => {
+            if (projectIds.includes(alloc.project_id) && alloc.status === 'Active') {
+              allTeamEmployeeIds.add(alloc.employee_id)
+            }
+          })
+        }
+
+        // Also check direct project team endpoints for each project
+        for (const project of managedProjects) {
+          try {
+            const teamResponse = await fetch(`${getApiBaseUrl()}/api/projects/${project.id}/team`, {
+              headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+              }
+            })
+            
+            if (teamResponse.ok) {
+              const teamData = await teamResponse.json()
+              const teamMembers = teamData.team_members || []
+              teamMembers.forEach(member => {
+                if (member.employee_id) {
+                  allTeamEmployeeIds.add(member.employee_id)
+                }
+              })
+            }
+          } catch (err) {
+            console.warn(`Failed to fetch team for project ${project.id}:`, err)
+          }
+        }
+
+        setHasProjectTeams(allTeamEmployeeIds.size > 0)
+        setProjectTeamEmployeeIds(allTeamEmployeeIds)
+      } catch (error) {
+        console.error('Error checking project teams:', error)
+        setHasProjectTeams(false)
+        setProjectTeamEmployeeIds(new Set())
+      }
+    }
+
+    checkProjectTeams()
+  }, [currentUserEmployeeId, allEmployees, projects])
+
+  // Close My Team dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (myTeamDropdownRef.current && !myTeamDropdownRef.current.contains(event.target)) {
+        setShowMyTeamDropdown(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
 
   // Get current week date range
   const getCurrentWeekRange = () => {
@@ -513,7 +660,7 @@ const EmployeeDirectory = ({
   const activeFiltersCount = Object.entries(filters).filter(([key, value]) => {
     if (key === 'status') return Array.isArray(value) && value.length > 0 && !(value.length === 1 && value.includes('Active'))
     return Array.isArray(value) ? value.length > 0 : value !== ''
-  }).length
+  }).length + (selectedTeamType ? 1 : 0) // Include My Team filter in count
 
   // Filter and sort employees
   const filteredAndSortedEmployees = useMemo(() => {
@@ -577,6 +724,25 @@ const EmployeeDirectory = ({
         })
       }
 
+      // Apply My Team filter (only if not using AI filters)
+      if (!aiFilteredEmployees && selectedTeamType && currentUserEmployeeId) {
+        if (selectedTeamType === 'direct-reports') {
+          // Filter to show only direct reports (reporting_manager_id === currentUserEmployeeId)
+          filtered = filtered.filter(emp => {
+            const empId = emp.id || emp.employee_id || emp.employeeId
+            return emp.reporting_manager_id === currentUserEmployeeId && 
+                   emp.employee_status === 'Active' &&
+                   parseInt(empId) !== currentUserEmployeeId // Exclude self
+          })
+        } else if (selectedTeamType === 'project-teams') {
+          // Filter to show only employees in projects managed by current user
+          filtered = filtered.filter(emp => {
+            const empId = emp.id || emp.employee_id || emp.employeeId
+            return projectTeamEmployeeIds.has(parseInt(empId))
+          })
+        }
+      }
+
       // Apply sorting
       if (sortConfig.key) {
         filtered.sort((a, b) => {
@@ -627,7 +793,7 @@ const EmployeeDirectory = ({
       console.error('Error in filteredAndSortedEmployees:', error)
       return []
     }
-  }, [searchTerm, filters, sortConfig, searchEmployees, projects, weeklyAllocations, aiFilteredEmployees, aiFilterLoading])
+  }, [searchTerm, filters, sortConfig, searchEmployees, projects, weeklyAllocations, aiFilteredEmployees, aiFilterLoading, selectedTeamType, currentUserEmployeeId, projectTeamEmployeeIds])
 
   // Debug filter state
   useEffect(() => {
@@ -887,6 +1053,7 @@ const EmployeeDirectory = ({
     setShowFilters(false)
     setAiFilteredEmployees(null) // Clear AI filtered results
     setAiFilterLoading(false) // Clear AI filter loading state
+    setSelectedTeamType(null) // Clear My Team filter
   }
 
   // Handle AI filter application - fetch filtered employees from server
@@ -898,12 +1065,14 @@ const EmployeeDirectory = ({
       setAiFilteredEmployees(null)
       setShowFilters(false)
       setAiFilterLoading(false)
+      setSelectedTeamType(null) // Clear My Team filter when AI filter is cleared
       return
     }
 
     // Set loading state
     setAiFilterLoading(true)
     setAiFilteredEmployees(null) // Clear previous results
+    setSelectedTeamType(null) // Clear My Team filter when AI filter is applied
 
     try {
       // Fetch filtered employees from backend
@@ -947,6 +1116,7 @@ const EmployeeDirectory = ({
     setShowAIFilter(false)
     setAiFilteredEmployees(null)
     setAiFilterLoading(false)
+    setSelectedTeamType(null) // Clear My Team filter when AI filter is closed
   }
 
   console.log("filteredAndSortedEmployees", filteredAndSortedEmployees)
@@ -1346,7 +1516,7 @@ const EmployeeDirectory = ({
                       type="text"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      placeholder="Search employees,dept,role,location..."
+                      placeholder="Search employees, dept, role, location..."
                       className="input-field pl-10 text-sm py-2 shadow-sm w-96"
                     />
                     {searchTerm && (
@@ -1363,6 +1533,80 @@ const EmployeeDirectory = ({
 
                   {/* Action Buttons - Aligned to the right */}
                   <div className="flex gap-2">
+                    {/* My Team Button - Show only if user has direct reports or project teams, always visible when available */}
+                    {(hasDirectReports || hasProjectTeams) && !showFilters && !showAIFilter && !aiFilteredEmployees ? (
+                      <div className="relative" ref={myTeamDropdownRef}>
+                        <button
+                          onClick={() => setShowMyTeamDropdown(!showMyTeamDropdown)}
+                          className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border w-34 justify-between ${
+                            selectedTeamType
+                              ? 'bg-green-800 text-white border-green-800'
+                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                            </svg>
+                            <span>My Team</span>
+                          </div>
+                          <svg 
+                            className={`w-4 h-4 transition-transform duration-200 ${showMyTeamDropdown ? 'rotate-180' : ''}`} 
+                            fill="none" 
+                            stroke="currentColor" 
+                            viewBox="0 0 24 24"
+                          >
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </button>
+
+                        {/* Dropdown Menu */}
+                        {showMyTeamDropdown && (
+                          <div className="absolute z-50 mt-1 w-36 bg-white border border-slate-300 rounded-lg shadow-lg">
+                            <div className="py-1">
+                              {hasDirectReports && (
+                                <button
+                                  onClick={() => {
+                                    setSelectedTeamType(selectedTeamType === 'direct-reports' ? null : 'direct-reports')
+                                    setShowMyTeamDropdown(false)
+                                  }}
+                                  className={`w-full text-left px-4 py-2 text-xs hover:bg-slate-50 transition-colors ${
+                                    selectedTeamType === 'direct-reports' ? 'bg-green-50 text-green-800 font-medium' : 'text-slate-700'
+                                  }`}
+                                >
+                                  Direct Reportings
+                                </button>
+                              )}
+                              {hasProjectTeams && (
+                                <button
+                                  onClick={() => {
+                                    setSelectedTeamType(selectedTeamType === 'project-teams' ? null : 'project-teams')
+                                    setShowMyTeamDropdown(false)
+                                  }}
+                                  className={`w-full text-left px-4 py-2 text-xs hover:bg-slate-50 transition-colors ${
+                                    selectedTeamType === 'project-teams' ? 'bg-green-50 text-green-800 font-medium' : 'text-slate-700'
+                                  }`}
+                                >
+                                  Project Teams
+                                </button>
+                              )}
+                              {selectedTeamType && (
+                                <button
+                                  onClick={() => {
+                                    setSelectedTeamType(null)
+                                    setShowMyTeamDropdown(false)
+                                  }}
+                                  className="w-full text-left px-4 py-2 text-xs text-slate-500 hover:bg-slate-50 transition-colors border-t border-slate-200"
+                                >
+                                  Clear Filter
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+
                     {/* AI Filter Button - Only show when regular filters are not active */}
                     {!showFilters && activeFiltersCount === 0 ? (
                       <button
@@ -1370,6 +1614,10 @@ const EmployeeDirectory = ({
                           setShowAIFilter(!showAIFilter)
                           if (showAIFilter) {
                             setShowFilters(false) // Hide regular filters when AI filter is shown
+                          }
+                          // Clear My Team filter when AI filter is activated
+                          if (!showAIFilter) {
+                            setSelectedTeamType(null)
                           }
                         }}
                         className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${showAIFilter
@@ -1391,6 +1639,10 @@ const EmployeeDirectory = ({
                           setShowFilters(!showFilters)
                           if (showFilters) {
                             setShowAIFilter(false) // Hide AI filter when regular filters are shown
+                          }
+                          // Clear My Team filter when regular filters are activated
+                          if (!showFilters) {
+                            setSelectedTeamType(null)
                           }
                         }}
                         className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
@@ -1417,7 +1669,7 @@ const EmployeeDirectory = ({
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                         </svg>
-                        Add Employee
+                         Employee
                       </Link>
                     )}
                     {hasPermission('workforce-import') && (
@@ -1986,7 +2238,7 @@ const EmployeeDirectory = ({
                       </div>
                     )}
                   </div>
-                  {(activeFiltersCount > 0 || searchTerm || aiFilteredEmployees) && (
+                  {(activeFiltersCount > 0 || searchTerm || aiFilteredEmployees || selectedTeamType) && (
                     <button
                       onClick={clearFilters}
                       className="text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg font-semibold transition-all duration-200 flex items-center gap-2"
