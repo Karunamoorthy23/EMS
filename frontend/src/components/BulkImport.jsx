@@ -20,6 +20,195 @@ const BulkImport = ({ onClose, onImportComplete }) => {
   const { isAuthenticated } = useAuth()
   const { refreshEmployees } = useEmployees()
 
+  /**
+   * Parse experience string to decimal format
+   * Converts formats like "6 year(s) 2 month(s)" to 6.02
+   * Rules:
+   * - Years and months: years.months (months as 2 digits: 01-11)
+   *   Example: "6 year(s) 2 month(s)" → 6.02
+   * - Only months: 0.months (months as 2 digits: 01-11)
+   *   Example: "11 month(s)" → 0.11, "4 month(s)" → 0.04, "1 month" → 0.01
+   * - Only years: years.0
+   *   Example: "5 year(s)" → 5.0
+   * 
+   * @param {string|number} experienceValue - Experience value as string or number
+   * @returns {number|null} - Parsed decimal value or null if parsing fails
+   */
+  const parseExperienceString = (experienceValue) => {
+    if (experienceValue === null || experienceValue === undefined || experienceValue === '') {
+      return null
+    }
+
+    // If it's already a number, return it (backward compatibility)
+    if (typeof experienceValue === 'number') {
+      return experienceValue
+    }
+
+    // Convert to string and trim
+    const experienceStr = String(experienceValue).trim()
+
+    // Try to parse "X year(s) Y month(s)" format FIRST
+    // This ensures we catch string formats even if they look numeric
+    try {
+      let years = 0
+      let months = 0
+      let hasYearOrMonthKeyword = false
+
+      // Extract years: "6 year(s)" or "6 years" (case insensitive)
+      const yearMatch = experienceStr.match(/(\d+(?:\.\d+)?)\s*year(?:s)?/i)
+      if (yearMatch) {
+        years = parseInt(yearMatch[1], 10)
+        if (isNaN(years)) {
+          years = 0
+        }
+        hasYearOrMonthKeyword = true
+      }
+
+      // Extract months: "2 month(s)" or "2 months" (case insensitive)
+      const monthMatch = experienceStr.match(/(\d+(?:\.\d+)?)\s*month(?:s)?/i)
+      if (monthMatch) {
+        months = parseInt(monthMatch[1], 10)
+        if (isNaN(months)) {
+          months = 0
+        }
+        hasYearOrMonthKeyword = true
+      }
+
+      // If we found year/month keywords, process as string format
+      if (hasYearOrMonthKeyword) {
+        if (years > 0 && months > 0) {
+          // Years and months: years.months (months as 2 digits)
+          // Ensure months are 2 digits (01-11)
+          const monthsStr = months < 10 ? `0${months}` : `${months}`
+          return parseFloat(`${years}.${monthsStr}`)
+        } else if (months > 0 && years === 0) {
+          // Only months: 0.months (months as 2 digits)
+          // Example: "11 month(s)" → 0.11, "4 month(s)" → 0.04, "1 month" → 0.01
+          const monthsStr = months < 10 ? `0${months}` : `${months}`
+          return parseFloat(`0.${monthsStr}`)
+        } else if (years > 0 && months === 0) {
+          // Only years: years.0
+          return parseFloat(`${years}.0`)
+        }
+      }
+    } catch (error) {
+      console.warn(`Error parsing experience string "${experienceStr}":`, error)
+    }
+
+    // If no year/month keywords found, check if it's already a numeric value
+    const numericMatch = experienceStr.match(/^-?\d+(\.\d+)?$/)
+    if (numericMatch) {
+      const numValue = parseFloat(experienceStr)
+      if (!isNaN(numValue)) {
+        return numValue
+      }
+    }
+
+    // If no pattern matched, return null
+    console.warn(`Could not parse experience format: "${experienceStr}"`)
+    return null
+  }
+
+  /**
+   * Preprocess Excel file to convert experience strings to decimal format
+   * Reads the file, updates Total Experience column, and returns a new file
+   * 
+   * @param {File} file - Original Excel file
+   * @returns {Promise<File>} - New file with parsed experience values
+   */
+  const preprocessExcelFile = async (file) => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      
+      reader.onload = (e) => {
+        try {
+          const data = new Uint8Array(e.target.result)
+          const workbook = XLSX.read(data, { type: 'array' })
+          
+          // Process each worksheet
+          workbook.SheetNames.forEach(sheetName => {
+            const worksheet = workbook.Sheets[sheetName]
+            const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: null })
+            
+            if (jsonData.length === 0) {
+              return // Skip empty sheets
+            }
+
+            // Find the Total Experience column index (case-insensitive)
+            const headerRow = jsonData[0]
+            let experienceColIndex = -1
+            
+            for (let i = 0; i < headerRow.length; i++) {
+              const header = String(headerRow[i] || '').trim()
+              if (header.toLowerCase() === 'total experience') {
+                experienceColIndex = i
+                break
+              }
+            }
+
+            // If Total Experience column found, process the data rows
+            if (experienceColIndex >= 0) {
+              for (let rowIndex = 1; rowIndex < jsonData.length; rowIndex++) {
+                const row = jsonData[rowIndex]
+                if (row && row[experienceColIndex] !== undefined && row[experienceColIndex] !== null) {
+                  const originalValue = row[experienceColIndex]
+                  const parsedValue = parseExperienceString(originalValue)
+                  
+                  if (parsedValue !== null) {
+                    row[experienceColIndex] = parsedValue
+                  } else if (originalValue !== '' && originalValue !== null) {
+                    // Log warning for unparseable values but don't fail
+                    console.warn(`Row ${rowIndex + 1}: Could not parse Total Experience value: "${originalValue}"`)
+                  }
+                }
+              }
+            }
+
+            // Convert back to worksheet
+            const newWorksheet = XLSX.utils.aoa_to_sheet(jsonData)
+            workbook.Sheets[sheetName] = newWorksheet
+          })
+
+          // Convert workbook to binary string
+          const wbout = XLSX.write(workbook, { type: 'binary', bookType: file.name.endsWith('.xls') ? 'xls' : 'xlsx' })
+          
+          // Create a new Blob and File
+          const blob = new Blob([s2ab(wbout)], { 
+            type: file.name.endsWith('.xls') ? 'application/vnd.ms-excel' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' 
+          })
+          
+          const newFile = new File([blob], file.name, { 
+            type: blob.type,
+            lastModified: Date.now()
+          })
+          
+          resolve(newFile)
+        } catch (error) {
+          console.error('Error preprocessing Excel file:', error)
+          reject(new Error(`Failed to preprocess file: ${error.message}`))
+        }
+      }
+      
+      reader.onerror = () => {
+        reject(new Error('Failed to read file'))
+      }
+      
+      reader.readAsArrayBuffer(file)
+    })
+  }
+
+  /**
+   * Convert string to ArrayBuffer for XLSX
+   */
+  const s2ab = (s) => {
+    const buf = new ArrayBuffer(s.length)
+    const view = new Uint8Array(buf)
+    for (let i = 0; i < s.length; i++) {
+      view[i] = s.charCodeAt(i) & 0xFF
+    }
+    return buf
+  }
+
   const handleDrag = (e) => {
     e.preventDefault()
     e.stopPropagation()
@@ -81,8 +270,18 @@ const BulkImport = ({ onClose, onImportComplete }) => {
         return
       }
       
+      // Preprocess the file to convert experience strings to decimal format
+      let processedFile = file
+      try {
+        processedFile = await preprocessExcelFile(file)
+      } catch (preprocessError) {
+        console.warn('Error preprocessing file, using original:', preprocessError)
+        // Continue with original file if preprocessing fails
+        processedFile = file
+      }
+      
       const formData = new FormData()
-      formData.append('file', file)
+      formData.append('file', processedFile)
       
       // Call analysis endpoint (analyze-only mode)
       const response = await fetch(`${getApiBaseUrl()}/api/employees/bulk-import?analyze=true`, {
@@ -173,8 +372,18 @@ const BulkImport = ({ onClose, onImportComplete }) => {
         return
       }
       
+      // Preprocess the file to convert experience strings to decimal format
+      let processedFile = file
+      try {
+        processedFile = await preprocessExcelFile(file)
+      } catch (preprocessError) {
+        console.warn('Error preprocessing file, using original:', preprocessError)
+        // Continue with original file if preprocessing fails
+        processedFile = file
+      }
+      
       const formData = new FormData()
-      formData.append('file', file)
+      formData.append('file', processedFile)
       formData.append('decisions', JSON.stringify(decisions))
       
       const response = await fetch(`${getApiBaseUrl()}/api/employees/bulk-import`, {
@@ -230,9 +439,9 @@ const BulkImport = ({ onClose, onImportComplete }) => {
     // Note: Current Experience and Age are auto-calculated and should not be included
     const templateData = [
       ['Employee ID', 'First Name', 'Last Name', 'Email address', 'Mobile Number', 'Date of Birth', 'Parent Department', 'Department', 'Designation', 'City', 'State', 'Country', 'Employee Status', 'Employment Type', 'Date of Joining', 'Total Experience', 'Reporting Manager Name'],
-      ['EMP001', 'John', 'Doe', 'john.doe@example.com', '1234567890', new Date('1990-01-15'), 'Engineering', 'Software Development', 'Senior Developer', 'Bangalore', 'Karnataka', 'India', 'Active', 'Full-time', new Date('2020-01-15'), 5.5, 'Jane Smith EMP002'],
-      ['EMP002', 'Jane', 'Smith', 'jane.smith@example.com', '0987654321', new Date('1988-03-20'), 'Engineering', 'Quality Assurance', 'QA Lead', 'Mumbai', 'Maharashtra', 'India', 'Active', 'Full-time', new Date('2019-06-01'), 7.2, ''],
-      ['EMP003', 'Bob', 'Johnson', 'bob.johnson@example.com', '1122334455', new Date('1992-07-10'), 'Sales', 'Business Development', 'Sales Executive', 'Delhi', 'Delhi', 'India', 'Active', 'Contract', new Date('2021-03-15'), 3.0, 'Jane Smith EMP002']
+      ['EMP001', 'John', 'Doe', 'john.doe@example.com', '1234567890', new Date('1990-01-15'), 'Engineering', 'Software Development', 'Senior Developer', 'Bangalore', 'Karnataka', 'India', 'Active', 'Full-time', new Date('2020-01-15'), '6 year(s) 2 month(s)', 'Jane Smith EMP002'],
+      ['EMP002', 'Jane', 'Smith', 'jane.smith@example.com', '0987654321', new Date('1988-03-20'), 'Engineering', 'Quality Assurance', 'QA Lead', 'Mumbai', 'Maharashtra', 'India', 'Active', 'Full-time', new Date('2019-06-01'), '10 year(s) 11 month(s)', ''],
+      ['EMP003', 'Bob', 'Johnson', 'bob.johnson@example.com', '1122334455', new Date('1992-07-10'), 'Sales', 'Business Development', 'Sales Executive', 'Delhi', 'Delhi', 'India', 'Active', 'Contract', new Date('2021-03-15'), '4 month(s)', 'Jane Smith EMP002']
     ]
 
     // Create workbook and worksheet
@@ -435,7 +644,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                   <strong>Auto-Calculated Fields:</strong> Current Experience and Age are automatically calculated by the system. Current Experience is calculated from the Date of Joining (e.g., 2 months = 0.2, 1 year 2 months = 1.2). Age is calculated from the Date of Birth. These fields should not be included in your import file.
                 </div>
                 <div className="mt-3 p-3 bg-green-100 rounded text-sm text-green-800">
-                  <strong>Note:</strong> Employee Status should be one of: Active, Inactive, Resigned, Terminated. Employment Type should be one of: Full-time, Part-time, Contract, Permanent, Intern. Date format should be YYYY-MM-DD or MM/DD/YYYY. Total Experience should be in decimal format (e.g., 2.5 for 2 years 6 months, 5.5 for 5 years 6 months). <strong>Reporting Manager Name</strong> can be entered as "Manager Name EmployeeID" (e.g., "Aananth Solaiyappan SQSHFT001") or just the employee ID (e.g., "SQSHFT001"). The system will extract the employee ID from the last word.
+                  <strong>Note:</strong> Employee Status should be one of: Active, Inactive, Resigned, Terminated. Employment Type should be one of: Full-time, Part-time, Contract, Permanent, Intern. Date format should be YYYY-MM-DD or MM/DD/YYYY. <strong>Total Experience</strong> can be entered as a string format (e.g., "6 year(s) 2 month(s)", "4 month(s)", "10 year(s) 11 month(s)", "1 month") or as a decimal number (e.g., 6.02, 4.0, 10.11). The system will automatically convert string formats to decimal format where years are the integer part and months are the decimal part (e.g., "6 year(s) 2 month(s)" → 6.02, "4 month(s)" → 4.0). <strong>Reporting Manager Name</strong> can be entered as "Manager Name EmployeeID" (e.g., "Aananth Solaiyappan SQSHFT001") or just the employee ID (e.g., "SQSHFT001"). The system will extract the employee ID from the last word.
                 </div>
               </div>
 
