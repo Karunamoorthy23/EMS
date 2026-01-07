@@ -22,13 +22,28 @@ def parse_date(date_value):
     - YYYY-MM-DD (e.g., 2025-08-01)
     - MM/DD/YYYY (e.g., 08/01/2025)
     - And others (via pandas auto-parsing)
+    - Excel datetime objects (pandas Timestamp)
     """
     if pd.isna(date_value) or date_value == '':
         return None
     
     try:
+        # Handle pandas Timestamp objects (common when reading Excel dates)
+        if isinstance(date_value, pd.Timestamp):
+            return date_value.date()
+        
+        # Handle datetime objects
+        if isinstance(date_value, datetime.datetime):
+            return date_value.date()
+        
+        # Handle date objects (already parsed)
+        if isinstance(date_value, datetime.date):
+            return date_value
+        
         if isinstance(date_value, str):
             date_str = date_value.strip()
+            if not date_str or date_str.lower() in ['nan', 'none', 'null', '']:
+                return None
             
             # Try common date formats in order of preference
             # Prioritize DD-MM-YYYY and DD/MM/YYYY as they're common in many regions
@@ -51,22 +66,41 @@ def parse_date(date_value):
             # If explicit formats fail, try pandas intelligent date parsing
             # This handles Excel date serial numbers and other formats
             try:
-                return pd.to_datetime(date_str, dayfirst=True).date()
+                parsed = pd.to_datetime(date_str, dayfirst=True)
+                if isinstance(parsed, pd.Timestamp):
+                    return parsed.date()
+                return parsed
             except:
                 try:
-                    return pd.to_datetime(date_str).date()
+                    parsed = pd.to_datetime(date_str)
+                    if isinstance(parsed, pd.Timestamp):
+                        return parsed.date()
+                    return parsed
                 except:
                     pass
                     
             # If all parsing fails, return None
+            print(f"Warning: Could not parse date string '{date_str}'")
             return None
         elif hasattr(date_value, 'date'):
             # Already a date/datetime object
             return date_value.date()
+        
+        # Try to convert numeric values (Excel date serial numbers)
+        try:
+            if isinstance(date_value, (int, float)):
+                # Excel date serial number (days since 1900-01-01)
+                if 1 <= date_value <= 100000:  # Reasonable date range
+                    excel_epoch = datetime.datetime(1899, 12, 30)  # Excel epoch
+                    date_obj = excel_epoch + datetime.timedelta(days=int(date_value))
+                    return date_obj.date()
+        except:
+            pass
+        
         return None
     except Exception as e:
         # Log the error for debugging but don't fail
-        print(f"Error parsing date '{date_value}': {str(e)}")
+        print(f"Error parsing date '{date_value}' (type: {type(date_value)}): {str(e)}")
         return None
 
 def parse_numeric(value):
@@ -605,6 +639,11 @@ def process_excel_data(df):
         # Create a case-insensitive mapping for Excel columns
         excel_columns_lower = {col.lower().strip(): col for col in excel_columns}
         
+        # Debug: Print available columns
+        if row_index == 0:  # Only print once for first row
+            print(f"Debug: Available Excel columns: {excel_columns}")
+            print(f"Debug: Looking for date columns: 'Date of Joining', 'Hire Date', 'DOJ', 'Date of Birth', 'DOB'")
+        
         for excel_col, db_field in EXCEL_TO_DB_MAPPING.items():
             # Skip if this column should be ignored (auto-calculated)
             if excel_col in fields_to_ignore:
@@ -623,11 +662,17 @@ def process_excel_data(df):
             if matched_col:
                 value = row[matched_col]
                 
+                # Debug logging for date fields
+                if db_field in ['date_of_joining', 'date_of_birth', 'date_of_exit']:
+                    print(f"Row {row_index + 2}: Found column '{matched_col}' for '{db_field}', raw value: {value} (type: {type(value)})")
+                
                 # Apply special handling if needed
                 if db_field in SPECIAL_HANDLING_FIELDS:
                     handler = SPECIAL_HANDLING_FIELDS[db_field]
                     if handler == 'parse_date':
                         value = parse_date(value)
+                        if db_field in ['date_of_joining', 'date_of_birth', 'date_of_exit']:
+                            print(f"Row {row_index + 2}: Parsed date for '{db_field}': {value}")
                     elif handler == 'parse_numeric':
                         value = parse_numeric(value)
                     elif handler == 'parse_integer':
@@ -654,16 +699,28 @@ def process_excel_data(df):
                 row_data[db_field] = value
         
         # Auto-calculate current_experience from date_of_joining
+        # Always calculate, even if the column exists in Excel (will overwrite any manual values)
         if 'date_of_joining' in row_data and row_data['date_of_joining']:
             calculated_experience = calculate_current_experience(row_data['date_of_joining'])
             if calculated_experience is not None:
                 row_data['current_experience'] = calculated_experience
+                print(f"Row {row_index + 2}: Auto-calculated current_experience = {calculated_experience} from date_of_joining = {row_data['date_of_joining']}")
+            else:
+                print(f"Row {row_index + 2}: Warning: Could not calculate current_experience from date_of_joining = {row_data['date_of_joining']}")
+        else:
+            print(f"Row {row_index + 2}: Warning: date_of_joining missing or empty, cannot calculate current_experience")
         
         # Auto-calculate age from date_of_birth
+        # Always calculate, even if the column exists in Excel (will overwrite any manual values)
         if 'date_of_birth' in row_data and row_data['date_of_birth']:
             calculated_age = calculate_age(row_data['date_of_birth'])
             if calculated_age is not None:
                 row_data['age'] = calculated_age
+                print(f"Row {row_index + 2}: Auto-calculated age = {calculated_age} from date_of_birth = {row_data['date_of_birth']}")
+            else:
+                print(f"Row {row_index + 2}: Warning: Could not calculate age from date_of_birth = {row_data['date_of_birth']}")
+        else:
+            print(f"Row {row_index + 2}: Warning: date_of_birth missing or empty, cannot calculate age")
         
         # Set default values for optional fields if missing
         if not row_data.get('employee_status'):

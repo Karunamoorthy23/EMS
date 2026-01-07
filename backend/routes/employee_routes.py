@@ -7,9 +7,10 @@ import pandas as pd
 import logging
 import json
 import math
+import datetime
 
 from database.models import db, Employee
-from utils.excel_utils import process_excel_data, normalize_value
+from utils.excel_utils import process_excel_data, normalize_value, calculate_age, calculate_current_experience
 from middlewares.permission_middleware import require_permission
 from utils.audit_utils import log_employee_action, log_bulk_import_action
 from sqlalchemy import or_
@@ -178,9 +179,50 @@ def compare_employee_data(existing_employee, import_data):
         existing_value = getattr(existing_employee, field, None)
         import_value = import_data.get(field)
         
+        # Auto-calculate age and current_experience if missing from import_data but dates are present
+        if field == 'age' and import_value is None:
+            # Try to calculate from date_of_birth in import_data
+            dob = import_data.get('date_of_birth')
+            if dob:
+                calculated_age = calculate_age(dob)
+                if calculated_age is not None:
+                    import_value = calculated_age
+        
+        if field == 'current_experience' and import_value is None:
+            # Try to calculate from date_of_joining in import_data
+            doj = import_data.get('date_of_joining')
+            if doj:
+                calculated_exp = calculate_current_experience(doj)
+                if calculated_exp is not None:
+                    import_value = calculated_exp
+        
         # Normalize values for comparison
         existing_value = normalize_value_for_comparison(existing_value)
         import_value = normalize_value_for_comparison(import_value)
+        
+        # For date fields, format for display
+        if field in ['date_of_joining', 'date_of_birth', 'date_of_exit']:
+            if existing_value:
+                if isinstance(existing_value, datetime.date):
+                    existing_value = existing_value.strftime('%Y-%m-%d')
+                elif isinstance(existing_value, str):
+                    # Already a string, keep as is
+                    pass
+                else:
+                    existing_value = str(existing_value) if existing_value else 'N/A'
+            else:
+                existing_value = 'N/A'
+            
+            if import_value:
+                if isinstance(import_value, datetime.date):
+                    import_value = import_value.strftime('%Y-%m-%d')
+                elif isinstance(import_value, str):
+                    # Already a string, keep as is
+                    pass
+                else:
+                    import_value = str(import_value) if import_value else 'N/A'
+            else:
+                import_value = 'N/A'
         
         if existing_value != import_value:
             # For display purposes, convert None to 'N/A' for string fields

@@ -37,9 +37,16 @@ EXCEL_TO_DB_MAPPING = {
     'Employment Type': 'employment_type',
     'Onboarding Status': 'onboarding_status',
     
-    # Dates (from Excel sheet)
+    # Dates (from Excel sheet) - multiple name variations
     'Date of Joining': 'date_of_joining',
+    'Date of Joining ': 'date_of_joining',  # With trailing space
+    'Hire Date': 'date_of_joining',
+    'DOJ': 'date_of_joining',
+    'Joining Date': 'date_of_joining',
     'Date of Exit': 'date_of_exit',
+    'Exit Date': 'date_of_exit',
+    'DOB': 'date_of_birth',  # Alternative for Date of Birth
+    'Birth Date': 'date_of_birth',  # Alternative for Date of Birth
     
     # Experience and Skills (from Excel sheet)
     'Current Experience': 'current_experience',
