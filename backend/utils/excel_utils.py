@@ -237,13 +237,13 @@ def parse_experience_simple(value):
 def calculate_current_experience(date_of_joining):
     """
     Calculate current experience from date of joining.
-    Format: years.months (e.g., 2 months = 0.2, 1 year 2 months = 1.2)
+    Format: years.months (e.g., 6 months = 0.06, 1 year 1 month = 1.01, 2 years 11 months = 2.11)
     
     Args:
         date_of_joining: Date object or None
         
     Returns:
-        float: Experience in years with decimal months, or None if date is invalid
+        float: Experience in years with decimal months (years.months format), or None if date is invalid
     """
     if not date_of_joining:
         return None
@@ -264,26 +264,40 @@ def calculate_current_experience(date_of_joining):
             # Future date, return 0
             return 0.0
         
-        # Calculate years and months
+        # Calculate years and months difference more accurately
         years = today.year - date_of_joining.year
         months = today.month - date_of_joining.month
         
-        # Adjust if current month is before joining month
+        # Adjust if current month is before joining month (same year)
         if months < 0:
             years -= 1
             months += 12
         
-        # Adjust if current day is before joining day
+        # Adjust if current day is before joining day (haven't completed current month)
+        # Only subtract if we haven't reached the same day in the current month
         if today.day < date_of_joining.day:
             months -= 1
+            # If months went negative, borrow from years
             if months < 0:
                 years -= 1
                 months += 12
         
-        # Format as years.months (e.g., 2 months = 0.2, 1 year 2 months = 1.2)
-        # Divide by 10 to get single-digit month representation (0-9 months)
-        # Note: For months 10-11, this will show as 1.0-1.1, which is acceptable for experience
-        experience = years + (months / 10.0)
+        # Ensure non-negative
+        if years < 0:
+            return 0.0
+        if months < 0:
+            months = 0
+        
+        # Debug logging with detailed calculation
+        print(f"Debug calculate_current_experience:")
+        print(f"  hire_date={date_of_joining} (year={date_of_joining.year}, month={date_of_joining.month}, day={date_of_joining.day})")
+        print(f"  today={today} (year={today.year}, month={today.month}, day={today.day})")
+        print(f"  years={years}, months={months}, experience={years + (months / 100.0)}")
+        
+        # Format as years.months (e.g., 6 months = 0.06, 1 year 1 month = 1.01, 2 years 11 months = 2.11)
+        # Divide by 100 to get two-digit month representation (00-11 months)
+        # This ensures: 6 months = 0.06, 1 year 1 month = 1.01, 2 years 11 months = 2.11
+        experience = years + (months / 100.0)
         
         # Round to 2 decimal places
         return round(experience, 2)
