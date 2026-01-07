@@ -3056,14 +3056,17 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
                                           </svg>
                                           <h4 
-                                            className="font-medium text-slate-900 hover:text-green-700 cursor-pointer transition-colors"
+                                            className="font-medium text-slate-900 hover:text-green-700 cursor-pointer transition-colors flex items-center gap-1.5"
                                             onClick={(e) => {
                                               e.stopPropagation()
                                               handleCardClick({...goal, type: 'goal'})
                                             }}
-                                            title="Click to view goal details"
+                                            title="Click to view/edit goal details"
                                           >
                                             Goal
+                                            <svg className="w-3.5 h-3.5 text-slate-500 hover:text-green-700 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                                            </svg>
                                           </h4>
                                         </div>
                                         </div>
@@ -3266,14 +3269,17 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
                                             </svg>
                                             <h4 
-                                              className="font-medium text-slate-900 hover:text-green-700 cursor-pointer transition-colors"
+                                              className="font-medium text-slate-900 hover:text-green-700 cursor-pointer transition-colors flex items-center gap-1.5"
                                               onClick={(e) => {
                                                 e.stopPropagation()
                                                 handleCardClick({...goal, type: 'goal'})
                                               }}
-                                              title="Click to view goal details"
+                                              title="Click to view/edit goal details"
                                             >
                                               Goal
+                                              <svg className="w-3.5 h-3.5 text-slate-500 hover:text-green-700 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                                              </svg>
                                             </h4>
                                           </div>
                                           <div className="flex items-baseline gap-1 flex-1 min-w-0" style={{ overflow: 'hidden' }}>
