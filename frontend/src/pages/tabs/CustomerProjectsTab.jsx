@@ -480,7 +480,7 @@ const ProjectCompletionPopup = ({ isOpen, onClose, projectData }) => {
 }
 
 // Customer Project Creation/Edit Modal
-const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCustomer, isCreating, isUpdating, apiError, setApiError, availableDomains = DOMAIN_OPTIONS }) => {
+const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCustomer, isCreating, isUpdating, apiError, setApiError, availableDomains = DOMAIN_OPTIONS, customers = [] }) => {
   const [formData, setFormData] = useState({
     customer_name: '',
     customer_location: '',
@@ -627,6 +627,17 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
     
     if (!formData.customer_name.trim()) {
       newErrors.customer_name = 'Customer name is required'
+    } else {
+      // Special validation: Prevent creating duplicate "Internal Projects" customer
+      // Only check when creating (not editing) and only for "Internal Projects" name
+      if (!editingCustomer && formData.customer_name.trim() === 'Internal Projects') {
+        const internalProjectsExists = customers.some(customer => 
+          customer.name?.trim() === 'Internal Projects'
+        )
+        if (internalProjectsExists) {
+          newErrors.customer_name = 'A customer with the name "Internal Projects" already exists. Only one "Internal Projects" customer is allowed.'
+        }
+      }
     }
     
     
@@ -1410,9 +1421,17 @@ const CustomerProjectsTab = ({
   }
 
   // Get projects for a specific customer
-  const getCustomerProjects = (customerId) => {
+  const getCustomerProjects = (customerId, customerName) => {
+    // Special handling for "Internal Projects" customer
+    if (customerName?.trim() === 'Internal Projects') {
+      // Return all projects with project_type === 'Internal'
+      return (projects || []).filter(project => {
+        return project.project_type === 'Internal'
+      })
+    }
+    
+    // For other customers, show both main customer projects and child projects
     return (projects || []).filter(project => {
-      // Show both main customer projects and child projects for this customer
       return project.customer_id === customerId
     })
   }
@@ -1471,9 +1490,18 @@ const CustomerProjectsTab = ({
       )
     }
 
-    // Apply sorting
+    // Separate "Internal Projects" customer to always keep it first
+    const internalProjectsCustomer = filtered.find(customer => 
+      customer.name?.trim() === 'Internal Projects'
+    )
+    const otherCustomers = filtered.filter(customer => 
+      customer.name?.trim() !== 'Internal Projects'
+    )
+
+    // Apply sorting to other customers (not Internal Projects)
+    let sortedOtherCustomers = otherCustomers
     if (sortConfig.key) {
-      const sorted = [...filtered].sort((a, b) => {
+      sortedOtherCustomers = [...otherCustomers].sort((a, b) => {
         try {
           let aValue, bValue
 
@@ -1497,8 +1525,13 @@ const CustomerProjectsTab = ({
             bValue = bDate
           } else if (sortConfig.key === 'project_count') {
             // Get project count for each customer (inline logic to avoid dependency issues)
-            const aProjects = (projects || []).filter(project => project.customer_id === a.id).length
-            const bProjects = (projects || []).filter(project => project.customer_id === b.id).length
+            // Special handling for "Internal Projects" customer
+            const aProjects = a.name?.trim() === 'Internal Projects'
+              ? (projects || []).filter(project => project.project_type === 'Internal').length
+              : (projects || []).filter(project => project.customer_id === a.id).length
+            const bProjects = b.name?.trim() === 'Internal Projects'
+              ? (projects || []).filter(project => project.project_type === 'Internal').length
+              : (projects || []).filter(project => project.customer_id === b.id).length
             aValue = aProjects
             bValue = bProjects
           } else {
@@ -1526,10 +1559,12 @@ const CustomerProjectsTab = ({
           return 0
         }
       })
-      return sorted
     }
     
-    return filtered
+    // Always return Internal Projects first, then other sorted customers
+    return internalProjectsCustomer 
+      ? [internalProjectsCustomer, ...sortedOtherCustomers]
+      : sortedOtherCustomers
   }, [customers, searchTerm, filters, sortConfig, projects])
 
   // Memoize customer statistics
@@ -1681,7 +1716,7 @@ const CustomerProjectsTab = ({
               </tr>
             ) : (
               filteredCustomers.map((customer) => {
-                const customerProjects = getCustomerProjects(customer.id)
+                const customerProjects = getCustomerProjects(customer.id, customer.name)
                 const isExpanded = expandedCustomers.has(customer.id)
                 
                 return (
@@ -1759,26 +1794,29 @@ const CustomerProjectsTab = ({
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                             </svg>
                           </button>
-                          <button 
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              handleDeleteCustomer(customer.id)
-                            }}
-                            disabled={isDeleting || !hasPermission('customer-project-delete')}
-                            className={`${hasPermission('customer-project-delete') ? 'text-red-600 hover:text-red-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
-                            title={hasPermission('customer-project-delete') ? "Delete Customer" : "Delete Customer (No Permission)"}
-                          >
-                            {isDeleting ? (
-                              <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                              </svg>
-                            ) : (
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                              </svg>
-                            )}
-                          </button>
+                          {/* Hide delete button for "Internal Projects" customer */}
+                          {customer.name?.trim() !== 'Internal Projects' && (
+                            <button 
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleDeleteCustomer(customer.id)
+                              }}
+                              disabled={isDeleting || !hasPermission('customer-project-delete')}
+                              className={`${hasPermission('customer-project-delete') ? 'text-red-600 hover:text-red-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
+                              title={hasPermission('customer-project-delete') ? "Delete Customer" : "Delete Customer (No Permission)"}
+                            >
+                              {isDeleting ? (
+                                <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                              ) : (
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                </svg>
+                              )}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1941,6 +1979,7 @@ const CustomerProjectsTab = ({
         apiError={apiError}
         setApiError={setApiError}
         availableDomains={availableDomains}
+        customers={customers}
       />
 
       {/* Customer Edit Modal */}
@@ -1958,6 +1997,7 @@ const CustomerProjectsTab = ({
         apiError={apiError}
         setApiError={setApiError}
         availableDomains={availableDomains}
+        customers={customers}
       />
 
       {/* Project Completion Popup */}
