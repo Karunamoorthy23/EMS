@@ -1,4 +1,4 @@
-import React, { useState, useEffect, memo, useRef } from 'react'
+import React, { useState, useEffect, memo, useRef, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getCookie } from '../../utils/helpers.js'
@@ -311,6 +311,9 @@ const ProjectsTab = memo(({
   const [updatingProject, setUpdatingProject] = useState(false)
   const [deletingProject, setDeletingProject] = useState(false)
   const [movingProject, setMovingProject] = useState(false)
+  
+  // Sort configuration state
+  const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
   
   // State for managing active/archived tabs
   const [activeTab, setActiveTab] = useState('active') // 'active' or 'archive'
@@ -1482,8 +1485,31 @@ const ProjectsTab = memo(({
 
 
 
+  // SortIcon component
+  const SortIcon = ({ column }) => (
+    <svg
+      className={`w-4 h-4 transition-transform duration-200 ${sortConfig.key === column && sortConfig.direction === 'desc' ? 'rotate-180' : ''
+        } ${sortConfig.key === column ? 'text-green-700' : 'text-slate-400'}`}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16V4m0 0L3 8m4-4l4 4" />
+    </svg>
+  )
+
+  // Handle sort
+  const handleSort = (key) => {
+    let direction = 'asc'
+    if (sortConfig.key === key && sortConfig.direction === 'asc') {
+      direction = 'desc'
+    }
+    setSortConfig({ key, direction })
+  }
+
   // Filter projects based on search term, status, additional filters, and project tab
-  const filteredProjects = projects.filter(project => {
+  const filteredProjects = useMemo(() => {
+    const filtered = projects.filter(project => {
     const matchesSearch = project.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          (project.description && project.description.toLowerCase().includes(searchTerm.toLowerCase()))
     const matchesStatus = statusFilter === 'All' || project.status === statusFilter
@@ -1531,7 +1557,76 @@ const ProjectsTab = memo(({
     const matchesDateRange = true // Will implement date range filtering if needed
     
     return matchesSearch && matchesStatus && matchesProjectTab && matchesProjectCategory && matchesDepartment && matchesProjectManager && matchesFilterStatus && matchesProjectType && matchesPractice && matchesProject && matchesPriority && matchesDateRange
-  })
+    })
+    
+    // Apply sorting
+    if (sortConfig.key) {
+      const sorted = [...filtered].sort((a, b) => {
+        try {
+          let aValue, bValue
+
+          if (sortConfig.key === 'name') {
+            aValue = (a.name || '').toLowerCase()
+            bValue = (b.name || '').toLowerCase()
+          } else if (sortConfig.key === 'project_manager') {
+            const aManager = a.project_manager_id ? 
+              (() => {
+                const manager = employees.find(emp => emp.id === a.project_manager_id)
+                return manager ? `${manager.first_name || ''} ${manager.last_name || ''}`.trim().toLowerCase() : ''
+              })() : ''
+            const bManager = b.project_manager_id ? 
+              (() => {
+                const manager = employees.find(emp => emp.id === b.project_manager_id)
+                return manager ? `${manager.first_name || ''} ${manager.last_name || ''}`.trim().toLowerCase() : ''
+              })() : ''
+            aValue = aManager || 'zzz' // Put N/A at the end
+            bValue = bManager || 'zzz'
+          } else if (sortConfig.key === 'timeline') {
+            // Sort by start date (earliest to latest or latest to earliest)
+            const aStart = a.start_date ? new Date(a.start_date).getTime() : 0
+            const bStart = b.start_date ? new Date(b.start_date).getTime() : 0
+            aValue = aStart
+            bValue = bStart
+          } else if (sortConfig.key === 'budget') {
+            aValue = a.budget || 0
+            bValue = b.budget || 0
+          } else if (sortConfig.key === 'team') {
+            // Sort by number of team members (current week)
+            aValue = getCurrentWeekTeamMembers(a.id).length
+            bValue = getCurrentWeekTeamMembers(b.id).length
+          } else if (sortConfig.key === 'utilization') {
+            aValue = calculateProjectAvgUtilization(a.id)
+            bValue = calculateProjectAvgUtilization(b.id)
+          } else {
+            aValue = a[sortConfig.key] || ''
+            bValue = b[sortConfig.key] || ''
+          }
+
+          // Handle numeric values
+          if (sortConfig.key === 'timeline' || sortConfig.key === 'budget' || sortConfig.key === 'team' || sortConfig.key === 'utilization') {
+            const aNum = typeof aValue === 'string' ? parseFloat(aValue) || 0 : aValue
+            const bNum = typeof bValue === 'string' ? parseFloat(bValue) || 0 : bValue
+            return sortConfig.direction === 'asc' ? aNum - bNum : bNum - aNum
+          }
+
+          // Handle string values
+          if (aValue < bValue) {
+            return sortConfig.direction === 'asc' ? -1 : 1
+          }
+          if (aValue > bValue) {
+            return sortConfig.direction === 'asc' ? 1 : -1
+          }
+          return 0
+        } catch (error) {
+          console.warn('Error sorting projects:', error)
+          return 0
+        }
+      })
+      return sorted
+    }
+    
+    return filtered
+  }, [projects, searchTerm, statusFilter, activeTab, filters, sortConfig, employees, weeklyAllocations, projectTeamMembers])
 
   // Get project statistics
   const totalProjects = projects.length
@@ -1678,8 +1773,17 @@ const ProjectsTab = memo(({
           <table className="w-full">
             <thead className="bg-slate-50">
               <tr>
+                <th 
+                  className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                  onClick={() => handleSort('name')}
+                >
+                  <div className="flex items-center gap-2">
+                    Project
+                    <SortIcon column="name" />
+                  </div>
+                </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Project
+                  Project Type
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Status
@@ -1687,20 +1791,50 @@ const ProjectsTab = memo(({
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Priority
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Project Manager
+                <th 
+                  className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                  onClick={() => handleSort('project_manager')}
+                >
+                  <div className="flex items-center gap-2">
+                    Project Manager
+                    <SortIcon column="project_manager" />
+                  </div>
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Timeline
+                <th 
+                  className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                  onClick={() => handleSort('timeline')}
+                >
+                  <div className="flex items-center gap-2">
+                    Timeline
+                    <SortIcon column="timeline" />
+                  </div>
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Budget
+                <th 
+                  className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                  onClick={() => handleSort('budget')}
+                >
+                  <div className="flex items-center gap-2">
+                    Budget
+                    <SortIcon column="budget" />
+                  </div>
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Team
+                <th 
+                  className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                  onClick={() => handleSort('team')}
+                >
+                  <div className="flex items-center gap-2">
+                    Team
+                    <SortIcon column="team" />
+                  </div>
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Utilization
+                <th 
+                  className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                  onClick={() => handleSort('utilization')}
+                >
+                  <div className="flex items-center gap-2">
+                    Utilization
+                    <SortIcon column="utilization" />
+                  </div>
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Actions
@@ -1759,6 +1893,11 @@ const ProjectsTab = memo(({
                             )}
                           </div>
                         </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="text-sm text-slate-900">
+                        {project.project_type || 'N/A'}
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
@@ -1917,7 +2056,7 @@ const ProjectsTab = memo(({
                   {/* Team Composition Accordion */}
                   {expandedProjects.has(project.id) && (
                     <tr>
-                      <td colSpan="7" className="px-6 py-4 bg-slate-50">
+                      <td colSpan="10" className="px-6 py-4 bg-slate-50">
                         <div className="bg-white rounded-lg p-4 border border-slate-200">
                           <h4 className="text-lg font-medium text-slate-900 mb-4">Team Composition (Current Week)</h4>
                           {(() => {

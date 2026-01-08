@@ -988,6 +988,9 @@ const CustomerProjectsTab = ({
   const [completionPopupData, setCompletionPopupData] = useState(null)
   const [apiError, setApiError] = useState('')
   
+  // Sort configuration state
+  const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
+  
   // Dynamic domains state - combines static DOMAIN_OPTIONS with custom domains from customers
   // Ensure non-"Others" options are alphabetically sorted and "Others" stays last
   const initialNonOthers = DOMAIN_OPTIONS.filter(opt => opt.value !== 'Others').sort((a, b) => a.label.localeCompare(b.label))
@@ -1414,6 +1417,28 @@ const CustomerProjectsTab = ({
     })
   }
 
+  // SortIcon component
+  const SortIcon = ({ column }) => (
+    <svg
+      className={`w-4 h-4 transition-transform duration-200 ${sortConfig.key === column && sortConfig.direction === 'desc' ? 'rotate-180' : ''
+        } ${sortConfig.key === column ? 'text-green-700' : 'text-slate-400'}`}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16V4m0 0L3 8m4-4l4 4" />
+    </svg>
+  )
+
+  // Handle sort
+  const handleSort = (key) => {
+    let direction = 'asc'
+    if (sortConfig.key === key && sortConfig.direction === 'asc') {
+      direction = 'desc'
+    }
+    setSortConfig({ key, direction })
+  }
+
   // Filter customers based on search and filters
   const filteredCustomers = useMemo(() => {
     // Filter customers (all customers are customer projects)
@@ -1446,8 +1471,66 @@ const CustomerProjectsTab = ({
       )
     }
 
+    // Apply sorting
+    if (sortConfig.key) {
+      const sorted = [...filtered].sort((a, b) => {
+        try {
+          let aValue, bValue
+
+          if (sortConfig.key === 'name') {
+            aValue = (a.name || '').toLowerCase()
+            bValue = (b.name || '').toLowerCase()
+          } else if (sortConfig.key === 'location') {
+            aValue = (a.customer_location || '').toLowerCase()
+            bValue = (b.customer_location || '').toLowerCase()
+          } else if (sortConfig.key === 'domain_account') {
+            aValue = (a.domain_account || '').toLowerCase()
+            bValue = (b.domain_account || '').toLowerCase()
+          } else if (sortConfig.key === 'account_manager') {
+            aValue = (a.account_manager_name || '').toLowerCase()
+            bValue = (b.account_manager_name || '').toLowerCase()
+          } else if (sortConfig.key === 'expiry_date') {
+            // Convert dates to timestamps for comparison
+            const aDate = a.expiry_date ? new Date(a.expiry_date).getTime() : 0
+            const bDate = b.expiry_date ? new Date(b.expiry_date).getTime() : 0
+            aValue = aDate
+            bValue = bDate
+          } else if (sortConfig.key === 'project_count') {
+            // Get project count for each customer (inline logic to avoid dependency issues)
+            const aProjects = (projects || []).filter(project => project.customer_id === a.id).length
+            const bProjects = (projects || []).filter(project => project.customer_id === b.id).length
+            aValue = aProjects
+            bValue = bProjects
+          } else {
+            aValue = a[sortConfig.key] || ''
+            bValue = b[sortConfig.key] || ''
+          }
+
+          // Handle numeric values (including dates as timestamps)
+          if (sortConfig.key === 'project_count' || sortConfig.key === 'expiry_date') {
+            const aNum = typeof aValue === 'string' ? parseFloat(aValue) || 0 : aValue
+            const bNum = typeof bValue === 'string' ? parseFloat(bValue) || 0 : bValue
+            return sortConfig.direction === 'asc' ? aNum - bNum : bNum - aNum
+          }
+
+          // Handle string values
+          if (aValue < bValue) {
+            return sortConfig.direction === 'asc' ? -1 : 1
+          }
+          if (aValue > bValue) {
+            return sortConfig.direction === 'asc' ? 1 : -1
+          }
+          return 0
+        } catch (error) {
+          console.warn('Error sorting customers:', error)
+          return 0
+        }
+      })
+      return sorted
+    }
+    
     return filtered
-  }, [customers, searchTerm, filters])
+  }, [customers, searchTerm, filters, sortConfig, projects])
 
   // Memoize customer statistics
   const customerStats = useMemo(() => {
@@ -1527,26 +1610,62 @@ const CustomerProjectsTab = ({
         <table className="w-full">
           <thead className="bg-slate-50">
             <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                CUSTOMER NAME
+              <th 
+                className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                onClick={() => handleSort('name')}
+              >
+                <div className="flex items-center gap-2">
+                  CUSTOMER NAME
+                  <SortIcon column="name" />
+                </div>
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                LOCATION
+              <th 
+                className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                onClick={() => handleSort('location')}
+              >
+                <div className="flex items-center gap-2">
+                  LOCATION
+                  <SortIcon column="location" />
+                </div>
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                DOMAIN ACCOUNT
+              <th 
+                className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                onClick={() => handleSort('domain_account')}
+              >
+                <div className="flex items-center gap-2">
+                  DOMAIN ACCOUNT
+                  <SortIcon column="domain_account" />
+                </div>
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                ACCOUNT MANAGER
+              <th 
+                className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                onClick={() => handleSort('account_manager')}
+              >
+                <div className="flex items-center gap-2">
+                  ACCOUNT MANAGER
+                  <SortIcon column="account_manager" />
+                </div>
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                 ACCOUNT STATUS
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                EXPIRY DATE
+              <th 
+                className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                onClick={() => handleSort('expiry_date')}
+              >
+                <div className="flex items-center gap-2">
+                  EXPIRY DATE
+                  <SortIcon column="expiry_date" />
+                </div>
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                PROJECT COUNT
+              <th 
+                className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                onClick={() => handleSort('project_count')}
+              >
+                <div className="flex items-center gap-2">
+                  PROJECT COUNT
+                  <SortIcon column="project_count" />
+                </div>
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                 ACTIONS
