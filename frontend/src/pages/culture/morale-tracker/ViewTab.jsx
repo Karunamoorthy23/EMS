@@ -394,7 +394,7 @@ const ViewTab = ({ onNavigateToEntry }) => {
                 onChange={(e) => handleEmployeeSearchChange(e.target.value)}
                 onFocus={() => setShowEmployeeDropdown(true)}
                 placeholder="Search employees..."
-                className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
               />
               {employeeSearchTerm && (
                 <button

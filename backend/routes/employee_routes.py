@@ -7,9 +7,10 @@ import pandas as pd
 import logging
 import json
 import math
+import datetime
 
 from database.models import db, Employee
-from utils.excel_utils import process_excel_data, normalize_value
+from utils.excel_utils import process_excel_data, normalize_value, calculate_age, calculate_current_experience
 from middlewares.permission_middleware import require_permission
 from utils.audit_utils import log_employee_action, log_bulk_import_action
 from sqlalchemy import or_
@@ -127,24 +128,107 @@ def compare_employee_data(existing_employee, import_data):
     fields_to_compare = [
         'first_name', 'last_name', 'email', 'mobile_number', 'designation',
         'parent_department', 'department', 'city', 'employment_type', 'date_of_joining',
-        'reporting_manager_name', 'project_manager_id', 'hourly_rate', 'currency',
+        'reporting_manager_id', 'project_manager_id', 'hourly_rate', 'currency',
         'ask_me_about', 'skills', 'date_of_exit', 'state', 'country',
         'age', 'current_experience', 'total_experience'
     ]
     
     for field in fields_to_compare:
+        # Special handling for reporting_manager_id - get manager name for display
+        if field == 'reporting_manager_id':
+            # Get existing manager name from relationship
+            existing_value = None
+            existing_id = existing_employee.reporting_manager_id
+            if existing_id:
+                try:
+                    # Try to access the relationship (might trigger lazy load)
+                    if existing_employee.reporting_manager:
+                        existing_value = f"{existing_employee.reporting_manager.first_name} {existing_employee.reporting_manager.last_name} {existing_employee.reporting_manager.employee_id}".strip()
+                except:
+                    # If relationship access fails, just show the ID
+                    existing_value = f"ID: {existing_id}"
+            
+            # Get import manager name from reporting_manager_id
+            import_value = None
+            import_id = import_data.get('reporting_manager_id')
+            if import_id:
+                try:
+                    # Look up the manager by ID to get name
+                    manager = Employee.query.get(import_id)
+                    if manager:
+                        import_value = f"{manager.first_name} {manager.last_name} {manager.employee_id}".strip()
+                    else:
+                        import_value = f"ID: {import_id} (not found)"
+                except Exception as e:
+                    import_value = f"ID: {import_id}"
+            
+            # Compare the IDs for actual comparison, but use names for display
+            # Normalize None to None for comparison
+            existing_id_normalized = existing_id if existing_id is not None else None
+            import_id_normalized = import_id if import_id is not None else None
+            
+            if existing_id_normalized != import_id_normalized:
+                differences.append({
+                    'field': field,
+                    'field_display': get_field_display_name(field),
+                    'existing_value': existing_value or 'N/A',
+                    'import_value': import_value or 'N/A'
+                })
+            continue
+        
         existing_value = getattr(existing_employee, field, None)
         import_value = import_data.get(field)
+        
+        # Auto-calculate age and current_experience if missing from import_data but dates are present
+        if field == 'age' and import_value is None:
+            # Try to calculate from date_of_birth in import_data
+            dob = import_data.get('date_of_birth')
+            if dob:
+                calculated_age = calculate_age(dob)
+                if calculated_age is not None:
+                    import_value = calculated_age
+        
+        if field == 'current_experience' and import_value is None:
+            # Try to calculate from date_of_joining in import_data
+            doj = import_data.get('date_of_joining')
+            if doj:
+                calculated_exp = calculate_current_experience(doj)
+                if calculated_exp is not None:
+                    import_value = calculated_exp
         
         # Normalize values for comparison
         existing_value = normalize_value_for_comparison(existing_value)
         import_value = normalize_value_for_comparison(import_value)
         
+        # For date fields, format for display
+        if field in ['date_of_joining', 'date_of_birth', 'date_of_exit']:
+            if existing_value:
+                if isinstance(existing_value, datetime.date):
+                    existing_value = existing_value.strftime('%Y-%m-%d')
+                elif isinstance(existing_value, str):
+                    # Already a string, keep as is
+                    pass
+                else:
+                    existing_value = str(existing_value) if existing_value else 'N/A'
+            else:
+                existing_value = 'N/A'
+            
+            if import_value:
+                if isinstance(import_value, datetime.date):
+                    import_value = import_value.strftime('%Y-%m-%d')
+                elif isinstance(import_value, str):
+                    # Already a string, keep as is
+                    pass
+                else:
+                    import_value = str(import_value) if import_value else 'N/A'
+            else:
+                import_value = 'N/A'
+        
         if existing_value != import_value:
             # For display purposes, convert None to 'N/A' for string fields
             string_fields_for_display = [
                 'city', 'state', 'country', 'parent_department', 'department', 'designation',
-                'work_location_state', 'reporting_manager_name', 'personal_email',
+                'work_location_state', 'personal_email',
                 'mobile_number', 'gender', 'marital_status', 'blood_group',
                 'father_name', 'expertise', 'zoho_role', 'onboarding_status'
             ]
@@ -158,6 +242,28 @@ def compare_employee_data(existing_employee, import_data):
                     display_existing = 'N/A'
                 if display_import is None or (isinstance(display_import, str) and display_import.lower().strip() in ['nan', 'none', 'null']):
                     display_import = 'N/A'
+            
+            # Handle numeric fields (age, experience) - format for display
+            if field in ['age', 'current_experience', 'total_experience']:
+                if display_existing is None:
+                    display_existing = 'N/A'
+                else:
+                    try:
+                        display_existing = float(display_existing)
+                        # Format with 2 decimal places
+                        display_existing = f"{display_existing:.2f}" if display_existing % 1 != 0 else f"{int(display_existing)}"
+                    except:
+                        display_existing = str(display_existing) if display_existing is not None else 'N/A'
+                
+                if display_import is None:
+                    display_import = 'N/A'
+                else:
+                    try:
+                        display_import = float(display_import)
+                        # Format with 2 decimal places
+                        display_import = f"{display_import:.2f}" if display_import % 1 != 0 else f"{int(display_import)}"
+                    except:
+                        display_import = str(display_import) if display_import is not None else 'N/A'
             
             differences.append({
                 'field': field,
@@ -226,7 +332,7 @@ def get_field_display_name(field):
         'city': 'Location',
         'employment_type': 'Employment Type',
         'date_of_joining': 'Hire Date',
-        'reporting_manager_name': 'Manager',
+        'reporting_manager_id': 'Reporting Manager',
         'project_manager_id': 'Project Manager',
         'hourly_rate': 'Rate',
         'currency': 'Currency',
@@ -433,6 +539,18 @@ def bulk_import_employees():
                                 # Normalize the value before setting it (convert NaN to None, then to 'N/A' for string fields)
                                 normalized_value = normalize_value(value, field)
                                 setattr(existing_employee, field, normalized_value)
+                        
+                        # Explicitly ensure current_experience and age are updated if they exist in employee_data
+                        # These are auto-calculated fields that should always be updated
+                        if 'current_experience' in employee_data:
+                            normalized_exp = normalize_value(employee_data['current_experience'], 'current_experience')
+                            existing_employee.current_experience = normalized_exp
+                            logger.info(f'Updating employee {employee_id}: current_experience = {normalized_exp} (from {employee_data.get("current_experience")})')
+                        if 'age' in employee_data:
+                            normalized_age = normalize_value(employee_data['age'], 'age')
+                            existing_employee.age = normalized_age
+                            logger.info(f'Updating employee {employee_id}: age = {normalized_age} (from {employee_data.get("age")})')
+                        
                         employees_to_update.append(existing_employee)
                         updated_count += 1
                     elif decision == 'create_separate':
@@ -609,16 +727,72 @@ def create_employee():
                     'code': 'INVALID_DATE_FORMAT'
                 }), 400
 
-        # Validate and parse integer fields
-        if data.get('reporting_manager_id'):
+        # Handle reporting_manager: accept reporting_manager_name or reporting_manager_id
+        # Remove reporting_manager_name string from data - only store reporting_manager_id
+        if data.get('reporting_manager_name') and not data.get('reporting_manager_id'):
+            # Try to find manager by name
+            manager_name = data['reporting_manager_name'].strip()
+            # Try multiple matching strategies
+            manager = None
+            
+            # Strategy 1: Try exact match with full name
+            name_parts = manager_name.split()
+            if len(name_parts) >= 2:
+                first_name = name_parts[0]
+                last_name = ' '.join(name_parts[1:])
+                manager = Employee.query.filter_by(
+                    first_name=first_name,
+                    last_name=last_name
+                ).first()
+            
+            # Strategy 2: Try case-insensitive match
+            if not manager:
+                manager = Employee.query.filter(
+                    db.func.lower(Employee.first_name + ' ' + Employee.last_name) == db.func.lower(manager_name)
+                ).first()
+            
+            # Strategy 3: Try matching by employee_id
+            if not manager:
+                manager = Employee.query.filter_by(employee_id=manager_name).first()
+            
+            # Strategy 4: Try extracting employee_id from end of string
+            if not manager and len(name_parts) > 0:
+                potential_employee_id = name_parts[-1]
+                manager = Employee.query.filter_by(employee_id=potential_employee_id).first()
+            
+            if manager:
+                data['reporting_manager_id'] = manager.id
+            else:
+                return jsonify({
+                    'error': f'Reporting manager "{manager_name}" not found',
+                    'code': 'MANAGER_NOT_FOUND'
+                }), 400
+            
+            # Remove reporting_manager_name string from data
+            data.pop('reporting_manager_name', None)
+        elif data.get('reporting_manager_id'):
+            # If reporting_manager_id is provided directly, validate it exists
             try:
                 data['reporting_manager_id'] = int(data['reporting_manager_id'])
+                manager = Employee.query.get(data['reporting_manager_id'])
+                if not manager:
+                    return jsonify({
+                        'error': f'Invalid reporting_manager_id: {data["reporting_manager_id"]}',
+                        'code': 'INVALID_MANAGER_ID'
+                    }), 400
             except (ValueError, TypeError):
                 return jsonify({
                     'error': 'Invalid reporting_manager_id. Must be a valid integer',
                     'code': 'INVALID_MANAGER_ID'
                 }), 400
+            # Remove reporting_manager_name string if provided
+            data.pop('reporting_manager_name', None)
+        else:
+            # Both are None, which is fine
+            data['reporting_manager_id'] = None
+            data.pop('reporting_manager_name', None)
         
+        # Validate and parse integer fields
         if data.get('project_manager_id'):
             try:
                 data['project_manager_id'] = int(data['project_manager_id'])
@@ -644,8 +818,8 @@ def create_employee():
                     'code': 'INVALID_BILLING_RATE'
                 }), 400
 
-        # Handle department consistency constraint
-        # If department is provided as string, find or create the corresponding department_id
+        # Handle department: accept department name, resolve to department_id
+        # Remove department string from data - only store department_id
         if data.get('department') and not data.get('department_id'):
             from database.models import Department
             # Try to find existing department by name
@@ -658,19 +832,62 @@ def create_employee():
                 db.session.add(new_dept)
                 db.session.flush()  # Get the ID without committing
                 data['department_id'] = new_dept.department_id
-        elif not data.get('department') and data.get('department_id'):
-            # If department_id is provided but not department name, get the name
+            
+            # Remove department string from data - only store department_id
+            data.pop('department', None)
+        elif data.get('department_id'):
+            # If department_id is provided directly, validate it exists
             from database.models import Department
-            dept = Department.query.get(data['department_id'])
-            if dept:
-                data['department'] = dept.department_name
-            else:
-                # Invalid department_id, set both to None
-                data['department_id'] = None
-        elif not data.get('department') and not data.get('department_id'):
+            if data['department_id']:
+                dept = Department.query.get(data['department_id'])
+                if not dept:
+                    return jsonify({
+                        'error': f'Invalid department_id: {data["department_id"]}',
+                        'code': 'INVALID_DEPARTMENT_ID'
+                    }), 400
+            # Remove department string if provided
+            data.pop('department', None)
+        else:
             # Both are None, which is fine
-            data['department'] = None
             data['department_id'] = None
+            data.pop('department', None)
+
+        # Handle designation: accept designation name, resolve to designation_id
+        # Remove designation string from data - only store designation_id
+        if data.get('designation') and not data.get('designation_id'):
+            from database.models import Designation
+            from sqlalchemy import func
+            # Try to find existing designation by name (case-insensitive)
+            existing_desig = Designation.query.filter(
+                func.lower(func.trim(Designation.designation_name)) == func.lower(func.trim(data['designation']))
+            ).first()
+            if existing_desig:
+                data['designation_id'] = existing_desig.designation_id
+            else:
+                # Create new designation if it doesn't exist
+                new_desig = Designation(designation_name=data['designation'].strip())
+                db.session.add(new_desig)
+                db.session.flush()  # Get the ID without committing
+                data['designation_id'] = new_desig.designation_id
+            
+            # Remove designation string from data - only store designation_id
+            data.pop('designation', None)
+        elif data.get('designation_id'):
+            # If designation_id is provided directly, validate it exists
+            from database.models import Designation
+            if data['designation_id']:
+                desig = Designation.query.get(data['designation_id'])
+                if not desig:
+                    return jsonify({
+                        'error': f'Invalid designation_id: {data["designation_id"]}',
+                        'code': 'INVALID_DESIGNATION_ID'
+                    }), 400
+            # Remove designation string if provided
+            data.pop('designation', None)
+        else:
+            # Both are None, which is fine
+            data['designation_id'] = None
+            data.pop('designation', None)
 
         # Set employee_status to 'Active' if not provided
         if not data.get('employee_status'):
@@ -763,9 +980,30 @@ def create_employee():
 @employee_bp.route('', methods=['GET'])
 @jwt_required()
 def get_employees():
-    """Get all employees"""
+    """Get all employees with optimized eager loading"""
     try:
-        employees = Employee.query.all()
+        # Use eager loading to prevent N+1 query problem
+        # This loads all relationships in a single query instead of one per employee
+        from sqlalchemy.orm import joinedload, selectinload
+        
+        # Get optional filter parameters
+        status_filter = request.args.get('status', None)
+        
+        # Build query with eager loading
+        query = Employee.query.options(
+            joinedload(Employee.department_rel),
+            joinedload(Employee.designation_rel),
+            # Use selectinload for self-referential relationship to avoid cartesian product
+            selectinload(Employee.reporting_manager),
+            joinedload(Employee.role)
+        )
+        
+        # Apply status filter if provided
+        if status_filter:
+            query = query.filter(Employee.employee_status == status_filter)
+        
+        employees = query.all()
+        
         return jsonify({
             'employees': [employee.to_dict() for employee in employees],
             'total': len(employees)
@@ -783,7 +1021,15 @@ def get_employees():
 def get_employee(employee_id):
     """Get a specific employee by ID"""
     try:
-        employee = Employee.query.get_or_404(employee_id)
+        # Use eager loading to prevent N+1 query problem
+        from sqlalchemy.orm import joinedload, selectinload
+        employee = Employee.query.options(
+            joinedload(Employee.department_rel),
+            joinedload(Employee.designation_rel),
+            # Use selectinload for self-referential relationship
+            selectinload(Employee.reporting_manager),
+            joinedload(Employee.role)
+        ).get_or_404(employee_id)
         return jsonify({
             'employee': employee.to_dict()
         })
@@ -800,14 +1046,12 @@ def get_employee(employee_id):
 def get_employee_roles():
     """Get unique employee roles/designations"""
     try:
-        # Get unique designations from employees table
-        roles = db.session.query(Employee.designation).filter(
-            Employee.designation.isnot(None),
-            Employee.designation != ''
-        ).distinct().all()
+        # Get unique designations from designations table
+        from database.models import Designation
+        designations = Designation.query.all()
         
-        # Extract role names and sort them
-        role_list = sorted([role[0] for role in roles if role[0]])
+        # Extract designation names and sort them
+        role_list = sorted([desig.designation_name for desig in designations if desig.designation_name])
         
         return jsonify({
             'roles': role_list,
@@ -874,6 +1118,122 @@ def update_employee(employee_id):
                 'code': 'NO_DATA'
             }), 400
         
+        # Handle department: accept department name, resolve to department_id
+        if 'department' in data and data.get('department'):
+            from database.models import Department
+            # Try to find existing department by name
+            existing_dept = Department.query.filter_by(department_name=data['department']).first()
+            if existing_dept:
+                data['department_id'] = existing_dept.department_id
+            else:
+                # Create new department if it doesn't exist
+                new_dept = Department(department_name=data['department'])
+                db.session.add(new_dept)
+                db.session.flush()
+                data['department_id'] = new_dept.department_id
+            
+            # Remove department string from data
+            data.pop('department', None)
+        elif 'department_id' in data:
+            # Validate department_id exists
+            from database.models import Department
+            if data['department_id']:
+                dept = Department.query.get(data['department_id'])
+                if not dept:
+                    return jsonify({
+                        'error': f'Invalid department_id: {data["department_id"]}',
+                        'code': 'INVALID_DEPARTMENT_ID'
+                    }), 400
+            # Remove department string if provided
+            data.pop('department', None)
+        
+        # Handle designation: accept designation name, resolve to designation_id
+        if 'designation' in data and data.get('designation'):
+            from database.models import Designation
+            from sqlalchemy import func
+            # Try to find existing designation by name (case-insensitive)
+            existing_desig = Designation.query.filter(
+                func.lower(func.trim(Designation.designation_name)) == func.lower(func.trim(data['designation']))
+            ).first()
+            if existing_desig:
+                data['designation_id'] = existing_desig.designation_id
+            else:
+                # Create new designation if it doesn't exist
+                new_desig = Designation(designation_name=data['designation'].strip())
+                db.session.add(new_desig)
+                db.session.flush()
+                data['designation_id'] = new_desig.designation_id
+            
+            # Remove designation string from data
+            data.pop('designation', None)
+        elif 'designation_id' in data:
+            # Validate designation_id exists
+            from database.models import Designation
+            if data['designation_id']:
+                desig = Designation.query.get(data['designation_id'])
+                if not desig:
+                    return jsonify({
+                        'error': f'Invalid designation_id: {data["designation_id"]}',
+                        'code': 'INVALID_DESIGNATION_ID'
+                    }), 400
+            # Remove designation string if provided
+            data.pop('designation', None)
+        
+        # Handle reporting_manager: accept reporting_manager_name or reporting_manager_id
+        if 'reporting_manager_name' in data and data.get('reporting_manager_name') and not data.get('reporting_manager_id'):
+            # Try to find manager by name
+            manager_name = data['reporting_manager_name'].strip()
+            manager = None
+            
+            # Strategy 1: Try exact match with full name
+            name_parts = manager_name.split()
+            if len(name_parts) >= 2:
+                first_name = name_parts[0]
+                last_name = ' '.join(name_parts[1:])
+                manager = Employee.query.filter_by(
+                    first_name=first_name,
+                    last_name=last_name
+                ).first()
+            
+            # Strategy 2: Try case-insensitive match
+            if not manager:
+                manager = Employee.query.filter(
+                    db.func.lower(Employee.first_name + ' ' + Employee.last_name) == db.func.lower(manager_name)
+                ).first()
+            
+            # Strategy 3: Try matching by employee_id
+            if not manager:
+                manager = Employee.query.filter_by(employee_id=manager_name).first()
+            
+            if manager:
+                data['reporting_manager_id'] = manager.id
+            else:
+                return jsonify({
+                    'error': f'Reporting manager "{manager_name}" not found',
+                    'code': 'MANAGER_NOT_FOUND'
+                }), 400
+            
+            # Remove reporting_manager_name string from data
+            data.pop('reporting_manager_name', None)
+        elif 'reporting_manager_id' in data:
+            # Validate reporting_manager_id exists
+            if data['reporting_manager_id']:
+                try:
+                    data['reporting_manager_id'] = int(data['reporting_manager_id'])
+                    manager = Employee.query.get(data['reporting_manager_id'])
+                    if not manager:
+                        return jsonify({
+                            'error': f'Invalid reporting_manager_id: {data["reporting_manager_id"]}',
+                            'code': 'INVALID_MANAGER_ID'
+                        }), 400
+                except (ValueError, TypeError):
+                    return jsonify({
+                        'error': 'Invalid reporting_manager_id. Must be a valid integer',
+                        'code': 'INVALID_MANAGER_ID'
+                    }), 400
+            # Remove reporting_manager_name string if provided
+            data.pop('reporting_manager_name', None)
+        
         # Store old values for audit log
         old_values = {}
         for field in data.keys():
@@ -886,7 +1246,7 @@ def update_employee(employee_id):
             if hasattr(employee, field) and field != 'id':
                 old_value = getattr(employee, field)
                 # Handle empty strings by converting to None for nullable fields
-                if value == '' and field in ['date_of_birth', 'date_of_joining', 'reporting_manager_name']:
+                if value == '' and field in ['date_of_birth', 'date_of_joining', 'reporting_manager_id', 'department_id']:
                     value = None
                 setattr(employee, field, value)
                 logger.info(f'Updated {field}: {old_value} -> {value}')
@@ -941,7 +1301,7 @@ def delete_employee(employee_id):
         from database.models import (
             ProjectAllocation, EmployeeSkill, Project, 
             KRAAssignment, EmployeeHierarchy, Certificate, EmployeeCertificate,
-            OverallKRAAllocation, Goal
+            Goal
         )
         
         # Delete related records first to avoid foreign key constraint violations
@@ -980,11 +1340,7 @@ def delete_employee(employee_id):
             'KRA assignments deletion'
         )
         
-        # Delete overall KRA allocations
-        safe_delete_operation(
-            lambda: [db.session.delete(a) for a in OverallKRAAllocation.query.filter_by(employee_id=employee_id).all()],
-            'overall KRA allocations deletion'
-        )
+        # Note: OverallKRAAllocation table has been eliminated - no longer needed
         
         # Delete goals
         safe_delete_operation(
@@ -1025,15 +1381,14 @@ def delete_employee(employee_id):
             'employee project managers update'
         )
         
-        # Update employees who have this employee as their reporting manager (hierarchy root)
-        # Set their reporting_manager_name to None before deleting the manager
-        employee_full_name = f"{employee.first_name} {employee.last_name}".strip()
+        # Update employees who have this employee as their reporting manager
+        # Set their reporting_manager_id to None before deleting the manager
         try:
             subordinates = Employee.query.filter(
-                Employee.reporting_manager_name == employee_full_name
+                Employee.reporting_manager_id == employee_id
             ).all()
             for subordinate in subordinates:
-                subordinate.reporting_manager_name = None
+                subordinate.reporting_manager_id = None
             if subordinates:
                 logger.info(f'Updated {len(subordinates)} subordinates to remove reporting manager relationship')
         except Exception as e:

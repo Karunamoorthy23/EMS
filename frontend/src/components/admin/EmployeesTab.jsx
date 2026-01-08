@@ -296,7 +296,7 @@ const EmployeesTab = () => {
                  placeholder="Search employees by name, email, or ID..."
                  value={employeeSearchTerm}
                  onChange={(e) => setEmployeeSearchTerm(e.target.value)}
-                 className="block w-full pl-10 pr-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                 className="block w-full pl-10 pr-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700"
                />
              </div>
              
@@ -306,8 +306,8 @@ const EmployeesTab = () => {
                  onClick={() => setShowRoleFilter(!showRoleFilter)}
                  className={`inline-flex items-center gap-2 px-4 py-2 border rounded-lg transition-colors ${
                    selectedRoleFilter.length > 0 
-                     ? 'bg-blue-600 border-blue-600 text-white hover:bg-blue-700 text-sm' 
-                     : 'bg-blue-600 border-blue-600 text-white hover:bg-blue-700 text-sm'
+                     ? 'bg-green-700 border-green-700 text-white hover:bg-green-700 text-sm' 
+                     : 'bg-green-700 border-green-700 text-white hover:bg-green-700 text-sm'
                  }`}
                >
                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -315,7 +315,7 @@ const EmployeesTab = () => {
                  </svg>
                  Filter by Role
                  {selectedRoleFilter.length > 0 && (
-                   <span className="bg-white text-blue-600 text-xs px-2 py-0.5 rounded-full">
+                   <span className="bg-white text-green-700 text-xs px-2 py-0.5 rounded-full">
                      {selectedRoleFilter.length}
                    </span>
                  )}
@@ -330,7 +330,7 @@ const EmployeesTab = () => {
                        {selectedRoleFilter.length > 0 && (
                          <button
                            onClick={clearRoleFilter}
-                           className="text-xs text-blue-600 hover:text-blue-800"
+                           className="text-xs text-green-700 hover:text-green-800"
                          >
                            Clear All
                          </button>
@@ -344,7 +344,7 @@ const EmployeesTab = () => {
                            type="checkbox"
                            checked={selectedRoleFilter.includes(role.id)}
                            onChange={() => handleRoleFilterToggle(role.id)}
-                           className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                           className="rounded border-slate-300 text-green-700 focus:ring-green-700"
                          />
                          <span className="text-sm text-slate-700">{role.role_name}</span>
                        </label>
@@ -354,7 +354,7 @@ const EmployeesTab = () => {
                          type="checkbox"
                          checked={selectedRoleFilter.includes('no-role')}
                          onChange={() => handleRoleFilterToggle('no-role')}
-                         className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                         className="rounded border-slate-300 text-green-700 focus:ring-green-700"
                        />
                        <span className="text-sm text-slate-700">No Role Assigned</span>
                      </label>
@@ -390,14 +390,14 @@ const EmployeesTab = () => {
               </thead>
               <tbody className="bg-white divide-y divide-slate-200">
                 {filteredEmployees.map((employee) => (
-                  <tr key={employee.id} className="hover:bg-blue-50 transition-all duration-200">
+                  <tr key={employee.id} className="hover:bg-green-50 transition-all duration-200">
                     <td className="py-3 px-4">
                       <span className="font-mono text-sm text-slate-600">{employee.employee_id}</span>
                     </td>
                     <td className="py-3 px-4">
                       <div className="flex items-center space-x-3">
-                        <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
-                          <span className="text-blue-600 font-medium text-sm">
+                        <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
+                          <span className="text-green-700 font-medium text-sm">
                             {employee.first_name?.charAt(0) || 'E'}
                           </span>
                         </div>
@@ -444,7 +444,7 @@ const EmployeesTab = () => {
                     <td className="py-3 px-4 text-right">
                       <button
                         onClick={() => handleEditRoles(employee)}
-                        className="text-blue-600 hover:text-blue-800 transition-colors p-1 rounded hover:bg-blue-50 inline-flex items-center gap-1"
+                        className="text-green-700 hover:text-green-800 transition-colors p-1 rounded hover:bg-green-50 inline-flex items-center gap-1"
                         title="Manage roles"
                       >
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -502,7 +502,7 @@ const EmployeesTab = () => {
                         placeholder="Search roles..."
                         value={roleSearchTerm}
                         onChange={(e) => setRoleSearchTerm(e.target.value)}
-                        className="block w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="block w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700"
                       />
                     </div>
                   </div>
@@ -518,7 +518,7 @@ const EmployeesTab = () => {
                               value={role.id}
                               checked={formData.role_ids.includes(role.id)}
                               onChange={() => setFormData({ role_ids: [role.id] })}
-                              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                              className="rounded border-slate-300 text-green-700 focus:ring-green-700"
                             />
                             <span className="text-sm text-slate-700">
                               {role.role_name}
@@ -532,7 +532,7 @@ const EmployeesTab = () => {
                             value=""
                             checked={formData.role_ids.length === 0}
                             onChange={() => setFormData({ role_ids: [] })}
-                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                            className="rounded border-slate-300 text-green-700 focus:ring-green-700"
                           />
                           <span className="text-sm text-slate-700">
                             No Role
@@ -561,7 +561,7 @@ const EmployeesTab = () => {
               <button
                 onClick={handleSubmit}
                 disabled={isUpdating}
-                className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2"
+                className="px-4 py-2 text-sm font-medium text-white bg-green-700 rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2"
               >
                 {isUpdating ? (
                   <>

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react'
+import React, { useState, useMemo, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
@@ -19,7 +19,6 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     role: [],
     impact: []
   })
-  const [selectedSimpleYear, setSelectedSimpleYear] = useState(new Date().getFullYear()) // Year filter defaulting to current year
   const [selectedYears, setSelectedYears] = useState([]) // Multi-select year filter
   const [expandedKRA, setExpandedKRA] = useState(null)
   const [showForm, setShowForm] = useState(false)
@@ -75,6 +74,8 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     }))
   }, [kras])
 
+  // Note: selectedYears starts as empty array, which means "All Years" by default
+
   // Get year from KRA
   const getKraYear = (kra) => {
     const year = kra.year
@@ -89,15 +90,9 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     const kraYear = getKraYear(kra)
     if (kraYear === null) return false
     
-    // Check year filter - prioritize multi-select, then simple year filter
+    // Check year filter - if no years selected, show all (default to all years)
     if (selectedYears.length > 0) {
-      // Multi-select year filter is active
       if (!selectedYears.includes(kraYear.toString())) {
-        return false
-      }
-    } else if (selectedSimpleYear !== null) {
-      // Simple year filter is active (only when multi-select is not active)
-      if (kraYear !== selectedSimpleYear) {
         return false
       }
     }
@@ -105,20 +100,10 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     return true
   }
 
-  // Navigate to previous year
-  const handlePreviousYear = () => {
-    setSelectedSimpleYear(prev => prev - 1)
-  }
-
-  // Navigate to next year
-  const handleNextYear = () => {
-    setSelectedSimpleYear(prev => prev + 1)
-  }
-
   // Count active filters (including year multi-select)
   const activeFiltersCount = Object.entries(filters).filter(([key, value]) => {
     return Array.isArray(value) ? value.length > 0 : value !== ''
-  }).length + (selectedYears.length > 0 ? 1 : 0)
+  }).length + (selectedYears.length > 0 && selectedYears.length < getYearOptions.length ? 1 : 0)
 
   // Filter KRAs based on search and filters (optimized with useMemo)
   const filteredKRAs = useMemo(() => {
@@ -148,7 +133,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
 
       return matchesSearch && matchesDepartment && matchesRole && matchesImpact && matchesYear
     })
-  }, [kras, searchTerm, filters, selectedSimpleYear, selectedYears])
+  }, [kras, searchTerm, filters, selectedYears])
 
   const clearFilters = () => {
     setSearchTerm('')
@@ -157,8 +142,8 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
       role: [],
       impact: []
     })
-    setSelectedSimpleYear(new Date().getFullYear()) // Reset to current year
-    setSelectedYears([]) // Clear multi-select year filter
+    // Reset to empty array (All Years)
+    setSelectedYears([])
   }
 
   const toggleExpand = (kraId) => {
@@ -336,6 +321,8 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
           top: `${position.top}px`,
           left: `${position.left}px`,
         }}
+        onMouseEnter={() => setIsMouseOverDropdown(true)}
+        onMouseLeave={() => setIsMouseOverDropdown(false)}
       >
         <div className={`bg-white rounded-lg shadow-xl border border-slate-200 p-2 text-xs w-48 relative ${positionAbove ? 'mb-2' : 'mt-2'}`}>
           {/* Arrow - positioned at top when below badge, at bottom when above badge */}
@@ -361,7 +348,14 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
               </svg>
             </button>
           </div>
-          <ul className="space-y-1 max-h-40 overflow-y-auto">
+          <ul 
+            className="space-y-1 max-h-60 overflow-y-auto overflow-x-hidden pr-1 scrollable-dropdown" 
+            style={{ scrollbarWidth: 'thin', scrollbarColor: '#cbd5e1 #f1f5f9' }}
+            onScroll={(e) => {
+              // Stop scroll event from bubbling to window listeners
+              e.stopPropagation()
+            }}
+          >
             {items.map((item, idx) => (
               <li key={idx} className="text-slate-700 px-1 py-0.5 hover:bg-slate-50 rounded">
                 {item}
@@ -376,6 +370,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
 
   // State for portal dropdown
   const [activeDropdown, setActiveDropdown] = useState(null)
+  const [isMouseOverDropdown, setIsMouseOverDropdown] = useState(false)
   const dropdownRef = useRef(null)
 
   const handleDropdownOpen = (event, items, type) => {
@@ -444,6 +439,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
 
   const handleDropdownClose = () => {
     setActiveDropdown(null)
+    setIsMouseOverDropdown(false)
   }
 
   // Close dropdown when clicking outside or scrolling
@@ -464,8 +460,29 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
       setActiveDropdown(null)
     }
 
-    const handleScroll = () => {
-      // Close dropdown when scrolling to prevent it from staying in fixed position
+    const handleScroll = (event) => {
+      // Don't close if mouse is over the dropdown (user is interacting with it)
+      if (isMouseOverDropdown) {
+        return
+      }
+      
+      // Check if scroll is happening inside the dropdown
+      if (dropdownRef.current) {
+        const scrollableList = dropdownRef.current.querySelector('ul.scrollable-dropdown')
+        const target = event.target || event.currentTarget
+        
+        // Check if the scroll event is from the dropdown's scrollable list
+        if (scrollableList && (target === scrollableList || scrollableList.contains(target))) {
+          return // Don't close if scrolling inside the dropdown list
+        }
+        
+        // Check if the scroll is happening anywhere inside the dropdown container
+        if (dropdownRef.current.contains(target)) {
+          return // Don't close if scrolling inside the dropdown
+        }
+      }
+      
+      // Close dropdown when scrolling outside
       setActiveDropdown(null)
     }
 
@@ -507,8 +524,19 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
       return <span className="text-slate-700">{validItems[0]}</span>
     }
 
-    const firstItem = validItems[0]
-    const remainingCount = validItems.length - 1
+    // Show at least 2 items before showing count
+    const displayedItems = validItems.slice(0, 2)
+    const remainingCount = validItems.length - 2
+    
+    // If only 2 items, show both without badge
+    if (validItems.length === 2) {
+      return (
+        <span className="text-slate-700">
+          {displayedItems.join(', ')}
+        </span>
+      )
+    }
+
     // Compare arrays by value, not reference
     const itemsKey = validItems.join('|')
     const activeKey = activeDropdown ? `${activeDropdown.type}|${activeDropdown.items.join('|')}` : null
@@ -516,14 +544,14 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
 
     return (
       <div className="flex items-center gap-1">
-        <span className="text-slate-700 truncate max-w-[150px]" title={firstItem}>
-          {firstItem}
+        <span className="text-slate-700 truncate max-w-[200px]" title={displayedItems.join(', ')}>
+          {displayedItems.join(', ')}
         </span>
         <button
           type="button"
           className={`dropdown-badge inline-flex items-center justify-center text-xs font-bold px-1.5 py-0.5 rounded-full transition-colors ${
             isActive
-              ? 'bg-green-600 text-white'
+              ? 'bg-green-700 text-white'
               : 'bg-green-100 text-green-700 hover:bg-green-200'
           }`}
           onClick={(e) => {
@@ -578,46 +606,6 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
 
           {/* Action Buttons */}
           <div className="flex gap-2">
-            {/* Year Navigation Filter */}
-            <div className={`inline-flex items-center gap-0.5 px-2 py-2 border rounded-lg transition-all duration-200 ${
-              selectedYears.length > 0
-                ? 'border-slate-300 bg-slate-100 text-slate-400 cursor-not-allowed'
-                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-            }`}>
-              <button
-                onClick={handlePreviousYear}
-                disabled={selectedYears.length > 0}
-                className={`p-0.5 rounded transition-colors ${
-                  selectedYears.length > 0
-                    ? 'text-slate-300 cursor-not-allowed'
-                    : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900'
-                }`}
-                title="Previous year"
-              >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
-                </svg>
-              </button>
-              <span className={`px-2 py-0.5 text-xs font-medium min-w-[50px] text-center ${
-                selectedYears.length > 0 ? 'text-slate-400' : 'text-slate-900'
-              }`}>
-                {selectedSimpleYear}
-              </span>
-              <button
-                onClick={handleNextYear}
-                disabled={selectedYears.length > 0}
-                className={`p-0.5 rounded transition-colors ${
-                  selectedYears.length > 0
-                    ? 'text-slate-300 cursor-not-allowed'
-                    : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900'
-                }`}
-                title="Next year"
-              >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
-                </svg>
-              </button>
-            </div>
             {/* Filters Button */}
             <button
               onClick={() => setShowFilters(!showFilters)}
@@ -705,7 +693,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                     options={getYearOptions}
                     selectedValues={selectedYears}
                     onSelectionChange={setSelectedYears}
-                    placeholder={selectedYears.length === 0 ? selectedSimpleYear.toString() : "All Years"}
+                    placeholder={selectedYears.length === 0 || selectedYears.length === getYearOptions.length ? "All Years" : `${selectedYears.length} selected`}
                     searchPlaceholder="Filter years..."
                   />
                 </div>
@@ -779,7 +767,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                 <button
                   onClick={clearFilters}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
-                  disabled={activeFiltersCount === 0 && selectedYears.length === 0}
+                  disabled={activeFiltersCount === 0}
                 >
                   Clear all filters
                 </button>
@@ -881,7 +869,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                     </td>
                     <td className="py-3 px-4 text-slate-700">
                       {kra.year ? (
-                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
                           {kra.year}
                         </span>
                       ) : (
@@ -948,7 +936,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                           {/* KRA Description Card */}
                           <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
                             <div className="flex items-center gap-2 mb-3">
-                              <div className="w-2 h-2 bg-green-600 rounded-full"></div>
+                              <div className="w-2 h-2 bg-green-700 rounded-full"></div>
                               <h4 className="font-semibold text-slate-900 text-sm">
                                 KRA Description
                               </h4>
@@ -961,7 +949,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                           {/* Expectations Card */}
                           <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
                             <div className="flex items-center gap-2 mb-3">
-                              <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                              <div className="w-2 h-2 bg-green-700 rounded-full"></div>
                               <h4 className="font-semibold text-slate-900 text-sm">
                                 Expectations / Outcomes
                               </h4>

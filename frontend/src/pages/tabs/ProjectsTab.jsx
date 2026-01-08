@@ -1,4 +1,4 @@
-import React, { useState, useEffect, memo, useRef } from 'react'
+import React, { useState, useEffect, memo, useRef, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getCookie } from '../../utils/helpers.js'
@@ -185,7 +185,7 @@ const SearchableDropdown = ({
           onFocus={handleInputFocus}
           placeholder={placeholder}
           disabled={disabled}
-          className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
+          className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700 ${
             disabled ? 'bg-slate-100 cursor-not-allowed' : ''
           }`}
         />
@@ -311,6 +311,9 @@ const ProjectsTab = memo(({
   const [updatingProject, setUpdatingProject] = useState(false)
   const [deletingProject, setDeletingProject] = useState(false)
   const [movingProject, setMovingProject] = useState(false)
+  
+  // Sort configuration state
+  const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
   
   // State for managing active/archived tabs
   const [activeTab, setActiveTab] = useState('active') // 'active' or 'archive'
@@ -1482,8 +1485,31 @@ const ProjectsTab = memo(({
 
 
 
+  // SortIcon component
+  const SortIcon = ({ column }) => (
+    <svg
+      className={`w-4 h-4 transition-transform duration-200 ${sortConfig.key === column && sortConfig.direction === 'desc' ? 'rotate-180' : ''
+        } ${sortConfig.key === column ? 'text-green-700' : 'text-slate-400'}`}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16V4m0 0L3 8m4-4l4 4" />
+    </svg>
+  )
+
+  // Handle sort
+  const handleSort = (key) => {
+    let direction = 'asc'
+    if (sortConfig.key === key && sortConfig.direction === 'asc') {
+      direction = 'desc'
+    }
+    setSortConfig({ key, direction })
+  }
+
   // Filter projects based on search term, status, additional filters, and project tab
-  const filteredProjects = projects.filter(project => {
+  const filteredProjects = useMemo(() => {
+    const filtered = projects.filter(project => {
     const matchesSearch = project.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          (project.description && project.description.toLowerCase().includes(searchTerm.toLowerCase()))
     const matchesStatus = statusFilter === 'All' || project.status === statusFilter
@@ -1531,7 +1557,76 @@ const ProjectsTab = memo(({
     const matchesDateRange = true // Will implement date range filtering if needed
     
     return matchesSearch && matchesStatus && matchesProjectTab && matchesProjectCategory && matchesDepartment && matchesProjectManager && matchesFilterStatus && matchesProjectType && matchesPractice && matchesProject && matchesPriority && matchesDateRange
-  })
+    })
+    
+    // Apply sorting
+    if (sortConfig.key) {
+      const sorted = [...filtered].sort((a, b) => {
+        try {
+          let aValue, bValue
+
+          if (sortConfig.key === 'name') {
+            aValue = (a.name || '').toLowerCase()
+            bValue = (b.name || '').toLowerCase()
+          } else if (sortConfig.key === 'project_manager') {
+            const aManager = a.project_manager_id ? 
+              (() => {
+                const manager = employees.find(emp => emp.id === a.project_manager_id)
+                return manager ? `${manager.first_name || ''} ${manager.last_name || ''}`.trim().toLowerCase() : ''
+              })() : ''
+            const bManager = b.project_manager_id ? 
+              (() => {
+                const manager = employees.find(emp => emp.id === b.project_manager_id)
+                return manager ? `${manager.first_name || ''} ${manager.last_name || ''}`.trim().toLowerCase() : ''
+              })() : ''
+            aValue = aManager || 'zzz' // Put N/A at the end
+            bValue = bManager || 'zzz'
+          } else if (sortConfig.key === 'timeline') {
+            // Sort by start date (earliest to latest or latest to earliest)
+            const aStart = a.start_date ? new Date(a.start_date).getTime() : 0
+            const bStart = b.start_date ? new Date(b.start_date).getTime() : 0
+            aValue = aStart
+            bValue = bStart
+          } else if (sortConfig.key === 'budget') {
+            aValue = a.budget || 0
+            bValue = b.budget || 0
+          } else if (sortConfig.key === 'team') {
+            // Sort by number of team members (current week)
+            aValue = getCurrentWeekTeamMembers(a.id).length
+            bValue = getCurrentWeekTeamMembers(b.id).length
+          } else if (sortConfig.key === 'utilization') {
+            aValue = calculateProjectAvgUtilization(a.id)
+            bValue = calculateProjectAvgUtilization(b.id)
+          } else {
+            aValue = a[sortConfig.key] || ''
+            bValue = b[sortConfig.key] || ''
+          }
+
+          // Handle numeric values
+          if (sortConfig.key === 'timeline' || sortConfig.key === 'budget' || sortConfig.key === 'team' || sortConfig.key === 'utilization') {
+            const aNum = typeof aValue === 'string' ? parseFloat(aValue) || 0 : aValue
+            const bNum = typeof bValue === 'string' ? parseFloat(bValue) || 0 : bValue
+            return sortConfig.direction === 'asc' ? aNum - bNum : bNum - aNum
+          }
+
+          // Handle string values
+          if (aValue < bValue) {
+            return sortConfig.direction === 'asc' ? -1 : 1
+          }
+          if (aValue > bValue) {
+            return sortConfig.direction === 'asc' ? 1 : -1
+          }
+          return 0
+        } catch (error) {
+          console.warn('Error sorting projects:', error)
+          return 0
+        }
+      })
+      return sorted
+    }
+    
+    return filtered
+  }, [projects, searchTerm, statusFilter, activeTab, filters, sortConfig, employees, weeklyAllocations, projectTeamMembers])
 
   // Get project statistics
   const totalProjects = projects.length
@@ -1678,8 +1773,17 @@ const ProjectsTab = memo(({
           <table className="w-full">
             <thead className="bg-slate-50">
               <tr>
+                <th 
+                  className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                  onClick={() => handleSort('name')}
+                >
+                  <div className="flex items-center gap-2">
+                    Project
+                    <SortIcon column="name" />
+                  </div>
+                </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Project
+                  Project Type
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Status
@@ -1687,20 +1791,50 @@ const ProjectsTab = memo(({
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Priority
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Project Manager
+                <th 
+                  className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                  onClick={() => handleSort('project_manager')}
+                >
+                  <div className="flex items-center gap-2">
+                    Project Manager
+                    <SortIcon column="project_manager" />
+                  </div>
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Timeline
+                <th 
+                  className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                  onClick={() => handleSort('timeline')}
+                >
+                  <div className="flex items-center gap-2">
+                    Timeline
+                    <SortIcon column="timeline" />
+                  </div>
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Budget
+                <th 
+                  className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                  onClick={() => handleSort('budget')}
+                >
+                  <div className="flex items-center gap-2">
+                    Budget
+                    <SortIcon column="budget" />
+                  </div>
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Team
+                <th 
+                  className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                  onClick={() => handleSort('team')}
+                >
+                  <div className="flex items-center gap-2">
+                    Team
+                    <SortIcon column="team" />
+                  </div>
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Utilization
+                <th 
+                  className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                  onClick={() => handleSort('utilization')}
+                >
+                  <div className="flex items-center gap-2">
+                    Utilization
+                    <SortIcon column="utilization" />
+                  </div>
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Actions
@@ -1762,6 +1896,11 @@ const ProjectsTab = memo(({
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="text-sm text-slate-900">
+                        {project.project_type || 'N/A'}
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
                       <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(project.status)}`}>
                         {project.status}
                       </span>
@@ -1789,7 +1928,7 @@ const ProjectsTab = memo(({
                         </div>
                         <div className="w-full bg-slate-200 rounded-full h-2 mt-1">
                           <div 
-                            className="bg-green-500 h-2 rounded-full" 
+                            className="bg-green-700 h-2 rounded-full" 
                             style={{ width: `${project.progress_percentage}%` }}
                           ></div>
                         </div>
@@ -1822,7 +1961,7 @@ const ProjectsTab = memo(({
                               <div className="w-full bg-slate-200 rounded-full h-2 mt-1">
                                 <div 
                                   className={`h-2 rounded-full transition-all duration-300 ${
-                                    avgUtilization >= 80 ? 'bg-green-500' :
+                                    avgUtilization >= 80 ? 'bg-green-700' :
                                     avgUtilization >= 60 ? 'bg-yellow-500' :
                                     avgUtilization >= 40 ? 'bg-orange-500' :
                                     'bg-red-500'
@@ -1881,11 +2020,11 @@ const ProjectsTab = memo(({
                               handleConfirmMove(project, 'restore')
                             }}
                             disabled={updatingProject || deletingProject || movingProject || !hasPermission('project-restore')}
-                            className={`${hasPermission('project-restore') ? 'text-green-600 hover:text-green-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
+                            className={`${hasPermission('project-restore') ? 'text-green-700 hover:text-green-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
                             title={hasPermission('project-restore') ? "Restore Project" : "Restore Project (No Permission)"}
                           >
                             {movingProject ? (
-                              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-green-600"></div>
+                              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-green-700"></div>
                             ) : (
                               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
@@ -1917,7 +2056,7 @@ const ProjectsTab = memo(({
                   {/* Team Composition Accordion */}
                   {expandedProjects.has(project.id) && (
                     <tr>
-                      <td colSpan="7" className="px-6 py-4 bg-slate-50">
+                      <td colSpan="10" className="px-6 py-4 bg-slate-50">
                         <div className="bg-white rounded-lg p-4 border border-slate-200">
                           <h4 className="text-lg font-medium text-slate-900 mb-4">Team Composition (Current Week)</h4>
                           {(() => {
@@ -2011,7 +2150,7 @@ const ProjectsTab = memo(({
                     type="text"
                     value={newProject.name}
                     onChange={(e) => setNewProject({...newProject, name: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                     placeholder="Enter project name"
                     required
                   />
@@ -2023,7 +2162,7 @@ const ProjectsTab = memo(({
                   <textarea
                     value={newProject.description}
                     onChange={(e) => setNewProject({...newProject, description: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                     rows="3"
                     placeholder="Enter project description (optional)"
                   />
@@ -2035,7 +2174,7 @@ const ProjectsTab = memo(({
                     type="file"
                     accept=".zip,.pdf,.doc,.docx,.txt,.md,.json,.yml,.yaml,.csv,.xls,.xlsx,.ppt,.pptx"
                     onChange={handleCreateModalFileSelect}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-3"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 mb-3"
                   />
                   <p className="text-xs text-slate-500 mb-3">
                     Supported formats: PDF, DOC, DOCX, TXT, XLSX, XLS, PPT, PPTX
@@ -2045,16 +2184,16 @@ const ProjectsTab = memo(({
                   <div className="space-y-2">
                     {/* Newly selected file */}
                     {createModalSelectedFile && (
-                      <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                      <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2 flex-1 min-w-0">
-                            <svg className="w-5 h-5 text-blue-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-5 h-5 text-green-700 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                             </svg>
-                            <span className="text-sm text-blue-700 truncate" title={createModalSelectedFile.name}>
+                            <span className="text-sm text-green-700 truncate" title={createModalSelectedFile.name}>
                               {createModalSelectedFile.name}
                             </span>
-                            <span className="text-xs text-blue-500">(New)</span>
+                            <span className="text-xs text-green-700">(New)</span>
                           </div>
                           <div className="flex items-center gap-2 flex-shrink-0">
                             <button
@@ -2080,7 +2219,7 @@ const ProjectsTab = memo(({
                   <select
                     value={newProject.status}
                     onChange={(e) => setNewProject({...newProject, status: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                   >
                     <option value="Planning">Planning</option>
                     <option value="Active">Active</option>
@@ -2110,7 +2249,7 @@ const ProjectsTab = memo(({
                           }
                         }}
                         placeholder="Search project managers..."
-                        className="w-full px-3 py-2 pr-8 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                        className="w-full px-3 py-2 pr-8 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                       />
                       {/* Clear button */}
                       {newProject.project_manager_id && (projectManagerSearchTerm === null || projectManagerSearchTerm === '') && (
@@ -2163,7 +2302,7 @@ const ProjectsTab = memo(({
                   <select
                     value={newProject.project_type || ''}
                     onChange={(e) => setNewProject({...newProject, project_type: e.target.value, custom_project_type: '', customer_id: null})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                   >
                     <option value="">Select Project Type (Optional)</option>
                     <option value="Customer Projects">Customer Projects</option>
@@ -2188,7 +2327,7 @@ const ProjectsTab = memo(({
                             onKeyDown={handleCustomerKeyDown}
                             onFocus={() => setShowCustomerDropdown(true)}
                             placeholder="Search customers..."
-                            className="w-full px-3 py-2 pr-8 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                            className="w-full px-3 py-2 pr-8 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                             required
                           />
                           {/* Clear button */}
@@ -2242,7 +2381,7 @@ const ProjectsTab = memo(({
                       <select
                         value={newProject.custom_project_type || ''}
                         onChange={(e) => setNewProject({...newProject, custom_project_type: e.target.value})}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                       >
                         <option value="">Select Custom Project Type (Optional)</option>
                         <option value="Staff Augmented">Staff Augmented</option>
@@ -2287,7 +2426,7 @@ const ProjectsTab = memo(({
                   <select
                     value={newProject.priority || 'Medium'}
                     onChange={(e) => setNewProject({...newProject, priority: e.target.value})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                   >
                     <option value="Low">Low</option>
                     <option value="Medium">Medium</option>
@@ -2312,7 +2451,7 @@ const ProjectsTab = memo(({
                         }
                         setNewProject(updatedProject)
                       }}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                       min={getMinimumStartDate()}
                       required
                     />
@@ -2325,7 +2464,7 @@ const ProjectsTab = memo(({
                       type="date"
                       value={newProject.end_date}
                       onChange={(e) => setNewProject({...newProject, end_date: e.target.value})}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                       min={newProject.start_date || getMinimumStartDate()}
                       required
                     />
@@ -2341,7 +2480,7 @@ const ProjectsTab = memo(({
                     max="100"
                     value={newProject.progress_percentage}
                     onChange={(e) => setNewProject({...newProject, progress_percentage: parseInt(e.target.value)})}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                     placeholder="0"
                   />
                 </div> */}
@@ -2361,7 +2500,7 @@ const ProjectsTab = memo(({
                         const budget = value === '' ? null : (parseFloat(value) || null)
                         setNewProject({...newProject, budget: budget})
                       }}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                       placeholder="Enter total budget (optional)"
                     />
                   </div>
@@ -2375,7 +2514,7 @@ const ProjectsTab = memo(({
                       step="0.01"
                       value={newProject.spent_budget || ''}
                       onChange={(e) => setNewProject({...newProject, spent_budget: parseFloat(e.target.value) || 0})}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                       placeholder="Enter spent amount (optional)"
                     />
                   </div>
@@ -2460,7 +2599,7 @@ const ProjectsTab = memo(({
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 8l6 6m0 0l6-6m-6 6V4"/>
                   </svg>
                 ) : (
-                  <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
                   </svg>
                 )}
@@ -2502,7 +2641,7 @@ const ProjectsTab = memo(({
                 className={`px-4 py-2 rounded-lg text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 ${
                   confirmAction.type === 'archive'
                     ? 'bg-orange-600 hover:bg-orange-700'
-                    : 'bg-green-600 hover:bg-green-700'
+                    : 'bg-green-700 hover:bg-green-700'
                 }`}
               >
                 {movingProject ? (
@@ -2852,7 +2991,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                       onKeyDown={handleCustomerKeyDown}
                       onFocus={() => setShowCustomerDropdown(true)}
                       placeholder="Search customers..."
-                      className="w-full px-3 py-2 pr-8 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                      className="w-full px-3 py-2 pr-8 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                       required
                     />
                     {/* Clear button */}
@@ -2934,7 +3073,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
                 type="text"
                 value={editData.practice_other || ''}
                 onChange={(e) => setEditData({...editData, practice_other: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mt-2"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 mt-2"
                 placeholder="Enter custom practice name"
               />
             )}
@@ -3064,7 +3203,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
               type="file"
               accept=".zip,.pdf,.doc,.docx,.txt,.md,.json,.yml,.yaml,.csv,.xls,.xlsx,.ppt,.pptx"
               onChange={handleFileSelect}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-3"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 mb-3"
             />
             <p className="text-xs text-slate-500 mb-3">
               Supported formats: PDF, DOC, DOCX, TXT, XLSX, XLS, PPT, PPTX
@@ -3102,16 +3241,16 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
               
               {/* Newly selected file */}
               {selectedFile && (
-                <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <svg className="w-5 h-5 text-blue-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-5 h-5 text-green-700 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                       </svg>
-                      <span className="text-sm text-blue-700 truncate" title={selectedFile.name}>
+                      <span className="text-sm text-green-700 truncate" title={selectedFile.name}>
                         {selectedFile.name}
                       </span>
-                      <span className="text-xs text-blue-500">(New)</span>
+                      <span className="text-xs text-green-700">(New)</span>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
                       <button
@@ -3151,7 +3290,7 @@ const EditProjectModal = ({ project, onUpdate, onCancel, projectTeamMembers, emp
             <button
               onClick={handleSave}
               disabled={updatingProject || budgetError !== ''}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              className="px-4 py-2 bg-green-700 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {updatingProject ? (
                 <>

@@ -2,11 +2,13 @@ import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
+import { useAuth } from '../context/AuthContext.jsx'
 import Header from '../components/Header.jsx'
 import BulkImport from '../components/BulkImport.jsx'
 import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+import * as XLSX from 'xlsx'
 
 // Custom scrollbar styles for MultiSelect dropdowns
 const scrollbarStyles = `
@@ -163,7 +165,7 @@ const MultiSelect = ({
                     e.stopPropagation()
                     handleOptionToggle(value)
                   }}
-                  className="text-blue-600 hover:text-blue-800"
+                  className="text-green-700 hover:text-green-800"
                 >
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/>
@@ -214,7 +216,7 @@ const MultiSelect = ({
                   type="checkbox"
                   checked={allFilteredSelected}
                   onChange={handleSelectAll}
-                  className="rounded border-gray-300 text-blue-600 focus:ring-green-800"
+                  className="rounded border-gray-300 text-green-700 focus:ring-green-800"
                 />
                 <span className="text-sm font-medium text-slate-900">
                   {allFilteredSelected ? 'Deselect All' : 'Select All'}
@@ -239,7 +241,7 @@ const MultiSelect = ({
                     type="checkbox"
                     checked={currentValues.includes(option.value)}
                     onChange={() => handleOptionToggle(option.value)}
-                    className="rounded border-gray-300 text-blue-600 focus:ring-green-800"
+                    className="rounded border-gray-300 text-green-700 focus:ring-green-800"
                   />
                   <span className="text-sm text-slate-900">{option.label}</span>
                 </label>
@@ -261,6 +263,7 @@ const EmployeeDirectory = ({
 }) => {
   const { searchEmployees, getAllEmployees, loading, deleteEmployee, updateEmployee, refreshEmployees } = useEmployees()
   const { hasPermission, loading: permissionsLoading } = usePermissions()
+  const { user } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchTerm, setSearchTerm] = useState('')
@@ -280,6 +283,15 @@ const EmployeeDirectory = ({
   const [showAIFilter, setShowAIFilter] = useState(false)
   const [aiFilteredEmployees, setAiFilteredEmployees] = useState(null)
   const [aiFilterLoading, setAiFilterLoading] = useState(false)
+  
+  // My Team filter state
+  const [selectedTeamType, setSelectedTeamType] = useState(null) // null | 'direct-reports' | 'project-teams'
+  const [showMyTeamDropdown, setShowMyTeamDropdown] = useState(false)
+  const [hasDirectReports, setHasDirectReports] = useState(false)
+  const [hasProjectTeams, setHasProjectTeams] = useState(false)
+  const [currentUserEmployeeId, setCurrentUserEmployeeId] = useState(null)
+  const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set())
+  const myTeamDropdownRef = useRef(null)
   const [showBulkImportModal, setShowBulkImportModal] = useState(false)
   const [selectedEmployee, setSelectedEmployee] = useState(null)
   const [showEmployeeModal, setShowEmployeeModal] = useState(false)
@@ -297,6 +309,142 @@ const EmployeeDirectory = ({
   const [contextMenuEmployee, setContextMenuEmployee] = useState(null)
 
   const allEmployees = getAllEmployees()
+
+  // Get current user's employee ID from email
+  useEffect(() => {
+    if (user?.email && allEmployees.length > 0) {
+      const employee = allEmployees.find(emp => emp.email === user.email)
+      if (employee) {
+        setCurrentUserEmployeeId(employee.id)
+      }
+    }
+  }, [user?.email, allEmployees])
+
+  // Check for direct reports and project teams
+  useEffect(() => {
+    if (!currentUserEmployeeId || allEmployees.length === 0) {
+      setHasDirectReports(false)
+      setHasProjectTeams(false)
+      return
+    }
+
+    // Check for direct reports
+    const directReports = allEmployees.filter(
+      emp => emp.reporting_manager_id === currentUserEmployeeId && emp.employee_status === 'Active'
+    )
+    setHasDirectReports(directReports.length > 0)
+
+    // Check for project teams - fetch projects if not provided as prop
+    const checkProjectTeams = async () => {
+      try {
+        const token = getCookie(TOKEN)
+        if (!token) {
+          setHasProjectTeams(false)
+          return
+        }
+
+        // If projects are provided as prop, use them
+        let projectsToCheck = projects
+        if (!projectsToCheck || projectsToCheck.length === 0) {
+          // Fetch projects from API
+          const response = await fetch(`${getApiBaseUrl()}/api/projects`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          })
+          
+          if (response.ok) {
+            const data = await response.json()
+            projectsToCheck = data.projects || []
+          } else {
+            setHasProjectTeams(false)
+            return
+          }
+        }
+
+        // Find projects where current user is project manager
+        const managedProjects = projectsToCheck.filter(
+          proj => proj.project_manager_id === currentUserEmployeeId
+        )
+
+        if (managedProjects.length === 0) {
+          setHasProjectTeams(false)
+          setProjectTeamEmployeeIds(new Set())
+          return
+        }
+
+        // Fetch team members for all managed projects
+        const allTeamEmployeeIds = new Set()
+        const projectIds = managedProjects.map(p => p.id)
+
+        // Fetch allocations to get project team members
+        const allocationsResponse = await fetch(`${getApiBaseUrl()}/api/allocations`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+
+        if (allocationsResponse.ok) {
+          const allocationsData = await allocationsResponse.json()
+          const allocations = allocationsData.allocations || []
+          
+          // Get employee IDs from allocations for managed projects
+          allocations.forEach(alloc => {
+            if (projectIds.includes(alloc.project_id) && alloc.status === 'Active') {
+              allTeamEmployeeIds.add(alloc.employee_id)
+            }
+          })
+        }
+
+        // Also check direct project team endpoints for each project
+        for (const project of managedProjects) {
+          try {
+            const teamResponse = await fetch(`${getApiBaseUrl()}/api/projects/${project.id}/team`, {
+              headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+              }
+            })
+            
+            if (teamResponse.ok) {
+              const teamData = await teamResponse.json()
+              const teamMembers = teamData.team_members || []
+              teamMembers.forEach(member => {
+                if (member.employee_id) {
+                  allTeamEmployeeIds.add(member.employee_id)
+                }
+              })
+            }
+          } catch (err) {
+            console.warn(`Failed to fetch team for project ${project.id}:`, err)
+          }
+        }
+
+        setHasProjectTeams(allTeamEmployeeIds.size > 0)
+        setProjectTeamEmployeeIds(allTeamEmployeeIds)
+      } catch (error) {
+        console.error('Error checking project teams:', error)
+        setHasProjectTeams(false)
+        setProjectTeamEmployeeIds(new Set())
+      }
+    }
+
+    checkProjectTeams()
+  }, [currentUserEmployeeId, allEmployees, projects])
+
+  // Close My Team dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (myTeamDropdownRef.current && !myTeamDropdownRef.current.contains(event.target)) {
+        setShowMyTeamDropdown(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
 
   // Get current week date range
   const getCurrentWeekRange = () => {
@@ -512,7 +660,7 @@ const EmployeeDirectory = ({
   const activeFiltersCount = Object.entries(filters).filter(([key, value]) => {
     if (key === 'status') return Array.isArray(value) && value.length > 0 && !(value.length === 1 && value.includes('Active'))
     return Array.isArray(value) ? value.length > 0 : value !== ''
-  }).length
+  }).length + (selectedTeamType ? 1 : 0) // Include My Team filter in count
 
   // Filter and sort employees
   const filteredAndSortedEmployees = useMemo(() => {
@@ -576,6 +724,25 @@ const EmployeeDirectory = ({
         })
       }
 
+      // Apply My Team filter (only if not using AI filters)
+      if (!aiFilteredEmployees && selectedTeamType && currentUserEmployeeId) {
+        if (selectedTeamType === 'direct-reports') {
+          // Filter to show only direct reports (reporting_manager_id === currentUserEmployeeId)
+          filtered = filtered.filter(emp => {
+            const empId = emp.id || emp.employee_id || emp.employeeId
+            return emp.reporting_manager_id === currentUserEmployeeId && 
+                   emp.employee_status === 'Active' &&
+                   parseInt(empId) !== currentUserEmployeeId // Exclude self
+          })
+        } else if (selectedTeamType === 'project-teams') {
+          // Filter to show only employees in projects managed by current user
+          filtered = filtered.filter(emp => {
+            const empId = emp.id || emp.employee_id || emp.employeeId
+            return projectTeamEmployeeIds.has(parseInt(empId))
+          })
+        }
+      }
+
       // Apply sorting
       if (sortConfig.key) {
         filtered.sort((a, b) => {
@@ -626,7 +793,7 @@ const EmployeeDirectory = ({
       console.error('Error in filteredAndSortedEmployees:', error)
       return []
     }
-  }, [searchTerm, filters, sortConfig, searchEmployees, projects, weeklyAllocations, aiFilteredEmployees, aiFilterLoading])
+  }, [searchTerm, filters, sortConfig, searchEmployees, projects, weeklyAllocations, aiFilteredEmployees, aiFilterLoading, selectedTeamType, currentUserEmployeeId, projectTeamEmployeeIds])
 
   // Debug filter state
   useEffect(() => {
@@ -674,55 +841,104 @@ const EmployeeDirectory = ({
 
   // Handle export functionality
   const handleExport = () => {
-    console.log('Export data debug:', {
-      weeklyAllocations: weeklyAllocations?.length || 0,
-      projects: projects?.length || 0,
-      employees: filteredAndSortedEmployees?.length || 0
-    })
+    try {
+      if (filteredAndSortedEmployees.length === 0) {
+        alert('No data to export. Please adjust your filters.')
+        return
+      }
 
-    const exportData = filteredAndSortedEmployees.map(employee => {
-      // Get all active projects for this employee (not just current week)
-      const activeProjects = getEmployeeAllActiveProjects(employee.id)
-      const projectNames = activeProjects.map(p => p.name).join('; ')
-
-      console.log(`Employee ${employee.id} (${employee.first_name} ${employee.last_name}):`, {
-        activeProjects: activeProjects.length,
-        projectNames: projectNames || 'No projects'
+      console.log('Export data debug:', {
+        weeklyAllocations: weeklyAllocations?.length || 0,
+        projects: projects?.length || 0,
+        employees: filteredAndSortedEmployees?.length || 0
       })
 
-      return {
-        'Employee ID': employee.employee_id || employee.employeeId || employee.id,
-        'Name': `${employee.first_name || employee.firstName || ''} ${employee.last_name || employee.lastName || ''}`.trim(),
-        'Email': employee.email || 'N/A',
-        'Parent Department': employee.parent_department || 'N/A',
-        'Department': employee.department || 'N/A',
-        'Role': employee.designation || employee.title || 'N/A',
-        'Manager': employee.reporting_manager_name || 'N/A',
-        'Experience': formatExperience(employee.total_experience || employee.experience),
-        'Billing Rate': employee.billing_rate_per_hour ? `$${employee.billing_rate_per_hour}/hr` : 'N/A',
-        'Skills': 'N/A',
-        'Projects': projectNames || 'N/A',
-        'Status': employee.employee_status || 'N/A'
+      const exportData = filteredAndSortedEmployees.map(employee => {
+        // Format experience as decimal (e.g., 5.5) for import compatibility
+        const totalExperience = formatExperienceForExport(employee.total_experience || employee.experience)
+        const currentExperience = formatExperienceForExport(employee.current_experience)
+        
+        // Format age as decimal (e.g., 26.5) for import compatibility
+        const age = employee.age !== null && employee.age !== undefined 
+          ? (typeof employee.age === 'string' 
+              ? parseFloat(employee.age.replace(/[^\d.]/g, '')) || null
+              : parseFloat(employee.age))
+          : null
+        
+        return {
+          // Required fields
+          'Employee ID': employee.employee_id || employee.employeeId || employee.id || '',
+          'First Name': employee.first_name || employee.firstName || '',
+          'Last Name': employee.last_name || employee.lastName || '',
+          'Email address': employee.email || '',
+          
+          // Optional fields
+          'Mobile Number': employee.mobile_number || employee.phone || '',
+          'Date of Birth': formatDateForExport(employee.date_of_birth || employee.dateOfBirth) || '',
+          'Parent Department': employee.parent_department || '',
+          'Department': employee.department || '',
+          'Designation': employee.designation || employee.title || '',
+          'City': employee.city || employee.location || '',
+          'State': employee.state || '',
+          'Country': employee.country || '',
+          'Employee Status': employee.employee_status || 'Active',
+          'Employment Type': employee.employment_type || employee.employmentType || '',
+          'Date of Joining': formatDateForExport(employee.date_of_joining || employee.hireDate || employee.dateOfJoining) || '',
+          'Current Experience': currentExperience !== null && currentExperience !== undefined ? currentExperience : '',
+          'Total Experience': totalExperience !== null && totalExperience !== undefined ? totalExperience : '',
+          'Age': age !== null && age !== undefined && !isNaN(age) ? age : '',
+          'Reporting Manager Name': employee.reporting_manager_name || employee.manager || ''
+        }
+      })
+
+      if (exportData.length === 0) {
+        alert('No data to export. Please adjust your filters.')
+        return
       }
-    })
 
-    // Convert to CSV
-    const headers = Object.keys(exportData[0] || {})
-    const csvContent = [
-      headers.join(','),
-      ...exportData.map(row => headers.map(header => `"${row[header]}"`).join(','))
-    ].join('\n')
+      // Create worksheet from JSON data
+      const worksheet = XLSX.utils.json_to_sheet(exportData)
 
-    // Create and download file
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-    const link = document.createElement('a')
-    const url = URL.createObjectURL(blob)
-    link.setAttribute('href', url)
-    link.setAttribute('download', `employees_export_${new Date().toISOString().split('T')[0]}.csv`)
-    link.style.visibility = 'hidden'
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+      // Set column widths for better readability
+      const columnWidths = [
+        { wch: 12 }, // Employee ID
+        { wch: 15 }, // First Name
+        { wch: 15 }, // Last Name
+        { wch: 30 }, // Email address
+        { wch: 15 }, // Mobile Number
+        { wch: 15 }, // Date of Birth
+        { wch: 18 }, // Parent Department
+        { wch: 20 }, // Department
+        { wch: 20 }, // Designation
+        { wch: 15 }, // City
+        { wch: 15 }, // State
+        { wch: 15 }, // Country
+        { wch: 15 }, // Employee Status
+        { wch: 15 }, // Employment Type
+        { wch: 15 }, // Date of Joining
+        { wch: 15 }, // Current Experience
+        { wch: 15 }, // Total Experience
+        { wch: 10 }, // Age
+        { wch: 25 }  // Reporting Manager Name
+      ]
+      worksheet['!cols'] = columnWidths
+
+      // Create workbook and add worksheet
+      const workbook = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Employees')
+
+      // Generate filename with current date
+      const dateStr = new Date().toISOString().split('T')[0]
+      const filename = `employees_export_${dateStr}.xlsx`
+
+      // Write file and trigger download
+      XLSX.writeFile(workbook, filename)
+
+      console.log(`Exported ${exportData.length} employee records to ${filename}`)
+    } catch (error) {
+      console.error('Error exporting employees:', error)
+      alert('Error exporting employees. Please try again.')
+    }
   }
 
   // Helper function to convert months to years for display
@@ -766,6 +982,59 @@ const EmployeeDirectory = ({
     }
   }
 
+  // Helper function to format experience as decimal for export (for import compatibility)
+  const formatExperienceForExport = (experience) => {
+    if (!experience || experience === 0) return null
+
+    // Handle string format like "5 years" or "5.5 years"
+    if (typeof experience === 'string') {
+      // Extract number from string like "5 years" or "5.5 years"
+      const match = experience.match(/(\d+(?:\.\d+)?)/)
+      if (match) {
+        return parseFloat(match[1])
+      }
+      return null
+    }
+
+    // Handle numeric format
+    const value = Number(experience)
+    if (isNaN(value)) return null
+
+    // If value is less than 1.0, treat as months (multiply by 100)
+    if (value < 1.0) {
+      const months = Math.round(value * 100)
+      // Convert months to years (e.g., 6 months = 0.5 years)
+      return parseFloat((months / 12).toFixed(2))
+    } else {
+      // Return as decimal (e.g., 5.5)
+      return parseFloat(value.toFixed(2))
+    }
+  }
+
+  // Helper function to format date for export (YYYY-MM-DD format)
+  const formatDateForExport = (dateValue) => {
+    if (!dateValue) return null
+    
+    try {
+      // If it's already a string in YYYY-MM-DD format
+      if (typeof dateValue === 'string' && dateValue.match(/^\d{4}-\d{2}-\d{2}$/)) {
+        return dateValue
+      }
+      
+      // Try to parse as Date
+      const date = new Date(dateValue)
+      if (isNaN(date.getTime())) return null
+      
+      // Format as YYYY-MM-DD
+      const year = date.getFullYear()
+      const month = String(date.getMonth() + 1).padStart(2, '0')
+      const day = String(date.getDate()).padStart(2, '0')
+      return `${year}-${month}-${day}`
+    } catch (error) {
+      return null
+    }
+  }
+
   const clearFilters = () => {
     setSearchTerm('')
     setFilters({
@@ -784,6 +1053,7 @@ const EmployeeDirectory = ({
     setShowFilters(false)
     setAiFilteredEmployees(null) // Clear AI filtered results
     setAiFilterLoading(false) // Clear AI filter loading state
+    setSelectedTeamType(null) // Clear My Team filter
   }
 
   // Handle AI filter application - fetch filtered employees from server
@@ -795,12 +1065,14 @@ const EmployeeDirectory = ({
       setAiFilteredEmployees(null)
       setShowFilters(false)
       setAiFilterLoading(false)
+      setSelectedTeamType(null) // Clear My Team filter when AI filter is cleared
       return
     }
 
     // Set loading state
     setAiFilterLoading(true)
     setAiFilteredEmployees(null) // Clear previous results
+    setSelectedTeamType(null) // Clear My Team filter when AI filter is applied
 
     try {
       // Fetch filtered employees from backend
@@ -844,6 +1116,7 @@ const EmployeeDirectory = ({
     setShowAIFilter(false)
     setAiFilteredEmployees(null)
     setAiFilterLoading(false)
+    setSelectedTeamType(null) // Clear My Team filter when AI filter is closed
   }
 
   console.log("filteredAndSortedEmployees", filteredAndSortedEmployees)
@@ -1071,7 +1344,7 @@ const EmployeeDirectory = ({
   const SortIcon = ({ column }) => (
     <svg
       className={`w-4 h-4 transition-transform duration-200 ${sortConfig.key === column && sortConfig.direction === 'desc' ? 'rotate-180' : ''
-        } ${sortConfig.key === column ? 'text-blue-600' : 'text-slate-400'}`}
+        } ${sortConfig.key === column ? 'text-green-700' : 'text-slate-400'}`}
       fill="none"
       stroke="currentColor"
       viewBox="0 0 24 24"
@@ -1084,7 +1357,7 @@ const EmployeeDirectory = ({
   const LoadingSpinner = () => (
     <div className="flex items-center justify-center py-12">
       <div className="flex flex-col items-center gap-4">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700"></div>
         <p className="text-slate-600 font-medium">Loading employees...</p>
       </div>
     </div>
@@ -1131,7 +1404,7 @@ const EmployeeDirectory = ({
       {permissionsLoading && (
         <div className="flex items-center justify-center py-12">
           <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700 mx-auto mb-4"></div>
             <p className="text-slate-600">Loading Employee Directory...</p>
           </div>
         </div>
@@ -1153,7 +1426,7 @@ const EmployeeDirectory = ({
                 <div className="bg-green-50 border border-green-200 rounded-lg p-4 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">
-                      <svg className="w-3 h-3 text-green-600" fill="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-3 h-3 text-green-700" fill="currentColor" viewBox="0 0 24 24">
                         <path fillRule="evenodd" d="M19.916 4.626a.75.75 0 01.208 1.04l-9 13.5a.75.75 0 01-1.154.114l-6-6a.75.75 0 011.06-1.06l5.353 5.353 8.493-12.739a.75.75 0 011.04-.208z" clipRule="evenodd" />
                       </svg>
                     </div>
@@ -1161,7 +1434,7 @@ const EmployeeDirectory = ({
                   </div>
                   <button
                     onClick={() => setSuccessMessage('')}
-                    className="text-green-600 hover:text-green-800 transition-colors"
+                    className="text-green-700 hover:text-green-800 transition-colors"
                     title="Close message"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1243,7 +1516,7 @@ const EmployeeDirectory = ({
                       type="text"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      placeholder="Search employees,dept,role,location..."
+                      placeholder="Search employees, dept, role, location..."
                       className="input-field pl-10 text-sm py-2 shadow-sm w-96"
                     />
                     {searchTerm && (
@@ -1260,6 +1533,80 @@ const EmployeeDirectory = ({
 
                   {/* Action Buttons - Aligned to the right */}
                   <div className="flex gap-2">
+                    {/* My Team Button - Show only if user has direct reports or project teams, always visible when available */}
+                    {(hasDirectReports || hasProjectTeams) && !showFilters && !showAIFilter && !aiFilteredEmployees ? (
+                      <div className="relative" ref={myTeamDropdownRef}>
+                        <button
+                          onClick={() => setShowMyTeamDropdown(!showMyTeamDropdown)}
+                          className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border w-34 justify-between ${
+                            selectedTeamType
+                              ? 'bg-green-800 text-white border-green-800'
+                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                            </svg>
+                            <span>My Team</span>
+                          </div>
+                          <svg 
+                            className={`w-4 h-4 transition-transform duration-200 ${showMyTeamDropdown ? 'rotate-180' : ''}`} 
+                            fill="none" 
+                            stroke="currentColor" 
+                            viewBox="0 0 24 24"
+                          >
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </button>
+
+                        {/* Dropdown Menu */}
+                        {showMyTeamDropdown && (
+                          <div className="absolute z-50 mt-1 w-36 bg-white border border-slate-300 rounded-lg shadow-lg">
+                            <div className="py-1">
+                              {hasDirectReports && (
+                                <button
+                                  onClick={() => {
+                                    setSelectedTeamType(selectedTeamType === 'direct-reports' ? null : 'direct-reports')
+                                    setShowMyTeamDropdown(false)
+                                  }}
+                                  className={`w-full text-left px-4 py-2 text-xs hover:bg-slate-50 transition-colors ${
+                                    selectedTeamType === 'direct-reports' ? 'bg-green-50 text-green-800 font-medium' : 'text-slate-700'
+                                  }`}
+                                >
+                                  Direct Reportings
+                                </button>
+                              )}
+                              {hasProjectTeams && (
+                                <button
+                                  onClick={() => {
+                                    setSelectedTeamType(selectedTeamType === 'project-teams' ? null : 'project-teams')
+                                    setShowMyTeamDropdown(false)
+                                  }}
+                                  className={`w-full text-left px-4 py-2 text-xs hover:bg-slate-50 transition-colors ${
+                                    selectedTeamType === 'project-teams' ? 'bg-green-50 text-green-800 font-medium' : 'text-slate-700'
+                                  }`}
+                                >
+                                  Project Teams
+                                </button>
+                              )}
+                              {selectedTeamType && (
+                                <button
+                                  onClick={() => {
+                                    setSelectedTeamType(null)
+                                    setShowMyTeamDropdown(false)
+                                  }}
+                                  className="w-full text-left px-4 py-2 text-xs text-slate-500 hover:bg-slate-50 transition-colors border-t border-slate-200"
+                                >
+                                  Clear Filter
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+
                     {/* AI Filter Button - Only show when regular filters are not active */}
                     {!showFilters && activeFiltersCount === 0 ? (
                       <button
@@ -1267,6 +1614,10 @@ const EmployeeDirectory = ({
                           setShowAIFilter(!showAIFilter)
                           if (showAIFilter) {
                             setShowFilters(false) // Hide regular filters when AI filter is shown
+                          }
+                          // Clear My Team filter when AI filter is activated
+                          if (!showAIFilter) {
+                            setSelectedTeamType(null)
                           }
                         }}
                         className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${showAIFilter
@@ -1288,6 +1639,10 @@ const EmployeeDirectory = ({
                           setShowFilters(!showFilters)
                           if (showFilters) {
                             setShowAIFilter(false) // Hide AI filter when regular filters are shown
+                          }
+                          // Clear My Team filter when regular filters are activated
+                          if (!showFilters) {
+                            setSelectedTeamType(null)
                           }
                         }}
                         className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
@@ -1314,7 +1669,7 @@ const EmployeeDirectory = ({
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                         </svg>
-                        Add Employee
+                         Employee
                       </Link>
                     )}
                     {hasPermission('workforce-import') && (
@@ -1674,7 +2029,7 @@ const EmployeeDirectory = ({
                         return (
                           <React.Fragment key={employee.id}>
                             <tr
-                              className={`hover:bg-blue-50 transition-all duration-200 group ${
+                              className={`hover:bg-green-50 transition-all duration-200 group ${
                                 hasPermission('workforce-table-click') ? 'cursor-pointer' : 'cursor-default'
                               }`}
                               onClick={hasPermission('workforce-table-click') ? () => handleRowClick(employee) : undefined}
@@ -1753,7 +2108,7 @@ const EmployeeDirectory = ({
                                     <div className="space-y-1">
                                       {currentProjects.slice(0, 3).map((project, index) => (
                                         <div key={project.id} className="text-xs">
-                                          <div className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-medium bg-blue-100 text-blue-800" title={project.name}>
+                                          <div className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-medium bg-green-100 text-green-800" title={project.name}>
                                             {project.name}
                                           </div>
                                         </div>
@@ -1818,7 +2173,7 @@ const EmployeeDirectory = ({
                                                     </div>
                                                   </div>
                                                   <div className="text-right">
-                                                    <div className="font-semibold text-blue-600">
+                                                    <div className="font-semibold text-green-700">
                                                       {project.allocation_percentage}%
                                                     </div>
                                                     <div className="text-xs text-slate-500">
@@ -1868,12 +2223,12 @@ const EmployeeDirectory = ({
                       Showing <span className="font-bold text-slate-900">{filteredAndSortedEmployees.length}</span> of <span className="font-bold text-slate-900">{allEmployees.length}</span> employees
                     </div>
                     {aiFilteredEmployees ? (
-                      <div className="text-xs text-purple-600 bg-purple-50 px-2 py-1 rounded-full font-medium">
+                      <div className="text-xs text-green-700 bg-green-50 px-2 py-1 rounded-full font-medium">
                         AI Filtered
                       </div>
                     ) : null}
                     {searchTerm && (
-                      <div className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded-full font-medium">
+                      <div className="text-xs text-green-700 bg-green-50 px-2 py-1 rounded-full font-medium">
                         Search: "{searchTerm}"
                       </div>
                     )}
@@ -1883,7 +2238,7 @@ const EmployeeDirectory = ({
                       </div>
                     )}
                   </div>
-                  {(activeFiltersCount > 0 || searchTerm || aiFilteredEmployees) && (
+                  {(activeFiltersCount > 0 || searchTerm || aiFilteredEmployees || selectedTeamType) && (
                     <button
                       onClick={clearFilters}
                       className="text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg font-semibold transition-all duration-200 flex items-center gap-2"
@@ -1930,7 +2285,7 @@ const EmployeeDirectory = ({
             {/* Modal Header */}
             <div className="flex items-center justify-between p-6 border-b border-slate-200">
               <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-blue-600 rounded-xl flex items-center justify-center">
+                <div className="w-12 h-12 bg-green-700 rounded-xl flex items-center justify-center">
                   <span className="text-white font-bold text-lg">
                     {(selectedEmployee.first_name || selectedEmployee.firstName || '').charAt(0)}
                     {(selectedEmployee.last_name || selectedEmployee.lastName || '').charAt(0)}
@@ -2182,7 +2537,7 @@ const EmployeeDirectory = ({
                 {hasPermission('workforce-employees-edit') && (
                   <button
                     onClick={() => handleEditFromRow(selectedEmployee)}
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors"
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-green-700 text-white font-medium rounded-lg hover:bg-green-700 transition-colors"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />

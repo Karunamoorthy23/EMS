@@ -37,9 +37,16 @@ EXCEL_TO_DB_MAPPING = {
     'Employment Type': 'employment_type',
     'Onboarding Status': 'onboarding_status',
     
-    # Dates (from Excel sheet)
+    # Dates (from Excel sheet) - multiple name variations
     'Date of Joining': 'date_of_joining',
+    'Date of Joining ': 'date_of_joining',  # With trailing space
+    'Hire Date': 'date_of_joining',
+    'DOJ': 'date_of_joining',
+    'Joining Date': 'date_of_joining',
     'Date of Exit': 'date_of_exit',
+    'Exit Date': 'date_of_exit',
+    'DOB': 'date_of_birth',  # Alternative for Date of Birth
+    'Birth Date': 'date_of_birth',  # Alternative for Date of Birth
     
     # Experience and Skills (from Excel sheet)
     'Current Experience': 'current_experience',
@@ -54,7 +61,9 @@ EXCEL_TO_DB_MAPPING = {
     'PAN': 'pan',
     
     # Relationships (from Excel sheet - these will need special handling)
-    'Reporting Manager': 'reporting_manager_name',  # Store manager name directly
+    'Reporting Manager': 'reporting_manager_id',  # Will be resolved to manager ID
+    'Reporting Manager Name': 'reporting_manager_id',  # Alternative column name (will be resolved to manager ID)
+    'reporting_manager_name': 'reporting_manager_id',  # Lowercase with underscores variant (will be resolved to manager ID)
     'Project Manager': 'project_manager_id',      # Will need to resolve to ID
     
     # Emergency Contact (from Excel sheet - these don't have direct DB fields)
@@ -73,7 +82,8 @@ SPECIAL_HANDLING_FIELDS = {
     'current_experience': 'parse_experience_simple',
     'total_experience': 'parse_experience_simple',
     'age': 'parse_age_simple',
-    'project_manager_id': 'resolve_manager_name',    # Custom handler to resolve name to ID
+    'reporting_manager_id': 'resolve_manager_employee_id',    # Custom handler to resolve employee_id to database ID
+    'project_manager_id': 'resolve_manager_employee_id',    # Custom handler to resolve employee_id to database ID
 }
 
 # Validation rules for employee data
@@ -205,7 +215,7 @@ OPTIONAL_FIELDS = [
     'passport',
     'aadhaar',
     'pan',
-    'reporting_manager_name',
+    'reporting_manager_id',
     'project_manager_id'
 ]
 
@@ -248,7 +258,7 @@ FIELD_DESCRIPTIONS = {
     'passport': 'Passport number',
     'aadhaar': 'Aadhaar number',
     'pan': 'PAN number',
-    'reporting_manager_name': 'Name of reporting manager (stored as text)',
+    'reporting_manager_id': 'ID of reporting manager (resolved from employee_id like SQSHFT0200)',
     'project_manager_id': 'Name of project manager (will be resolved to ID)',
     'city': 'City name',
     'state': 'State/Province name',

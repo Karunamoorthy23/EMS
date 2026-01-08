@@ -18,84 +18,35 @@ employee_tree_bp = Blueprint('employee_tree', __name__)
 @jwt_required()
 @require_permission('view-employee-tree')
 def get_employee_tree():
-    """Get the complete employee tree hierarchy based on reporting_manager_name"""
+    """Get the complete employee tree hierarchy based on reporting_manager_id"""
     try:
         # Get all employees - only Active status
-        employees = Employee.query.filter(
+        # Use eager loading to prevent N+1 query problem
+        from sqlalchemy.orm import joinedload
+        employees = Employee.query.options(
+            joinedload(Employee.department_rel),
+            joinedload(Employee.designation_rel),
+            joinedload(Employee.role),
+            joinedload(Employee.reporting_manager)
+        ).filter(
             Employee.employee_status == 'Active'
         ).all()
         
         # Build employee lookup by ID
         employee_dict = {emp.id: emp.to_dict() for emp in employees}
         
-        # Build lookup maps for matching reporting_manager_name
-        # Map 1: Full name (case-insensitive) -> employee_id
-        name_to_id_map = {}
-        # Map 2: Full name (case-sensitive) -> employee_id (for exact match)
-        name_to_id_map_exact = {}
-        # Map 3: employee_id -> employee_id
-        employee_id_to_id_map = {}
-        
-        for emp in employees:
-            full_name = f"{emp.first_name} {emp.last_name}".strip()
-            if full_name:
-                # Case-sensitive exact match
-                name_to_id_map_exact[full_name] = emp.id
-                # Case-insensitive match (normalize to lowercase)
-                name_to_id_map[full_name.lower()] = emp.id
-            if emp.employee_id:
-                employee_id_to_id_map[emp.employee_id] = emp.id
-        
         # Build hierarchy map: manager_id -> [employee_ids]
-        # by matching reporting_manager_name with employee names/IDs
+        # Now we can directly use reporting_manager_id
         hierarchy_map = defaultdict(list)
         
         for emp in employees:
-            if emp.reporting_manager_name:
-                manager_name = emp.reporting_manager_name.strip()
-                manager_id = None
+            if emp.reporting_manager_id:
+                manager_id = emp.reporting_manager_id
                 
-                # Try exact match first (case-sensitive)
-                manager_id = name_to_id_map_exact.get(manager_name)
-                
-                # If not found, try matching the beginning of the string
-                # (in case reporting_manager_name has employee ID appended, e.g., "John Doe EMP001")
-                if not manager_id:
-                    for full_name, emp_id in name_to_id_map_exact.items():
-                        if manager_name.startswith(full_name):
-                            manager_id = emp_id
-                            break
-                
-                # If not found, try case-insensitive match
-                if not manager_id:
-                    manager_id = name_to_id_map.get(manager_name.lower())
-                
-                # If still not found, try matching beginning with case-insensitive
-                if not manager_id:
-                    for full_name_lower, emp_id in name_to_id_map.items():
-                        if manager_name.lower().startswith(full_name_lower):
-                            manager_id = emp_id
-                            break
-                
-                # If still not found, try by employee_id
-                if not manager_id:
-                    manager_id = employee_id_to_id_map.get(manager_name)
-                
-                # If still not found, try extracting employee_id from the end of manager_name
-                # (e.g., if manager_name is "John Doe EMP001", try matching "EMP001")
-                if not manager_id:
-                    # Try to extract potential employee_id from the end (last word)
-                    parts = manager_name.split()
-                    if len(parts) > 0:
-                        potential_employee_id = parts[-1]
-                        manager_id = employee_id_to_id_map.get(potential_employee_id)
-                
-                if manager_id and manager_id != emp.id:  # Prevent self-assignment
+                if manager_id != emp.id:  # Prevent self-assignment
                     hierarchy_map[manager_id].append(emp.id)
-                elif manager_id == emp.id:
+                else:
                     logger.warning(f'Circular reference detected: Employee {emp.first_name} {emp.last_name} (ID: {emp.id}) reports to themselves')
-                elif manager_name:
-                    logger.debug(f'Manager "{manager_name}" not found for employee {emp.first_name} {emp.last_name} (ID: {emp.id})')
         
         # Calculate team sizes (direct + indirect reports)
         def calculate_team_size(emp_id, visited=None):
@@ -140,15 +91,12 @@ def get_employee_tree():
             
             return node
         
-        # Find root nodes (employees who don't have a reporting_manager_name or manager not found)
+        # Find root nodes (employees who don't have a reporting_manager_id)
         all_employee_ids = set(emp.id for emp in employees)
         managed_employee_ids = set()
         
         for emp in employees:
-            if emp.reporting_manager_name:
-                manager_name = emp.reporting_manager_name.strip()
-                manager_id = name_to_id_map.get(manager_name) or employee_id_to_id_map.get(manager_name)
-                if manager_id:
+            if emp.reporting_manager_id:
                     managed_employee_ids.add(emp.id)
         
         root_ids = all_employee_ids - managed_employee_ids
@@ -190,7 +138,7 @@ def get_employee_tree():
 @jwt_required()
 @require_any_permission(['view-employee-tree', 'kra-assign-view'])
 def get_employee_subtree(employee_id):
-    """Get subtree starting from a specific employee based on reporting_manager_name
+    """Get subtree starting from a specific employee based on reporting_manager_id
     
     Accessible to:
     - Users with 'view-employee-tree' permission (full access to Employee Tree page)
@@ -205,78 +153,28 @@ def get_employee_subtree(employee_id):
             }), 404
         
         # Get all employees - only Active status
-        employees = Employee.query.filter(
+        from sqlalchemy.orm import joinedload
+        employees = Employee.query.options(
+            joinedload(Employee.department_rel),
+            joinedload(Employee.designation_rel),
+            joinedload(Employee.role),
+            joinedload(Employee.reporting_manager)
+        ).filter(
             Employee.employee_status == 'Active'
         ).all()
         employee_dict = {emp.id: emp.to_dict() for emp in employees}
         
-        # Build lookup maps for matching reporting_manager_name
-        # Map 1: Full name (case-insensitive) -> employee_id
-        name_to_id_map = {}
-        # Map 2: Full name (case-sensitive) -> employee_id (for exact match)
-        name_to_id_map_exact = {}
-        # Map 3: employee_id -> employee_id
-        employee_id_to_id_map = {}
-        
-        for emp in employees:
-            full_name = f"{emp.first_name} {emp.last_name}".strip()
-            if full_name:
-                # Case-sensitive exact match
-                name_to_id_map_exact[full_name] = emp.id
-                # Case-insensitive match (normalize to lowercase)
-                name_to_id_map[full_name.lower()] = emp.id
-            if emp.employee_id:
-                employee_id_to_id_map[emp.employee_id] = emp.id
-        
-        # Build hierarchy map by matching reporting_manager_name
+        # Build hierarchy map using reporting_manager_id directly
         hierarchy_map = defaultdict(list)
         
         for emp in employees:
-            if emp.reporting_manager_name:
-                manager_name = emp.reporting_manager_name.strip()
-                manager_id = None
+            if emp.reporting_manager_id:
+                manager_id = emp.reporting_manager_id
                 
-                # Try exact match first (case-sensitive)
-                manager_id = name_to_id_map_exact.get(manager_name)
-                
-                # If not found, try matching the beginning of the string
-                # (in case reporting_manager_name has employee ID appended, e.g., "John Doe EMP001")
-                if not manager_id:
-                    for full_name, emp_id in name_to_id_map_exact.items():
-                        if manager_name.startswith(full_name):
-                            manager_id = emp_id
-                            break
-                
-                # If not found, try case-insensitive match
-                if not manager_id:
-                    manager_id = name_to_id_map.get(manager_name.lower())
-                
-                # If still not found, try matching beginning with case-insensitive
-                if not manager_id:
-                    for full_name_lower, emp_id in name_to_id_map.items():
-                        if manager_name.lower().startswith(full_name_lower):
-                            manager_id = emp_id
-                            break
-                
-                # If still not found, try by employee_id
-                if not manager_id:
-                    manager_id = employee_id_to_id_map.get(manager_name)
-                
-                # If still not found, try extracting employee_id from the end of manager_name
-                # (e.g., if manager_name is "John Doe EMP001", try matching "EMP001")
-                if not manager_id:
-                    # Try to extract potential employee_id from the end (last word)
-                    parts = manager_name.split()
-                    if len(parts) > 0:
-                        potential_employee_id = parts[-1]
-                        manager_id = employee_id_to_id_map.get(potential_employee_id)
-                
-                if manager_id and manager_id != emp.id:
+                if manager_id != emp.id:  # Prevent self-assignment
                     hierarchy_map[manager_id].append(emp.id)
-                elif manager_id == emp.id:
+                else:
                     logger.warning(f'Circular reference detected: Employee {emp.first_name} {emp.last_name} (ID: {emp.id}) reports to themselves')
-                elif manager_name:
-                    logger.debug(f'Manager "{manager_name}" not found for employee {emp.first_name} {emp.last_name} (ID: {emp.id})')
         
         def calculate_team_size(emp_id, visited=None):
             if visited is None:
@@ -325,41 +223,16 @@ def get_employee_subtree(employee_id):
         
         # Find parent employee (manager)
         parent_employee = None
-        if employee.reporting_manager_name:
-            manager_name = employee.reporting_manager_name.strip()
-            # Try to find parent using the same matching logic
-            parent_id = name_to_id_map_exact.get(manager_name)
-            if not parent_id:
-                # Try matching beginning of string
-                for full_name, emp_id in name_to_id_map_exact.items():
-                    if manager_name.startswith(full_name):
-                        parent_id = emp_id
-                        break
-            if not parent_id:
-                parent_id = name_to_id_map.get(manager_name.lower())
-            if not parent_id:
-                for full_name_lower, emp_id in name_to_id_map.items():
-                    if manager_name.lower().startswith(full_name_lower):
-                        parent_id = emp_id
-                        break
-            if not parent_id:
-                parent_id = employee_id_to_id_map.get(manager_name)
-            if not parent_id:
-                parts = manager_name.split()
-                if len(parts) > 0:
-                    potential_employee_id = parts[-1]
-                    parent_id = employee_id_to_id_map.get(potential_employee_id)
-            
-            if parent_id:
-                parent_emp = Employee.query.get(parent_id)
-                if parent_emp:
-                    parent_employee = {
-                        'id': parent_emp.id,
-                        'name': f"{parent_emp.first_name} {parent_emp.last_name}".strip(),
-                        'title': parent_emp.designation or parent_emp.zoho_role or '',
-                        'avatar': parent_emp.photo,
-                        'employee_id': parent_emp.employee_id
-                    }
+        if employee.reporting_manager_id:
+            parent_emp = Employee.query.get(employee.reporting_manager_id)
+            if parent_emp:
+                parent_employee = {
+                    'id': parent_emp.id,
+                    'name': f"{parent_emp.first_name} {parent_emp.last_name}".strip(),
+                    'title': (parent_emp.designation_rel.designation_name if parent_emp.designation_rel else None) or parent_emp.zoho_role or '',
+                    'avatar': parent_emp.photo,
+                    'employee_id': parent_emp.employee_id
+                }
         
         return jsonify({
             'success': True,
@@ -388,7 +261,7 @@ def get_employee_subtree(employee_id):
 @jwt_required()
 @require_permission('edit-employee-tree')
 def assign_employee():
-    """Assign employee(s) to a manager by updating reporting_manager_name"""
+    """Assign employee(s) to a manager by updating reporting_manager_id"""
     try:
         data = request.get_json()
         manager_id = data.get('manager_id')
@@ -414,9 +287,6 @@ def assign_employee():
                 'error': 'Manager not found'
             }), 404
         
-        # Get manager's full name for reporting_manager_name
-        manager_name = f"{manager.first_name} {manager.last_name}".strip()
-        
         # Verify employees exist
         employees = Employee.query.filter(Employee.id.in_(employee_ids)).all()
         if len(employees) != len(employee_ids):
@@ -432,16 +302,16 @@ def assign_employee():
                 'error': 'Cannot assign employee to themselves'
             }), 400
         
-        # Update reporting_manager_name for each employee
+        # Update reporting_manager_id for each employee
         updated = []
         already_assigned = []
         
         for emp in employees:
             # Check if already assigned to this manager
-            if emp.reporting_manager_name and emp.reporting_manager_name.strip() == manager_name:
+            if emp.reporting_manager_id == manager_id:
                 already_assigned.append(emp.id)
             else:
-                emp.reporting_manager_name = manager_name
+                emp.reporting_manager_id = manager_id
                 updated.append(emp.id)
         
         db.session.commit()
@@ -483,7 +353,7 @@ def assign_employee():
 @jwt_required()
 @require_permission('edit-employee-tree')
 def unassign_employee():
-    """Remove employee(s) from a manager by clearing reporting_manager_name"""
+    """Remove employee(s) from a manager by clearing reporting_manager_id"""
     try:
         data = request.get_json()
         manager_id = data.get('manager_id')
@@ -495,7 +365,7 @@ def unassign_employee():
                 'error': 'Manager ID and employee IDs are required'
             }), 400
         
-        # Get manager's full name to verify assignments
+        # Verify manager exists
         manager = Employee.query.get(manager_id)
         if not manager:
             return jsonify({
@@ -503,15 +373,13 @@ def unassign_employee():
                 'error': 'Manager not found'
             }), 404
         
-        manager_name = f"{manager.first_name} {manager.last_name}".strip()
-        
-        # Get employees and clear their reporting_manager_name if it matches the manager
+        # Get employees and clear their reporting_manager_id if it matches the manager
         employees = Employee.query.filter(Employee.id.in_(employee_ids)).all()
         unassigned_count = 0
         
         for emp in employees:
-            if emp.reporting_manager_name and emp.reporting_manager_name.strip() == manager_name:
-                emp.reporting_manager_name = None
+            if emp.reporting_manager_id == manager_id:
+                emp.reporting_manager_id = None
                 unassigned_count += 1
         
         db.session.commit()
@@ -550,18 +418,24 @@ def unassign_employee():
 def get_all_employees():
     """Get all employees for selection dropdown"""
     try:
-        employees = Employee.query.filter(
+        # Use eager loading to prevent N+1 query problem
+        from sqlalchemy.orm import joinedload
+        employees = Employee.query.options(
+            joinedload(Employee.designation_rel),
+            joinedload(Employee.reporting_manager)
+        ).filter(
             Employee.employee_status == 'Active'
         ).order_by(Employee.first_name, Employee.last_name).all()
         
         employee_list = [{
             'id': emp.id,
             'name': f"{emp.first_name} {emp.last_name}".strip(),
-            'title': emp.designation or emp.zoho_role or '',
+            'title': (emp.designation_rel.designation_name if emp.designation_rel else None) or emp.zoho_role or '',
             'email': emp.email,
             'employee_id': emp.employee_id,
             'avatar': emp.photo,
-            'reporting_manager_name': emp.reporting_manager_name  # Include to identify root employees
+            'reporting_manager_name': f"{emp.reporting_manager.first_name} {emp.reporting_manager.last_name}".strip() if emp.reporting_manager else None,  # Get from relationship
+            'reporting_manager_id': emp.reporting_manager_id  # Include to identify root employees
         } for emp in employees]
         
         return jsonify({

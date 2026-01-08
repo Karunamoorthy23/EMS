@@ -8,7 +8,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 import os
 from werkzeug.utils import secure_filename
-from database.models import db, Project, Employee, ProjectAllocation, Customer
+from database.models import db, Project, Employee, ProjectAllocation, Customer, ProjectDocumentation
 from datetime import datetime, date
 from utils.audit_utils import log_audit_action
 from middlewares.permission_middleware import require_permission
@@ -770,4 +770,99 @@ def download_project_file(project_id):
         return jsonify({
             'error': 'Error downloading file',
             'code': 'DOWNLOAD_ERROR'
+        }), 500
+
+@project_bp.route('/<int:project_id>/documentation', methods=['GET'])
+@jwt_required()
+def get_project_documentation(project_id):
+    """Get project documentation for a specific project"""
+    try:
+        # Verify project exists
+        project = Project.query.get_or_404(project_id)
+        
+        # Get or create documentation
+        documentation = ProjectDocumentation.query.filter_by(project_id=project_id).first()
+        
+        if not documentation:
+            # Create empty documentation record
+            documentation = ProjectDocumentation(project_id=project_id)
+            db.session.add(documentation)
+            db.session.commit()
+        
+        # Convert documentation to dict and handle backward compatibility for owners
+        doc_dict = documentation.to_dict()
+        if doc_dict.get('owners'):
+            # Convert single IDs to arrays for backward compatibility
+            for key in ['project_owner_id', 'product_owner_id', 'technical_owner_id']:
+                if key in doc_dict['owners'] and doc_dict['owners'][key] is not None:
+                    if not isinstance(doc_dict['owners'][key], list):
+                        doc_dict['owners'][key] = [doc_dict['owners'][key]]
+        
+        return jsonify({
+            'documentation': doc_dict
+        })
+    except Exception as e:
+        logger.error(f'Error fetching project documentation {project_id}: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching project documentation',
+            'code': 'FETCH_ERROR'
+        }), 500
+
+@project_bp.route('/<int:project_id>/documentation', methods=['PUT'])
+@jwt_required()
+@require_permission('project-edit')
+def update_project_documentation(project_id):
+    """Update project documentation for a specific project"""
+    try:
+        # Verify project exists
+        project = Project.query.get_or_404(project_id)
+        
+        data = request.get_json() or {}
+        
+        # Get or create documentation
+        documentation = ProjectDocumentation.query.filter_by(project_id=project_id).first()
+        
+        if not documentation:
+            documentation = ProjectDocumentation(project_id=project_id)
+            db.session.add(documentation)
+        
+        # Update fields
+        if 'owners' in data:
+            documentation.owners = data['owners']
+        if 'ideation_and_discovery' in data:
+            documentation.ideation_and_discovery = data['ideation_and_discovery']
+        if 'planning' in data:
+            documentation.planning = data['planning']
+        if 'design_architecture' in data:
+            documentation.design_architecture = data['design_architecture']
+        if 'data_foundation_setup' in data:
+            documentation.data_foundation_setup = data['data_foundation_setup']
+        if 'mvp_build_phase' in data:
+            documentation.mvp_build_phase = data['mvp_build_phase']
+        if 'engineering_quality_process' in data:
+            documentation.engineering_quality_process = data['engineering_quality_process']
+        if 'testing_validation' in data:
+            documentation.testing_validation = data['testing_validation']
+        if 'release_closure' in data:
+            documentation.release_closure = data['release_closure']
+        if 'launch_enablement' in data:
+            documentation.launch_enablement = data['launch_enablement']
+        
+        db.session.commit()
+        
+        logger.info(f'Project documentation {project_id} updated successfully')
+        
+        return jsonify({
+            'message': 'Project documentation updated successfully',
+            'documentation': documentation.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Error updating project documentation {project_id}: {str(e)}')
+        import traceback
+        logger.error(f'Traceback: {traceback.format_exc()}')
+        return jsonify({
+            'error': f'Error updating project documentation: {str(e)}',
+            'code': 'UPDATE_ERROR'
         }), 500

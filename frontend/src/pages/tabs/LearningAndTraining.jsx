@@ -229,7 +229,8 @@ const LearningAndTraining = () => {
                     endDate: sub.end_date, // Map from database format
                     progress: sub.progress || 0,
                     change_count: sub.change_count || 0, // Preserve change_count from database
-                    base_dates: sub.base_dates || null // Include base dates from database
+                    base_dates: sub.base_dates || null, // Include base dates from database
+                    url: sub.url || sub.URL || null // Include URL from database
                   }))
                 }))
                 console.log(`Participant ${participantKey} - Using module_data from employee_program_participation, modules:`, modules)
@@ -565,7 +566,8 @@ const LearningAndTraining = () => {
                   startDate: s.start_date,
                   endDate: s.end_date,
                   progress: s.progress || 0,
-                  change_count: s.change_count || 0
+                  change_count: s.change_count || 0,
+                  url: s.url || s.URL || null // Include URL from database
                 }))
               }))
             }
@@ -1574,7 +1576,8 @@ const LearningAndTraining = () => {
                 startDate: sub.start_date, // Map from database format
                 endDate: sub.end_date, // Map from database format
                 progress: sub.progress || 0,
-                change_count: sub.change_count || 0 // Preserve change_count from database
+                change_count: sub.change_count || 0, // Preserve change_count from database
+                url: sub.url || sub.URL || null // Include URL from database
               }))
             }))
             console.log(`Participant ${participantKey} - Using module_data from database, modules:`, modules)
@@ -1586,14 +1589,15 @@ const LearningAndTraining = () => {
               startDate: module.startDate,
               endDate: module.endDate,
               change_count: 0,
-              submodules: (module.submodules || []).map(sub => ({
-                ...sub,
-                name: sub.name,
-                startDate: sub.startDate,
-                endDate: sub.endDate,
-                progress: sub.progress || 0,
-                change_count: 0
-              }))
+                submodules: (module.submodules || []).map(sub => ({
+                  ...sub,
+                  name: sub.name,
+                  startDate: sub.startDate,
+                  endDate: sub.endDate,
+                  progress: sub.progress || 0,
+                  change_count: 0,
+                  url: sub.url || sub.URL || null // Include URL from program data
+                }))
             }))
             console.log(`Participant ${participantKey} - Falling back to program modules`)
           }
@@ -1655,7 +1659,7 @@ const LearningAndTraining = () => {
       case 'Completed':
         return 'bg-green-700 text-white'
       case 'In Progress':
-        return 'bg-blue-100 text-blue-800'
+        return 'bg-green-100 text-green-800'
       case 'Not Started':
         return 'bg-slate-100 text-slate-600'
       default:
@@ -2086,7 +2090,8 @@ const LearningAndTraining = () => {
                 endDate: s.end_date,
                 progress: s.progress || 0,
                 change_count: s.change_count || 0,
-                base_dates: s.base_dates || null // Include base dates from database
+                base_dates: s.base_dates || null, // Include base dates from database
+                url: s.url || s.URL || null // Include URL from database
               }))
             }))
           }
@@ -2201,7 +2206,7 @@ const LearningAndTraining = () => {
               <div className="text-xs text-slate-600 uppercase mt-1">Completed</div>
             </div>
             <div className="text-center border border-slate-200 rounded-xl px-3 py-2 bg-slate-50">
-              <div className="text-xs font-bold text-blue-700">{stats.inProgress}</div>
+              <div className="text-xs font-bold text-green-700">{stats.inProgress}</div>
               <div className="text-xs text-slate-600 uppercase mt-1">In Progress</div>
             </div>
             <div className="text-center border border-slate-200 rounded-xl px-3 py-2 bg-slate-50">
@@ -2377,7 +2382,7 @@ const LearningAndTraining = () => {
                                     <button
                                       onClick={() => handleSaveBaseDates(participant.id)}
                                       disabled={savingBaseDates === participant.id}
-                                      className="px-2 py-1 text-xs border border-green-300 text-green-600 rounded hover:bg-green-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                                      className="px-2 py-1 text-xs border border-green-300 text-green-700 rounded hover:bg-green-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
                                       title="Update base dates"
                                     >
                                       {savingBaseDates === participant.id ? (
@@ -2405,14 +2410,14 @@ const LearningAndTraining = () => {
                                     {participant.has_modules && isOwner && (
                                       <button
                                         onClick={() => handleStartBaseDateEdit(participant.id)}
-                                        className="px-2 py-1 text-xs border border-blue-300 text-blue-600 rounded hover:bg-blue-50 transition-colors"
+                                        className="px-2 py-1 text-xs border border-green-300 text-green-700 rounded hover:bg-green-50 transition-colors"
                                         title="Edit base dates"
                                       >
                                         Edit
                                       </button>
                                     )}
                                     <svg 
-                                      className="w-6 h-6 text-slate-400 hover:text-blue-600 cursor-pointer" 
+                                      className="w-6 h-6 text-slate-400 hover:text-green-700 cursor-pointer" 
                                       fill="none" 
                                       stroke="currentColor" 
                                       viewBox="0 0 24 24"
@@ -2500,7 +2505,7 @@ const LearningAndTraining = () => {
                                   </div>
                                   <div className="w-36 h-2 border border-slate-300 rounded relative bg-slate-100 transition-all duration-300">
                                     <div 
-                                      className="h-full bg-green-600 rounded transition-all duration-300"
+                                      className="h-full bg-green-700 rounded transition-all duration-300"
                                       style={{ width: `${moduleProgress}%` }}
                                     >
                                     </div>
@@ -2558,6 +2563,19 @@ const LearningAndTraining = () => {
                                 ? submoduleChangesData.change_count
                                 : (submodule.change_count || 0)
                               
+                              // Get URL from submodule (check multiple possible field names and nested structures)
+                              // Also try to get from program modules if not in participation data
+                              let submoduleUrl = submodule.url || submodule.URL || submodule.submodule_url || null
+                              
+                              // Fallback to program module data if URL not found in participation data
+                              if (!submoduleUrl && selectedProgram && selectedProgram.modules) {
+                                const programModule = selectedProgram.modules[moduleIdx]
+                                if (programModule && programModule.submodules && programModule.submodules[subIdx]) {
+                                  const programSubmodule = programModule.submodules[subIdx]
+                                  submoduleUrl = programSubmodule.url || programSubmodule.URL || null
+                                }
+                              }
+                              
                               return (
                                 <tr 
                                   key={`${participant.id}-module-${moduleIdx}-sub-${subIdx}`} 
@@ -2565,8 +2583,20 @@ const LearningAndTraining = () => {
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <td className="px-4 py-2 pl-20">
-                                    <div className="flex items-center gap-2 text-xs text-slate-600">
-                                      <span>{submodule.name}</span>
+                                    <div className="flex items-center gap-2 text-xs">
+                                      {submoduleUrl && typeof submoduleUrl === 'string' && submoduleUrl.trim() ? (
+                                        <a
+                                          href={submoduleUrl.startsWith('http://') || submoduleUrl.startsWith('https://') ? submoduleUrl : `https://${submoduleUrl}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="font-medium text-green-700 hover:text-green-800 underline decoration-green-700 hover:decoration-green-800 cursor-pointer"
+                                          onClick={(e) => e.stopPropagation()}
+                                        >
+                                          {submodule.name}
+                                        </a>
+                                      ) : (
+                                        <span className="text-slate-600">{submodule.name}</span>
+                                      )}
                                     </div>
                                   </td>
                                   <td className="px-4 py-2 text-xs text-slate-700" onClick={(e) => e.stopPropagation()}>
@@ -2671,7 +2701,7 @@ const LearningAndTraining = () => {
                                         </div>
                                         <div className="w-36 h-2 border border-slate-300 rounded relative bg-slate-100">
                                           <div 
-                                            className="h-full bg-green-400 rounded"
+                                            className="h-full bg-green-700 rounded"
                                             style={{ width: `${displayProgress}%` }}
                                           >
                                           </div>
@@ -2701,7 +2731,7 @@ const LearningAndTraining = () => {
                                             await handleSaveSubmodule(participant.id, moduleIdx, subIdx)
                                           }}
                                           disabled={savingSubmodule === submoduleKey}
-                                          className="px-2 py-1 text-xs border border-green-300 text-green-600 rounded hover:bg-green-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                                          className="px-2 py-1 text-xs border border-green-300 text-green-700 rounded hover:bg-green-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
                                         >
                                           {savingSubmodule === submoduleKey ? (
                                             <>
@@ -2841,7 +2871,7 @@ const LearningAndTraining = () => {
 
                     return (
                       <div key={comment.id} className="flex items-start gap-3 pb-4 border-b border-slate-100 last:border-0">
-                        <div className="w-1 h-4 mt-1 bg-blue-500 rounded-full"></div>
+                        <div className="w-1 h-4 mt-1 bg-green-700 rounded-full"></div>
                         <div className="flex-1">
                           <div className="flex items-center justify-between mb-1">
                             <div className="flex items-center gap-2">
@@ -2864,7 +2894,7 @@ const LearningAndTraining = () => {
                                         setEditingCommentText(comment.text)
                                       }
                                     }}
-                                    className="p-1 text-blue-500 hover:text-blue-700 hover:bg-blue-50 rounded transition-colors"
+                                    className="p-1 text-green-700 hover:text-green-700 hover:bg-green-50 rounded transition-colors"
                                     title={isEditing ? 'Save' : 'Edit comment'}
                                   >
                                     {isEditing ? (
@@ -2910,7 +2940,7 @@ const LearningAndTraining = () => {
                                 type="text"
                                 value={editingCommentText}
                                 onChange={(e) => setEditingCommentText(e.target.value)}
-                                className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-700"
                                 onKeyPress={(e) => {
                                   if (e.key === 'Enter') {
                                     handleEditComment(comment.id, editingCommentText)
@@ -2950,7 +2980,7 @@ const LearningAndTraining = () => {
                   value={newComment}
                   onChange={(e) => setNewComment(e.target.value)}
                   placeholder="Add a comment..."
-                  className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  className="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700"
                   onKeyPress={(e) => {
                     if (e.key === 'Enter' && !isAddingComment) {
                       handleAddComment()
@@ -2960,7 +2990,7 @@ const LearningAndTraining = () => {
                 <button
                   onClick={handleAddComment}
                   disabled={!newComment.trim() || isAddingComment}
-                  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-4 py-2 text-sm font-medium text-white bg-green-700 rounded-md hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isAddingComment ? 'Adding...' : 'Add'}
                 </button>

@@ -20,6 +20,195 @@ const BulkImport = ({ onClose, onImportComplete }) => {
   const { isAuthenticated } = useAuth()
   const { refreshEmployees } = useEmployees()
 
+  /**
+   * Parse experience string to decimal format
+   * Converts formats like "6 year(s) 2 month(s)" to 6.02
+   * Rules:
+   * - Years and months: years.months (months as 2 digits: 01-11)
+   *   Example: "6 year(s) 2 month(s)" → 6.02
+   * - Only months: 0.months (months as 2 digits: 01-11)
+   *   Example: "11 month(s)" → 0.11, "4 month(s)" → 0.04, "1 month" → 0.01
+   * - Only years: years.0
+   *   Example: "5 year(s)" → 5.0
+   * 
+   * @param {string|number} experienceValue - Experience value as string or number
+   * @returns {number|null} - Parsed decimal value or null if parsing fails
+   */
+  const parseExperienceString = (experienceValue) => {
+    if (experienceValue === null || experienceValue === undefined || experienceValue === '') {
+      return null
+    }
+
+    // If it's already a number, return it (backward compatibility)
+    if (typeof experienceValue === 'number') {
+      return experienceValue
+    }
+
+    // Convert to string and trim
+    const experienceStr = String(experienceValue).trim()
+
+    // Try to parse "X year(s) Y month(s)" format FIRST
+    // This ensures we catch string formats even if they look numeric
+    try {
+      let years = 0
+      let months = 0
+      let hasYearOrMonthKeyword = false
+
+      // Extract years: "6 year(s)" or "6 years" (case insensitive)
+      const yearMatch = experienceStr.match(/(\d+(?:\.\d+)?)\s*year(?:s)?/i)
+      if (yearMatch) {
+        years = parseInt(yearMatch[1], 10)
+        if (isNaN(years)) {
+          years = 0
+        }
+        hasYearOrMonthKeyword = true
+      }
+
+      // Extract months: "2 month(s)" or "2 months" (case insensitive)
+      const monthMatch = experienceStr.match(/(\d+(?:\.\d+)?)\s*month(?:s)?/i)
+      if (monthMatch) {
+        months = parseInt(monthMatch[1], 10)
+        if (isNaN(months)) {
+          months = 0
+        }
+        hasYearOrMonthKeyword = true
+      }
+
+      // If we found year/month keywords, process as string format
+      if (hasYearOrMonthKeyword) {
+        if (years > 0 && months > 0) {
+          // Years and months: years.months (months as 2 digits)
+          // Ensure months are 2 digits (01-11)
+          const monthsStr = months < 10 ? `0${months}` : `${months}`
+          return parseFloat(`${years}.${monthsStr}`)
+        } else if (months > 0 && years === 0) {
+          // Only months: 0.months (months as 2 digits)
+          // Example: "11 month(s)" → 0.11, "4 month(s)" → 0.04, "1 month" → 0.01
+          const monthsStr = months < 10 ? `0${months}` : `${months}`
+          return parseFloat(`0.${monthsStr}`)
+        } else if (years > 0 && months === 0) {
+          // Only years: years.0
+          return parseFloat(`${years}.0`)
+        }
+      }
+    } catch (error) {
+      console.warn(`Error parsing experience string "${experienceStr}":`, error)
+    }
+
+    // If no year/month keywords found, check if it's already a numeric value
+    const numericMatch = experienceStr.match(/^-?\d+(\.\d+)?$/)
+    if (numericMatch) {
+      const numValue = parseFloat(experienceStr)
+      if (!isNaN(numValue)) {
+        return numValue
+      }
+    }
+
+    // If no pattern matched, return null
+    console.warn(`Could not parse experience format: "${experienceStr}"`)
+    return null
+  }
+
+  /**
+   * Preprocess Excel file to convert experience strings to decimal format
+   * Reads the file, updates Total Experience column, and returns a new file
+   * 
+   * @param {File} file - Original Excel file
+   * @returns {Promise<File>} - New file with parsed experience values
+   */
+  const preprocessExcelFile = async (file) => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      
+      reader.onload = (e) => {
+        try {
+          const data = new Uint8Array(e.target.result)
+          const workbook = XLSX.read(data, { type: 'array' })
+          
+          // Process each worksheet
+          workbook.SheetNames.forEach(sheetName => {
+            const worksheet = workbook.Sheets[sheetName]
+            const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: null })
+            
+            if (jsonData.length === 0) {
+              return // Skip empty sheets
+            }
+
+            // Find the Total Experience column index (case-insensitive)
+            const headerRow = jsonData[0]
+            let experienceColIndex = -1
+            
+            for (let i = 0; i < headerRow.length; i++) {
+              const header = String(headerRow[i] || '').trim()
+              if (header.toLowerCase() === 'total experience') {
+                experienceColIndex = i
+                break
+              }
+            }
+
+            // If Total Experience column found, process the data rows
+            if (experienceColIndex >= 0) {
+              for (let rowIndex = 1; rowIndex < jsonData.length; rowIndex++) {
+                const row = jsonData[rowIndex]
+                if (row && row[experienceColIndex] !== undefined && row[experienceColIndex] !== null) {
+                  const originalValue = row[experienceColIndex]
+                  const parsedValue = parseExperienceString(originalValue)
+                  
+                  if (parsedValue !== null) {
+                    row[experienceColIndex] = parsedValue
+                  } else if (originalValue !== '' && originalValue !== null) {
+                    // Log warning for unparseable values but don't fail
+                    console.warn(`Row ${rowIndex + 1}: Could not parse Total Experience value: "${originalValue}"`)
+                  }
+                }
+              }
+            }
+
+            // Convert back to worksheet
+            const newWorksheet = XLSX.utils.aoa_to_sheet(jsonData)
+            workbook.Sheets[sheetName] = newWorksheet
+          })
+
+          // Convert workbook to binary string
+          const wbout = XLSX.write(workbook, { type: 'binary', bookType: file.name.endsWith('.xls') ? 'xls' : 'xlsx' })
+          
+          // Create a new Blob and File
+          const blob = new Blob([s2ab(wbout)], { 
+            type: file.name.endsWith('.xls') ? 'application/vnd.ms-excel' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' 
+          })
+          
+          const newFile = new File([blob], file.name, { 
+            type: blob.type,
+            lastModified: Date.now()
+          })
+          
+          resolve(newFile)
+        } catch (error) {
+          console.error('Error preprocessing Excel file:', error)
+          reject(new Error(`Failed to preprocess file: ${error.message}`))
+        }
+      }
+      
+      reader.onerror = () => {
+        reject(new Error('Failed to read file'))
+      }
+      
+      reader.readAsArrayBuffer(file)
+    })
+  }
+
+  /**
+   * Convert string to ArrayBuffer for XLSX
+   */
+  const s2ab = (s) => {
+    const buf = new ArrayBuffer(s.length)
+    const view = new Uint8Array(buf)
+    for (let i = 0; i < s.length; i++) {
+      view[i] = s.charCodeAt(i) & 0xFF
+    }
+    return buf
+  }
+
   const handleDrag = (e) => {
     e.preventDefault()
     e.stopPropagation()
@@ -81,8 +270,18 @@ const BulkImport = ({ onClose, onImportComplete }) => {
         return
       }
       
+      // Preprocess the file to convert experience strings to decimal format
+      let processedFile = file
+      try {
+        processedFile = await preprocessExcelFile(file)
+      } catch (preprocessError) {
+        console.warn('Error preprocessing file, using original:', preprocessError)
+        // Continue with original file if preprocessing fails
+        processedFile = file
+      }
+      
       const formData = new FormData()
-      formData.append('file', file)
+      formData.append('file', processedFile)
       
       // Call analysis endpoint (analyze-only mode)
       const response = await fetch(`${getApiBaseUrl()}/api/employees/bulk-import?analyze=true`, {
@@ -173,8 +372,18 @@ const BulkImport = ({ onClose, onImportComplete }) => {
         return
       }
       
+      // Preprocess the file to convert experience strings to decimal format
+      let processedFile = file
+      try {
+        processedFile = await preprocessExcelFile(file)
+      } catch (preprocessError) {
+        console.warn('Error preprocessing file, using original:', preprocessError)
+        // Continue with original file if preprocessing fails
+        processedFile = file
+      }
+      
       const formData = new FormData()
-      formData.append('file', file)
+      formData.append('file', processedFile)
       formData.append('decisions', JSON.stringify(decisions))
       
       const response = await fetch(`${getApiBaseUrl()}/api/employees/bulk-import`, {
@@ -227,11 +436,12 @@ const BulkImport = ({ onClose, onImportComplete }) => {
 
   const downloadTemplate = () => {
     // Create a sample Excel template for Employee Import
+    // Note: Current Experience and Age are auto-calculated and should not be included
     const templateData = [
       ['Employee ID', 'First Name', 'Last Name', 'Email address', 'Mobile Number', 'Date of Birth', 'Parent Department', 'Department', 'Designation', 'City', 'State', 'Country', 'Employee Status', 'Employment Type', 'Date of Joining', 'Total Experience', 'Reporting Manager Name'],
-      ['EMP001', 'John', 'Doe', 'john.doe@example.com', '1234567890', new Date('1990-01-15'), 'Engineering', 'Software Development', 'Senior Developer', 'Bangalore', 'Karnataka', 'India', 'Active', 'Full-time', new Date('2020-01-15'), '5.5', 'Jane Smith'],
-      ['EMP002', 'Jane', 'Smith', 'jane.smith@example.com', '0987654321', new Date('1988-03-20'), 'Engineering', 'Quality Assurance', 'QA Lead', 'Mumbai', 'Maharashtra', 'India', 'Active', 'Full-time', new Date('2019-06-01'), '7.2', 'Bob Johnson'],
-      ['EMP003', 'Bob', 'Johnson', 'bob.johnson@example.com', '1122334455', new Date('1992-07-10'), 'Sales', 'Business Development', 'Sales Executive', 'Delhi', 'Delhi', 'India', 'Active', 'Contract', new Date('2021-03-15'), '3.0', 'Alice Williams']
+      ['EMP001', 'John', 'Doe', 'john.doe@example.com', '1234567890', new Date('1990-01-15'), 'Engineering', 'Software Development', 'Senior Developer', 'Bangalore', 'Karnataka', 'India', 'Active', 'Full-time', new Date('2020-01-15'), '6 year(s) 2 month(s)', 'Jane Smith EMP002'],
+      ['EMP002', 'Jane', 'Smith', 'jane.smith@example.com', '0987654321', new Date('1988-03-20'), 'Engineering', 'Quality Assurance', 'QA Lead', 'Mumbai', 'Maharashtra', 'India', 'Active', 'Full-time', new Date('2019-06-01'), '10 year(s) 11 month(s)', ''],
+      ['EMP003', 'Bob', 'Johnson', 'bob.johnson@example.com', '1122334455', new Date('1992-07-10'), 'Sales', 'Business Development', 'Sales Executive', 'Delhi', 'Delhi', 'India', 'Active', 'Contract', new Date('2021-03-15'), '4 month(s)', 'Jane Smith EMP002']
     ]
 
     // Create workbook and worksheet
@@ -241,9 +451,9 @@ const BulkImport = ({ onClose, onImportComplete }) => {
     // Set column widths (wider for date columns to prevent ### display)
     ws['!cols'] = [
       { wch: 12 }, // Employee ID
-      { wch: 12 }, // First Name
-      { wch: 12 }, // Last Name
-      { wch: 25 }, // Email address
+      { wch: 15 }, // First Name
+      { wch: 15 }, // Last Name
+      { wch: 30 }, // Email address
       { wch: 15 }, // Mobile Number
       { wch: 15 }, // Date of Birth (wider for date display)
       { wch: 18 }, // Parent Department
@@ -256,7 +466,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
       { wch: 15 }, // Employment Type
       { wch: 15 }, // Date of Joining (wider for date display)
       { wch: 15 }, // Total Experience
-      { wch: 20 }  // Reporting Manager Name
+      { wch: 25 }  // Reporting Manager Name
     ]
 
     // Format date columns (columns F and O are 0-indexed, so 5 and 14)
@@ -279,6 +489,19 @@ const BulkImport = ({ onClose, onImportComplete }) => {
             ws[cellAddress].v = ''
             ws[cellAddress].t = 's' // 's' for string
           }
+        }
+      }
+    }
+
+    // Format numeric columns (Total Experience) - column 15 (0-indexed)
+    const numericColumns = [15] // Total Experience
+    for (let col of numericColumns) {
+      for (let row = 1; row <= range.e.r; row++) { // Start from row 1 (skip header)
+        const cellAddress = XLSX.utils.encode_cell({ r: row, c: col })
+        if (ws[cellAddress] && typeof ws[cellAddress].v === 'number') {
+          // Set Excel number format with 2 decimal places
+          ws[cellAddress].z = '0.00'
+          ws[cellAddress].t = 'n' // 'n' for number
         }
       }
     }
@@ -332,93 +555,96 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                 <p className="text-green-800 text-sm mb-3">Your Excel file must contain the following columns:</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Employee ID</span>
-                    <span className="text-green-600">(Required)</span>
+                    <span className="text-green-700">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">First Name</span>
-                    <span className="text-green-600">(Required)</span>
+                    <span className="text-green-700">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Last Name</span>
-                    <span className="text-green-600">(Required)</span>
+                    <span className="text-green-700">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Email address</span>
-                    <span className="text-green-600">(Required)</span>
+                    <span className="text-green-700">(Required)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Mobile Number</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Date of Birth</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Parent Department</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Department</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Designation</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">City</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">State</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Country</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Employee Status</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Employment Type</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Date of Joining</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Total Experience</span>
                     <span className="text-slate-500">(Optional)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span className="w-2 h-2 bg-green-700 rounded-full"></span>
                     <span className="font-medium">Reporting Manager Name</span>
-                    <span className="text-slate-500">(Optional)</span>
+                    <span className="text-slate-500">(Optional - Enter manager name + employee ID like "Aananth Solaiyappan SQSHFT001" or just "SQSHFT001")</span>
                   </div>
                 </div>
+                <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded text-sm text-blue-800">
+                  <strong>Auto-Calculated Fields:</strong> Current Experience and Age are automatically calculated by the system. Current Experience is calculated from the Date of Joining (e.g., 6 months = 0.06, 1 year 1 month = 1.01, 2 years 11 months = 2.11). Age is calculated from the Date of Birth using the same format. These fields should not be included in your import file.
+                </div>
                 <div className="mt-3 p-3 bg-green-100 rounded text-sm text-green-800">
-                  <strong>Note:</strong> Employee Status should be one of: Active, Inactive, Resigned, Terminated. Employment Type should be one of: Full-time, Part-time, Contract, Permanent, Intern. Date format should be YYYY-MM-DD or MM/DD/YYYY. Experience should be in years (e.g., 5.5 for 5 years 6 months).
+                  <strong>Note:</strong> Employee Status should be one of: Active, Inactive, Resigned, Terminated. Employment Type should be one of: Full-time, Part-time, Contract, Permanent, Intern. Date format should be YYYY-MM-DD or MM/DD/YYYY. <strong>Total Experience</strong> can be entered as a string format (e.g., "6 year(s) 2 month(s)", "4 month(s)", "10 year(s) 11 month(s)", "1 month") or as a decimal number (e.g., 6.02, 4.0, 10.11). The system will automatically convert string formats to decimal format where years are the integer part and months are the decimal part (e.g., "6 year(s) 2 month(s)" → 6.02, "4 month(s)" → 4.0). <strong>Reporting Manager Name</strong> can be entered as "Manager Name EmployeeID" (e.g., "Aananth Solaiyappan SQSHFT001") or just the employee ID (e.g., "SQSHFT001"). The system will extract the employee ID from the last word.
                 </div>
               </div>
 
@@ -426,7 +652,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
               <div
                 className={`border-2 border-dashed rounded-xl p-12 text-center transition-all ${
                   dragActive
-                    ? 'border-blue-400 bg-blue-50'
+                    ? 'border-green-700 bg-green-50'
                     : 'border-slate-300 hover:border-slate-400'
                 }`}
                 onDragEnter={handleDrag}
@@ -435,8 +661,8 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                 onDrop={handleDrop}
               >
                 <div className="space-y-4">
-                  <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto">
-                    <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
+                    <svg className="w-8 h-8 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
                     </svg>
                   </div>
@@ -481,7 +707,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
 
           {currentStep === 'analyzing' && (
             <div className="text-center py-12">
-              <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-600 mx-auto mb-4"></div>
+              <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-green-700 mx-auto mb-4"></div>
               <h3 className="text-lg font-semibold text-slate-900 mb-2">Analyzing File</h3>
               <p className="text-slate-600">
                 Please wait while we analyze <strong>{file?.name}</strong>...
@@ -506,7 +732,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center">
                         <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center mr-3">
-                          <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
                           </svg>
                         </div>
@@ -542,24 +768,24 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                     </div>
                   </div>
                   
-                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                  <div className="bg-green-50 border border-green-200 rounded-lg p-4">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center">
-                        <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center mr-3">
-                          <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center mr-3">
+                          <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
                           </svg>
                         </div>
                         <div>
-                          <div className="text-2xl font-bold text-blue-900">{analysisResult.perfect_match_count || 0}</div>
-                          <div className="text-sm text-blue-700">Perfect Matches</div>
+                          <div className="text-2xl font-bold text-green-900">{analysisResult.perfect_match_count || 0}</div>
+                          <div className="text-sm text-green-700">Perfect Matches</div>
                         </div>
                       </div>
                       {analysisResult.perfect_match_count > 0 && (
                         <button
                           type="button"
                           onClick={() => handleBulkAction('perfect_matches', 'skip')}
-                          className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded-md hover:bg-blue-200 transition-colors"
+                          className="px-2 py-1 text-xs bg-green-100 text-green-700 rounded-md hover:bg-green-200 transition-colors"
                           title="Skip all perfect matches (no changes needed)"
                         >
                           Skip All
@@ -587,7 +813,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
                         <button
                           type="button"
                           onClick={() => handleBulkAction('potential_duplicates', 'update')}
-                          className="px-3 py-1 text-xs bg-blue-100 text-blue-700 rounded-md hover:bg-blue-200 transition-colors"
+                          className="px-3 py-1 text-xs bg-green-100 text-green-700 rounded-md hover:bg-green-200 transition-colors"
                           title="Accept all updates"
                         >
                           Accept All Updates
@@ -687,7 +913,7 @@ const BulkImport = ({ onClose, onImportComplete }) => {
           {currentStep === 'complete' && importResult && (
             <div className="text-center py-12">
               <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-8 h-8 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/>
                 </svg>
               </div>
@@ -735,8 +961,8 @@ const BulkImport = ({ onClose, onImportComplete }) => {
 
           {currentStep === 'importing' && (
             <div className="text-center py-12">
-              <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+              <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-700"></div>
               </div>
               <h3 className="text-lg font-semibold text-slate-900 mb-2">Importing Employees...</h3>
               <p className="text-slate-600">Please wait while we process your data</p>
@@ -771,7 +997,7 @@ const DuplicateComparison = ({ duplicate, index, userDecision, onDecisionChange 
         {/* Existing Employee */}
         <div className="bg-slate-50 rounded-lg p-4">
           <h5 className="font-medium text-slate-900 mb-3 flex items-center">
-            <span className="w-2 h-2 bg-blue-500 rounded-full mr-2"></span>
+            <span className="w-2 h-2 bg-green-700 rounded-full mr-2"></span>
             Existing Employee ({existing_employee.employee_id})
           </h5>
           <div className="space-y-2">
@@ -797,7 +1023,7 @@ const DuplicateComparison = ({ duplicate, index, userDecision, onDecisionChange 
         {/* Import Data */}
         <div className="bg-slate-50 rounded-lg p-4">
           <h5 className="font-medium text-slate-900 mb-3 flex items-center">
-            <span className="w-2 h-2 bg-green-500 rounded-full mr-2"></span>
+            <span className="w-2 h-2 bg-green-700 rounded-full mr-2"></span>
             Import Data
           </h5>
           <div className="space-y-2">
@@ -829,8 +1055,8 @@ const DuplicateComparison = ({ duplicate, index, userDecision, onDecisionChange 
             onClick={() => onDecisionChange('update')}
             className={`px-4 py-2 rounded-lg font-medium transition-colors ${
               userDecision === 'update'
-                ? 'bg-blue-600 text-white'
-                : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+                ? 'bg-green-700 text-white'
+                : 'bg-green-50 text-green-700 hover:bg-green-100'
             }`}
           >
             Update Existing
@@ -851,7 +1077,7 @@ const DuplicateComparison = ({ duplicate, index, userDecision, onDecisionChange 
             onClick={() => onDecisionChange('create_separate')}
             className={`px-4 py-2 rounded-lg font-medium transition-colors ${
               userDecision === 'create_separate'
-                ? 'bg-green-600 text-white'
+                ? 'bg-green-700 text-white'
                 : 'bg-green-50 text-green-700 hover:bg-green-100'
             }`}
           >

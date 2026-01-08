@@ -444,7 +444,7 @@ export const EmployeeMultiSelect = ({
                   type="checkbox"
                   checked={allFilteredSelected}
                   onChange={handleSelectAll}
-                  className="rounded border-gray-300 text-green-600 focus:ring-green-800"
+                  className="rounded border-gray-300 text-green-700 focus:ring-green-800"
                 />
                 <span className="text-sm font-medium text-slate-900">
                   {allFilteredSelected ? 'Deselect All' : 'Select All'} ({filteredEmployees.length})
@@ -457,7 +457,7 @@ export const EmployeeMultiSelect = ({
           <div className="overflow-y-auto max-h-64 scrollbar-thin">
             {loading ? (
               <div className="px-3 py-4 text-center text-slate-500 text-sm">
-                <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-green-600 mx-auto mb-2"></div>
+                <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-green-700 mx-auto mb-2"></div>
                 Loading employees...
               </div>
             ) : filteredEmployees.length === 0 ? (
@@ -476,7 +476,7 @@ export const EmployeeMultiSelect = ({
                     type="checkbox"
                     checked={selectedValues.includes(emp.id)}
                     onChange={() => handleToggle(emp.id)}
-                    className="rounded border-gray-300 text-green-600 focus:ring-green-800 flex-shrink-0"
+                    className="rounded border-gray-300 text-green-700 focus:ring-green-800 flex-shrink-0"
                   />
                   <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center flex-shrink-0">
                     <span className="text-xs font-semibold text-green-700">

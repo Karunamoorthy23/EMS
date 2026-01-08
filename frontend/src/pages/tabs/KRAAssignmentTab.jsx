@@ -13,10 +13,10 @@ import MultiSelect from '../../components/MultiSelect.jsx'
 const Notification = ({ type, message, onClose, isVisible }) => {
   if (!isVisible) return null
 
-  const bgColor = type === 'success' ? 'bg-green-50 border-green-200' : type === 'info' ? 'bg-blue-50 border-blue-200' : 'bg-red-50 border-red-200'
-  const textColor = type === 'success' ? 'text-green-800' : type === 'info' ? 'text-blue-800' : 'text-red-800'
-  const iconColor = type === 'success' ? 'text-green-400' : type === 'info' ? 'text-blue-400' : 'text-red-400'
-  const titleColor = type === 'success' ? 'text-green-900' : type === 'info' ? 'text-blue-900' : 'text-red-900'
+  const bgColor = type === 'success' ? 'bg-green-50 border-green-200' : type === 'info' ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'
+  const textColor = type === 'success' ? 'text-green-800' : type === 'info' ? 'text-green-800' : 'text-red-800'
+  const iconColor = type === 'success' ? 'text-green-700' : type === 'info' ? 'text-green-700' : 'text-red-400'
+  const titleColor = type === 'success' ? 'text-green-900' : type === 'info' ? 'text-green-900' : 'text-red-900'
 
   return (
     <div className={`fixed top-4 right-4 z-[9999] max-w-sm w-full bg-white border-l-4 ${bgColor} shadow-lg rounded-lg p-4 transform transition-all duration-300 ease-in-out`}>
@@ -48,8 +48,8 @@ const Notification = ({ type, message, onClose, isVisible }) => {
           <button
             onClick={onClose}
             className={`inline-flex ${textColor} hover:opacity-75 focus:outline-none focus:ring-2 focus:ring-offset-2 ${
-              type === 'success' ? 'focus:ring-green-500' : 
-              type === 'info' ? 'focus:ring-blue-500' : 
+              type === 'success' ? 'focus:ring-green-700' : 
+              type === 'info' ? 'focus:ring-green-700' : 
               'focus:ring-red-500'
             }`}
           >
@@ -91,7 +91,6 @@ const KRAAssignmentTab = () => {
     department: [],
     role: []
   })
-  const [selectedSimpleYear, setSelectedSimpleYear] = useState(new Date().getFullYear()) // Year filter defaulting to current year
   const [selectedYears, setSelectedYears] = useState([]) // Multi-select year filter
   const [availableKRAs, setAvailableKRAs] = useState([])
   const [employeeAssignments, setEmployeeAssignments] = useState([])
@@ -152,6 +151,8 @@ const KRAAssignmentTab = () => {
     }))
   }, [availableKRAs])
 
+  // Note: selectedYears starts as empty array, which means "All Years" by default
+
   // Get year from KRA
   const getKraYear = (kra) => {
     const year = kra.year
@@ -166,30 +167,14 @@ const KRAAssignmentTab = () => {
     const kraYear = getKraYear(kra)
     if (kraYear === null) return false
     
-    // Check year filter - prioritize multi-select, then simple year filter
+    // Check year filter - if no years selected, show all (default to all years)
     if (selectedYears.length > 0) {
-      // Multi-select year filter is active
       if (!selectedYears.includes(kraYear.toString())) {
-        return false
-      }
-    } else if (selectedSimpleYear !== null) {
-      // Simple year filter is active (only when multi-select is not active)
-      if (kraYear !== selectedSimpleYear) {
         return false
       }
     }
     
     return true
-  }
-
-  // Navigate to previous year
-  const handlePreviousYear = () => {
-    setSelectedSimpleYear(prev => prev - 1)
-  }
-
-  // Navigate to next year
-  const handleNextYear = () => {
-    setSelectedSimpleYear(prev => prev + 1)
   }
 
   // Get current user's employee ID from email
@@ -391,7 +376,7 @@ const KRAAssignmentTab = () => {
     filtered = filtered.filter(kra => kraMatchesYearFilter(kra))
 
     return filtered
-  }, [availableKRAs, searchTerm, filters, selectedEmployee, employeeAssignments, showOnlyUnassigned, selectedSimpleYear, selectedYears])
+  }, [availableKRAs, searchTerm, filters, selectedEmployee, employeeAssignments, showOnlyUnassigned, selectedYears])
 
   // Load employee assignments when employee is selected
   useEffect(() => {
@@ -855,6 +840,8 @@ const KRAAssignmentTab = () => {
           top: `${position.top}px`,
           left: `${position.left}px`,
         }}
+        onMouseEnter={() => setIsMouseOverDropdown(true)}
+        onMouseLeave={() => setIsMouseOverDropdown(false)}
       >
         <div className={`bg-white rounded-lg shadow-xl border border-slate-200 p-2 text-xs w-48 relative ${positionAbove ? 'mb-2' : 'mt-2'}`}>
           {/* Arrow - positioned at top when below badge, at bottom when above badge */}
@@ -880,7 +867,14 @@ const KRAAssignmentTab = () => {
               </svg>
             </button>
           </div>
-          <ul className="space-y-1 max-h-40 overflow-y-auto">
+          <ul 
+            className="space-y-1 max-h-60 overflow-y-auto overflow-x-hidden pr-1 scrollable-dropdown" 
+            style={{ scrollbarWidth: 'thin', scrollbarColor: '#cbd5e1 #f1f5f9' }}
+            onScroll={(e) => {
+              // Stop scroll event from bubbling to window listeners
+              e.stopPropagation()
+            }}
+          >
             {items.map((item, idx) => (
               <li key={idx} className="text-slate-700 px-1 py-0.5 hover:bg-slate-50 rounded">
                 {item}
@@ -895,6 +889,7 @@ const KRAAssignmentTab = () => {
 
   // State for portal dropdown
   const [activeDropdown, setActiveDropdown] = useState(null)
+  const [isMouseOverDropdown, setIsMouseOverDropdown] = useState(false)
   const dropdownRef = useRef(null)
 
   const handleDropdownOpen = (event, items, type) => {
@@ -962,6 +957,7 @@ const KRAAssignmentTab = () => {
 
   const handleDropdownClose = () => {
     setActiveDropdown(null)
+    setIsMouseOverDropdown(false)
   }
 
   // Close dropdown when clicking outside or scrolling
@@ -982,8 +978,29 @@ const KRAAssignmentTab = () => {
       setActiveDropdown(null)
     }
 
-    const handleScroll = () => {
-      // Close dropdown when scrolling to prevent it from staying in fixed position
+    const handleScroll = (event) => {
+      // Don't close if mouse is over the dropdown (user is interacting with it)
+      if (isMouseOverDropdown) {
+        return
+      }
+      
+      // Check if scroll is happening inside the dropdown
+      if (dropdownRef.current) {
+        const scrollableList = dropdownRef.current.querySelector('ul.scrollable-dropdown')
+        const target = event.target || event.currentTarget
+        
+        // Check if the scroll event is from the dropdown's scrollable list
+        if (scrollableList && (target === scrollableList || scrollableList.contains(target))) {
+          return // Don't close if scrolling inside the dropdown list
+        }
+        
+        // Check if the scroll is happening anywhere inside the dropdown container
+        if (dropdownRef.current.contains(target)) {
+          return // Don't close if scrolling inside the dropdown
+        }
+      }
+      
+      // Close dropdown when scrolling outside
       setActiveDropdown(null)
     }
 
@@ -1025,8 +1042,19 @@ const KRAAssignmentTab = () => {
       return <span className="text-slate-700">{validItems[0]}</span>
     }
 
-    const firstItem = validItems[0]
-    const remainingCount = validItems.length - 1
+    // Show at least 2 items before showing count
+    const displayedItems = validItems.slice(0, 2)
+    const remainingCount = validItems.length - 2
+    
+    // If only 2 items, show both without badge
+    if (validItems.length === 2) {
+      return (
+        <span className="text-slate-700">
+          {displayedItems.join(', ')}
+        </span>
+      )
+    }
+
     // Compare arrays by value, not reference
     const itemsKey = validItems.join('|')
     const activeKey = activeDropdown ? `${activeDropdown.type}|${activeDropdown.items.join('|')}` : null
@@ -1034,14 +1062,14 @@ const KRAAssignmentTab = () => {
 
     return (
       <div className="flex items-center gap-1">
-        <span className="text-slate-700 truncate max-w-[150px]" title={firstItem}>
-          {firstItem}
+        <span className="text-slate-700 truncate max-w-[200px]" title={displayedItems.join(', ')}>
+          {displayedItems.join(', ')}
         </span>
         <button
           type="button"
           className={`dropdown-badge inline-flex items-center justify-center text-xs font-bold px-1.5 py-0.5 rounded-full transition-colors ${
             isActive
-              ? 'bg-green-600 text-white'
+              ? 'bg-green-700 text-white'
               : 'bg-green-100 text-green-700 hover:bg-green-200'
           }`}
           onClick={(e) => {
@@ -1138,46 +1166,6 @@ const KRAAssignmentTab = () => {
           
           {/* Action Buttons */}
           <div className="flex gap-2">
-            {/* Year Navigation Filter */}
-            <div className={`inline-flex items-center gap-0.5 px-2 py-2 border rounded-lg transition-all duration-200 ${
-              selectedYears.length > 0
-                ? 'border-slate-300 bg-slate-100 text-slate-400 cursor-not-allowed'
-                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-            }`}>
-              <button
-                onClick={handlePreviousYear}
-                disabled={selectedYears.length > 0}
-                className={`p-0.5 rounded transition-colors ${
-                  selectedYears.length > 0
-                    ? 'text-slate-300 cursor-not-allowed'
-                    : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900'
-                }`}
-                title="Previous year"
-              >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
-                </svg>
-              </button>
-              <span className={`px-2 py-0.5 text-xs font-medium min-w-[50px] text-center ${
-                selectedYears.length > 0 ? 'text-slate-400' : 'text-slate-900'
-              }`}>
-                {selectedSimpleYear}
-              </span>
-              <button
-                onClick={handleNextYear}
-                disabled={selectedYears.length > 0}
-                className={`p-0.5 rounded transition-colors ${
-                  selectedYears.length > 0
-                    ? 'text-slate-300 cursor-not-allowed'
-                    : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900'
-                }`}
-                title="Next year"
-              >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
-                </svg>
-              </button>
-            </div>
             <button
               onClick={() => setShowFilters(!showFilters)}
               className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
@@ -1220,7 +1208,7 @@ const KRAAssignmentTab = () => {
                     options={getYearOptions}
                     selectedValues={selectedYears}
                     onSelectionChange={setSelectedYears}
-                    placeholder={selectedYears.length === 0 ? selectedSimpleYear.toString() : "All Years"}
+                    placeholder={selectedYears.length === 0 || selectedYears.length === getYearOptions.length ? "All Years" : `${selectedYears.length} selected`}
                     searchPlaceholder="Filter years..."
                   />
                 </div>
@@ -1253,8 +1241,8 @@ const KRAAssignmentTab = () => {
                 <button
                   onClick={() => {
                     setFilters({ department: [], role: [] })
-                    setSelectedSimpleYear(new Date().getFullYear()) // Reset to current year
-                    setSelectedYears([]) // Clear multi-select year filter
+                    // Reset to empty array (All Years)
+                    setSelectedYears([])
                   }}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
                   disabled={filters.department.length === 0 && filters.role.length === 0 && selectedYears.length === 0}
@@ -1280,7 +1268,7 @@ const KRAAssignmentTab = () => {
                     type="checkbox"
                     checked={showOnlyUnassigned}
                     onChange={(e) => setShowOnlyUnassigned(e.target.checked)}
-                    className="rounded border-slate-300 text-green-700 focus:ring-green-500"
+                    className="rounded border-slate-300 text-green-700 focus:ring-green-700"
                   />
                   Show only unassigned
                 </label>
@@ -1351,6 +1339,11 @@ const KRAAssignmentTab = () => {
                                   </div>
                                   
                                   <div className="flex items-center gap-2">
+                                    {getKraYear(kra) && (
+                                      <span className="px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
+                                        {getKraYear(kra)}
+                                      </span>
+                                    )}
                                     <span className={`px-2 py-1 rounded-full text-xs font-medium ${getImpactColor(kra.impact)}`}>
                                       {kra.impact}
                                     </span>
@@ -1400,7 +1393,7 @@ const KRAAssignmentTab = () => {
                                   {kra.expectations && kra.expectations.length > 0 && (
                                     <div className="bg-white rounded-lg border border-slate-200 p-4">
                                       <h5 className="font-semibold text-sm text-slate-900 mb-3 flex items-center gap-2">
-                                        <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
                                         </svg>
                                         Expectations / Outcomes
@@ -1449,7 +1442,7 @@ const KRAAssignmentTab = () => {
                                   onChange={(e) => handleEmployeeSearchChange(e.target.value)}
                                   onFocus={() => setShowEmployeeDropdown(true)}
                                   placeholder="Search employees..."
-                                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                                 />
                                 {employeeSearchTerm && (
                                   <button
@@ -1564,7 +1557,7 @@ const KRAAssignmentTab = () => {
                       } ${
                         isDragging ? 'opacity-50' : ''
                       } ${
-                        isDragOver ? 'border-green-500 border-2 shadow-md' : ''
+                        isDragOver ? 'border-green-700 border-2 shadow-md' : ''
                       }`}
                     >
                       <div className="p-3">
@@ -1612,6 +1605,11 @@ const KRAAssignmentTab = () => {
                           </div>
                           
                           <div className="flex items-center gap-2">
+                            {getKraYear(assignment.kra) && (
+                              <span className="px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
+                                {getKraYear(assignment.kra)}
+                              </span>
+                            )}
                             <span className={`px-2 py-1 rounded-full text-xs font-medium ${getImpactColor(assignment.kra.impact)}`}>
                               {assignment.kra.impact}
                             </span>
@@ -1669,7 +1667,7 @@ const KRAAssignmentTab = () => {
                           {assignment.kra.expectations && assignment.kra.expectations.length > 0 && (
                             <div className="bg-white rounded-lg border border-slate-200 p-4">
                               <h5 className="font-semibold text-sm text-slate-900 mb-3 flex items-center gap-2">
-                                <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg className="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
                                 </svg>
                                 Expectations / Outcomes
@@ -1712,9 +1710,9 @@ const KRAAssignmentTab = () => {
                   disabled={saving}
                   className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 ${
                     saving
-                      ? 'bg-green-400 cursor-not-allowed'
+                      ? 'bg-green-700 cursor-not-allowed'
                       : saveSuccess
-                      ? 'bg-green-600 text-white'
+                      ? 'bg-green-700 text-white'
                       : 'bg-green-700 text-white hover:bg-green-800'
                   }`}
                 >

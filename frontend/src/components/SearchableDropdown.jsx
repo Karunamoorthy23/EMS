@@ -174,7 +174,7 @@ const SearchableDropdown = ({
                   <button
                     key={option.value !== undefined ? `${option.value}-${index}` : `opt-${index}`}
                     onClick={() => handleOptionSelect(option)}
-                    className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-100 transition-colors ${String(value) === String(option.value) ? 'bg-blue-50 text-blue-600' : 'text-slate-900'
+                    className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-100 transition-colors ${String(value) === String(option.value) ? 'bg-green-50 text-green-700' : 'text-slate-900'
                       }`}
                   >
                     {option.label || 'Unknown'}

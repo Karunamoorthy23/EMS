@@ -94,8 +94,8 @@ def get_accessible_employees():
                 {
                     'id': emp.id,
                     'name': f'{emp.first_name} {emp.last_name}',
-                    'role': emp.designation or emp.zoho_role or 'N/A',
-                    'department': emp.department or 'N/A'
+                    'role': (emp.designation_rel.designation_name if emp.designation_rel else None) or emp.zoho_role or 'N/A',
+                    'department': (emp.department_rel.department_name if emp.department_rel else None) or 'N/A'
                 }
                 for emp in employees
             ]
@@ -581,8 +581,8 @@ def get_analytics():
             emp = entry.employee
             entry_dict = entry.to_dict()
             entry_dict['employee_name'] = f'{emp.first_name} {emp.last_name}'
-            entry_dict['employee_role'] = emp.designation or emp.zoho_role or 'N/A'
-            entry_dict['employee_department'] = emp.department or 'N/A'
+            entry_dict['employee_role'] = (emp.designation_rel.designation_name if emp.designation_rel else None) or emp.zoho_role or 'N/A'
+            entry_dict['employee_department'] = (emp.department_rel.department_name if emp.department_rel else None) or 'N/A'
             entries_data.append(entry_dict)
         
         return jsonify({
@@ -697,8 +697,8 @@ def export_entries():
             emp = entry.employee
             row = [
                 f'{emp.first_name} {emp.last_name}',
-                emp.designation or emp.zoho_role or 'N/A',
-                emp.department or 'N/A',
+                (emp.designation_rel.designation_name if emp.designation_rel else None) or emp.zoho_role or 'N/A',
+                (emp.department_rel.department_name if emp.department_rel else None) or 'N/A',
                 entry.period_month,
                 entry.period_year,
                 entry.morale_score,

@@ -284,7 +284,7 @@ const SearchableDropdown = ({
           onFocus={handleInputFocus}
           placeholder={placeholder}
           disabled={disabled}
-          className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
+          className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700 ${
             disabled ? 'bg-slate-100 cursor-not-allowed' : ''
           }`}
         />
@@ -425,7 +425,7 @@ const ProjectCompletionPopup = ({ isOpen, onClose, projectData }) => {
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-slate-600">Completed Projects:</span>
-                  <span className="text-sm font-medium text-green-600">{projectData.completed_projects}</span>
+                  <span className="text-sm font-medium text-green-700">{projectData.completed_projects}</span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-slate-600">Incomplete Projects:</span>
@@ -452,7 +452,7 @@ const ProjectCompletionPopup = ({ isOpen, onClose, projectData }) => {
 
             <div className="bg-green-50 border border-green-200 rounded-lg p-4">
               <div className="flex items-start">
-                <svg className="w-5 h-5 text-green-400 mr-2 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-5 h-5 text-green-700 mr-2 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                 </svg>
                 <div>
@@ -480,7 +480,7 @@ const ProjectCompletionPopup = ({ isOpen, onClose, projectData }) => {
 }
 
 // Customer Project Creation/Edit Modal
-const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCustomer, isCreating, isUpdating, apiError, setApiError, availableDomains = DOMAIN_OPTIONS }) => {
+const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCustomer, isCreating, isUpdating, apiError, setApiError, availableDomains = DOMAIN_OPTIONS, customers = [] }) => {
   const [formData, setFormData] = useState({
     customer_name: '',
     customer_location: '',
@@ -495,23 +495,60 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
 
   const [errors, setErrors] = useState({})
 
-  // Helper function to find employee ID by name
+  // Helper function to find employee ID by name (searches all employees, not just active)
   const findManagerIdByName = (managerName) => {
     if (!managerName || !employees || !Array.isArray(employees)) return ''
     
-    const employeeOptions = getManagerOptions(employees)
-    // Find first matching employee by name (in case of duplicates)
-    const matchingOption = employeeOptions.find(option => option.name === managerName)
-    return matchingOption ? matchingOption.value : ''
+    // Normalize the manager name for comparison (trim and lowercase)
+    const normalizedName = managerName.trim().toLowerCase()
+    
+    // Search in ALL employees (not just active) to find the ID
+    // This is important because the manager might be inactive now
+    const matchingEmployee = employees.find(employee => {
+      if (!employee) return false
+      const employeeFullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim().toLowerCase()
+      return employeeFullName === normalizedName
+    })
+    
+    return matchingEmployee ? matchingEmployee.id : ''
   }
 
-  // Helper function to get employee name by ID
+  // Helper function to get employee name by ID (searches all employees)
   const getManagerNameById = (employeeId) => {
     if (!employeeId || !employees || !Array.isArray(employees)) return ''
     
-    const employeeOptions = getManagerOptions(employees)
-    const matchingOption = employeeOptions.find(option => option.value === employeeId)
-    return matchingOption ? matchingOption.name : ''
+    // Search in ALL employees (not just active) to get the name
+    const matchingEmployee = employees.find(employee => 
+      employee && String(employee.id) === String(employeeId)
+    )
+    
+    if (matchingEmployee) {
+      return `${matchingEmployee.first_name || ''} ${matchingEmployee.last_name || ''}`.trim()
+    }
+    
+    return ''
+  }
+
+  // Helper function to get employee option by ID (for dropdown display)
+  const getManagerOptionById = (employeeId, allEmployees) => {
+    if (!employeeId || !allEmployees || !Array.isArray(allEmployees)) return null
+    
+    // First try to find in active employees (for dropdown options)
+    const activeOptions = getManagerOptions(allEmployees)
+    const activeOption = activeOptions.find(option => String(option.value) === String(employeeId))
+    if (activeOption) return activeOption
+    
+    // If not found in active, search all employees to create an option
+    const employee = allEmployees.find(emp => emp && String(emp.id) === String(employeeId))
+    if (employee) {
+      return {
+        value: employee.id,
+        label: `${employee.first_name || ''} ${employee.last_name || ''}${employee.designation || employee.title ? ` - ${employee.designation || employee.title}` : ''}`.trim(),
+        name: `${employee.first_name || ''} ${employee.last_name || ''}`.trim()
+      }
+    }
+    
+    return null
   }
 
   // Populate form data when editing
@@ -520,15 +557,26 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
       const domainAccount = editingCustomer.domain_account || ''
       const isCustomDomain = !availableDomains.some(option => option.value === domainAccount)
       
-      // Find manager ID from stored name
-      const managerId = findManagerIdByName(editingCustomer.account_manager_name || '')
+      // Use account_manager_id directly if available (preferred method)
+      // Fall back to finding by name if ID is not available
+      let managerId = ''
+      if (editingCustomer.account_manager_id) {
+        managerId = editingCustomer.account_manager_id
+      } else if (editingCustomer.account_manager_name) {
+        managerId = findManagerIdByName(editingCustomer.account_manager_name)
+      }
+      
+      // Get manager name from ID or use stored name
+      const managerName = managerId 
+        ? getManagerNameById(managerId) || editingCustomer.account_manager_name || ''
+        : editingCustomer.account_manager_name || ''
       
       setFormData({
         customer_name: editingCustomer.name || '',
         customer_location: editingCustomer.customer_location || '',
         domain_account: isCustomDomain ? 'Others' : domainAccount,
         custom_domain: isCustomDomain ? domainAccount : '',
-        account_manager_name: editingCustomer.account_manager_name || '',
+        account_manager_name: managerName,
         account_manager_id: managerId, // Set manager ID for dropdown
         account_status: editingCustomer.account_status || 'Planning',
         expiry_date: editingCustomer.expiry_date || '',
@@ -579,6 +627,17 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
     
     if (!formData.customer_name.trim()) {
       newErrors.customer_name = 'Customer name is required'
+    } else {
+      // Special validation: Prevent creating duplicate "Internal Projects" customer
+      // Only check when creating (not editing) and only for "Internal Projects" name
+      if (!editingCustomer && formData.customer_name.trim() === 'Internal Projects') {
+        const internalProjectsExists = customers.some(customer => 
+          customer.name?.trim() === 'Internal Projects'
+        )
+        if (internalProjectsExists) {
+          newErrors.customer_name = 'A customer with the name "Internal Projects" already exists. Only one "Internal Projects" customer is allowed.'
+        }
+      }
     }
     
     
@@ -705,7 +764,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     name="customer_name"
                     value={formData.customer_name}
                     onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
+                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700 ${
                       errors.customer_name ? 'border-red-300' : 'border-slate-300'
                     }`}
                     placeholder="Enter customer name"
@@ -762,7 +821,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                         name="custom_domain"
                         value={formData.custom_domain}
                         onChange={handleInputChange}
-                        className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
+                        className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700 ${
                           errors.custom_domain ? 'border-red-300' : 'border-slate-300'
                         }`}
                         placeholder="Enter custom domain"
@@ -779,7 +838,28 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     Account Manager Name *
                   </label>
                   <SearchableDropdown
-                    options={getManagerOptions(employees)}
+                    options={(() => {
+                      // Get active manager options
+                      const activeOptions = getManagerOptions(employees)
+                      
+                      // If editing and we have a manager ID, ensure it's in the options
+                      // This handles the case where the manager is inactive
+                      if (editingCustomer && formData.account_manager_id) {
+                        const currentManagerOption = getManagerOptionById(formData.account_manager_id, employees)
+                        if (currentManagerOption) {
+                          // Check if current manager is already in active options
+                          const existsInActive = activeOptions.some(
+                            opt => String(opt.value) === String(formData.account_manager_id)
+                          )
+                          // If not in active options, add it to the list
+                          if (!existsInActive) {
+                            return [currentManagerOption, ...activeOptions]
+                          }
+                        }
+                      }
+                      
+                      return activeOptions
+                    })()}
                     value={formData.account_manager_id}
                     onChange={(selectedId) => {
                       // Convert selected ID to employee name
@@ -806,7 +886,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     name="account_status"
                     value={formData.account_status}
                     onChange={handleInputChange}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700"
                   >
                     <option value="Planning">Planning</option>
                     <option value="Active">Active</option>
@@ -824,7 +904,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     name="expiry_date"
                     value={formData.expiry_date}
                     onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
+                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700 ${
                       errors.expiry_date ? 'border-red-300' : 'border-slate-300'
                     }`}
                   />
@@ -842,7 +922,7 @@ const CustomerProjectModal = ({ isOpen, onClose, onSave, employees, editingCusto
                     value={formData.description}
                     onChange={handleInputChange}
                     rows={3}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700"
                     placeholder="Enter customer description"
                   />
                 </div>
@@ -918,6 +998,9 @@ const CustomerProjectsTab = ({
   const [showCompletionPopup, setShowCompletionPopup] = useState(false)
   const [completionPopupData, setCompletionPopupData] = useState(null)
   const [apiError, setApiError] = useState('')
+  
+  // Sort configuration state
+  const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
   
   // Dynamic domains state - combines static DOMAIN_OPTIONS with custom domains from customers
   // Ensure non-"Others" options are alphabetically sorted and "Others" stays last
@@ -1151,7 +1234,9 @@ const CustomerProjectsTab = ({
           name: projectData.customer_name,
           customer_location: projectData.customer_location,
           domain_account: actualDomainAccount,
-          account_manager_name: projectData.account_manager_name,
+          // Send account_manager_id if available (preferred), otherwise send name
+          account_manager_id: projectData.account_manager_id || undefined,
+          account_manager_name: projectData.account_manager_id ? undefined : projectData.account_manager_name,
           account_status: projectData.account_status,
           expiry_date: projectData.expiry_date,
           description: projectData.description
@@ -1230,7 +1315,9 @@ const CustomerProjectsTab = ({
           name: customerData.customer_name,
           customer_location: customerData.customer_location,
           domain_account: actualDomainAccount,
-          account_manager_name: customerData.account_manager_name,
+          // Send account_manager_id if available (preferred), otherwise send name
+          account_manager_id: customerData.account_manager_id || undefined,
+          account_manager_name: customerData.account_manager_id ? undefined : customerData.account_manager_name,
           account_status: customerData.account_status,
           expiry_date: customerData.expiry_date,
           description: customerData.description
@@ -1334,11 +1421,41 @@ const CustomerProjectsTab = ({
   }
 
   // Get projects for a specific customer
-  const getCustomerProjects = (customerId) => {
+  const getCustomerProjects = (customerId, customerName) => {
+    // Special handling for "Internal Projects" customer
+    if (customerName?.trim() === 'Internal Projects') {
+      // Return all projects with project_type === 'Internal'
+      return (projects || []).filter(project => {
+        return project.project_type === 'Internal'
+      })
+    }
+    
+    // For other customers, show both main customer projects and child projects
     return (projects || []).filter(project => {
-      // Show both main customer projects and child projects for this customer
       return project.customer_id === customerId
     })
+  }
+
+  // SortIcon component
+  const SortIcon = ({ column }) => (
+    <svg
+      className={`w-4 h-4 transition-transform duration-200 ${sortConfig.key === column && sortConfig.direction === 'desc' ? 'rotate-180' : ''
+        } ${sortConfig.key === column ? 'text-green-700' : 'text-slate-400'}`}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16V4m0 0L3 8m4-4l4 4" />
+    </svg>
+  )
+
+  // Handle sort
+  const handleSort = (key) => {
+    let direction = 'asc'
+    if (sortConfig.key === key && sortConfig.direction === 'asc') {
+      direction = 'desc'
+    }
+    setSortConfig({ key, direction })
   }
 
   // Filter customers based on search and filters
@@ -1373,8 +1490,82 @@ const CustomerProjectsTab = ({
       )
     }
 
-    return filtered
-  }, [customers, searchTerm, filters])
+    // Separate "Internal Projects" customer to always keep it first
+    const internalProjectsCustomer = filtered.find(customer => 
+      customer.name?.trim() === 'Internal Projects'
+    )
+    const otherCustomers = filtered.filter(customer => 
+      customer.name?.trim() !== 'Internal Projects'
+    )
+
+    // Apply sorting to other customers (not Internal Projects)
+    let sortedOtherCustomers = otherCustomers
+    if (sortConfig.key) {
+      sortedOtherCustomers = [...otherCustomers].sort((a, b) => {
+        try {
+          let aValue, bValue
+
+          if (sortConfig.key === 'name') {
+            aValue = (a.name || '').toLowerCase()
+            bValue = (b.name || '').toLowerCase()
+          } else if (sortConfig.key === 'location') {
+            aValue = (a.customer_location || '').toLowerCase()
+            bValue = (b.customer_location || '').toLowerCase()
+          } else if (sortConfig.key === 'domain_account') {
+            aValue = (a.domain_account || '').toLowerCase()
+            bValue = (b.domain_account || '').toLowerCase()
+          } else if (sortConfig.key === 'account_manager') {
+            aValue = (a.account_manager_name || '').toLowerCase()
+            bValue = (b.account_manager_name || '').toLowerCase()
+          } else if (sortConfig.key === 'expiry_date') {
+            // Convert dates to timestamps for comparison
+            const aDate = a.expiry_date ? new Date(a.expiry_date).getTime() : 0
+            const bDate = b.expiry_date ? new Date(b.expiry_date).getTime() : 0
+            aValue = aDate
+            bValue = bDate
+          } else if (sortConfig.key === 'project_count') {
+            // Get project count for each customer (inline logic to avoid dependency issues)
+            // Special handling for "Internal Projects" customer
+            const aProjects = a.name?.trim() === 'Internal Projects'
+              ? (projects || []).filter(project => project.project_type === 'Internal').length
+              : (projects || []).filter(project => project.customer_id === a.id).length
+            const bProjects = b.name?.trim() === 'Internal Projects'
+              ? (projects || []).filter(project => project.project_type === 'Internal').length
+              : (projects || []).filter(project => project.customer_id === b.id).length
+            aValue = aProjects
+            bValue = bProjects
+          } else {
+            aValue = a[sortConfig.key] || ''
+            bValue = b[sortConfig.key] || ''
+          }
+
+          // Handle numeric values (including dates as timestamps)
+          if (sortConfig.key === 'project_count' || sortConfig.key === 'expiry_date') {
+            const aNum = typeof aValue === 'string' ? parseFloat(aValue) || 0 : aValue
+            const bNum = typeof bValue === 'string' ? parseFloat(bValue) || 0 : bValue
+            return sortConfig.direction === 'asc' ? aNum - bNum : bNum - aNum
+          }
+
+          // Handle string values
+          if (aValue < bValue) {
+            return sortConfig.direction === 'asc' ? -1 : 1
+          }
+          if (aValue > bValue) {
+            return sortConfig.direction === 'asc' ? 1 : -1
+          }
+          return 0
+        } catch (error) {
+          console.warn('Error sorting customers:', error)
+          return 0
+        }
+      })
+    }
+    
+    // Always return Internal Projects first, then other sorted customers
+    return internalProjectsCustomer 
+      ? [internalProjectsCustomer, ...sortedOtherCustomers]
+      : sortedOtherCustomers
+  }, [customers, searchTerm, filters, sortConfig, projects])
 
   // Memoize customer statistics
   const customerStats = useMemo(() => {
@@ -1454,26 +1645,62 @@ const CustomerProjectsTab = ({
         <table className="w-full">
           <thead className="bg-slate-50">
             <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                CUSTOMER NAME
+              <th 
+                className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                onClick={() => handleSort('name')}
+              >
+                <div className="flex items-center gap-2">
+                  CUSTOMER NAME
+                  <SortIcon column="name" />
+                </div>
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                LOCATION
+              <th 
+                className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                onClick={() => handleSort('location')}
+              >
+                <div className="flex items-center gap-2">
+                  LOCATION
+                  <SortIcon column="location" />
+                </div>
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                DOMAIN ACCOUNT
+              <th 
+                className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                onClick={() => handleSort('domain_account')}
+              >
+                <div className="flex items-center gap-2">
+                  DOMAIN ACCOUNT
+                  <SortIcon column="domain_account" />
+                </div>
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                ACCOUNT MANAGER
+              <th 
+                className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                onClick={() => handleSort('account_manager')}
+              >
+                <div className="flex items-center gap-2">
+                  ACCOUNT MANAGER
+                  <SortIcon column="account_manager" />
+                </div>
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                 ACCOUNT STATUS
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                EXPIRY DATE
+              <th 
+                className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                onClick={() => handleSort('expiry_date')}
+              >
+                <div className="flex items-center gap-2">
+                  EXPIRY DATE
+                  <SortIcon column="expiry_date" />
+                </div>
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                PROJECT COUNT
+              <th 
+                className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                onClick={() => handleSort('project_count')}
+              >
+                <div className="flex items-center gap-2">
+                  PROJECT COUNT
+                  <SortIcon column="project_count" />
+                </div>
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                 ACTIONS
@@ -1489,7 +1716,7 @@ const CustomerProjectsTab = ({
               </tr>
             ) : (
               filteredCustomers.map((customer) => {
-                const customerProjects = getCustomerProjects(customer.id)
+                const customerProjects = getCustomerProjects(customer.id, customer.name)
                 const isExpanded = expandedCustomers.has(customer.id)
                 
                 return (
@@ -1567,26 +1794,29 @@ const CustomerProjectsTab = ({
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                             </svg>
                           </button>
-                          <button 
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              handleDeleteCustomer(customer.id)
-                            }}
-                            disabled={isDeleting || !hasPermission('customer-project-delete')}
-                            className={`${hasPermission('customer-project-delete') ? 'text-red-600 hover:text-red-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
-                            title={hasPermission('customer-project-delete') ? "Delete Customer" : "Delete Customer (No Permission)"}
-                          >
-                            {isDeleting ? (
-                              <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                              </svg>
-                            ) : (
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                              </svg>
-                            )}
-                          </button>
+                          {/* Hide delete button for "Internal Projects" customer */}
+                          {customer.name?.trim() !== 'Internal Projects' && (
+                            <button 
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleDeleteCustomer(customer.id)
+                              }}
+                              disabled={isDeleting || !hasPermission('customer-project-delete')}
+                              className={`${hasPermission('customer-project-delete') ? 'text-red-600 hover:text-red-900' : 'text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
+                              title={hasPermission('customer-project-delete') ? "Delete Customer" : "Delete Customer (No Permission)"}
+                            >
+                              {isDeleting ? (
+                                <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                              ) : (
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                </svg>
+                              )}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1649,7 +1879,7 @@ const CustomerProjectsTab = ({
                                               </div>
                                               <div className="flex flex-wrap gap-2 mt-2">
                                                 {project.custom_project_type && (
-                                                  <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+                                                  <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
                                                     {project.custom_project_type}
                                                   </span>
                                                 )}
@@ -1706,7 +1936,7 @@ const CustomerProjectsTab = ({
                                                   <div className="w-full bg-slate-200 rounded-full h-1.5 mt-1">
                                                     <div 
                                                       className={`h-1.5 rounded-full transition-all duration-300 ${
-                                                        avgUtilization >= 80 ? 'bg-green-500' :
+                                                        avgUtilization >= 80 ? 'bg-green-700' :
                                                         avgUtilization >= 60 ? 'bg-yellow-500' :
                                                         avgUtilization >= 40 ? 'bg-orange-500' :
                                                         'bg-red-500'
@@ -1749,6 +1979,7 @@ const CustomerProjectsTab = ({
         apiError={apiError}
         setApiError={setApiError}
         availableDomains={availableDomains}
+        customers={customers}
       />
 
       {/* Customer Edit Modal */}
@@ -1766,6 +1997,7 @@ const CustomerProjectsTab = ({
         apiError={apiError}
         setApiError={setApiError}
         availableDomains={availableDomains}
+        customers={customers}
       />
 
       {/* Project Completion Popup */}

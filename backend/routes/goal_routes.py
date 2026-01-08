@@ -6,9 +6,10 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 from datetime import datetime
 from middlewares.permission_middleware import require_permission
-from database.models import db, Goal, Milestone, GoalComment, Employee, KRA
+from database.models import db, Goal, Milestone, GoalComment, SelfGoalComment, Employee, KRA
 from routes.overall_kra_allocation_routes import sync_employee_allocation
 from utils.audit_utils import log_audit_action
+from utils.auth_utils import get_user_permissions_from_role
 
 logger = logging.getLogger(__name__)
 goal_bp = Blueprint('goals', __name__)
@@ -46,6 +47,8 @@ def get_goals():
             goal_dict['milestones'] = [milestone.to_dict() for milestone in goal.milestones]
             # Add comments
             goal_dict['comments'] = [comment.to_dict() for comment in goal.comments]
+            # Add self comments
+            goal_dict['self_comments'] = [comment.to_dict() for comment in goal.self_comments]
             goals_data.append(goal_dict)
         return jsonify(goals_data), 200
         
@@ -233,6 +236,23 @@ def update_goal(goal_id):
                 goal.rating_given_by = user_name
             elif rating is None:
                 goal.rating_given_by = None
+        
+        # Handle self_rating - only goal owner can update
+        if 'self_rating' in data:
+            # Check if current user is the goal owner
+            jwt_payload = get_jwt()
+            user_email = jwt_payload.get('email', get_jwt_identity())
+            
+            # Get employee by email to check if they own this goal
+            employee = Employee.query.filter_by(email=user_email).first()
+            if not employee or employee.id != goal.employee_id:
+                return jsonify({'error': 'Only the goal owner can update self rating'}), 403
+            
+            self_rating = data['self_rating']
+            if self_rating is not None and (not isinstance(self_rating, int) or self_rating < 1 or self_rating > 5):
+                return jsonify({'error': 'Self rating must be between 1 and 5'}), 400
+            goal.self_rating = self_rating
+        
         if 'live_or_archived' in data:
             if data['live_or_archived'] not in ['live', 'archived']:
                 return jsonify({'error': 'live_or_archived must be either "live" or "archived"'}), 400
@@ -847,3 +867,238 @@ def delete_comment(comment_id):
         db.session.rollback()
         logger.error(f"Error deleting comment: {e}")
         return jsonify({'error': 'Failed to delete comment'}), 500
+
+
+@goal_bp.route('/comments/<comment_id>', methods=['PUT'])
+@jwt_required()
+def update_comment(comment_id):
+    """Update a comment (only comment owner)"""
+    try:
+        # Convert comment_id to integer
+        try:
+            comment_id = int(comment_id)
+        except ValueError:
+            return jsonify({'error': 'Invalid comment ID'}), 400
+        
+        data = request.get_json()
+        
+        # Find the comment
+        comment = GoalComment.query.get(comment_id)
+        if not comment:
+            return jsonify({'error': 'Comment not found'}), 404
+        
+        # System comments cannot be edited
+        if comment.comment_type == 'system':
+            return jsonify({'error': 'System comments cannot be edited'}), 403
+        
+        # Get user name from JWT payload
+        jwt_payload = get_jwt()
+        user_name = jwt_payload.get('name', get_jwt_identity())
+        
+        # Check if user is the comment owner
+        if comment.author != user_name:
+            return jsonify({'error': 'Only the comment owner can edit comments'}), 403
+        
+        # Update comment text
+        if 'comment_text' in data:
+            if not data['comment_text']:
+                return jsonify({'error': 'Comment text cannot be empty'}), 400
+            comment.comment_text = data['comment_text']
+        
+        db.session.commit()
+        
+        logger.info(f'Comment {comment_id} updated successfully by user {user_name}')
+        return jsonify(comment.to_dict()), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Error updating comment: {e}")
+        return jsonify({'error': 'Failed to update comment'}), 500
+
+
+# =============================================
+# SELF COMMENT ROUTES (Only goal owner can manage)
+# =============================================
+
+def check_goal_ownership(goal_id, user_email):
+    """Helper function to check if user owns the goal"""
+    goal = Goal.query.get(goal_id)
+    if not goal:
+        return None, jsonify({'error': 'Goal not found'}), 404
+    
+    employee = Employee.query.filter_by(email=user_email).first()
+    if not employee or employee.id != goal.employee_id:
+        return None, jsonify({'error': 'Only the goal owner can manage self comments'}), 403
+    
+    return goal, None, None
+
+
+@goal_bp.route('/goals/<goal_id>/self-comments', methods=['POST'])
+@jwt_required()
+def create_self_comment(goal_id):
+    """Create a self comment for a goal (only goal owner)"""
+    try:
+        # Convert goal_id to integer
+        try:
+            goal_id = int(goal_id)
+        except ValueError:
+            return jsonify({'error': 'Invalid goal ID'}), 400
+        
+        data = request.get_json()
+        
+        # Validate required fields
+        if 'comment_text' not in data or not data['comment_text']:
+            return jsonify({'error': 'Comment text is required'}), 400
+        
+        # Check goal ownership
+        jwt_payload = get_jwt()
+        user_email = jwt_payload.get('email', get_jwt_identity())
+        goal, error_response, status_code = check_goal_ownership(goal_id, user_email)
+        if error_response:
+            return error_response, status_code
+        
+        # Get employee for author field
+        employee = Employee.query.filter_by(email=user_email).first()
+        if not employee:
+            logger.error(f"Employee not found for email: {user_email}")
+            return jsonify({'error': 'Employee not found. Please ensure you are logged in with a valid employee account.'}), 404
+        
+        author = str(employee.id)
+        
+        # Create new self comment
+        new_comment = SelfGoalComment(
+            goal_id=goal_id,
+            comment_text=data['comment_text'],
+            author=author
+        )
+        
+        db.session.add(new_comment)
+        db.session.commit()
+        
+        logger.info(f'Self comment {new_comment.id} created successfully')
+        return jsonify(new_comment.to_dict()), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        error_msg = str(e)
+        logger.error(f"Error creating self comment: {error_msg}", exc_info=True)
+        
+        # Check if table doesn't exist
+        if 'relation "self_goal_comments" does not exist' in error_msg.lower() or \
+           ('table' in error_msg.lower() and 'does not exist' in error_msg.lower()) or \
+           'no such table' in error_msg.lower():
+            return jsonify({
+                'error': 'Database table not found. Please run the migration: add_self_rating_and_self_comment_to_goals.sql'
+            }), 500
+        
+        return jsonify({'error': f'Failed to create self comment: {error_msg}'}), 500
+
+
+@goal_bp.route('/goals/<goal_id>/self-comments/<comment_id>', methods=['PUT'])
+@jwt_required()
+def update_self_comment(goal_id, comment_id):
+    """Update a self comment (only comment owner)"""
+    try:
+        # Convert IDs to integers
+        try:
+            goal_id = int(goal_id)
+            comment_id = int(comment_id)
+        except ValueError:
+            return jsonify({'error': 'Invalid goal ID or comment ID'}), 400
+        
+        data = request.get_json()
+        
+        # Get user email
+        jwt_payload = get_jwt()
+        user_email = jwt_payload.get('email', get_jwt_identity())
+        
+        # Find the goal
+        goal = Goal.query.get(goal_id)
+        if not goal:
+            return jsonify({'error': 'Goal not found'}), 404
+        
+        # Find the comment
+        comment = SelfGoalComment.query.filter_by(id=comment_id, goal_id=goal_id).first()
+        if not comment:
+            return jsonify({'error': 'Self comment not found'}), 404
+        
+        # Get employee for ownership check
+        employee = Employee.query.filter_by(email=user_email).first()
+        if not employee:
+            return jsonify({'error': 'Employee not found'}), 404
+        
+        # Check if user is the comment owner (author field stores employee ID as string)
+        if str(employee.id) != str(comment.author):
+            return jsonify({'error': 'Only the comment owner can edit self comments'}), 403
+        
+        # Update comment text
+        if 'comment_text' in data:
+            if not data['comment_text']:
+                return jsonify({'error': 'Comment text cannot be empty'}), 400
+            comment.comment_text = data['comment_text']
+            comment.updated_at = datetime.utcnow()
+        
+        db.session.commit()
+        
+        logger.info(f'Self comment {comment_id} updated successfully by user {user_email}')
+        return jsonify(comment.to_dict()), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Error updating self comment: {e}")
+        return jsonify({'error': 'Failed to update self comment'}), 500
+
+
+@goal_bp.route('/goals/<goal_id>/self-comments/<comment_id>', methods=['DELETE'])
+@jwt_required()
+def delete_self_comment(goal_id, comment_id):
+    """Delete a self comment (goal owner or user with kra-comments-delete permission)"""
+    try:
+        # Convert IDs to integers
+        try:
+            goal_id = int(goal_id)
+            comment_id = int(comment_id)
+        except ValueError:
+            return jsonify({'error': 'Invalid goal ID or comment ID'}), 400
+        
+        # Get user email
+        jwt_payload = get_jwt()
+        user_email = jwt_payload.get('email', get_jwt_identity())
+        
+        # Find the goal
+        goal = Goal.query.get(goal_id)
+        if not goal:
+            return jsonify({'error': 'Goal not found'}), 404
+        
+        # Find the comment
+        comment = SelfGoalComment.query.filter_by(id=comment_id, goal_id=goal_id).first()
+        if not comment:
+            return jsonify({'error': 'Self comment not found'}), 404
+        
+        # Get employee for ownership check
+        employee = Employee.query.filter_by(email=user_email).first()
+        if not employee:
+            return jsonify({'error': 'Employee not found'}), 404
+        
+        # Check if user is goal owner
+        is_goal_owner = employee.id == goal.employee_id
+        
+        # Check if user has kra-comments-delete permission
+        user_permissions = get_user_permissions_from_role(user_email)
+        has_delete_permission = 'kra-comments-delete' in user_permissions
+        
+        # Allow deletion if user is goal owner OR has delete permission
+        if not is_goal_owner and not has_delete_permission:
+            return jsonify({'error': 'Only the goal owner or users with kra-comments-delete permission can delete self comments'}), 403
+        
+        # Delete the comment
+        db.session.delete(comment)
+        db.session.commit()
+        
+        logger.info(f'Self comment {comment_id} deleted successfully by user {user_email}')
+        return jsonify({'message': 'Self comment deleted successfully'}), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Error deleting self comment: {e}")
+        return jsonify({'error': 'Failed to delete self comment'}), 500

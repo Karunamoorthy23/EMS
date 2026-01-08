@@ -677,7 +677,7 @@ const CertificateAnalysis = memo(({
           <p className="font-semibold">{data.certificate_name}</p>
           <p className="text-green-300">Total Employee Count: {data.employee_count}</p>
           <p className="text-yellow-300">In Progress: {data.in_progress_count}</p>
-          <p className="text-blue-300">Completed: {data.completed_count}</p>
+          <p className="text-green-300">Completed: {data.completed_count}</p>
         </div>
       )
     }
@@ -862,7 +862,7 @@ const CertificateAnalysis = memo(({
                       setCertificateMatrixCertificatesFilter && setCertificateMatrixCertificatesFilter([])
                       setCertificateMatrixCertificateStatusFilter && setCertificateMatrixCertificateStatusFilter([])
                     }}
-                    className="text-sm text-blue-600 hover:text-blue-800 font-medium transition-colors duration-200"
+                    className="text-sm text-green-700 hover:text-green-800 font-medium transition-colors duration-200"
                   >
                     Clear all filters
                   </button>
@@ -892,34 +892,34 @@ const CertificateAnalysis = memo(({
             </div>
           </div>
 
-          <div className="bg-gradient-to-br from-blue-50 to-blue-100 p-2 rounded-xl border border-blue-200 shadow-sm">
+          <div className="bg-gradient-to-br from-green-50 to-green-100 p-2 rounded-xl border border-green-200 shadow-sm">
             <div className="flex items-center">
               <div className="flex-shrink-0">
-                <div className="w-12 h-12 bg-blue-200 rounded-xl flex items-center justify-center shadow-sm">
-                  <svg className="w-6 h-6 text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div className="w-12 h-12 bg-green-200 rounded-xl flex items-center justify-center shadow-sm">
+                  <svg className="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                   </svg>
                 </div>
               </div>
               <div className="ml-4">
-                <p className="text-sm font-medium text-blue-700">Total Certificate Assignments</p>
-                <p className="text-xl font-bold text-blue-900">{filteredEmployeeCertificates?.length || 0}</p>
+                <p className="text-sm font-medium text-green-700">Total Certificate Assignments</p>
+                <p className="text-xl font-bold text-green-900">{filteredEmployeeCertificates?.length || 0}</p>
               </div>
             </div>
           </div>
 
-          <div className="bg-gradient-to-br from-purple-50 to-purple-100 p-2 rounded-xl border border-purple-200 shadow-sm">
+          <div className="bg-gradient-to-br from-green-50 to-green-100 p-2 rounded-xl border border-green-200 shadow-sm">
             <div className="flex items-center">
               <div className="flex-shrink-0">
-                <div className="w-12 h-12 bg-purple-200 rounded-xl flex items-center justify-center shadow-sm">
-                  <svg className="w-6 h-6 text-purple-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div className="w-12 h-12 bg-green-200 rounded-xl flex items-center justify-center shadow-sm">
+                  <svg className="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
                   </svg>
                 </div>
               </div>
               <div className="ml-4">
-                <p className="text-sm font-medium text-purple-700">Average Certificates per Employee</p>
-                <p className="text-xl font-bold text-purple-900">
+                <p className="text-sm font-medium text-green-700">Average Certificates per Employee</p>
+                <p className="text-xl font-bold text-green-900">
                   {filteredEmployees?.length > 0 
                     ? ((filteredEmployeeCertificates?.length || 0) / filteredEmployees.length).toFixed(1)
                     : '0'
@@ -1012,7 +1012,7 @@ const CertificateAnalysis = memo(({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center">
                     <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center mr-3">
-                      <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-5 h-5 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
                       </svg>
                     </div>

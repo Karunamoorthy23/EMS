@@ -133,7 +133,7 @@ code {
   }
   
   .status-badge.completed {
-    @apply bg-blue-100 text-blue-800;
+    @apply bg-green-100 text-green-800;
   }
   
   .status-badge.on-hold {
@@ -229,6 +229,25 @@ code {
 /* Focus states for accessibility */
 .focus-ring {
   @apply focus:outline-none focus:ring-2 focus:ring-green-800 focus:ring-offset-2;
+}
+
+/* Custom scrollbar styles for dropdown lists */
+.scrollable-dropdown::-webkit-scrollbar {
+  width: 8px;
+}
+
+.scrollable-dropdown::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 4px;
+}
+
+.scrollable-dropdown::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+.scrollable-dropdown::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }
 
 /* Responsive utilities */

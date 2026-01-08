@@ -472,7 +472,7 @@ const SixWeekForecastTab = memo(({
     return (
       <div className="bg-green-50 border border-green-200 rounded-lg p-6 m-6">
         <div className="text-center">
-          <svg className="mx-auto h-12 w-12 text-green-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="mx-auto h-12 w-12 text-green-700 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
           </svg>
           <h3 className="text-lg font-medium text-green-900 mb-2">Forecast Data Unavailable</h3>
@@ -657,13 +657,13 @@ const SixWeekForecastTab = memo(({
             <div className="flex justify-end space-x-3">
               <button
                 onClick={() => setShowCustomSelection(false)}
-                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-700"
               >
                 Cancel
               </button>
               <button
                 onClick={() => setShowCustomSelection(false)}
-                className="px-4 py-2 text-sm font-medium text-white bg-green-700 border border-transparent rounded-lg hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
+                className="px-4 py-2 text-sm font-medium text-white bg-green-700 border border-transparent rounded-lg hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-700"
               >
                 Apply Selection
               </button>
@@ -995,7 +995,7 @@ const AllocationViewModal = ({
               <span className="font-medium text-slate-900">Total Allocation:</span>
               <span className={`text-lg font-bold ${
                 getTotalAllocation() > 100 ? 'text-red-600' : 
-                getTotalAllocation() === 100 ? 'text-green-600' : 'text-green-700'
+                getTotalAllocation() === 100 ? 'text-green-700' : 'text-green-700'
               }`}>
                 {getTotalAllocation()}%
               </span>
@@ -1229,7 +1229,7 @@ const AllocationEditModal = ({
               <span className="font-medium text-slate-900">Total Allocation:</span>
               <span className={`text-lg font-bold ${
                 getTotalAllocation() > 100 ? 'text-red-600' : 
-                getTotalAllocation() === 100 ? 'text-green-600' : 'text-green-700'
+                getTotalAllocation() === 100 ? 'text-green-700' : 'text-green-700'
               }`}>
                 {getTotalAllocation()}%
               </span>
@@ -1251,7 +1251,7 @@ const AllocationEditModal = ({
                 className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
                   duplicateError 
                     ? 'border-red-300 focus:ring-red-500' 
-                    : 'border-slate-300 focus:ring-green-500'
+                    : 'border-slate-300 focus:ring-green-700'
                 }`}
               >
                 <option value="">Select Project</option>
@@ -1286,7 +1286,7 @@ const AllocationEditModal = ({
                 max="100"
                 value={newAllocation.allocation_percentage}
                 onChange={(e) => setNewAllocation({...newAllocation, allocation_percentage: parseInt(e.target.value) || 0})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
               />
             </div>
             
@@ -1297,7 +1297,7 @@ const AllocationEditModal = ({
                 value={newAllocation.role}
                 onChange={(e) => setNewAllocation({...newAllocation, role: e.target.value})}
                 placeholder="e.g., Developer, Designer"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
               />
             </div>
             
@@ -1383,7 +1383,7 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove })
               <select
                 value={editData.project_id}
                 onChange={(e) => setEditData({...editData, project_id: parseInt(e.target.value)})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
               >
                 {projects.map(project => (
                   <option key={project.id} value={project.id}>{project.name}</option>
@@ -1399,7 +1399,7 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove })
                 max="100"
                 value={editData.allocation_percentage}
                 onChange={(e) => setEditData({...editData, allocation_percentage: parseInt(e.target.value) || 0})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
               />
             </div>
             
@@ -1410,7 +1410,7 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove })
                 value={editData.role}
                 onChange={(e) => setEditData({...editData, role: e.target.value})}
                 placeholder="e.g., Developer, Designer"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
               />
             </div>
             
@@ -1420,7 +1420,7 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove })
                 type="date"
                 value={editData.start_date}
                 onChange={(e) => setEditData({...editData, start_date: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
               />
             </div>
             
@@ -1430,7 +1430,7 @@ const AllocationEditCard = ({ allocation, index, projects, onUpdate, onRemove })
                 type="date"
                 value={editData.end_date}
                 onChange={(e) => setEditData({...editData, end_date: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
               />
             </div>
           </div>

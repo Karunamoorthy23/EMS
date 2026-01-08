@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 def get_direct_reports(manager_id):
     """
-    Get direct reports for a manager based on reporting_manager_name
+    Get direct reports for a manager based on reporting_manager_id
     Returns list of employee IDs
     """
     try:
@@ -17,14 +17,9 @@ def get_direct_reports(manager_id):
         if not manager:
             return []
         
-        # Get manager's full name
-        manager_name = f"{manager.first_name} {manager.last_name}".strip()
-        if not manager_name:
-            return []
-        
-        # Find employees where reporting_manager_name matches
+        # Find employees where reporting_manager_id matches
         direct_reports = Employee.query.filter(
-            Employee.reporting_manager_name == manager_name,
+            Employee.reporting_manager_id == manager_id,
             Employee.employee_status != 'Inactive'
         ).all()
         

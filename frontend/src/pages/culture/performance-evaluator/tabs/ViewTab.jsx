@@ -486,7 +486,7 @@ const ViewTab = ({ onNavigateToEvaluate }) => {
   const getTalentBadgeClass = (segment) => {
     switch (segment) {
       case 'Star': return 'bg-yellow-100 text-yellow-800'
-      case 'High Potential': return 'bg-blue-100 text-blue-800'
+      case 'High Potential': return 'bg-green-100 text-green-800'
       case 'Core': return 'bg-green-100 text-green-800'
       case 'Development Zone': return 'bg-red-100 text-red-800'
       default: return 'bg-slate-100 text-slate-800'
@@ -536,7 +536,7 @@ const ViewTab = ({ onNavigateToEvaluate }) => {
                   onChange={(e) => handleEmployeeSearchChange(e.target.value)}
                   onFocus={() => setShowEmployeeDropdown(true)}
                   placeholder="Search employees..."
-                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                  className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
                 />
                 {employeeSearchTerm && (
                   <button
@@ -677,7 +677,7 @@ const ViewTab = ({ onNavigateToEvaluate }) => {
                 onChange={(e) => handleEmployeeSearchChange(e.target.value)}
                 onFocus={() => setShowEmployeeDropdown(true)}
                 placeholder="Search employees..."
-                className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                className="block w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
               />
               {employeeSearchTerm && (
                 <button
@@ -862,8 +862,8 @@ const ViewTab = ({ onNavigateToEvaluate }) => {
         <div className="overflow-x-auto border border-slate-300 rounded-lg">
           <table className="w-full border-collapse min-w-[1200px]">
             <thead>
-              <tr className="bg-green-600 text-white">
-                <th className="text-left p-3 text-xs font-semibold uppercase sticky left-0 bg-green-600 z-10 min-w-[280px] border-r border-green-700">
+              <tr className="bg-green-700 text-white">
+                <th className="text-left p-3 text-xs font-semibold uppercase sticky left-0 bg-green-700 z-10 min-w-[280px] border-r border-green-700">
                   Criteria
                 </th>
                 {historyData.history.map((period, idx) => {
@@ -1062,8 +1062,8 @@ const ViewTab = ({ onNavigateToEvaluate }) => {
               </tr>
               
               {/* Overall Score */}
-              <tr className="bg-green-600 text-white">
-                <td className="p-3 text-right font-bold sticky left-0 bg-green-600 z-10 border-r border-green-700">
+              <tr className="bg-green-700 text-white">
+                <td className="p-3 text-right font-bold sticky left-0 bg-green-700 z-10 border-r border-green-700">
                   OVERALL WEIGHTED SCORE →
                 </td>
                 {historyData.history.map(period => {

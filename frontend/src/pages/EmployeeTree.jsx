@@ -1274,7 +1274,7 @@ const EmployeeTree = () => {
         <main className="max-w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600 mx-auto mb-4"></div>
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700 mx-auto mb-4"></div>
               <p className="text-slate-600">Loading Employee Tree...</p>
             </div>
           </div>
@@ -1356,7 +1356,7 @@ const EmployeeTree = () => {
                   placeholder="Search employees by name, email, or employee ID..."
                   value={rootEmployeeSearchTerm}
                   onChange={(e) => setRootEmployeeSearchTerm(e.target.value)}
-                  className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-sm"
+                  className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700 text-sm"
                 />
               </div>
               
@@ -1407,13 +1407,13 @@ const EmployeeTree = () => {
                             onClick={() => handleRootSelect(emp)}
                             className={`flex items-center gap-2 p-2 rounded-lg transition-colors text-left relative ${
                               isMainRoot
-                                ? 'bg-green-50 border-2 border-green-500 hover:bg-green-100 hover:border-green-600 shadow-sm'
-                                : 'bg-white border border-slate-300 hover:bg-slate-50 hover:border-green-500'
+                                ? 'bg-green-50 border-2 border-green-700 hover:bg-green-100 hover:border-green-700 shadow-sm'
+                                : 'bg-white border border-slate-300 hover:bg-slate-50 hover:border-green-700'
                             }`}
                           >
                             {isMainRoot && (
                               <div className="absolute top-1 right-1 z-10">
-                                <div className="bg-green-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-1 shadow-sm">
+                                <div className="bg-green-700 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-1 shadow-sm">
                                   <svg className="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 20 20">
                                     <path fillRule="evenodd" d="M9.504 1.132a1 1 0 01.992 0l1.75 1a1 1 0 11-.992 1.736L10 3.152l-1.254.716a1 1 0 11-.992-1.736l1.75-1zM5.618 4.504a1 1 0 01-.372 1.364L5.016 6l.23.132a1 1 0 11-.992 1.736L3 7.723V8a1 1 0 01-2 0V6a.996.996 0 01.52-.878l1.734-.99a1 1 0 011.364.372zm8.764 0a1 1 0 011.364-.372l1.734.99A.996.996 0 0118 6v2a1 1 0 11-2 0v-.277l-1.254.145a1 1 0 11-.992-1.736L14.984 6l-.23-.132a1 1 0 01-.372-1.364zm-7 4a1 1 0 011.364-.372L10 8.848l1.254-.716a1 1 0 11.992 1.736L11 10.723V12a1 1 0 11-2 0v-1.277l-1.246-.855a1 1 0 01-.372-1.364zM3 11a1 1 0 011 1v1.277l1.246.855a1 1 0 11-.992 1.736l-1.75-1A1 1 0 012 14v-2a1 1 0 011-1zm14 0a1 1 0 011 1v2a1 1 0 01-.504.868l-1.75 1a1 1 0 11-.992-1.736L16 13.277V12a1 1 0 011-1zm-9.618 5.504a1 1 0 01.372 1.364l-.254.145V16a1 1 0 112 0v.013l-.254-.145a1 1 0 01-.372-1.364z" clipRule="evenodd" />
                                   </svg>
@@ -1425,7 +1425,7 @@ const EmployeeTree = () => {
                               <img 
                                 src={getImageUrl(emp.avatar, apiBaseUrl) || emp.avatar} 
                                 alt={emp.name} 
-                                className={`w-8 h-8 rounded-full object-cover ${isMainRoot ? 'ring-2 ring-green-500' : ''}`}
+                                className={`w-8 h-8 rounded-full object-cover ${isMainRoot ? 'ring-2 ring-green-700' : ''}`}
                                 onError={(e) => {
                                   // Mark this image as failed
                                   setFailedImages(prev => new Set(prev).add(emp.id))
@@ -1439,7 +1439,7 @@ const EmployeeTree = () => {
                             ) : null}
                             <div 
                               className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-semibold ${
-                                isMainRoot ? 'bg-green-600 ring-2 ring-green-500' : 'bg-[#426653]'
+                                isMainRoot ? 'bg-green-700 ring-2 ring-green-700' : 'bg-[#426653]'
                               }`}
                               style={{ display: (emp.avatar && !failedImages.has(emp.id)) ? 'none' : 'flex' }}
                             >
@@ -1897,7 +1897,7 @@ const EmployeeTree = () => {
                   placeholder="Search employees..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                  className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                 />
               </div>
 
@@ -1909,7 +1909,7 @@ const EmployeeTree = () => {
                       type="checkbox"
                       checked={filteredEmployees.filter(emp => !emp.isAlreadyAssigned).every(emp => selectedEmployees.includes(emp.id)) && filteredEmployees.filter(emp => !emp.isAlreadyAssigned).length > 0}
                       onChange={handleSelectAll}
-                      className="w-4 h-4 text-green-600 rounded focus:ring-green-500"
+                      className="w-4 h-4 text-green-700 rounded focus:ring-green-700"
                       disabled={filteredEmployees.filter(emp => !emp.isAlreadyAssigned).length === 0}
                     />
                     <span className="text-sm font-medium text-slate-700">
@@ -1948,7 +1948,7 @@ const EmployeeTree = () => {
                             checked={selectedEmployees.includes(emp.id)}
                             onChange={() => !isDisabled && handleEmployeeToggle(emp.id)}
                             disabled={isDisabled}
-                            className="w-4 h-4 text-green-600 rounded focus:ring-green-500 disabled:cursor-not-allowed"
+                            className="w-4 h-4 text-green-700 rounded focus:ring-green-700 disabled:cursor-not-allowed"
                           />
                           <div className="flex items-center gap-3 flex-1">
                             {emp.avatar && !failedImages.has(emp.id) ? (
@@ -2034,7 +2034,7 @@ const EmployeeTree = () => {
                   placeholder="Search assigned employees..."
                   value={unassignSearchTerm}
                   onChange={(e) => setUnassignSearchTerm(e.target.value)}
-                  className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                  className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-700"
                 />
               </div>
 
@@ -2048,7 +2048,7 @@ const EmployeeTree = () => {
                         type="checkbox"
                         checked={filteredChildren.every(emp => selectedEmployeesToUnassign.includes(emp.id)) && filteredChildren.length > 0}
                         onChange={handleUnassignSelectAll}
-                        className="w-4 h-4 text-green-600 rounded focus:ring-green-500"
+                        className="w-4 h-4 text-green-700 rounded focus:ring-green-700"
                       />
                       <span className="text-sm font-medium text-slate-700">
                         Select All ({filteredChildren.length} assigned)
@@ -2090,7 +2090,7 @@ const EmployeeTree = () => {
                               type="checkbox"
                               checked={isSelected}
                               onChange={() => handleUnassignEmployeeToggle(emp.id)}
-                              className="w-4 h-4 text-green-600 rounded focus:ring-green-500"
+                              className="w-4 h-4 text-green-700 rounded focus:ring-green-700"
                             />
                             <div className="flex items-center gap-3 flex-1">
                               {emp.avatar && !failedImages.has(emp.id) ? (

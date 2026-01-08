@@ -449,7 +449,7 @@ const AllocationAnalysisTab = memo(({
               <select
                 value={timePeriod}
                 onChange={(e) => setTimePeriod(e.target.value)}
-                className="px-3 py-1 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="px-3 py-1 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-700"
               >
                 {timePeriodOptions.map(option => (
                   <option key={option.value} value={option.value}>
@@ -612,7 +612,7 @@ const AllocationAnalysisTab = memo(({
           <div className="bg-gradient-to-br from-slate-50 to-white p-6 rounded-xl border border-slate-200 shadow-sm">
             <div className="flex items-center mb-6">
               <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center mr-3">
-                <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-5 h-5 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z" />
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z" />
                 </svg>
@@ -701,7 +701,7 @@ const AllocationAnalysisTab = memo(({
                           <div className="w-20 bg-slate-200 rounded-full h-2 mr-3">
                             <div 
                               className={`h-2 rounded-full ${
-                                dept.utilization <= 25 ? 'bg-green-500' :
+                                dept.utilization <= 25 ? 'bg-green-700' :
                                 dept.utilization <= 75 ? 'bg-yellow-500' :
                                 dept.utilization <= 100 ? 'bg-orange-500' : 'bg-red-500'
                               }`}

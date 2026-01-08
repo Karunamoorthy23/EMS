@@ -395,15 +395,15 @@ const AuditLog = () => {
   const getActionColor = (action) => {
     switch (action) {
       case 'CREATE':
-        return 'text-green-600 bg-green-100'
+        return 'text-green-700 bg-green-100'
       case 'EDIT':
         return 'text-green-700 bg-green-100'
       case 'DELETE':
         return 'text-red-600 bg-red-100'
       case 'BULK_IMPORT':
-        return 'text-purple-600 bg-purple-100'
+        return 'text-green-700 bg-green-100'
       case 'ASSIGN_HIERARCHY':
-        return 'text-blue-600 bg-blue-100'
+        return 'text-green-700 bg-green-100'
       case 'UNASSIGN_HIERARCHY':
         return 'text-orange-600 bg-orange-100'
       default:
@@ -515,7 +515,7 @@ const AuditLog = () => {
               <div className="flex items-center">
                 <div className="flex-shrink-0">
                   <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
-                    <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-5 h-5 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                     </svg>
                   </div>

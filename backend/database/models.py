@@ -67,9 +67,10 @@ class Employee(db.Model):
     
     # Work Information
     parent_department = db.Column(db.String(100), nullable=True)
-    department = db.Column(db.String(100), nullable=True)
+    # department = db.Column(db.String(100), nullable=True)  # REMOVED: Use department_id FK only
     department_id = db.Column(db.Integer, db.ForeignKey('departments.department_id'), nullable=True)
-    designation = db.Column(db.String(100), nullable=True)
+    # designation = db.Column(db.String(100), nullable=True)  # REMOVED: Use designation_id FK only
+    designation_id = db.Column(db.Integer, db.ForeignKey('designations.designation_id'), nullable=True)
     zoho_role = db.Column(db.String(100), nullable=True)
     user_role = db.Column(db.Integer, db.ForeignKey('roles.id'), nullable=True)  # Direct role assignment
     work_location_state = db.Column(db.String(50), nullable=True)
@@ -95,7 +96,8 @@ class Employee(db.Model):
     # Note: location column removed - using work_location_state instead
     
     # Relationships (Foreign Keys)
-    reporting_manager_name = db.Column(db.String(100), nullable=True)
+    # reporting_manager_name = db.Column(db.String(100), nullable=True)  # REMOVED: Use reporting_manager_id FK only
+    reporting_manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
     project_manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
     
     # Documents and Files
@@ -109,6 +111,12 @@ class Employee(db.Model):
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
     # Relationships
+    reporting_manager = db.relationship(
+        'Employee',
+        remote_side=[id],
+        foreign_keys=[reporting_manager_id],
+        backref='direct_reports'
+    )
     project_manager = db.relationship(
         'Employee', 
         remote_side=[id], 
@@ -116,10 +124,26 @@ class Employee(db.Model):
         backref='team_members'
     )
     department_rel = db.relationship('Department', foreign_keys=[department_id], backref='employees')
+    designation_rel = db.relationship('Designation', foreign_keys=[designation_id], backref='employees')
     role = db.relationship('Role', foreign_keys=[user_role], backref='employees_with_role')
     
     def to_dict(self):
         """Convert employee to dictionary for JSON serialization"""
+        # Get department name from relationship if department_id exists
+        department_name = None
+        if self.department_id and self.department_rel:
+            department_name = self.department_rel.department_name
+        
+        # Get designation name from relationship if designation_id exists
+        designation_name = None
+        if self.designation_id and self.designation_rel:
+            designation_name = self.designation_rel.designation_name
+        
+        # Get reporting manager name from relationship if reporting_manager_id exists
+        reporting_manager_name = None
+        if self.reporting_manager_id and self.reporting_manager:
+            reporting_manager_name = f"{self.reporting_manager.first_name} {self.reporting_manager.last_name}".strip()
+        
         return {
             'id': self.id,
             'zoho_link_id': self.zoho_link_id,
@@ -136,9 +160,10 @@ class Employee(db.Model):
             'blood_group': self.blood_group,
             'age': self.age,
             'parent_department': self.parent_department,
-            'department': self.department,
+            'department': department_name,  # Get from relationship, not stored column
             'department_id': self.department_id,
-            'designation': self.designation,
+            'designation': designation_name,  # Get from relationship, not stored column
+            'designation_id': self.designation_id,
             'zoho_role': self.zoho_role,
             'user_role': self.user_role,
             'work_location_state': self.work_location_state,
@@ -154,7 +179,8 @@ class Employee(db.Model):
             'total_experience': float(self.total_experience) if self.total_experience else None,
             'expertise': self.expertise,
             'billing_rate_per_hour': float(self.billing_rate_per_hour) if self.billing_rate_per_hour else 0.00,
-            'reporting_manager_name': self.reporting_manager_name or None,
+            'reporting_manager_name': reporting_manager_name,  # Get from relationship, not stored column
+            'reporting_manager_id': self.reporting_manager_id,
             'project_manager_id': self.project_manager_id,
             'photo': self.photo,
             'passport': self.passport,
@@ -173,7 +199,8 @@ class Customer(db.Model):
     name = db.Column(db.String(100), nullable=False)
     customer_location = db.Column(db.String(255), nullable=True)
     domain_account = db.Column(db.String(255), nullable=True)
-    account_manager_name = db.Column(db.String(255), nullable=True)
+    # account_manager_name = db.Column(db.String(255), nullable=True)  # REMOVED: Use account_manager_id FK only
+    account_manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
     account_status = db.Column(db.String(50), nullable=False, default='Planning')
     expiry_date = db.Column(db.Date, nullable=True)
     description = db.Column(db.Text, nullable=True)
@@ -184,15 +211,22 @@ class Customer(db.Model):
     
     # Relationships
     projects = db.relationship('Project', backref='customer', lazy='dynamic')
+    account_manager = db.relationship('Employee', foreign_keys=[account_manager_id], backref='managed_customers')
     
     def to_dict(self):
         """Convert customer to dictionary for JSON serialization"""
+        # Get account manager name from relationship if account_manager_id exists
+        account_manager_name = None
+        if self.account_manager_id and self.account_manager:
+            account_manager_name = self.account_manager.first_name
+        
         return {
             'id': self.id,
             'name': self.name,
             'customer_location': self.customer_location,
             'domain_account': self.domain_account,
-            'account_manager_name': self.account_manager_name,
+            'account_manager_name': account_manager_name,  # Get from relationship, not stored column
+            'account_manager_id': self.account_manager_id,
             'account_status': self.account_status,
             'expiry_date': self.expiry_date.isoformat() if self.expiry_date else None,
             'description': self.description,
@@ -356,6 +390,21 @@ class Department(db.Model):
         return {
             'department_id': self.department_id,
             'department_name': self.department_name,
+            'created_at': self.created_at.isoformat() if self.created_at else None
+        }
+
+
+class Designation(db.Model):
+    __tablename__ = 'designations'
+    
+    designation_id = db.Column(db.Integer, primary_key=True)
+    designation_name = db.Column(db.String(100), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            'designation_id': self.designation_id,
+            'designation_name': self.designation_name,
             'created_at': self.created_at.isoformat() if self.created_at else None
         }
 
@@ -718,25 +767,16 @@ class OverallKRAAllocation(db.Model):
     employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
     year = db.Column(db.Integer, nullable=False)
     
-    # JSON structure:
+    # JSON structure (normalized - stores only IDs):
     # {
     #   "kra_allocations": [
     #     {
     #       "kra_id": 1,
-    #       "kra_name": "Team Leadership",
-    #       "kra_rating": 4.5,
-    #       "goals": [
-    #         {
-    #           "goal_id": 1,
-    #           "goal_description": "Conduct Weekly Meetings",
-    #           "goal_rating": 4.0,
-    #           "rated_by": "Manager Name",
-    #           "rated_by_id": 123
-    #         }
-    #       ]
+    #       "goal_ids": [1, 2, 3]
     #     }
     #   ]
     # }
+    # Full details are fetched from KRA and Goal tables when needed via enrich_allocation_data()
     allocation_data = db.Column(db.JSON, nullable=False)
     
     # System fields
@@ -852,6 +892,7 @@ class Goal(db.Model):
     status = db.Column(db.String(20), nullable=False, default='backlog')
     rating = db.Column(db.Integer, nullable=True)  # 1-5 star rating
     rating_given_by = db.Column(db.String(255), nullable=True)  # Name of the person who gave the rating
+    self_rating = db.Column(db.Integer, nullable=True)  # 1-5 star self rating by goal owner
     live_or_archived = db.Column(db.String(20), nullable=False, default='live')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -863,6 +904,7 @@ class Goal(db.Model):
     kra = db.relationship('KRA', backref='goals')
     milestones = db.relationship('Milestone', backref='goal', cascade='all, delete-orphan')
     comments = db.relationship('GoalComment', backref='goal', cascade='all, delete-orphan')
+    self_comments = db.relationship('SelfGoalComment', backref='goal', cascade='all, delete-orphan')
     
     def to_dict(self):
         return {
@@ -878,6 +920,7 @@ class Goal(db.Model):
             'status': self.status,
             'rating': self.rating,
             'rating_given_by': self.rating_given_by,
+            'self_rating': self.self_rating,
             'live_or_archived': self.live_or_archived,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
@@ -944,6 +987,27 @@ class GoalComment(db.Model):
             'author': self.author,
             'comment_type': self.comment_type,
             'created_at': self.created_at.isoformat() if self.created_at else None
+        }
+
+
+class SelfGoalComment(db.Model):
+    __tablename__ = 'self_goal_comments'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    goal_id = db.Column(db.Integer, db.ForeignKey('goals.id'), nullable=False)
+    comment_text = db.Column(db.Text, nullable=False)
+    author = db.Column(db.String(255), nullable=False)  # Employee ID or email of the goal owner
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'goal_id': self.goal_id,
+            'comment_text': self.comment_text,
+            'author': self.author,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }
 
 
@@ -1386,6 +1450,99 @@ class PeerResponseEmployee(db.Model):
             'employee_id': self.employee_id,
             'question_id': self.question_id,
             'created_at': self.created_at.isoformat() if self.created_at else None
+        }
+
+
+class PendingUpdate(db.Model):
+    """Stores employee updates from Zoho webhooks pending admin approval"""
+    __tablename__ = 'pending_updates'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    
+    # Zoho employee identification
+    zoho_link_id = db.Column(db.String(100), nullable=False, index=True)  # zoho_id from webhook
+    
+    # Employee matching fields
+    employee_id = db.Column(db.String(50), nullable=True, index=True)  # Existing employee_id if update
+    email = db.Column(db.String(120), nullable=True, index=True)  # For matching existing employees
+    
+    # Update metadata
+    update_type = db.Column(db.String(20), nullable=False, default='UPDATE')  # 'CREATE' or 'UPDATE'
+    status = db.Column(db.String(20), nullable=False, default='PENDING')  # 'PENDING', 'APPROVED', 'REJECTED'
+    
+    # Payload storage
+    normalized_data = db.Column(db.JSON, nullable=False)  # Transformed employee data ready to apply
+    
+    # Review information
+    reviewed_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    
+    # System fields
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    reviewer = db.relationship('User', foreign_keys=[reviewed_by], backref='reviewed_updates')
+    
+    def to_dict(self):
+        """Convert pending update to dictionary for JSON serialization"""
+        return {
+            'id': self.id,
+            'zoho_link_id': self.zoho_link_id,
+            'employee_id': self.employee_id,
+            'email': self.email,
+            'update_type': self.update_type,
+            'status': self.status,
+            'normalized_data': self.normalized_data,
+            'reviewed_by': self.reviewed_by,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
+class ProjectDocumentation(db.Model):
+    """Project documentation table - stores project documentation details"""
+    __tablename__ = 'project_documentation'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='CASCADE'), nullable=False, unique=True)
+    
+    # Owners - JSON format: {"project_owner_id": 1, "product_owner_id": 2, "technical_owner_id": 3}
+    owners = db.Column(db.JSON, nullable=True)
+    
+    # Document sections - each stored as JSON with sub-values
+    ideation_and_discovery = db.Column(db.JSON, nullable=True)  # Vision/BRD, Market Research, GTM Strategy
+    planning = db.Column(db.JSON, nullable=True)  # Product Roadmap, Project Planner, Scope Changes, RTM, Risk Assessment
+    design_architecture = db.Column(db.JSON, nullable=True)  # Architecture Document, Architecture Review, HLD/LLD, UI/UX, Cloud Cost
+    data_foundation_setup = db.Column(db.JSON, nullable=True)  # Golden Dataset, Edge Case Data, Data Reset
+    mvp_build_phase = db.Column(db.JSON, nullable=True)  # MVP/Prototype, Feature Development, API Documentation
+    engineering_quality_process = db.Column(db.JSON, nullable=True)  # Sprint Artifacts, Code Review, CI/CD, Environment Setup
+    testing_validation = db.Column(db.JSON, nullable=True)  # Test Cases, Unit/Integration Testing, QA Validation, QA Failure, UAT
+    release_closure = db.Column(db.JSON, nullable=True)  # Sprint Review, Release Notes
+    launch_enablement = db.Column(db.JSON, nullable=True)  # Feature Deck, Product Documentation, Marketing Material
+    
+    # System fields
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    project = db.relationship('Project', foreign_keys=[project_id], backref='documentation')
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'project_id': self.project_id,
+            'owners': self.owners,
+            'ideation_and_discovery': self.ideation_and_discovery,
+            'planning': self.planning,
+            'design_architecture': self.design_architecture,
+            'data_foundation_setup': self.data_foundation_setup,
+            'mvp_build_phase': self.mvp_build_phase,
+            'engineering_quality_process': self.engineering_quality_process,
+            'testing_validation': self.testing_validation,
+            'release_closure': self.release_closure,
+            'launch_enablement': self.launch_enablement,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }
 
 

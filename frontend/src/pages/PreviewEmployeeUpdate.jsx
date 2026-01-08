@@ -1,0 +1,342 @@
+import { useState, useEffect } from 'react'
+import { useParams, useNavigate } from 'react-router-dom'
+import Header from '../components/Header.jsx'
+import LoadingSpinner from '../components/LoadingSpinner.jsx'
+import apiClient from '../utils/auth.js'
+import { useEmployees } from '../context/EmployeeContext.jsx'
+
+const PreviewEmployeeUpdate = () => {
+  const { updateId } = useParams()
+  const navigate = useNavigate()
+  const { refreshEmployees } = useEmployees()
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [previewData, setPreviewData] = useState(null)
+  const [isProcessing, setIsProcessing] = useState(false)
+  const [showConfirmModal, setShowConfirmModal] = useState(false)
+  const [confirmAction, setConfirmAction] = useState(null) // 'approve' or 'reject'
+
+  useEffect(() => {
+    fetchPreviewData()
+  }, [updateId])
+
+  const fetchPreviewData = async () => {
+    try {
+      setLoading(true)
+      setError(null)
+      const response = await apiClient.get(`/api/pending-updates/${updateId}/preview`)
+      setPreviewData(response.data)
+    } catch (err) {
+      console.error('Error fetching preview data:', err)
+      setError(err.response?.data?.error || 'Failed to load preview data')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleApprove = () => {
+    setConfirmAction('approve')
+    setShowConfirmModal(true)
+  }
+
+  const handleReject = () => {
+    setConfirmAction('reject')
+    setShowConfirmModal(true)
+  }
+
+  const executeAction = async () => {
+    if (!confirmAction || isProcessing) return
+
+    setIsProcessing(true)
+    try {
+      const endpoint = confirmAction === 'approve' 
+        ? `/api/pending-updates/${updateId}/approve`
+        : `/api/pending-updates/${updateId}/reject`
+      
+      await apiClient.put(endpoint)
+      
+      // Always refresh employee data first (for both approve and reject) to ensure data is up-to-date
+      // This prevents infinite refresh issues when navigating to the Workforce page
+      // The refreshEmployees() function calls the Employees API and updates the context state
+      try {
+        await refreshEmployees()
+        console.log('Employee data refreshed before navigation')
+      } catch (refreshError) {
+        console.error('Error refreshing employees:', refreshError)
+        // Continue navigation even if refresh fails
+      }
+      
+      // Navigate back to workforce after successful action and data refresh
+      navigate('/workforce')
+    } catch (err) {
+      console.error(`Error ${confirmAction}ing update:`, err)
+      alert(`Failed to ${confirmAction} update. Please try again.`)
+    } finally {
+      setIsProcessing(false)
+      setShowConfirmModal(false)
+      setConfirmAction(null)
+    }
+  }
+
+  const formatValue = (value) => {
+    if (value === null || value === undefined || value === '') {
+      return <span className="text-slate-400 italic">Not set</span>
+    }
+    if (typeof value === 'boolean') {
+      return value ? 'Yes' : 'No'
+    }
+    if (typeof value === 'object') {
+      return JSON.stringify(value)
+    }
+    return String(value)
+  }
+
+  if (loading) {
+    return (
+      <div className="h-screen bg-slate-100 overflow-hidden">
+        <Header />
+        <div className="flex items-center justify-center h-[calc(100vh-64px)]">
+          <LoadingSpinner message="Loading preview data..." size="medium" />
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-slate-100">
+        <Header />
+        <div className="w-[97%] mx-auto px-6 py-2">
+          <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+            <h2 className="text-lg font-semibold text-red-800 mb-2">Error</h2>
+            <p className="text-red-600">{error}</p>
+            <button
+              onClick={() => navigate('/workforce')}
+              className="mt-4 text-slate-600 hover:text-slate-800 flex items-center gap-2"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+              </svg>
+              Back to Workforce
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (!previewData) {
+    return null
+  }
+
+  const { preview_fields, employee_name, employee_email, total_fields } = previewData
+
+  return (
+    <div className="min-h-screen bg-slate-100">
+      <Header />
+      <div className="w-[97%] mx-auto px-6 py-2">
+        {/* Back Button */}
+        <div className="mb-2">
+          <button
+            onClick={() => navigate('/workforce')}
+            className="text-slate-600 hover:text-slate-800 flex items-center gap-2"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"/>
+            </svg>
+            Back to Workforce
+          </button>
+        </div>
+
+        {/* Header */}
+        <div className="bg-white border border-slate-200 rounded-lg p-3 mb-2">
+          <div className="flex justify-between items-center">
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">
+                  NEW EMPLOYEE
+                </span>
+                <h1 className="page-title text-xl">Preview Employee Data</h1>
+              </div>
+              <p className="page-subtitle">
+                <span className="font-semibold">{employee_name}</span>
+                {employee_email && <span className="ml-2">({employee_email})</span>}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                Review all incoming field values before creating this employee
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={handleReject}
+                disabled={isProcessing}
+                className="px-3 py-1.5 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Reject
+              </button>
+              <button
+                onClick={handleApprove}
+                disabled={isProcessing}
+                className="px-3 py-1.5 text-xs font-medium text-white bg-green-700 hover:bg-green-700 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Approve & Create
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Summary Card */}
+        <div className="bg-white border border-slate-200 rounded-lg p-3 mb-2">
+          <div className="text-xs text-slate-600 mb-1">Total Fields</div>
+          <div className="text-xl font-bold text-slate-900">{total_fields}</div>
+          <p className="text-xs text-slate-500 mt-1">All fields will be created for this new employee</p>
+        </div>
+
+        {/* Preview Fields Table */}
+        {preview_fields && preview_fields.length > 0 && (
+          <div className="bg-white border border-slate-200 rounded-lg">
+            <div className="bg-slate-50 border-b border-slate-200 px-6 py-3 rounded-t-lg">
+              <h2 className="section-title">
+                Employee Data Preview ({total_fields})
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Review all field values that will be set when this employee is created
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-slate-50 border-b border-slate-200">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                      Field
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                      Value
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {preview_fields.map((field, index) => (
+                    <tr key={index} className="hover:bg-slate-50">
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <span className="text-sm font-medium text-slate-900">
+                          {field.field_label}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="text-sm text-slate-900 bg-green-50 px-3 py-2 rounded border border-green-200">
+                          {formatValue(field.incoming_value)}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* No Data Message */}
+        {(!preview_fields || preview_fields.length === 0) && (
+          <div className="bg-white border border-slate-200 rounded-lg p-4 text-center">
+            <p className="text-slate-700 font-medium">
+              No data available for preview.
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Confirmation Modal */}
+      {showConfirmModal && confirmAction && (
+        <div
+          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[100] p-4"
+          onClick={() => {
+            if (!isProcessing) {
+              setShowConfirmModal(false)
+              setConfirmAction(null)
+            }
+          }}
+        >
+          <div
+            className="bg-white rounded-lg shadow-lg max-w-md w-full p-4 mx-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-4 mb-4">
+              <div className={`w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 ${
+                confirmAction === 'approve' 
+                  ? 'bg-green-100' 
+                  : 'bg-red-100'
+              }`}>
+                {confirmAction === 'approve' ? (
+                  <svg className="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                  </svg>
+                ) : (
+                  <svg className="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                  </svg>
+                )}
+              </div>
+              <div className="flex-1">
+                <h3 className="text-lg font-semibold text-slate-900">
+                  {confirmAction === 'approve' ? 'Create Employee' : 'Reject Update'}
+                </h3>
+              </div>
+            </div>
+
+            <div className="mb-6">
+              <p className="text-slate-700 mb-2">
+                {confirmAction === 'approve' 
+                  ? `Are you sure you want to create a new employee record for `
+                  : `Are you sure you want to reject the employee creation for `
+                }
+                <span className="font-semibold text-slate-900">{employee_name}</span>?
+              </p>
+              {confirmAction === 'approve' && (
+                <p className="text-sm text-slate-500">
+                  This will create a new employee with {total_fields} field{total_fields > 1 ? 's' : ''} in the system.
+                </p>
+              )}
+            </div>
+
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => {
+                  if (!isProcessing) {
+                    setShowConfirmModal(false)
+                    setConfirmAction(null)
+                  }
+                }}
+                disabled={isProcessing}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={executeAction}
+                disabled={isProcessing}
+                className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1 flex items-center gap-2 justify-center min-w-[100px] ${
+                  confirmAction === 'approve'
+                    ? 'bg-green-700 hover:bg-green-700 focus:ring-green-700 disabled:bg-green-700 disabled:cursor-not-allowed'
+                    : 'bg-red-600 hover:bg-red-700 focus:ring-red-500 disabled:bg-red-400 disabled:cursor-not-allowed'
+                }`}
+              >
+                {isProcessing ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <span>Processing...</span>
+                  </>
+                ) : (
+                  confirmAction === 'approve' ? 'Create' : 'Reject'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default PreviewEmployeeUpdate
+

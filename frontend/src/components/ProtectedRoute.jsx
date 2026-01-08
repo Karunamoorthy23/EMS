@@ -28,14 +28,14 @@ const ProtectedRoute = ({ children }) => {
           <div className="text-center">
             {/* Company branding in loader */}
             <div className="mb-6 flex justify-center">
-              <div className="w-12 h-12 bg-blue-600 rounded-xl flex items-center justify-center">
+              <div className="w-12 h-12 bg-green-700 rounded-xl flex items-center justify-center">
                 <span className="text-xl font-bold text-white">ES</span>
               </div>
             </div>
             
             {/* Loading animation */}
             <div className="flex items-center justify-center gap-4 mb-4">
-              <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
+              <div className="w-8 h-8 border-4 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
               <span className="text-slate-700 font-medium font-sans">Authenticating...</span>
             </div>
             
@@ -60,7 +60,7 @@ const ProtectedRoute = ({ children }) => {
       <div className="min-h-screen bg-slate-100 flex items-center justify-center">
         <div className="bg-white rounded-lg p-6 shadow-lg">
           <div className="flex items-center gap-3">
-            <div className="w-5 h-5 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
+            <div className="w-5 h-5 border-2 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
             <span className="text-slate-700 font-medium">Loading your session...</span>
           </div>
         </div>
