@@ -1565,9 +1565,17 @@ const ProjectsTab = memo(({
         try {
           let aValue, bValue
 
-          if (sortConfig.key === 'name') {
+          if (sortConfig.key === 'customer_name') {
+            const aCustomerName = a.customer_id ? getCustomerName(a.customer_id).toLowerCase() : 'zzz'
+            const bCustomerName = b.customer_id ? getCustomerName(b.customer_id).toLowerCase() : 'zzz'
+            aValue = aCustomerName
+            bValue = bCustomerName
+          } else if (sortConfig.key === 'name') {
             aValue = (a.name || '').toLowerCase()
             bValue = (b.name || '').toLowerCase()
+          } else if (sortConfig.key === 'project_type') {
+            aValue = (a.project_type || '').toLowerCase()
+            bValue = (b.project_type || '').toLowerCase()
           } else if (sortConfig.key === 'project_manager') {
             const aManager = a.project_manager_id ? 
               (() => {
@@ -1775,6 +1783,15 @@ const ProjectsTab = memo(({
               <tr>
                 <th 
                   className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                  onClick={() => handleSort('customer_name')}
+                >
+                  <div className="flex items-center gap-2">
+                    Customer Name
+                    <SortIcon column="customer_name" />
+                  </div>
+                </th>
+                <th 
+                  className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
                   onClick={() => handleSort('name')}
                 >
                   <div className="flex items-center gap-2">
@@ -1782,8 +1799,14 @@ const ProjectsTab = memo(({
                     <SortIcon column="name" />
                   </div>
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Project Type
+                <th 
+                  className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                  onClick={() => handleSort('project_type')}
+                >
+                  <div className="flex items-center gap-2">
+                    Project Type
+                    <SortIcon column="project_type" />
+                  </div>
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                   Status
@@ -1867,31 +1890,36 @@ const ProjectsTab = memo(({
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
                           </svg>
                         </button>
-                        <div className="w-[250px] min-w-[250px]">
-                          <div 
-                            className="text-sm font-medium text-green-700 hover:text-green-800 cursor-pointer truncate"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              navigate(`/project/${project.id}`)
-                            }}
-                          >
-                            {project.name}
-                          </div>
-                          <div className="text-sm text-slate-500 break-words">
-                            {formatDescription(project.description)}
-                          </div>
-                          <div className="mt-1 flex gap-2">
-                            {project.project_type === 'Customer Projects' && project.custom_project_type && (
-                              <span className="inline-flex px-2 py-0.5 text-xs font-medium bg-green-100 text-green-800 rounded-full">
-                                {project.custom_project_type}
-                              </span>
-                            )}
-                            {project.customer_id && (
-                              <span className="inline-flex px-2 py-0.5 text-xs font-medium bg-green-100 text-green-800 rounded-full">
-                                Child Project
-                              </span>
-                            )}
-                          </div>
+                        <div className="text-sm text-slate-900">
+                          {project.customer_id ? getCustomerName(project.customer_id) : 'N/A'}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4">
+                      <div className="w-[250px] min-w-[250px]">
+                        <div 
+                          className="text-sm font-medium text-green-700 hover:text-green-800 cursor-pointer truncate"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            navigate(`/project/${project.id}`)
+                          }}
+                        >
+                          {project.name}
+                        </div>
+                        <div className="text-sm text-slate-500 break-words">
+                          {formatDescription(project.description)}
+                        </div>
+                        <div className="mt-1 flex gap-2">
+                          {project.project_type === 'Customer Projects' && project.custom_project_type && (
+                            <span className="inline-flex px-2 py-0.5 text-xs font-medium bg-green-100 text-green-800 rounded-full">
+                              {project.custom_project_type}
+                            </span>
+                          )}
+                          {project.customer_id && (
+                            <span className="inline-flex px-2 py-0.5 text-xs font-medium bg-green-100 text-green-800 rounded-full">
+                              Child Project
+                            </span>
+                          )}
                         </div>
                       </div>
                     </td>
