@@ -52,14 +52,24 @@ from middlewares.error_handlers import register_error_handlers, register_jwt_err
 from middlewares.cors_middleware import handle_preflight
 from middlewares.logging_middleware import log_request_info, log_response_info
 
+# Import Elastic APM
+from elasticapm.contrib.flask import ElasticAPM
+
+# Create Elastic APM instance
+apm = ElasticAPM()
+
 
 def create_app(config_name=None):
     """Application factory pattern"""
     app = Flask(__name__)
-    
     # Load configuration
     config_name = config_name or os.getenv('FLASK_ENV', 'development')
     app.config.from_object(config[config_name])
+    
+    # Initialize Elastic APM using init_app pattern
+    # The ELASTIC_APM dictionary from config.py will be automatically used
+    # Reference: https://www.elastic.co/docs/reference/apm/agents/python/flask-support
+    apm.init_app(app)
     
     # Initialize extensions
     db.init_app(app)
