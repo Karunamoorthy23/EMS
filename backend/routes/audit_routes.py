@@ -47,17 +47,18 @@ def get_audit_logs():
         
         # Get query parameters
         page = request.args.get('page', 1, type=int)
-        per_page = request.args.get('per_page', 20, type=int)
+        per_page = request.args.get('per_page', 50, type=int)
         action_type = request.args.get('action_type', '')
         page_name = request.args.get('page_name', '')
         start_date = request.args.get('start_date', '')
         end_date = request.args.get('end_date', '')
+        search = request.args.get('search', '')
         
         # Validate pagination parameters
         if page < 1:
             page = 1
         if per_page < 1 or per_page > 100:
-            per_page = 20
+            per_page = 50
         
         # Build query - Show all audit logs instead of filtering by user
         logger.info(f"Fetching all audit logs (requested by user: {user_email})")
@@ -70,6 +71,16 @@ def get_audit_logs():
         
         # Show all audit logs instead of filtering by user
         query = AuditLog.query
+        
+        # Apply search filter (searches in user_name and user_email)
+        if search:
+            search_filter = f'%{search}%'
+            query = query.filter(
+                db.or_(
+                    AuditLog.user_name.ilike(search_filter),
+                    AuditLog.user_email.ilike(search_filter)
+                )
+            )
         
         # Apply filters
         if action_type:
@@ -133,7 +144,8 @@ def get_audit_logs():
                 'action_type': action_type,
                 'page_name': page_name,
                 'start_date': start_date,
-                'end_date': end_date
+                'end_date': end_date,
+                'search': search
             }
         })
         
@@ -253,6 +265,43 @@ def get_available_pages():
         logger.error(f'Error fetching available pages: {str(e)}')
         return jsonify({
             'error': 'Error fetching available pages',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@audit_bp.route('/audit-logs/action-types', methods=['GET'])
+@jwt_required()
+def get_available_action_types():
+    """Get all available action types from audit logs"""
+    try:
+        # Check if AuditLog table exists
+        try:
+            # Try to query the table to see if it exists
+            test_query = AuditLog.query.limit(1).all()
+        except Exception as table_error:
+            logger.error(f'AuditLog table error: {str(table_error)}')
+            return jsonify({
+                'error': 'Audit log table not found. Please run database migration.',
+                'code': 'TABLE_NOT_FOUND',
+                'details': str(table_error) if request.environ.get('FLASK_ENV') == 'development' else None
+            }), 500
+        
+        # Get all unique action types
+        action_types = db.session.query(AuditLog.action_performed).distinct().all()
+        action_type_list = [action[0] for action in action_types if action[0]]  # Filter out None values
+        action_type_list.sort()  # Sort alphabetically
+        
+        logger.info(f"Found {len(action_type_list)} unique action types: {action_type_list}")
+        
+        return jsonify({
+            'action_types': action_type_list,
+            'total_action_types': len(action_type_list)
+        })
+        
+    except Exception as e:
+        logger.error(f'Error fetching available action types: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching available action types',
             'code': 'FETCH_ERROR',
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500
