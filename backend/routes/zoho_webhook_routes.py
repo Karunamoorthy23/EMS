@@ -52,160 +52,184 @@ def handle_zoho_onboarding_webhook():
         401: Invalid webhook signature
         500: Server error
     """
+    # COMMENTED OUT - Original webhook processing code (will be used again later)
+    # try:
+    #     # Get raw request body for signature validation
+    #     try:
+    #         raw_body_bytes = request.data
+    #         if not raw_body_bytes:
+    #             logger.error('Received webhook with empty request body')
+    #             return jsonify({
+    #                 'error': 'Empty request body',
+    #                 'code': 'EMPTY_BODY'
+    #             }), 400
+    #         raw_body = raw_body_bytes.decode('utf-8')
+    #     except (UnicodeDecodeError, AttributeError) as e:
+    #         logger.error(f'Error decoding request body: {str(e)}')
+    #         return jsonify({
+    #             'error': 'Invalid request encoding',
+    #             'code': 'INVALID_ENCODING'
+    #         }), 400
+    #     
+    #     # Get parsed JSON payload
+    #     payload = request.get_json()
+    #     if not payload:
+    #         logger.error('Received webhook with no JSON payload')
+    #         return jsonify({
+    #             'error': 'Invalid JSON payload',
+    #             'code': 'INVALID_PAYLOAD'
+    #         }), 400
+    #     
+    #     # Get webhook signature from headers
+    #     zoho_signature = request.headers.get('X-Zoho-Signature')
+    #     if not zoho_signature:
+    #         logger.warning('Received webhook without signature header')
+    #         # In production, you might want to reject unsigned webhooks
+    #         # For now, we'll allow it but log a warning
+    #         # return jsonify({'error': 'Missing signature', 'code': 'MISSING_SIGNATURE'}), 401
+    #     
+    #     # Validate webhook signature if signature is provided
+    #     if zoho_signature:
+    #         try:
+    #             secret = get_zoho_webhook_secret()
+    #             if not validate_zoho_webhook_signature(raw_body, zoho_signature, secret):
+    #                 logger.error('Invalid webhook signature')
+    #                 return jsonify({
+    #                     'error': 'Invalid webhook signature',
+    #                     'code': 'INVALID_SIGNATURE'
+    #                 }), 401
+    #         except ValueError as e:
+    #             # Secret not configured - log warning but continue (for development)
+    #             logger.warning(f'Webhook secret not configured: {str(e)}')
+    #     
+    #     # Get client IP for logging
+    #     client_ip = request.headers.get('X-Forwarded-For', '').split(',')[0].strip()
+    #     if not client_ip:
+    #         client_ip = request.remote_addr
+    #     
+    #     # Get trace context for logging
+    #     trace_context = request.headers.get('X-Cloud-Trace-Context', '')
+    #     
+    #     logger.info(f'Zoho webhook received [Trace: {trace_context}] from IP: {client_ip}')
+    #     logger.debug(f'Webhook payload: {payload}')
+    #     
+    #     # Normalize Zoho payload to match Employee model
+    #     try:
+    #         normalized_data = normalize_zoho_employee_data(payload)
+    #     except Exception as e:
+    #         logger.error(f'Error normalizing Zoho payload: {str(e)}')
+    #         return jsonify({
+    #             'error': 'Failed to normalize employee data',
+    #             'code': 'NORMALIZATION_ERROR',
+    #             'details': str(e)
+    #         }), 400
+    #     
+    #     # Validate required fields (check for None, empty string, or missing)
+    #     required_fields = ['zoho_link_id', 'employee_id', 'first_name', 'last_name', 'email']
+    #     missing_fields = [
+    #         field for field in required_fields 
+    #         if field not in normalized_data 
+    #         or normalized_data[field] is None 
+    #         or (isinstance(normalized_data[field], str) and normalized_data[field].strip() == '')
+    #     ]
+    #     
+    #     if missing_fields:
+    #         logger.error(f'Missing required fields: {missing_fields}')
+    #         return jsonify({
+    #             'error': f'Missing required fields: {", ".join(missing_fields)}',
+    #             'code': 'MISSING_REQUIRED_FIELDS',
+    #             'missing_fields': missing_fields
+    #         }), 400
+    #     
+    #     # Check if employee already exists (used for both update_type and response)
+    #     existing_employee = find_existing_employee(
+    #         zoho_link_id=normalized_data.get('zoho_link_id'),
+    #         employee_id=normalized_data.get('employee_id'),
+    #         email=normalized_data.get('email')
+    #     )
+    #     
+    #     # Determine update type (CREATE or UPDATE) based on existing employee
+    #     update_type = 'UPDATE' if existing_employee else 'CREATE'
+    #     
+    #     # Check for duplicate pending update (same zoho_link_id with PENDING status)
+    #     # If exists, update it instead of creating duplicate
+    #     # Note: Only updates PENDING records - APPROVED/REJECTED records are not updated
+    #     existing_pending = PendingUpdate.query.filter_by(
+    #         zoho_link_id=normalized_data.get('zoho_link_id'),
+    #         status='PENDING'
+    #     ).first()
+    #     
+    #     if existing_pending:
+    #         logger.info(f'Updating existing pending update (ID: {existing_pending.id}) for zoho_link_id: {normalized_data.get("zoho_link_id")}')
+    #         
+    #         # Update existing pending update with new normalized data
+    #         existing_pending.normalized_data = normalized_data
+    #         existing_pending.update_type = update_type
+    #         existing_pending.employee_id = normalized_data.get('employee_id')
+    #         existing_pending.email = normalized_data.get('email')
+    #         existing_pending.updated_at = datetime.utcnow()
+    #         
+    #         db.session.commit()
+    #         
+    #         logger.info(f'Updated pending update ID: {existing_pending.id}')
+    #         return jsonify({
+    #             'status': 'received',
+    #             'message': 'Webhook received and pending update updated',
+    #             'pending_update_id': existing_pending.id,
+    #             'update_type': update_type,
+    #             'existing_employee': existing_employee.id if existing_employee else None
+    #         }), 200
+    #     
+    #     # Create new pending update record
+    #     # Only stores normalized_data (no raw_payload, webhook_signature, etc.)
+    #     pending_update = PendingUpdate(
+    #         zoho_link_id=normalized_data.get('zoho_link_id'),
+    #         employee_id=normalized_data.get('employee_id'),
+    #         email=normalized_data.get('email'),
+    #         update_type=update_type,
+    #         status='PENDING',
+    #         normalized_data=normalized_data
+    #     )
+    #     
+    #     db.session.add(pending_update)
+    #     db.session.commit()
+    #     
+    #     logger.info(f'Created pending update ID: {pending_update.id} for zoho_link_id: {normalized_data.get("zoho_link_id")}')
+    #     
+    #     return jsonify({
+    #         'status': 'received',
+    #         'message': 'Webhook received and stored in pending updates',
+    #         'pending_update_id': pending_update.id,
+    #         'update_type': update_type,
+    #         'existing_employee': existing_employee.id if existing_employee else None
+    #     }), 200
+    #     
+    # except Exception as e:
+    #     logger.error(f'Error processing Zoho webhook: {str(e)}', exc_info=True)
+    #     db.session.rollback()
+    #     return jsonify({
+    #         'error': 'Internal server error processing webhook',
+    #         'code': 'INTERNAL_ERROR'
+    #     }), 500
+    
+    # Temporary code: Log query parameters from API Gateway and return 200
     try:
-        # Get raw request body for signature validation
-        try:
-            raw_body_bytes = request.data
-            if not raw_body_bytes:
-                logger.error('Received webhook with empty request body')
-                return jsonify({
-                    'error': 'Empty request body',
-                    'code': 'EMPTY_BODY'
-                }), 400
-            raw_body = raw_body_bytes.decode('utf-8')
-        except (UnicodeDecodeError, AttributeError) as e:
-            logger.error(f'Error decoding request body: {str(e)}')
-            return jsonify({
-                'error': 'Invalid request encoding',
-                'code': 'INVALID_ENCODING'
-            }), 400
+        # Get query parameters from request
+        query_params = request.args.to_dict()
         
-        # Get parsed JSON payload
-        payload = request.get_json()
-        if not payload:
-            logger.error('Received webhook with no JSON payload')
-            return jsonify({
-                'error': 'Invalid JSON payload',
-                'code': 'INVALID_PAYLOAD'
-            }), 400
+        # Log the query parameters
+        logger.info(f'Zoho webhook received from API Gateway - Query Parameters: {query_params}')
+        logger.debug(f'Full query string: {request.query_string.decode("utf-8")}')
         
-        # Get webhook signature from headers
-        zoho_signature = request.headers.get('X-Zoho-Signature')
-        if not zoho_signature:
-            logger.warning('Received webhook without signature header')
-            # In production, you might want to reject unsigned webhooks
-            # For now, we'll allow it but log a warning
-            # return jsonify({'error': 'Missing signature', 'code': 'MISSING_SIGNATURE'}), 401
-        
-        # Validate webhook signature if signature is provided
-        if zoho_signature:
-            try:
-                secret = get_zoho_webhook_secret()
-                if not validate_zoho_webhook_signature(raw_body, zoho_signature, secret):
-                    logger.error('Invalid webhook signature')
-                    return jsonify({
-                        'error': 'Invalid webhook signature',
-                        'code': 'INVALID_SIGNATURE'
-                    }), 401
-            except ValueError as e:
-                # Secret not configured - log warning but continue (for development)
-                logger.warning(f'Webhook secret not configured: {str(e)}')
-        
-        # Get client IP for logging
-        client_ip = request.headers.get('X-Forwarded-For', '').split(',')[0].strip()
-        if not client_ip:
-            client_ip = request.remote_addr
-        
-        # Get trace context for logging
-        trace_context = request.headers.get('X-Cloud-Trace-Context', '')
-        
-        logger.info(f'Zoho webhook received [Trace: {trace_context}] from IP: {client_ip}')
-        logger.debug(f'Webhook payload: {payload}')
-        
-        # Normalize Zoho payload to match Employee model
-        try:
-            normalized_data = normalize_zoho_employee_data(payload)
-        except Exception as e:
-            logger.error(f'Error normalizing Zoho payload: {str(e)}')
-            return jsonify({
-                'error': 'Failed to normalize employee data',
-                'code': 'NORMALIZATION_ERROR',
-                'details': str(e)
-            }), 400
-        
-        # Validate required fields (check for None, empty string, or missing)
-        required_fields = ['zoho_link_id', 'employee_id', 'first_name', 'last_name', 'email']
-        missing_fields = [
-            field for field in required_fields 
-            if field not in normalized_data 
-            or normalized_data[field] is None 
-            or (isinstance(normalized_data[field], str) and normalized_data[field].strip() == '')
-        ]
-        
-        if missing_fields:
-            logger.error(f'Missing required fields: {missing_fields}')
-            return jsonify({
-                'error': f'Missing required fields: {", ".join(missing_fields)}',
-                'code': 'MISSING_REQUIRED_FIELDS',
-                'missing_fields': missing_fields
-            }), 400
-        
-        # Check if employee already exists (used for both update_type and response)
-        existing_employee = find_existing_employee(
-            zoho_link_id=normalized_data.get('zoho_link_id'),
-            employee_id=normalized_data.get('employee_id'),
-            email=normalized_data.get('email')
-        )
-        
-        # Determine update type (CREATE or UPDATE) based on existing employee
-        update_type = 'UPDATE' if existing_employee else 'CREATE'
-        
-        # Check for duplicate pending update (same zoho_link_id with PENDING status)
-        # If exists, update it instead of creating duplicate
-        # Note: Only updates PENDING records - APPROVED/REJECTED records are not updated
-        existing_pending = PendingUpdate.query.filter_by(
-            zoho_link_id=normalized_data.get('zoho_link_id'),
-            status='PENDING'
-        ).first()
-        
-        if existing_pending:
-            logger.info(f'Updating existing pending update (ID: {existing_pending.id}) for zoho_link_id: {normalized_data.get("zoho_link_id")}')
-            
-            # Update existing pending update with new normalized data
-            existing_pending.normalized_data = normalized_data
-            existing_pending.update_type = update_type
-            existing_pending.employee_id = normalized_data.get('employee_id')
-            existing_pending.email = normalized_data.get('email')
-            existing_pending.updated_at = datetime.utcnow()
-            
-            db.session.commit()
-            
-            logger.info(f'Updated pending update ID: {existing_pending.id}')
-            return jsonify({
-                'status': 'received',
-                'message': 'Webhook received and pending update updated',
-                'pending_update_id': existing_pending.id,
-                'update_type': update_type,
-                'existing_employee': existing_employee.id if existing_employee else None
-            }), 200
-        
-        # Create new pending update record
-        # Only stores normalized_data (no raw_payload, webhook_signature, etc.)
-        pending_update = PendingUpdate(
-            zoho_link_id=normalized_data.get('zoho_link_id'),
-            employee_id=normalized_data.get('employee_id'),
-            email=normalized_data.get('email'),
-            update_type=update_type,
-            status='PENDING',
-            normalized_data=normalized_data
-        )
-        
-        db.session.add(pending_update)
-        db.session.commit()
-        
-        logger.info(f'Created pending update ID: {pending_update.id} for zoho_link_id: {normalized_data.get("zoho_link_id")}')
-        
+        # Return 200 response
         return jsonify({
             'status': 'received',
-            'message': 'Webhook received and stored in pending updates',
-            'pending_update_id': pending_update.id,
-            'update_type': update_type,
-            'existing_employee': existing_employee.id if existing_employee else None
+            'message': 'Webhook received successfully',
+            'query_params': query_params
         }), 200
         
     except Exception as e:
-        logger.error(f'Error processing Zoho webhook: {str(e)}', exc_info=True)
-        db.session.rollback()
+        logger.error(f'Error processing webhook query parameters: {str(e)}', exc_info=True)
         return jsonify({
             'error': 'Internal server error processing webhook',
             'code': 'INTERNAL_ERROR'
