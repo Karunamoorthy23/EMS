@@ -909,6 +909,11 @@ const OverallKRAAllocationsTab = () => {
           })
           .join('; ')
 
+        // Calculate overall goals count (sum of all goals across all KRAs)
+        const overallGoalsCount = kraAllocations.reduce((total, kra) => {
+          return total + (kra.goals || []).length
+        }, 0)
+
         // Calculate overall self rating (weighted average across all KRAs)
         const selfRatings = kraAllocations
           .map(kra => calculateKraWeightedSelfRating(kra))
@@ -940,6 +945,7 @@ const OverallKRAAllocationsTab = () => {
           'KRA List Count': kraAllocations.length,
           'KRA Years': kraYears || '',
           'Goals Count': goalsCountList || '',
+          'Overall Goals Count': overallGoalsCount,
           'Self Rating': overallSelfRating || '',
           'Manager Rating': overallManagerRating || ''
         })
@@ -963,6 +969,7 @@ const OverallKRAAllocationsTab = () => {
         { wch: 12 }, // KRA List Count
         { wch: 20 }, // KRA Years
         { wch: 50 }, // Goals Count
+        { wch: 18 }, // Overall Goals Count
         { wch: 12 }, // Self Rating
         { wch: 14 }  // Manager Rating
       ]
