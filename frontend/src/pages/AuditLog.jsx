@@ -258,8 +258,8 @@ const AuditLog = () => {
       end_date: newFilters.end_date ? convertDateTimeToISO(newFilters.end_date) : ''
     }
     
-    // Reset to page 1 when filters change
-    fetchAuditLogs(1, filtersForAPI, debouncedSearchTerm)
+    // Reset to page 1 when filters change - without showing full page loading
+    fetchAuditLogs(1, filtersForAPI, debouncedSearchTerm, false, false)
   }
 
   // Clear filters
@@ -503,6 +503,7 @@ const AuditLog = () => {
               </div>
               <div className="flex space-x-3">
                 <button
+                  type="button"
                   onClick={() => setShowFilters(!showFilters)}
                   className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
                     showFilters || filters.action_type || filters.page_name || filters.start_date || filters.end_date
@@ -516,6 +517,7 @@ const AuditLog = () => {
                   Filters
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     fetchAuditLogs(1, filters, debouncedSearchTerm)
                     fetchStats()
