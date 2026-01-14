@@ -242,11 +242,20 @@ def normalize_zoho_employee_data(zoho_payload: Dict[str, Any]) -> Dict[str, Any]
                 value = work_location
             else:
                 value = None
+        # Handle reporting_manager - set to "N/A" if empty
+        elif zoho_field == 'reporting_manager':
+            value = zoho_payload.get('reporting_manager')
+            # If empty or None, set to "N/A"
+            if not value or (isinstance(value, str) and value.strip() == ''):
+                value = 'N/A'
         else:
             value = zoho_payload.get(zoho_field)
         
         # Only include non-empty values (exclude None, empty strings, empty lists, empty dicts)
-        if value is not None and value != '':
+        # Exception: reporting_manager_name is always included (will be "N/A" if empty)
+        if zoho_field == 'reporting_manager':
+            normalized[employee_field] = value
+        elif value is not None and value != '':
             normalized[employee_field] = value
     
     # Parse experience fields - convert "X year(s) Y month(s)" to decimal years

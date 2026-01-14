@@ -387,7 +387,7 @@ const Header = () => {
                     <div className="flex items-center justify-between mb-4">
                       <div className="flex items-center gap-2">
                         <h3 className="text-lg font-semibold text-slate-900">
-                          Pending Updates
+                          Employee Sync Queue
                         </h3>
                         {pendingUpdatesCount > 0 && (
                           <span className="px-2 py-1 bg-red-100 text-red-600 text-xs font-semibold rounded-md flex items-center justify-center min-w-[1.5rem] h-6">
