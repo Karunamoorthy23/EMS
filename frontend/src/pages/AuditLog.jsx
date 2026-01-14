@@ -33,6 +33,7 @@ const AuditLog = () => {
   const [availablePages, setAvailablePages] = useState([])
   const [availableActionTypes, setAvailableActionTypes] = useState([])
   const [loadingPage, setLoadingPage] = useState(null) // Track which page button is loading
+  const [isInitialMount, setIsInitialMount] = useState(true) // Track initial mount to prevent double loading on search
 
   // Fetch audit logs with pagination and filters from backend
   const fetchAuditLogs = async (page = 1, filterValues = filters, search = debouncedSearchTerm, showPageLoading = false, showFullLoading = true) => {
@@ -232,15 +233,47 @@ const AuditLog = () => {
   }
 
   // Convert datetime-local format to ISO format for backend
+  // datetime-local gives local time, but database stores UTC, so we need to convert
   const convertDateTimeToISO = (dateTimeValue) => {
     if (!dateTimeValue) return ''
-    // datetime-local format: YYYY-MM-DDTHH:mm
-    // Backend expects: YYYY-MM-DDTHH:MM:SS
-    // Add seconds if not present
-    if (dateTimeValue.length === 16) {
-      return dateTimeValue + ':00'
+    
+    // datetime-local format: YYYY-MM-DDTHH:mm (local time, no timezone)
+    // Parse the components
+    const [datePart, timePart] = dateTimeValue.split('T')
+    if (!datePart || !timePart) {
+      console.error('Invalid datetime format:', dateTimeValue)
+      return dateTimeValue
     }
-    return dateTimeValue
+    
+    const [year, month, day] = datePart.split('-').map(Number)
+    const [hours, minutes] = timePart.split(':').map(Number)
+    const seconds = 0
+    
+    // Create a Date object in local timezone
+    // Note: month is 0-indexed in JavaScript Date
+    // This creates a date in the user's local timezone
+    const localDate = new Date(year, month - 1, day, hours, minutes, seconds)
+    
+    // Check if date is valid
+    if (isNaN(localDate.getTime())) {
+      console.error('Invalid datetime value:', dateTimeValue)
+      return dateTimeValue
+    }
+    
+    // Convert to UTC and format as ISO string (YYYY-MM-DDTHH:MM:SS)
+    // getUTC* methods automatically handle the timezone conversion
+    const utcYear = localDate.getUTCFullYear()
+    const utcMonth = String(localDate.getUTCMonth() + 1).padStart(2, '0')
+    const utcDay = String(localDate.getUTCDate()).padStart(2, '0')
+    const utcHours = String(localDate.getUTCHours()).padStart(2, '0')
+    const utcMinutes = String(localDate.getUTCMinutes()).padStart(2, '0')
+    const utcSeconds = String(localDate.getUTCSeconds()).padStart(2, '0')
+    
+    const utcDateTime = `${utcYear}-${utcMonth}-${utcDay}T${utcHours}:${utcMinutes}:${utcSeconds}`
+    
+    // Return UTC datetime in ISO format (naive, no timezone indicator)
+    // This will be compared with database UTC timestamps
+    return utcDateTime
   }
 
   // Handle filter changes - trigger API call
@@ -258,8 +291,8 @@ const AuditLog = () => {
       end_date: newFilters.end_date ? convertDateTimeToISO(newFilters.end_date) : ''
     }
     
-    // Reset to page 1 when filters change
-    fetchAuditLogs(1, filtersForAPI, debouncedSearchTerm)
+    // Reset to page 1 when filters change - without showing full page loading
+    fetchAuditLogs(1, filtersForAPI, debouncedSearchTerm, false, false)
   }
 
   // Clear filters
@@ -294,9 +327,14 @@ const AuditLog = () => {
 
   // Fetch data when debounced search term changes
   useEffect(() => {
-    if (debouncedSearchTerm !== undefined) {
-      fetchAuditLogs(1, filters, debouncedSearchTerm)
+    // Skip the effect on initial mount - let the main useEffect handle initial load
+    if (isInitialMount) {
+      setIsInitialMount(false)
+      return
     }
+    
+    // When search term changes (including clearing), fetch without full page loading
+    fetchAuditLogs(1, filters, debouncedSearchTerm, false, false)
   }, [debouncedSearchTerm])
 
 
