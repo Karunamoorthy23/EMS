@@ -215,12 +215,27 @@ def handle_zoho_onboarding_webhook():
     # Temporary code: Log query parameters from API Gateway and return 200
     try:
         # Get query parameters from request
+        logger.warning("Zoho triggered")
+
         query_params = request.args.to_dict()
         
-        # Log the query parameters
-        logger.info(f'Zoho webhook received from API Gateway - Query Parameters: {query_params}')
-        logger.debug(f'Full query string: {request.query_string.decode("utf-8")}')
-        
+        # Log only metadata, not full payload
+        logger.warning(
+            f"Zoho webhook received - param_count: {len(query_params)}, source: zoho"
+        )
+
+        # Optional: debug specific safe fields only
+        logger.warning(
+            f"Zoho webhook fields - employee_id: {query_params.get('employee_id')}, email: {query_params.get('email_address')}"
+        )
+
+
+        # Optional: debug specific safe fields only
+        # logger.debug({
+        #     "employee_id": query_params.get("employee_id"),
+        #     "email": query_params.get("email_address")
+        # })
+
         # Return 200 response
         return jsonify({
             'status': 'received',
