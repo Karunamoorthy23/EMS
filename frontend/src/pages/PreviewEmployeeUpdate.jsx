@@ -15,6 +15,7 @@ const PreviewEmployeeUpdate = () => {
   const [isProcessing, setIsProcessing] = useState(false)
   const [showConfirmModal, setShowConfirmModal] = useState(false)
   const [confirmAction, setConfirmAction] = useState(null) // 'approve' or 'reject'
+  const [successMessage, setSuccessMessage] = useState('')
 
   useEffect(() => {
     fetchPreviewData()
@@ -66,8 +67,17 @@ const PreviewEmployeeUpdate = () => {
         // Continue navigation even if refresh fails
       }
       
-      // Navigate back to workforce after successful action and data refresh
-      navigate('/workforce')
+      // Set success message
+      const actionText = confirmAction === 'approve' ? 'approved' : 'rejected'
+      const updateTypeText = previewData?.update_type === 'CREATE' ? 'employee creation' : 'employee update'
+      const message = `Employee ${updateTypeText} ${actionText} successfully!`
+      setSuccessMessage(message)
+      
+      // Show success message briefly, then navigate
+      setTimeout(() => {
+        // Navigate back to workforce after successful action and data refresh
+        navigate('/workforce', { state: { message } })
+      }, 1500)
     } catch (err) {
       console.error(`Error ${confirmAction}ing update:`, err)
       alert(`Failed to ${confirmAction} update. Please try again.`)
@@ -135,6 +145,31 @@ const PreviewEmployeeUpdate = () => {
     <div className="min-h-screen bg-slate-100">
       <Header />
       <div className="w-[97%] mx-auto px-6 py-2">
+        {/* Success Message */}
+        {successMessage && (
+          <div className="mb-4 animate-slide-in">
+            <div className="bg-green-50 border border-green-200 rounded-lg p-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">
+                  <svg className="w-3 h-3 text-green-700" fill="currentColor" viewBox="0 0 24 24">
+                    <path fillRule="evenodd" d="M19.916 4.626a.75.75 0 01.208 1.04l-9 13.5a.75.75 0 01-1.154.114l-6-6a.75.75 0 011.06-1.06l5.353 5.353 8.493-12.739a.75.75 0 011.04-.208z" clipRule="evenodd" />
+                  </svg>
+                </div>
+                <p className="text-green-800 font-medium">{successMessage}</p>
+              </div>
+              <button
+                onClick={() => setSuccessMessage('')}
+                className="text-green-700 hover:text-green-800 transition-colors"
+                title="Close message"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Back Button */}
         <div className="mb-2">
           <button

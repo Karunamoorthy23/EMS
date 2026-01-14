@@ -36,15 +36,13 @@ def handle_zoho_onboarding_webhook():
     """
     Handle Zoho People onboarding webhook from API Gateway
     
-    Expected payload structure:
-    {
-        "zoho_id": "123456789",
-        "email_address": "john.doe@company.com",
-        "employee_id": "EMP001",
-        "first_name": "John",
-        "last_name": "Doe",
-        ... (other employee fields)
-    }
+    Expected payload structure (form data):
+    - zoho_id: "123456789"
+    - email_address: "john.doe@company.com"
+    - employee_id: "EMP001"
+    - first_name: "John"
+    - last_name: "Doe"
+    ... (other employee fields)
     
     Returns:
         200: Webhook received and stored successfully
@@ -53,31 +51,34 @@ def handle_zoho_onboarding_webhook():
         500: Server error
     """
     try:
-        # Get raw request body for signature validation
-        try:
-            raw_body_bytes = request.data
-            if not raw_body_bytes:
-                logger.error('Received webhook with empty request body')
-                return jsonify({
-                    'error': 'Empty request body',
-                    'code': 'EMPTY_BODY'
-                }), 400
-            raw_body = raw_body_bytes.decode('utf-8')
-        except (UnicodeDecodeError, AttributeError) as e:
-            logger.error(f'Error decoding request body: {str(e)}')
+        # Get form data from request (API Gateway sends as application/x-www-form-urlencoded)
+        if not request.form:
+            logger.error('Received webhook with no form data')
             return jsonify({
-                'error': 'Invalid request encoding',
-                'code': 'INVALID_ENCODING'
+                'error': 'Empty form data',
+                'code': 'EMPTY_FORM_DATA'
             }), 400
         
-        # Get parsed JSON payload
-        payload = request.get_json()
-        if not payload:
-            logger.error('Received webhook with no JSON payload')
-            return jsonify({
-                'error': 'Invalid JSON payload',
-                'code': 'INVALID_PAYLOAD'
-            }), 400
+        # Convert ImmutableMultiDict to regular dictionary
+        payload = request.form.to_dict()
+        
+        # Get raw request body for signature validation (if needed)
+        # For form data, we'll construct a string representation if signature validation is required
+        raw_body = None
+        if request.data:
+            try:
+                raw_body = request.data.decode('utf-8')
+            except (UnicodeDecodeError, AttributeError) as e:
+                logger.warning(f'Error decoding request body for signature validation: {str(e)}')
+                # Continue without raw body - signature validation will be skipped if needed
+        
+        # If no raw body available, construct form data string for signature validation
+        # This creates a consistent string representation: key1=value1&key2=value2 (sorted)
+        if not raw_body:
+            # Create URL-encoded string from form data for signature validation
+            from urllib.parse import urlencode
+            form_items = sorted(payload.items())
+            raw_body = urlencode(form_items)
         
         # Get webhook signature from headers
         zoho_signature = request.headers.get('X-Zoho-Signature')
@@ -109,8 +110,8 @@ def handle_zoho_onboarding_webhook():
         # Get trace context for logging
         trace_context = request.headers.get('X-Cloud-Trace-Context', '')
         
-        logger.info(f'Zoho webhook received [Trace: {trace_context}] from IP: {client_ip}')
-        logger.debug(f'Webhook payload: {payload}')
+        logger.warning(f'Zoho webhook received [Trace: {trace_context}] from IP: {client_ip}')
+        logger.warning(f'Webhook form data fields: {list(payload.keys())}')
         
         # Normalize Zoho payload to match Employee model
         try:
@@ -159,7 +160,7 @@ def handle_zoho_onboarding_webhook():
         ).first()
         
         if existing_pending:
-            logger.info(f'Updating existing pending update (ID: {existing_pending.id}) for zoho_link_id: {normalized_data.get("zoho_link_id")}')
+            logger.warning(f'Updating existing pending update (ID: {existing_pending.id}) for zoho_link_id: {normalized_data.get("zoho_link_id")}')
             
             # Update existing pending update with new normalized data
             existing_pending.normalized_data = normalized_data
@@ -170,7 +171,7 @@ def handle_zoho_onboarding_webhook():
             
             db.session.commit()
             
-            logger.info(f'Updated pending update ID: {existing_pending.id}')
+            logger.warning(f'Updated pending update ID: {existing_pending.id}')
             return jsonify({
                 'status': 'received',
                 'message': 'Webhook received and pending update updated',
@@ -193,7 +194,7 @@ def handle_zoho_onboarding_webhook():
         db.session.add(pending_update)
         db.session.commit()
         
-        logger.info(f'Created pending update ID: {pending_update.id} for zoho_link_id: {normalized_data.get("zoho_link_id")}')
+        logger.warning(f'Created pending update ID: {pending_update.id} for zoho_link_id: {normalized_data.get("zoho_link_id")}')
         
         return jsonify({
             'status': 'received',
@@ -474,35 +475,38 @@ def approve_pending_update(update_id):
             data.pop('designation', None)
         
         # Handle reporting_manager: resolve reporting_manager_name to reporting_manager_id
-        if 'reporting_manager_name' in data and data.get('reporting_manager_name') and not data.get('reporting_manager_id'):
+        # Format from Zoho: "Name EmployeeID" (e.g., "Nivetha Vasudevan SQSHFT0215")
+        # Extract employee ID from the end and match by employee_id only
+        # If reporting_manager_name is "N/A" or empty, set reporting_manager_id to None
+        if 'reporting_manager_name' in data and data.get('reporting_manager_name'):
             manager_name = data['reporting_manager_name'].strip()
             manager = None
             
-            # Try multiple matching strategies
-            name_parts = manager_name.split()
-            if len(name_parts) >= 2:
-                first_name = name_parts[0]
-                last_name = ' '.join(name_parts[1:])
-                manager = Employee.query.filter_by(
-                    first_name=first_name,
-                    last_name=last_name
-                ).first()
-            
-            if not manager:
-                manager = Employee.query.filter(
-                    db.func.lower(Employee.first_name + ' ' + Employee.last_name) == db.func.lower(manager_name)
-                ).first()
-            
-            if not manager:
-                manager = Employee.query.filter_by(employee_id=manager_name).first()
-            
-            if manager:
-                data['reporting_manager_id'] = manager.id
+            # Skip processing if manager_name is "N/A" or empty
+            if manager_name and manager_name.upper() != 'N/A':
+                # Extract employee ID from the end of the string (last word after splitting)
+                # Example: "Nivetha Vasudevan SQSHFT0215" -> extract "SQSHFT0215"
+                name_parts = manager_name.split()
+                if len(name_parts) > 0:
+                    # Get the last part as employee ID (e.g., "SQSHFT0215")
+                    extracted_employee_id = name_parts[-1]
+                    # Compare this employee_id with existing employees' employee_id field
+                    manager = Employee.query.filter_by(employee_id=extracted_employee_id).first()
+                    
+                    if manager:
+                        # Found matching employee - get their primary key 'id' from Employees table
+                        # Place that 'id' in the reporting_manager_id column
+                        data['reporting_manager_id'] = manager.id
+                        logger.warning(f'Reporting manager resolved: "{manager_name}" -> extracted employee_id: "{extracted_employee_id}" -> found employee with id: {manager.id}')
+                    else:
+                        # Employee ID not found in database
+                        logger.warning(f'Reporting manager employee_id "{extracted_employee_id}" not found in Employees table, setting reporting_manager_id to None')
+                        data['reporting_manager_id'] = None
             else:
-                # If manager not found, set to None (don't fail the update)
-                logger.warning(f'Reporting manager "{manager_name}" not found, setting to None')
+                # Manager name is "N/A" or empty - set to None
                 data['reporting_manager_id'] = None
             
+            # Remove reporting_manager_name from data (we've converted it to reporting_manager_id)
             data.pop('reporting_manager_name', None)
         
         # Handle date fields - convert ISO strings to date objects
@@ -801,7 +805,8 @@ def get_pending_update_comparison(update_id):
         
         # Filter out internal/system fields
         exclude_fields = {'id', 'created_at', 'updated_at', 'photo', 'department_id', 
-                         'project_manager_id', 'designation_id', 'reviewed_by'}
+                         'project_manager_id', 'designation_id', 'reviewed_by', 'billing_rate_per_hour', 
+                         'reporting_manager_id'}
         comparison_fields = [field for field in all_fields if field not in exclude_fields]
         
         # Build comparison array
@@ -920,7 +925,8 @@ def get_pending_update_preview(update_id):
         
         # Filter out internal/system fields
         exclude_fields = {'id', 'created_at', 'updated_at', 'photo', 'department_id', 
-                         'project_manager_id', 'designation_id', 'reviewed_by'}
+                         'project_manager_id', 'designation_id', 'reviewed_by', 'billing_rate_per_hour', 
+                         'reporting_manager_id'}
         
         # Build preview array from incoming data only
         preview_fields = []
