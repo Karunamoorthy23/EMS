@@ -66,6 +66,7 @@ const OverallUtilizationTab = memo(({
   customers,
   searchTerm,
   filters,
+  loading, // Tab-specific loading state
   forecastLoading,
   forecastError,
   expandedDepartments,
@@ -1074,13 +1075,7 @@ const OverallUtilizationTab = memo(({
     }
   }
 
-  if (forecastLoading) {
-    return (
-      <div className="flex justify-center items-center h-64">
-        <LoadingSpinner message="Loading forecast data..." size="medium" />
-      </div>
-    )
-  }
+  // Don't return early - show UI structure with spinner inside
 
   // Show a more helpful message when allocation data is missing
   if (forecastError && employees.length === 0) {
@@ -1479,26 +1474,34 @@ const OverallUtilizationTab = memo(({
       </div>
 
       {/* Timeline View */}
-      <TimelineTable
-        employees={filteredEmployees}
-        weeklyAllocations={weeklyAllocations}
-        projects={projects}
-        generateTimelinePeriods={generateTimelinePeriods}
-        getEmployeeWeekAllocations={getEmployeeWeekAllocations}
-        getEmployeeWeekTotal={getEmployeeWeekTotal}
-        getEmployeesByDepartment={getEmployeesByDepartment}
-        onEditAllocation={setEditingAllocation}
-        expandedDepartments={expandedDepartments}
-        expandedEmployees={expandedEmployees}
-        toggleDepartmentExpansion={toggleDepartmentExpansion}
-        toggleEmployeeExpansion={toggleEmployeeExpansion}
-        viewType={viewType}
-        creatingAllocationFor={creatingAllocationFor}
-        setCreatingAllocationFor={setCreatingAllocationFor}
-        isCurrentWeek={isCurrentWeek}
-        hasPermission={hasPermission}
-        selectedWeeks={filters.selected_weeks || []}
-      />
+      {loading || forecastLoading ? (
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 mt-4">
+          <div className="flex justify-center items-center py-24">
+            <LoadingSpinner message={forecastLoading ? "Loading forecast data..." : "Loading allocations..."} size="medium" />
+          </div>
+        </div>
+      ) : (
+        <TimelineTable
+          employees={filteredEmployees}
+          weeklyAllocations={weeklyAllocations}
+          projects={projects}
+          generateTimelinePeriods={generateTimelinePeriods}
+          getEmployeeWeekAllocations={getEmployeeWeekAllocations}
+          getEmployeeWeekTotal={getEmployeeWeekTotal}
+          getEmployeesByDepartment={getEmployeesByDepartment}
+          onEditAllocation={setEditingAllocation}
+          expandedDepartments={expandedDepartments}
+          expandedEmployees={expandedEmployees}
+          toggleDepartmentExpansion={toggleDepartmentExpansion}
+          toggleEmployeeExpansion={toggleEmployeeExpansion}
+          viewType={viewType}
+          creatingAllocationFor={creatingAllocationFor}
+          setCreatingAllocationFor={setCreatingAllocationFor}
+          isCurrentWeek={isCurrentWeek}
+          hasPermission={hasPermission}
+          selectedWeeks={filters.selected_weeks || []}
+        />
+      )}
 
       {/* Allocation Editing Modal */}
       {editingAllocation && (

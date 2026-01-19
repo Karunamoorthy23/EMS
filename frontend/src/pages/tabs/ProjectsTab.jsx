@@ -1684,28 +1684,6 @@ const ProjectsTab = memo(({
     return description
   }
 
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center h-64">
-        <LoadingSpinner message="Loading projects..." size="medium" />
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-        <div className="text-red-800">Error: {error}</div>
-        <button 
-          onClick={() => fetchProjects && fetchProjects()}
-          className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
-        >
-          Retry
-        </button>
-      </div>
-    )
-  }
-
   return (
     <>
       <style>{animationStyles}</style>
@@ -1775,9 +1753,33 @@ const ProjectsTab = memo(({
         </div>
       </div>
 
+      {/* Error Display */}
+      {error && (
+        <div className="mx-6 mt-4 bg-red-50 border border-red-200 rounded-lg p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center">
+              <svg className="w-5 h-5 text-red-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              </svg>
+              <p className="text-red-800">Error: {error}</p>
+            </div>
+            <button
+              onClick={() => fetchProjects && fetchProjects()}
+              className="text-red-600 hover:text-red-800 transition-colors text-sm font-medium"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Projects Content */}
       <div className="overflow-x-auto">
-        {filteredProjects.length > 0 ? (
+        {loading ? (
+          <div className="flex justify-center items-center py-24">
+            <LoadingSpinner message="Loading projects..." size="medium" />
+          </div>
+        ) : filteredProjects.length > 0 ? (
           <table className="w-full">
             <thead className="bg-slate-50">
               <tr>

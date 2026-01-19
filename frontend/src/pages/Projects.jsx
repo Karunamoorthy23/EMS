@@ -6,6 +6,7 @@ import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import SavedFiltersManager from '../components/SavedFiltersManager.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
+import { useProjectsDataCache } from '../context/ProjectsDataCacheContext.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 
@@ -842,6 +843,7 @@ const Projects = () => {
   const location = useLocation()
   const { isAuthenticated } = useAuth()
   const { hasPermission, loading: permissionsLoading } = usePermissions()
+  const dataCache = useProjectsDataCache()
   const [currentView, setCurrentView] = useState('projects') // 'projects', 'utilization', 'matrix', 'forecast', 'analytics', 'customer-projects'
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
@@ -939,27 +941,63 @@ const Projects = () => {
     })() // Default to current week, otherwise contains array of { start, end, label }
   })
 
-  // Shared state for all tabs
+  // Local state for UI (synced with cache)
   const [projects, setProjects] = useState([])
   const [employees, setEmployees] = useState([])
   const [customers, setCustomers] = useState([])
   const [weeklyAllocations, setWeeklyAllocations] = useState([])
   const [aiData, setAiData] = useState([]);
+  
+  // Track which tabs have loaded their data
+  const [loadedTabs, setLoadedTabs] = useState(new Set())
+  
+  // Loading states per data type
+  const [loadingStates, setLoadingStates] = useState({
+    customers: false,
+    projects: false,
+    employees: false,
+    allocations: false
+  })
+
+  // Sync local state with cache when cache updates
+  useEffect(() => {
+    const cachedCustomers = dataCache.getCachedCustomers()
+    const cachedProjects = dataCache.getCachedProjects()
+    const cachedEmployees = dataCache.getCachedEmployees()
+    const cachedAllocations = dataCache.getCachedAllocations()
+    
+    if (cachedCustomers.length > 0) setCustomers(cachedCustomers)
+    if (cachedProjects.length > 0) setProjects(cachedProjects)
+    if (cachedEmployees.length > 0) setEmployees(cachedEmployees)
+    if (cachedAllocations.length > 0) setWeeklyAllocations(cachedAllocations)
+  }, [dataCache])
 
   // Callback function to update allocations optimistically (without refetching)
   const updateAllocations = useCallback((updater) => {
-    setWeeklyAllocations(updater)
-  }, [])
+    dataCache.updateAllocations(updater)
+    const newData = typeof updater === 'function' 
+      ? updater(dataCache.getCachedAllocations())
+      : updater
+    setWeeklyAllocations(newData)
+  }, [dataCache])
 
   // Callback function to update projects optimistically (without refetching)
   const updateProjects = useCallback((updater) => {
-    setProjects(updater)
-  }, [])
+    dataCache.updateProjects(updater)
+    const newData = typeof updater === 'function' 
+      ? updater(dataCache.getCachedProjects())
+      : updater
+    setProjects(newData)
+  }, [dataCache])
 
   // Callback function to update customers optimistically (without refetching)
   const updateCustomers = useCallback((updater) => {
-    setCustomers(updater)
-  }, [])
+    dataCache.updateCustomers(updater)
+    const newData = typeof updater === 'function' 
+      ? updater(dataCache.getCachedCustomers())
+      : updater
+    setCustomers(newData)
+  }, [dataCache])
 
   // Helper function to check if allocation overlaps with selected weeks
   const isAllocationInSelectedWeeks = (allocation, selectedWeeks) => {
@@ -1061,7 +1099,11 @@ const Projects = () => {
       filters.selected_customers.includes(project.customer_id)
     )
   }
-  const [loading, setLoading] = useState(true)
+  // Overall loading state (true if any data type is loading)
+  const loading = useMemo(() => {
+    return Object.values(loadingStates).some(state => state === true)
+  }, [loadingStates])
+  
   const [error, setError] = useState(null)
   const [forecastLoading, setForecastLoading] = useState(false)
   const [forecastError, setForecastError] = useState(null)
@@ -1128,18 +1170,154 @@ const Projects = () => {
     }
   }
 
-  // Fetch all data with graceful error handling - allows partial success
-  const fetchAllData = useCallback(async () => {
+  /**
+   * Lazy load data for a specific tab
+   * Only fetches data that hasn't been loaded yet or is stale
+   */
+  const loadTabData = useCallback(async (tabName) => {
     if (!isAuthenticated()) {
       setError('Please log in to view projects')
-      setLoading(false)
       return
     }
 
-    const token = getCookie(TOKEN)
-    if (!token) {
-      setError('Authentication token not found')
-      setLoading(false)
+    // Define data requirements for each tab
+    const tabDataRequirements = {
+      'customer-projects': ['customers', 'projects', 'employees'],
+      'projects': ['projects', 'employees', 'customers'],
+      'utilization': ['allocations', 'employees', 'projects', 'customers'],
+      'matrix': ['allocations', 'employees', 'projects'],
+      'forecast': ['allocations', 'employees', 'projects'],
+      'analytics': ['allocations', 'employees', 'projects']
+    }
+
+    const requiredDataTypes = tabDataRequirements[tabName] || []
+    if (requiredDataTypes.length === 0) return
+
+    // Check if tab has already loaded (and data is fresh)
+    // Also check if all required data is already cached and fresh
+    const cachedCustomers = dataCache.getCachedCustomers()
+    const cachedProjects = dataCache.getCachedProjects()
+    const cachedEmployees = dataCache.getCachedEmployees()
+    const cachedAllocations = dataCache.getCachedAllocations()
+    
+    const hasAllRequiredData = requiredDataTypes.every(dataType => {
+      if (dataType === 'customers') return cachedCustomers.length > 0
+      if (dataType === 'projects') return cachedProjects.length > 0
+      if (dataType === 'employees') return cachedEmployees.length > 0
+      if (dataType === 'allocations') return cachedAllocations.length > 0
+      return false
+    })
+    
+    if (loadedTabs.has(tabName) || hasAllRequiredData) {
+      // Data already loaded or cached, just sync local state
+      if (cachedCustomers.length > 0) setCustomers(cachedCustomers)
+      if (cachedProjects.length > 0) setProjects(cachedProjects)
+      if (cachedEmployees.length > 0) setEmployees(cachedEmployees)
+      if (cachedAllocations.length > 0) setWeeklyAllocations(cachedAllocations)
+      
+      // Mark as loaded if not already
+      if (!loadedTabs.has(tabName)) {
+        setLoadedTabs(prev => new Set([...prev, tabName]))
+      }
+      return
+    }
+
+    try {
+      // Set loading states
+      setLoadingStates(prev => {
+        const newStates = { ...prev }
+        requiredDataTypes.forEach(type => {
+          newStates[type] = true
+        })
+        return newStates
+      })
+      setError(null)
+      setForecastError(null)
+      setAiData([])
+
+      // Fetch required data types (cache will handle deduplication and freshness)
+      const fetchPromises = requiredDataTypes.map(async (dataType) => {
+        try {
+          let data
+          if (dataType === 'customers') {
+            data = await dataCache.getCustomers()
+          } else if (dataType === 'projects') {
+            data = await dataCache.getProjects()
+          } else if (dataType === 'employees') {
+            data = await dataCache.getEmployees()
+          } else if (dataType === 'allocations') {
+            data = await dataCache.getAllocations()
+          } else {
+            throw new Error(`Unknown data type: ${dataType}`)
+          }
+          
+          // Update local state
+          if (dataType === 'customers') setCustomers(data)
+          else if (dataType === 'projects') setProjects(data)
+          else if (dataType === 'employees') setEmployees(data)
+          else if (dataType === 'allocations') setWeeklyAllocations(data)
+          
+          return { success: true, dataType }
+        } catch (err) {
+          console.error(`Error loading ${dataType}:`, err)
+          return { success: false, dataType, error: err.message }
+        }
+      })
+
+      const results = await Promise.allSettled(fetchPromises)
+      
+      // Check for errors
+      const errors = []
+      results.forEach((result, index) => {
+        if (result.status === 'rejected' || (result.value && !result.value.success)) {
+          const dataType = requiredDataTypes[index]
+          const errorMsg = result.status === 'rejected' 
+            ? result.reason?.message 
+            : result.value?.error
+          errors.push(`${dataType}: ${errorMsg || 'Failed to load'}`)
+        }
+      })
+
+      if (errors.length > 0) {
+        // Only set error if critical data failed
+        const criticalTypes = ['projects', 'customers']
+        const hasCriticalError = errors.some(err => 
+          criticalTypes.some(type => err.includes(type))
+        )
+        if (hasCriticalError) {
+          setError(`Failed to load: ${errors.join(', ')}`)
+        }
+      }
+
+      // Mark tab as loaded
+      setLoadedTabs(prev => new Set([...prev, tabName]))
+
+    } catch (err) {
+      console.error('Error loading tab data:', err)
+      setError(`Unexpected error: ${err.message}`)
+    } finally {
+      // Clear loading states
+      setLoadingStates(prev => {
+        const newStates = { ...prev }
+        requiredDataTypes.forEach(type => {
+          newStates[type] = false
+        })
+        return newStates
+      })
+    }
+  }, [isAuthenticated, dataCache, loadedTabs])
+
+  // Load data when tab changes
+  useEffect(() => {
+    if (isAuthenticated() && currentView) {
+      loadTabData(currentView)
+    }
+  }, [currentView, isAuthenticated, loadTabData])
+
+  // Legacy fetchAllData for backward compatibility (used by retry buttons)
+  const fetchAllData = useCallback(async () => {
+    if (!isAuthenticated()) {
+      setError('Please log in to view projects')
       return
     }
 
@@ -1147,119 +1325,48 @@ const Projects = () => {
       setLoading(true)
       setError(null)
       setForecastError(null)
-      setAiData([]);
-      
-      const baseUrl = getApiBaseUrl()
-      
-      // Fetch all APIs independently to allow partial success
-      const [projectsResult, employeesResult, customersResult, allocationsResult] = await Promise.all([
-        fetchWithErrorHandling(`${baseUrl}/api/projects`, 'Projects', token),
-        fetchWithErrorHandling(`${baseUrl}/api/employees`, 'Employees', token),
-        fetchWithErrorHandling(`${baseUrl}/api/customers`, 'Customers', token),
-        fetchWithErrorHandling(`${baseUrl}/api/allocations`, 'Allocations', token)
-      ])
-      
-      // Track which APIs succeeded/failed
-      const errors = []
-      const warnings = []
-      
-      // Handle Projects data
-      if (projectsResult.success) {
-        setProjects(projectsResult.data.projects || [])
-      } else {
-        errors.push(`Projects: ${projectsResult.error}`)
-        setProjects([]) // Set empty array as fallback
-      }
-      
-      // Handle Employees data
-      if (employeesResult.success) {
-        setEmployees(employeesResult.data.employees || [])
-      } else {
-        warnings.push(`Employees: ${employeesResult.error}`)
-        setEmployees([]) // Set empty array as fallback
-      }
-      
-      // Handle Customers data
-      if (customersResult.success) {
-        setCustomers(customersResult.data.customers || [])
-      } else {
-        warnings.push(`Customers: ${customersResult.error}`)
-        setCustomers([]) // Set empty array as fallback
-      }
-      
-      // Handle Allocations data (most likely to fail based on error)
-      if (allocationsResult.success) {
-        setWeeklyAllocations(allocationsResult.data.allocations || [])
-      } else {
-        warnings.push(`Allocations: ${allocationsResult.error}`)
-        setWeeklyAllocations([]) // Set empty array as fallback
-        setForecastError(`Unable to load allocation data: ${allocationsResult.error}`)
-      }
-      
-      // Set appropriate error messages
-      if (errors.length > 0) {
-        // Critical errors (like projects failing)
-        setError(`Critical data loading failed: ${errors.join(', ')}`)
-      } else if (warnings.length > 0) {
-        // Non-critical warnings (employees/allocations failing)
-        // Don't set main error, but log warnings
-      }
-      
-      
+      setAiData([])
+
+      // Force refresh all data
+      const results = await dataCache.fetchMultiple(
+        ['customers', 'projects', 'employees', 'allocations'],
+        { forceRefresh: true }
+      )
+
+      // Update local state
+      if (results.customers) setCustomers(results.customers)
+      if (results.projects) setProjects(results.projects)
+      if (results.employees) setEmployees(results.employees)
+      if (results.allocations) setWeeklyAllocations(results.allocations)
+
+      // Mark all tabs as loaded
+      setLoadedTabs(new Set(['customer-projects', 'projects', 'utilization', 'matrix', 'forecast', 'analytics']))
+
     } catch (err) {
-      console.error('💥 Unexpected error during data fetching:', err)
+      console.error('Error fetching all data:', err)
       setError(`Unexpected error: ${err.message}`)
     } finally {
       setLoading(false)
     }
-  }, [isAuthenticated])
+  }, [isAuthenticated, dataCache])
 
-  // Fetch projects from API (for retry functionality)
+  // Legacy fetchProjects for backward compatibility
   const fetchProjects = useCallback(async () => {
     if (!isAuthenticated()) {
       setError('Please log in to view projects')
-      setLoading(false)
-      return
-    }
-
-    const token = getCookie(TOKEN)
-    if (!token) {
-      setError('Authentication token not found')
-      setLoading(false)
       return
     }
 
     try {
       setLoading(true)
-      const response = await fetch(`${getApiBaseUrl()}/api/projects`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      })
-      
-      if (!response.ok) {
-        throw new Error('Failed to fetch projects')
-      }
-      
-      const data = await response.json()
-      setProjects(data.projects || [])
+      const projects = await dataCache.getProjects({ forceRefresh: true })
+      setProjects(projects)
     } catch (err) {
       setError(err.message)
     } finally {
       setLoading(false)
     }
-  }, [isAuthenticated])
-
-  // Only fetch data once on mount
-  useEffect(() => {
-    if (isAuthenticated()) {
-      fetchAllData()
-    } else {
-      setLoading(false)
-      setError('Please log in to view projects')
-    }
-  }, [isAuthenticated, fetchAllData])
+  }, [isAuthenticated, dataCache])
 
   // Set default tab based on location state (from navigation) or permissions
   useEffect(() => {
@@ -1411,13 +1518,28 @@ const Projects = () => {
     return showAIFilter && isAIDataFetched
   }, [isAIDataFetched, showAIFilter])
 
+  // Determine loading state for current tab
+  const getTabLoadingState = useCallback(() => {
+    const tabDataRequirements = {
+      'customer-projects': ['customers', 'projects', 'employees'],
+      'projects': ['projects', 'employees', 'customers'],
+      'utilization': ['allocations', 'employees', 'projects', 'customers'],
+      'matrix': ['allocations', 'employees', 'projects'],
+      'forecast': ['allocations', 'employees', 'projects'],
+      'analytics': ['allocations', 'employees', 'projects']
+    }
+    
+    const requiredDataTypes = tabDataRequirements[currentView] || []
+    return requiredDataTypes.some(dataType => loadingStates[dataType] === true)
+  }, [currentView, loadingStates])
+
   // Memoize common props to prevent unnecessary re-renders
   const commonProps = useMemo(() => ({
-    // Data (read-only for child components)
-    projects : showAIData  ? aiData : projects,
-    employees,
-    customers: showAIData  ? aiData : customers,
-    weeklyAllocations: showAIData ? aiData : weeklyAllocations,
+    // Data (read-only for child components) - use cached data
+    projects : showAIData ? aiData : (projects.length > 0 ? projects : dataCache.getCachedProjects()),
+    employees: employees.length > 0 ? employees : dataCache.getCachedEmployees(),
+    customers: showAIData ? aiData : (customers.length > 0 ? customers : dataCache.getCachedCustomers()),
+    weeklyAllocations: showAIData ? aiData : (weeklyAllocations.length > 0 ? weeklyAllocations : dataCache.getCachedAllocations()),
     
     // UI State
     searchTerm,
@@ -1441,8 +1563,8 @@ const Projects = () => {
     projectTeamMembers,
     setProjectTeamMembers,
     
-    // Loading states
-    loading,
+    // Loading states - pass tab-specific loading state
+    loading: getTabLoadingState(),
     error,
     forecastLoading,
     setForecastLoading,
@@ -1459,7 +1581,7 @@ const Projects = () => {
     updateAllocations, // Callback to update allocations optimistically
     updateProjects, // Callback to update projects optimistically
     updateCustomers, // Callback to update customers optimistically
-  }), [showAIData, aiData, projects, employees, customers, weeklyAllocations, searchTerm, statusFilter, expandedProjects, showFilters, filters, showCreateModal, editingProject, selectedProject, newProject, projectTeamMembers, loading, error, forecastLoading, forecastError, expandedDepartments, editingAllocation, isAuthenticated, fetchAllData, updateAllocations, updateProjects, updateCustomers])
+  }), [showAIData, aiData, projects, employees, customers, weeklyAllocations, searchTerm, statusFilter, expandedProjects, showFilters, filters, showCreateModal, editingProject, selectedProject, newProject, projectTeamMembers, getTabLoadingState, error, forecastLoading, forecastError, expandedDepartments, editingAllocation, isAuthenticated, fetchAllData, updateAllocations, updateProjects, updateCustomers, dataCache])
 
 
   const filteredEmployees = useMemo(() => {
@@ -1506,6 +1628,7 @@ const Projects = () => {
               allocations={weeklyAllocations}
               searchTerm={searchTerm}
               filters={filters}
+              loading={getTabLoadingState()}
             />
           </div>
         )}
@@ -1574,16 +1697,7 @@ const Projects = () => {
     )
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
-        <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <LoadingSpinner message="Loading projects..." fullScreen={false} />
-        </div>
-      </div>
-    )
-  }
+  // Don't block UI with full-page loader - let tabs show their own loading states
 
   if (error) {
     return (

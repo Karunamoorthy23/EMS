@@ -3,6 +3,7 @@ import { GoogleOAuthProvider } from '@react-oauth/google'
 import { AuthProvider } from './context/AuthContext.jsx'
 import { EmployeeProvider } from './context/EmployeeContext.jsx'
 import { PermissionProvider } from './context/PermissionContext.jsx'
+import { ProjectsDataCacheProvider } from './context/ProjectsDataCacheContext.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 
 // Pages
@@ -89,7 +90,9 @@ function App() {
                 
                 <Route path="/projects" element={
                   <ProtectedRoute>
-                    <Projects />
+                    <ProjectsDataCacheProvider>
+                      <Projects />
+                    </ProjectsDataCacheProvider>
                   </ProtectedRoute>
                 } />
                 

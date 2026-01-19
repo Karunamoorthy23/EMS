@@ -9,6 +9,7 @@ const SixWeekForecastTab = memo(({
   projects, 
   searchTerm, 
   filters, 
+  loading, // Tab-specific loading state
   forecastLoading, 
   forecastError, 
   expandedDepartments, 
@@ -459,13 +460,7 @@ const SixWeekForecastTab = memo(({
     }
   } */
 
-  if (forecastLoading) {
-    return (
-      <div className="flex justify-center items-center h-64">
-        <LoadingSpinner message="Loading forecast data..." size="medium" />
-      </div>
-    )
-  }
+  // Don't return early - show UI structure with spinner inside when loading
 
   // Show a more helpful message when allocation data is missing
   if (forecastError && employees.length === 0) {
@@ -735,18 +730,26 @@ const SixWeekForecastTab = memo(({
       </div>
 
       {/* 6-Week Forecast View */}
-      <WeeklyAllocationTable
-        employees={filteredEmployees}
-        weeklyAllocations={weeklyAllocations}
-        projects={projects}
-        getWeekDates={getWeekDates}
-        getEmployeeWeekAllocations={getEmployeeWeekAllocations}
-        getEmployeeWeekTotal={getEmployeeWeekTotal}
-        getEmployeesByDepartment={getEmployeesByDepartment}
-        onEditAllocation={setEditingAllocation} // Set the viewing allocation state
-        expandedDepartments={expandedDepartments}
-        toggleDepartmentExpansion={toggleDepartmentExpansion}
-      />
+      {loading || forecastLoading ? (
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 mt-4">
+          <div className="flex justify-center items-center py-24">
+            <LoadingSpinner message={forecastLoading ? "Loading forecast data..." : "Loading allocations..."} size="medium" />
+          </div>
+        </div>
+      ) : (
+        <WeeklyAllocationTable
+          employees={filteredEmployees}
+          weeklyAllocations={weeklyAllocations}
+          projects={projects}
+          getWeekDates={getWeekDates}
+          getEmployeeWeekAllocations={getEmployeeWeekAllocations}
+          getEmployeeWeekTotal={getEmployeeWeekTotal}
+          getEmployeesByDepartment={getEmployeesByDepartment}
+          onEditAllocation={setEditingAllocation} // Set the viewing allocation state
+          expandedDepartments={expandedDepartments}
+          toggleDepartmentExpansion={toggleDepartmentExpansion}
+        />
+      )}
 
       {/* View-Only Allocation Modal */}
       {editingAllocation && (
