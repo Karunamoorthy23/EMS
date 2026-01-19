@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
+import LoadingSpinner from './LoadingSpinner.jsx'
 
-const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm, filters }) => {
+const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm, filters, loading }) => {
   const [expandedDepartments, setExpandedDepartments] = useState(new Set())
   
   // New state for custom employee selection
@@ -376,15 +377,7 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
   }
 
 
-  // Handle loading state
-  if (!allocations || !Array.isArray(allocations)) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-700"></div>
-        <span className="ml-2 text-slate-600">Loading allocation matrix...</span>
-      </div>
-    )
-  }
+  // Don't return early - show UI structure with spinner inside when loading
 
   // Use static project columns (Project 1, Project 2, Project 3, Project 4)
   // These are not tied to actual project names, just slots for allocation display
@@ -394,6 +387,9 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
     { id: 'project_3', name: 'Project 3', index: 2 },
     { id: 'project_4', name: 'Project 4', index: 3 }
   ]
+
+  // Check if data is still loading
+  const isLoading = loading || !allocations || !Array.isArray(allocations)
 
   // Calculate dynamic summary statistics (current week only)
   const calculateSummaryStats = () => {
@@ -677,7 +673,10 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
             <div>
               <h3 className="text-lg font-semibold text-slate-900">Resource Allocation Matrix</h3>
               <p className="text-sm text-slate-600 mt-1">
-                Employee allocations across {staticProjectColumns.length} project slots
+                {isLoading 
+                  ? "Loading allocation matrix..." 
+                  : `Employee allocations across ${staticProjectColumns.length} project slots`
+                }
               </p>
             </div>
             <div className="flex items-center gap-4">
@@ -738,6 +737,11 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
 
         {/* Employee Matrix Table */}
         <div className="overflow-x-auto">
+          {isLoading ? (
+            <div className="flex justify-center items-center py-24">
+              <LoadingSpinner message="Loading allocation matrix..." size="medium" />
+            </div>
+          ) : (
           <table className="w-full">
             <thead className="bg-slate-50">
               <tr>
@@ -867,6 +871,7 @@ const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm
               ))}
             </tbody>
           </table>
+          )}
         </div>
 
         {/* Matrix Legend */}

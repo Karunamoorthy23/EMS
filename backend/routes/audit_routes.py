@@ -6,7 +6,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 from database.models import db, AuditLog, User
 from middlewares.permission_middleware import require_permission
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger(__name__)
 audit_bp = Blueprint('audit', __name__)
@@ -91,9 +91,32 @@ def get_audit_logs():
         
         if start_date:
             try:
-                start_datetime = datetime.fromisoformat(start_date.replace('Z', '+00:00'))
+                # Parse the datetime string - datetime-local inputs come without timezone
+                # Database timestamps are stored as naive UTC, so we'll use naive datetime for comparison
+                start_date_clean = start_date.replace('Z', '+00:00')
+                
+                # Try to parse as timezone-aware first
+                try:
+                    start_datetime = datetime.fromisoformat(start_date_clean)
+                    # Convert to naive UTC datetime for comparison with database (which stores naive UTC)
+                    if start_datetime.tzinfo is not None:
+                        start_datetime = start_datetime.replace(tzinfo=None)
+                except ValueError:
+                    # If parsing fails, try without timezone suffix
+                    start_date_no_tz = start_date.replace('Z', '').replace('+00:00', '')
+                    start_datetime = datetime.fromisoformat(start_date_no_tz)
+                    # Already naive, use as-is
+                
+                logger.info(f"Start date filter: {start_date} -> {start_datetime} (naive UTC)")
+                logger.info(f"Filtering: AuditLog.timestamp >= {start_datetime}")
+                
+                # Filter: timestamp >= start_datetime (on or after the specified time)
+                # This means records with timestamp on or after start_datetime will be included
+                # Example: If start_datetime is 2025-12-31 01:23:00, it will show records from 01:23:00 onwards
+                # Records with timestamp BEFORE start_datetime will be EXCLUDED
                 query = query.filter(AuditLog.timestamp >= start_datetime)
-            except ValueError:
+            except ValueError as e:
+                logger.error(f'Error parsing start_date: {start_date}, error: {str(e)}')
                 return jsonify({
                     'error': 'Invalid start_date format. Use ISO format (YYYY-MM-DDTHH:MM:SS)',
                     'code': 'INVALID_DATE_FORMAT'
@@ -101,9 +124,29 @@ def get_audit_logs():
         
         if end_date:
             try:
-                end_datetime = datetime.fromisoformat(end_date.replace('Z', '+00:00'))
+                # Parse the datetime string - datetime-local inputs come without timezone
+                # Database timestamps are stored as naive UTC, so we'll use naive datetime for comparison
+                end_date_clean = end_date.replace('Z', '+00:00')
+                
+                # Try to parse as timezone-aware first
+                try:
+                    end_datetime = datetime.fromisoformat(end_date_clean)
+                    # Convert to naive UTC datetime for comparison with database (which stores naive UTC)
+                    if end_datetime.tzinfo is not None:
+                        end_datetime = end_datetime.replace(tzinfo=None)
+                except ValueError:
+                    # If parsing fails, try without timezone suffix
+                    end_date_no_tz = end_date.replace('Z', '').replace('+00:00', '')
+                    end_datetime = datetime.fromisoformat(end_date_no_tz)
+                    # Already naive, use as-is
+                
+                logger.info(f"End date filter: {end_date} -> {end_datetime} (naive UTC)")
+                
+                # Filter: timestamp <= end_datetime (on or before the specified time)
+                # Use cast to ensure proper comparison with database DateTime column
                 query = query.filter(AuditLog.timestamp <= end_datetime)
-            except ValueError:
+            except ValueError as e:
+                logger.error(f'Error parsing end_date: {end_date}, error: {str(e)}')
                 return jsonify({
                     'error': 'Invalid end_date format. Use ISO format (YYYY-MM-DDTHH:MM:SS)',
                     'code': 'INVALID_DATE_FORMAT'

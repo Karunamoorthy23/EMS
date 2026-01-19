@@ -980,40 +980,149 @@ def create_employee():
 @employee_bp.route('', methods=['GET'])
 @jwt_required()
 def get_employees():
-    """Get all employees with optimized eager loading"""
+    """Get employees with pagination, search, and filtering support"""
     try:
         # Use eager loading to prevent N+1 query problem
-        # This loads all relationships in a single query instead of one per employee
         from sqlalchemy.orm import joinedload, selectinload
+        from sqlalchemy import func
+        from database.models import Department, Designation
         
-        # Get optional filter parameters
+        # Get pagination parameters
+        limit = request.args.get('limit', type=int)
+        offset = request.args.get('offset', 0, type=int)
+        
+        # Get search parameter
+        search = request.args.get('search', '').strip()
+        
+        # Get filter parameters
         status_filter = request.args.get('status', None)
+        parent_department_filter = request.args.get('parent_department', None)
+        department_filter = request.args.get('department', None)
+        location_filter = request.args.get('location', None)
+        designation_filter = request.args.get('designation', None)
+        experience_filter = request.args.get('experience', None)
         
-        # Build query with eager loading
+        # Build base query with eager loading and outer joins for search
         query = Employee.query.options(
             joinedload(Employee.department_rel),
             joinedload(Employee.designation_rel),
-            # Use selectinload for self-referential relationship to avoid cartesian product
             selectinload(Employee.reporting_manager),
             joinedload(Employee.role)
+        ).outerjoin(
+            Department, Employee.department_id == Department.department_id
+        ).outerjoin(
+            Designation, Employee.designation_id == Designation.designation_id
         )
         
-        # Apply status filter if provided
-        if status_filter:
-            query = query.filter(Employee.employee_status == status_filter)
+        # Apply search filter (search across multiple fields)
+        if search:
+            search_term = f'%{search}%'
+            search_conditions = [
+                Employee.first_name.ilike(search_term),
+                Employee.last_name.ilike(search_term),
+                Employee.email.ilike(search_term),
+                Employee.employee_id.ilike(search_term),
+                Employee.city.ilike(search_term),
+                # Search in related tables
+                Department.department_name.ilike(search_term),
+                Designation.designation_name.ilike(search_term),
+            ]
+            
+            # Add parent_department search if column exists and has values
+            search_conditions.append(Employee.parent_department.ilike(search_term))
+            
+            # Add full name search using coalesce for NULL safety
+            search_conditions.append(
+                func.concat(
+                    func.coalesce(Employee.first_name, ''), 
+                    ' ', 
+                    func.coalesce(Employee.last_name, '')
+                ).ilike(search_term)
+            )
+            
+            query = query.filter(or_(*search_conditions))
         
-        employees = query.all()
+        # Apply status filter (can be comma-separated for multiple values)
+        if status_filter:
+            status_values = [s.strip() for s in status_filter.split(',') if s.strip()]
+            if status_values:
+                query = query.filter(Employee.employee_status.in_(status_values))
+        
+        # Apply parent department filter (comma-separated)
+        if parent_department_filter:
+            parent_dept_values = [p.strip() for p in parent_department_filter.split(',') if p.strip()]
+            if parent_dept_values:
+                query = query.filter(Employee.parent_department.in_(parent_dept_values))
+        
+        # Apply department filter (comma-separated) - search in Department table
+        if department_filter:
+            dept_values = [d.strip() for d in department_filter.split(',') if d.strip()]
+            if dept_values:
+                query = query.filter(Department.department_name.in_(dept_values))
+        
+        # Apply location filter (comma-separated)
+        if location_filter:
+            location_values = [l.strip() for l in location_filter.split(',') if l.strip()]
+            if location_values:
+                query = query.filter(Employee.city.in_(location_values))
+        
+        # Apply designation filter (comma-separated) - search in Designation table
+        if designation_filter:
+            designation_values = [d.strip() for d in designation_filter.split(',') if d.strip()]
+            if designation_values:
+                query = query.filter(Designation.designation_name.in_(designation_values))
+        
+        # Apply experience filter (comma-separated ranges like '0-1,1-3,5-8,10+')
+        if experience_filter:
+            experience_ranges = [e.strip() for e in experience_filter.split(',') if e.strip()]
+            if experience_ranges:
+                experience_conditions = []
+                for exp_range in experience_ranges:
+                    if exp_range == '10+':
+                        experience_conditions.append(Employee.total_experience >= 10)
+                    elif '-' in exp_range:
+                        parts = exp_range.split('-')
+                        if len(parts) == 2:
+                            try:
+                                min_exp = float(parts[0])
+                                max_exp = float(parts[1])
+                                experience_conditions.append(
+                                    (Employee.total_experience >= min_exp) & 
+                                    (Employee.total_experience < max_exp)
+                                )
+                            except ValueError:
+                                pass
+                
+                if experience_conditions:
+                    query = query.filter(or_(*experience_conditions))
+        
+        # Get total count before pagination (for frontend)
+        # Use subquery with count for efficiency and to avoid holding connections
+        from sqlalchemy import func
+        count_query = query.with_entities(Employee.id).distinct()
+        total_count = db.session.query(func.count()).select_from(count_query.subquery()).scalar()
+        
+        # Apply pagination if limit is specified
+        if limit is not None:
+            employees = query.distinct(Employee.id).offset(offset).limit(limit).all()
+        else:
+            employees = query.distinct(Employee.id).all()
         
         return jsonify({
             'employees': [employee.to_dict() for employee in employees],
-            'total': len(employees)
+            'total': len(employees),
+            'total_count': total_count,
+            'offset': offset,
+            'limit': limit
         })
     except Exception as e:
         logger.error(f'Error fetching employees: {str(e)}')
+        import traceback
+        logger.error(f'Traceback: {traceback.format_exc()}')
         return jsonify({
             'error': 'Error fetching employees',
             'code': 'FETCH_ERROR',
-            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+            'details': str(e)
         }), 500
 
 @employee_bp.route('/<int:employee_id>', methods=['GET'])

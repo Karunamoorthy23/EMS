@@ -1010,7 +1010,7 @@ const Skills = () => {
       
       // Check for duplicate skill name
       const existingSkill = skills.find(skill => 
-        skill.skill_name.toLowerCase() === skillForm.skill_name.toLowerCase()
+        (skill.skill_name || '').toLowerCase() === (skillForm.skill_name || '').toLowerCase()
       )
       
       if (existingSkill) {
@@ -1052,7 +1052,7 @@ const Skills = () => {
       
       // Check for duplicate skill name (excluding current skill)
       const existingSkill = skills.find(skill => 
-        skill.skill_name.toLowerCase() === skillForm.skill_name.toLowerCase() &&
+        (skill.skill_name || '').toLowerCase() === (skillForm.skill_name || '').toLowerCase() &&
         skill.skill_id !== editingSkill.skill_id
       )
       
@@ -1132,7 +1132,7 @@ const Skills = () => {
       
       // Check for duplicate certificate name
       const existingCertificate = certificates.find(cert => 
-        cert.certificate_name.toLowerCase() === certificateManagementForm.certificate_name.toLowerCase()
+        (cert.certificate_name || '').toLowerCase() === (certificateManagementForm.certificate_name || '').toLowerCase()
       )
       
       if (existingCertificate) {
@@ -1189,7 +1189,7 @@ const Skills = () => {
       
       // Check for duplicate certificate name (excluding current certificate)
       const existingCertificate = certificates.find(cert => 
-        cert.certificate_name.toLowerCase() === certificateManagementForm.certificate_name.toLowerCase() &&
+        (cert.certificate_name || '').toLowerCase() === (certificateManagementForm.certificate_name || '').toLowerCase() &&
         cert.certificate_id !== editingCertificate.certificate_id
       )
       
@@ -1740,9 +1740,10 @@ const Skills = () => {
     const isActive = (emp.employee_status || 'Active') === 'Active'
     if (!isActive) return false
     
-    const fullName = `${emp.first_name} ${emp.last_name}`.toLowerCase()
-    const designation = emp.designation.toLowerCase()
-    const searchTerm = employeeSearchTerm.toLowerCase()
+    // Add null checks before calling toLowerCase()
+    const fullName = `${emp.first_name || ''} ${emp.last_name || ''}`.trim().toLowerCase()
+    const designation = (emp.designation || '').toLowerCase()
+    const searchTerm = (employeeSearchTerm || '').toLowerCase()
     return fullName.includes(searchTerm) || designation.includes(searchTerm)
   })
 
@@ -1802,8 +1803,8 @@ const Skills = () => {
 
   // Skill dropdown helper functions
   const filteredSkillsForMultiSelect = skills.filter(skill => {
-    const skillName = skill.skill_name.toLowerCase()
-    const searchTerm = multiAllocSkillSearchTerm.toLowerCase()
+    const skillName = (skill.skill_name || '').toLowerCase()
+    const searchTerm = (multiAllocSkillSearchTerm || '').toLowerCase()
     return skillName.includes(searchTerm)
   })
 
@@ -1839,15 +1840,16 @@ const Skills = () => {
     const isActive = (emp.employee_status || 'Active') === 'Active'
     if (!isActive) return false
     
-    const fullName = `${emp.first_name} ${emp.last_name}`.toLowerCase()
-    const designation = emp.designation.toLowerCase()
-    const searchTerm = multiAllocEmployeeSearchTerm.toLowerCase()
+    // Add null checks before calling toLowerCase()
+    const fullName = `${emp.first_name || ''} ${emp.last_name || ''}`.trim().toLowerCase()
+    const designation = (emp.designation || '').toLowerCase()
+    const searchTerm = (multiAllocEmployeeSearchTerm || '').toLowerCase()
     return fullName.includes(searchTerm) || designation.includes(searchTerm)
   })
 
   const filteredCertificatesForMultiAlloc = certificates.filter(cert => {
-    const certName = cert.certificate_name.toLowerCase()
-    const searchTerm = multiAllocCertificateSearchTerm.toLowerCase()
+    const certName = (cert.certificate_name || '').toLowerCase()
+    const searchTerm = (multiAllocCertificateSearchTerm || '').toLowerCase()
     return certName.includes(searchTerm)
   })
 
@@ -2559,9 +2561,11 @@ const Skills = () => {
 
   // Filter employees based on search, department, certificate, and skill level
   const filteredEmployees = employees.filter(employee => {
-    const fullName = `${employee.first_name} ${employee.last_name}`.toLowerCase()
-    const matchesSearch = fullName.includes(searchTerm.toLowerCase()) ||
-                         employee.designation.toLowerCase().includes(searchTerm.toLowerCase())
+    // Add null checks before calling toLowerCase()
+    const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim().toLowerCase()
+    const designation = (employee.designation || '').toLowerCase()
+    const searchLower = (searchTerm || '').toLowerCase()
+    const matchesSearch = fullName.includes(searchLower) || designation.includes(searchLower)
     
     // Filter by department (multi-select)
     const matchesDepartment = departmentFilter.length === 0 || 
@@ -2687,9 +2691,11 @@ const Skills = () => {
 
   // Filter employees for Skills Matrix tab
   const filteredEmployeesForSkillsMatrix = employees.filter(employee => {
-    const fullName = `${employee.first_name} ${employee.last_name}`.toLowerCase()
-    const matchesSearch = fullName.includes(skillsMatrixSearchTerm.toLowerCase()) ||
-                         employee.designation.toLowerCase().includes(skillsMatrixSearchTerm.toLowerCase())
+    // Add null checks before calling toLowerCase()
+    const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim().toLowerCase()
+    const designation = (employee.designation || '').toLowerCase()
+    const searchLower = (skillsMatrixSearchTerm || '').toLowerCase()
+    const matchesSearch = fullName.includes(searchLower) || designation.includes(searchLower)
     
     // Filter by department (multi-select)
     const matchesDepartment = skillsMatrixDepartmentFilter.length === 0 || 
@@ -2814,9 +2820,11 @@ const Skills = () => {
 
   // Filter employees for Certificate Matrix tab
   const filteredEmployeesForCertificateMatrix = employees.filter(employee => {
-    const fullName = `${employee.first_name} ${employee.last_name}`.toLowerCase()
-    const matchesSearch = fullName.includes(certificateMatrixSearchTerm.toLowerCase()) ||
-                         employee.designation.toLowerCase().includes(certificateMatrixSearchTerm.toLowerCase())
+    // Add null checks before calling toLowerCase()
+    const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim().toLowerCase()
+    const designation = (employee.designation || '').toLowerCase()
+    const searchLower = (certificateMatrixSearchTerm || '').toLowerCase()
+    const matchesSearch = fullName.includes(searchLower) || designation.includes(searchLower)
     
     // Filter by department (multi-select)
     const matchesDepartment = certificateMatrixDepartmentFilter.length === 0 || 
@@ -2921,7 +2929,7 @@ const Skills = () => {
   const filteredSkillsForMatrix = filteredSkills.filter(skill => {
     // Apply skills search term filter
     if (skillsMatrixSkillsSearchTerm.trim()) {
-      return skill.skill_name.toLowerCase().includes(skillsMatrixSkillsSearchTerm.toLowerCase())
+      return (skill.skill_name || '').toLowerCase().includes(skillsMatrixSkillsSearchTerm.toLowerCase())
     }
     return true
   })
@@ -2930,7 +2938,7 @@ const Skills = () => {
   const filteredCertificatesForMatrix = certificates.filter(certificate => {
     // Apply certificates search term filter
     if (certificateMatrixCertificatesSearchTerm.trim()) {
-      return certificate.certificate_name.toLowerCase().includes(certificateMatrixCertificatesSearchTerm.toLowerCase())
+      return (certificate.certificate_name || '').toLowerCase().includes(certificateMatrixCertificatesSearchTerm.toLowerCase())
     }
     return true
   })
@@ -2981,7 +2989,7 @@ const Skills = () => {
     // Filter by search term
     if (skillSearchTerm.trim()) {
       filtered = filtered.filter(skill =>
-        skill.skill_name.toLowerCase().includes(skillSearchTerm.toLowerCase())
+        (skill.skill_name || '').toLowerCase().includes(skillSearchTerm.toLowerCase())
       )
     }
     
@@ -3015,7 +3023,7 @@ const Skills = () => {
     // Filter by search term
     if (certificateSearchTerm.trim()) {
       filtered = filtered.filter(cert =>
-        cert.certificate_name.toLowerCase().includes(certificateSearchTerm.toLowerCase()) ||
+        (cert.certificate_name || '').toLowerCase().includes(certificateSearchTerm.toLowerCase()) ||
         (cert.issued_by && cert.issued_by.toLowerCase().includes(certificateSearchTerm.toLowerCase())) ||
         (cert.description && cert.description.toLowerCase().includes(certificateSearchTerm.toLowerCase()))
       )
