@@ -467,12 +467,11 @@ def get_overall_allocations():
     try:
         # OPTIMIZATION: Fetch all data in bulk queries
         
-        # Get all employees with KRA assignments or goals
+        # Get all employees with KRA assignments (only show employees with active assignments)
         assigned_employee_ids = set(row[0] for row in db.session.query(KRAAssignment.employee_id).distinct().all() if row[0])
-        goal_employee_ids = set(row[0] for row in db.session.query(Goal.employee_id).filter(Goal.employee_id.isnot(None)).distinct().all() if row[0])
         
-        # Combine employee IDs
-        all_employee_ids = list(assigned_employee_ids.union(goal_employee_ids))
+        # Use assigned employee IDs only
+        all_employee_ids = list(assigned_employee_ids)
         
         if not all_employee_ids:
             return jsonify([]), 200
@@ -486,13 +485,9 @@ def get_overall_allocations():
             KRAAssignment.employee_id.in_(all_employee_ids)
         ).all()
         
-        # OPTIMIZATION: Fetch all KRAs in one query (including KRAs from goals without assignments)
+        # OPTIMIZATION: Fetch all KRAs in one query (only assigned KRAs)
         assigned_kra_ids = [a.kra_id for a in all_assignments if a.kra_id]
-        goal_kra_ids = [g.kra_id for g in db.session.query(Goal.kra_id).filter(
-            Goal.employee_id.in_(all_employee_ids),
-            Goal.kra_id.isnot(None)
-        ).distinct().all() if g[0]]
-        all_kra_ids = list(set(assigned_kra_ids + goal_kra_ids))
+        all_kra_ids = list(set(assigned_kra_ids))
         
         all_kras = db.session.query(KRA).filter(KRA.id.in_(all_kra_ids)).all() if all_kra_ids else []
         kras_dict = {kra.id: kra for kra in all_kras}
@@ -553,16 +548,6 @@ def get_overall_allocations():
                 assignments_by_employee[assignment.employee_id] = []
             assignments_by_employee[assignment.employee_id].append(assignment)
         
-        # Find KRAs that have goals but no assignment
-        goals_without_assignments = {}
-        for goal in all_goals:
-            if goal.employee_id and goal.kra_id:
-                emp_assignments = assignments_by_employee.get(goal.employee_id, [])
-                if not any(a.kra_id == goal.kra_id for a in emp_assignments):
-                    if goal.employee_id not in goals_without_assignments:
-                        goals_without_assignments[goal.employee_id] = set()
-                    goals_without_assignments[goal.employee_id].add(goal.kra_id)
-        
         # Build allocations - ONE entry per employee with ALL their KRAs (across all years)
         allocations_data = []
         processed_employee_ids = set()  # Track processed employees to prevent duplicates
@@ -613,45 +598,6 @@ def get_overall_allocations():
                     })
                 
                 # Include KRA if it has goals OR if KRA year exists (even without goals)
-                if goals_list or kra.year is not None:
-                    kra_rating = calculate_kra_rating(goals_list) if goals_list else None
-                    kra_allocations.append({
-                        'kra_id': kra.id,
-                        'kra_name': kra.kra_title,
-                        'kra_year': kra.year,
-                        'kra_rating': kra_rating,
-                        'goals': goals_list
-                    })
-            
-            # Process KRAs that have goals but no assignment
-            missing_kra_ids = goals_without_assignments.get(employee_id, set())
-            for kra_id in missing_kra_ids:
-                kra = kras_dict.get(kra_id)
-                if not kra:
-                    continue
-                
-                goals = goals_by_employee_kra.get((employee_id, kra_id), [])
-                goals_list = []
-                for goal in goals:
-                    goal_quarter = get_quarter_from_date(goal.start_date) if goal.start_date else None
-                    
-                    # Use cached rated_by_id mapping
-                    rated_by_id = rated_by_mapping.get(goal.rating_given_by) if goal.rating_given_by else None
-                    
-                    goals_list.append({
-                        'goal_id': goal.id,
-                        'goal_description': goal.description,
-                        'goal_rating': goal.rating,
-                        'self_rating': goal.self_rating,
-                        'rated_by_id': rated_by_id,
-                        'rating_given_by': goal.rating_given_by,
-                        'weightage': goal.weightage or 0,
-                        'start_date': goal.start_date.isoformat() if goal.start_date else None,
-                        'end_date': goal.target_date.isoformat() if goal.target_date else None,
-                        'status': goal.status or 'N/A',
-                        'quarter': goal_quarter
-                    })
-                
                 if goals_list or kra.year is not None:
                     kra_rating = calculate_kra_rating(goals_list) if goals_list else None
                     kra_allocations.append({
