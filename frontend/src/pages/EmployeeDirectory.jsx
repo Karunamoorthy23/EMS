@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react'
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
@@ -9,6 +9,51 @@ import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 import * as XLSX from 'xlsx'
+
+// ============================================================================
+// EMPLOYEE CACHE UTILITY
+// ============================================================================
+// Cache for employee data to prevent redundant API calls
+const employeeCache = new Map()
+const CACHE_TTL = 5 * 60 * 1000 // 5 minutes TTL
+
+// Generate cache key based on query parameters
+const generateCacheKey = (offset, limit, search, filters) => {
+  const filterStr = JSON.stringify(filters || {})
+  return `${offset}-${limit}-${search || ''}-${filterStr}`
+}
+
+// Get cached data if valid
+const getCachedData = (cacheKey) => {
+  const cached = employeeCache.get(cacheKey)
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
+    return cached.data
+  }
+  return null
+}
+
+// Set cache data
+const setCacheData = (cacheKey, data) => {
+  employeeCache.set(cacheKey, {
+    data,
+    timestamp: Date.now()
+  })
+}
+
+// Invalidate all cache (call on create/update/delete)
+const invalidateEmployeeCache = () => {
+  employeeCache.clear()
+}
+
+// Invalidate cache entries matching specific filters
+const invalidateCacheByFilters = (search, filters) => {
+  const filterStr = JSON.stringify(filters || {})
+  for (const [key] of employeeCache) {
+    if (key.includes(filterStr) || key.includes(search || '')) {
+      employeeCache.delete(key)
+    }
+  }
+}
 
 // Custom scrollbar styles for MultiSelect dropdowns
 const scrollbarStyles = `
@@ -261,12 +306,32 @@ const EmployeeDirectory = ({
   allocationLoading = false,
   allocationError = null
 }) => {
-  const { searchEmployees, getAllEmployees, loading, deleteEmployee, updateEmployee, refreshEmployees } = useEmployees()
+  const { searchEmployees, getAllEmployees, loading: contextLoading, deleteEmployee, updateEmployee, refreshEmployees } = useEmployees()
   const { hasPermission, loading: permissionsLoading } = usePermissions()
   const { user } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  
+  // ============================================================================
+  // PAGINATION & DATA LOADING STATE
+  // ============================================================================
+  const [employees, setEmployees] = useState([]) // Paginated employee list
+  const [loading, setLoading] = useState(true) // Initial loading state
+  const [loadingMore, setLoadingMore] = useState(false) // Loading more records
+  const [initialLoadComplete, setInitialLoadComplete] = useState(false) // Track if first load is done
+  const [fetchError, setFetchError] = useState(null) // Track API errors
+  const [pagination, setPagination] = useState({
+    offset: 0,
+    limit: 100,
+    hasMore: true,
+    totalCount: 0
+  })
+  
+  // ============================================================================
+  // SEARCH & FILTER STATE WITH DEBOUNCING
+  // ============================================================================
   const [searchTerm, setSearchTerm] = useState('')
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('')
   const [filters, setFilters] = useState({
     parentDepartment: [],
     department: [],
@@ -278,6 +343,22 @@ const EmployeeDirectory = ({
     skills: [],
     rates: []
   })
+  const [debouncedFilters, setDebouncedFilters] = useState({
+    parentDepartment: [],
+    department: [],
+    location: [],
+    role: [],
+    project: [],
+    status: ['Active'],
+    experience: [],
+    skills: [],
+    rates: []
+  })
+  const [isInitialMount, setIsInitialMount] = useState(true)
+  
+  // ============================================================================
+  // UI STATE
+  // ============================================================================
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
   const [showFilters, setShowFilters] = useState(false)
   const [showAIFilter, setShowAIFilter] = useState(false)
@@ -302,13 +383,285 @@ const EmployeeDirectory = ({
   const [expandedRows, setExpandedRows] = useState(new Set())
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [employeeToDelete, setEmployeeToDelete] = useState(null)
+  
+  // ============================================================================
+  // REFS FOR INFINITE SCROLL & REQUEST HANDLING
+  // ============================================================================
+  const scrollContainerRef = useRef(null)
+  const loadMoreTriggerRef = useRef(null)
+  const abortControllerRef = useRef(null)
 
   // Context menu state
   const [showContextMenu, setShowContextMenu] = useState(false)
   const [contextMenuPosition, setContextMenuPosition] = useState({ x: 0, y: 0 })
   const [contextMenuEmployee, setContextMenuEmployee] = useState(null)
 
+  // Get all employees from context (used for filter dropdowns and summary cards)
   const allEmployees = getAllEmployees()
+  
+  // ============================================================================
+  // FETCH EMPLOYEES WITH PAGINATION, SEARCH, AND FILTERS
+  // ============================================================================
+  const fetchEmployees = useCallback(async (
+    offset = 0, 
+    limit = 100, 
+    search = '', 
+    filterValues = debouncedFilters,
+    append = false
+  ) => {
+    // Cancel any in-flight requests
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort()
+    }
+    abortControllerRef.current = new AbortController()
+    
+    // Generate cache key
+    const cacheKey = generateCacheKey(offset, limit, search, filterValues)
+    
+    // Check cache first
+    const cachedData = getCachedData(cacheKey)
+    if (cachedData) {
+      if (append) {
+        setEmployees(prev => [...prev, ...cachedData.employees])
+      } else {
+        setEmployees(cachedData.employees)
+      }
+      setPagination({
+        offset: offset + cachedData.employees.length,
+        limit,
+        hasMore: cachedData.hasMore,
+        totalCount: cachedData.totalCount
+      })
+      // Set loading to false when using cached data
+      setLoading(false)
+      setLoadingMore(false)
+      setInitialLoadComplete(true)
+      return cachedData
+    }
+    
+    // Set loading states BEFORE async operations
+    if (append) {
+      setLoadingMore(true)
+    } else {
+      setLoading(true)
+    }
+    
+    // Clear any previous errors
+    setFetchError(null)
+    
+    try {
+      const token = getCookie(TOKEN)
+      if (!token) {
+        console.error('No authentication token found')
+        // Don't set loading to false here - keep showing loader until we can fetch
+        // The user needs to login, so we shouldn't show "No employees"
+        return null
+      }
+      
+      const apiBaseUrl = getApiBaseUrl()
+      
+      // Build query parameters
+      const params = new URLSearchParams({
+        limit: limit.toString(),
+        offset: offset.toString()
+      })
+      
+      // Add search parameter
+      if (search && search.trim()) {
+        params.append('search', search.trim())
+      }
+      
+      // Add filter parameters
+      if (filterValues.parentDepartment && filterValues.parentDepartment.length > 0) {
+        params.append('parent_department', filterValues.parentDepartment.join(','))
+      }
+      if (filterValues.department && filterValues.department.length > 0) {
+        params.append('department', filterValues.department.join(','))
+      }
+      if (filterValues.location && filterValues.location.length > 0) {
+        params.append('location', filterValues.location.join(','))
+      }
+      if (filterValues.role && filterValues.role.length > 0) {
+        params.append('designation', filterValues.role.join(','))
+      }
+      if (filterValues.status && filterValues.status.length > 0) {
+        params.append('status', filterValues.status.join(','))
+      }
+      if (filterValues.experience && filterValues.experience.length > 0) {
+        params.append('experience', filterValues.experience.join(','))
+      }
+      if (filterValues.project && filterValues.project.length > 0) {
+        params.append('project', filterValues.project.join(','))
+      }
+      
+      const apiUrl = `${apiBaseUrl}/api/employees?${params.toString()}`
+      
+      const response = await fetch(apiUrl, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        signal: abortControllerRef.current.signal
+      })
+      
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+      }
+      
+      const data = await response.json()
+      const fetchedEmployees = data.employees || []
+      const totalCount = data.total_count || data.totalCount || fetchedEmployees.length
+      const hasMore = fetchedEmployees.length === limit
+      
+      // Cache the response
+      const cacheData = {
+        employees: fetchedEmployees,
+        hasMore,
+        totalCount
+      }
+      setCacheData(cacheKey, cacheData)
+      
+      // Update all state together to ensure proper batching and avoid flash of empty state
+      // Using a callback pattern to ensure React batches these updates
+      if (append) {
+        setEmployees(prev => [...prev, ...fetchedEmployees])
+      } else {
+        setEmployees(fetchedEmployees)
+      }
+      
+      setPagination({
+        offset: offset + fetchedEmployees.length,
+        limit,
+        hasMore,
+        totalCount
+      })
+      
+      // Mark loading complete AFTER setting employees
+      setLoading(false)
+      setLoadingMore(false)
+      setInitialLoadComplete(true)
+      
+      return cacheData
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        // Request was cancelled, don't update loading states as new request will handle it
+        return null
+      }
+      console.error('Error fetching employees:', error)
+      setFetchError(error.message || 'Failed to load employees. Please try again.')
+      // On error, still mark as complete but loading false
+      setLoading(false)
+      setLoadingMore(false)
+      setInitialLoadComplete(true)
+      return null
+    }
+  }, [debouncedFilters])
+  
+  // ============================================================================
+  // LOAD MORE EMPLOYEES (Infinite Scroll)
+  // ============================================================================
+  const loadMoreEmployees = useCallback(() => {
+    if (loadingMore || !pagination.hasMore || aiFilteredEmployees) return
+    
+    fetchEmployees(
+      pagination.offset,
+      pagination.limit,
+      debouncedSearchTerm,
+      debouncedFilters,
+      true // append mode
+    )
+  }, [loadingMore, pagination, debouncedSearchTerm, debouncedFilters, fetchEmployees, aiFilteredEmployees])
+  
+  // ============================================================================
+  // DEBOUNCE SEARCH TERM (500ms delay)
+  // ============================================================================
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm)
+    }, 500)
+    
+    return () => clearTimeout(timer)
+  }, [searchTerm])
+  
+  // ============================================================================
+  // DEBOUNCE FILTERS (300ms delay)
+  // ============================================================================
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedFilters(filters)
+    }, 300)
+    
+    return () => clearTimeout(timer)
+  }, [filters])
+  
+  // ============================================================================
+  // FETCH ON SEARCH/FILTER CHANGE
+  // ============================================================================
+  useEffect(() => {
+    // Skip initial mount - let the main useEffect handle initial load
+    if (isInitialMount) {
+      setIsInitialMount(false)
+      return
+    }
+    
+    // Skip if AI filter is active
+    if (aiFilteredEmployees) return
+    
+    // Reset pagination and fetch fresh data when search/filters change
+    setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+    fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false)
+  }, [debouncedSearchTerm, debouncedFilters])
+  
+  // ============================================================================
+  // INITIAL DATA LOAD
+  // ============================================================================
+  useEffect(() => {
+    if (!permissionsLoading && hasPermission('view-workforce')) {
+      fetchEmployees(0, pagination.limit, '', debouncedFilters, false)
+    }
+  }, [permissionsLoading])
+  
+  // ============================================================================
+  // INTERSECTION OBSERVER FOR INFINITE SCROLL
+  // ============================================================================
+  useEffect(() => {
+    if (!loadMoreTriggerRef.current || aiFilteredEmployees) return
+    
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const [entry] = entries
+        if (entry.isIntersecting && pagination.hasMore && !loadingMore && !loading) {
+          loadMoreEmployees()
+        }
+      },
+      {
+        root: null,
+        rootMargin: '200px', // Trigger 200px before reaching the end
+        threshold: 0.1
+      }
+    )
+    
+    observer.observe(loadMoreTriggerRef.current)
+    
+    return () => {
+      if (loadMoreTriggerRef.current) {
+        observer.unobserve(loadMoreTriggerRef.current)
+      }
+    }
+  }, [loadMoreEmployees, pagination.hasMore, loadingMore, loading, aiFilteredEmployees])
+  
+  // ============================================================================
+  // REFRESH DATA (with cache invalidation)
+  // ============================================================================
+  const refreshData = useCallback(() => {
+    invalidateEmployeeCache()
+    setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+    fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false)
+    // Also refresh context for other components
+    if (refreshEmployees) {
+      refreshEmployees()
+    }
+  }, [debouncedSearchTerm, debouncedFilters, pagination.limit, fetchEmployees, refreshEmployees])
 
   // Get current user's employee ID from email
   useEffect(() => {
@@ -560,6 +913,11 @@ const EmployeeDirectory = ({
       setSuccessMessage(location.state.message)
 
       // Refresh employee data when returning from edit page
+      // Invalidate cache and reload
+      invalidateEmployeeCache()
+      setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+      fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false)
+      
       if (refreshEmployees) {
         refreshEmployees()
       }
@@ -662,7 +1020,11 @@ const EmployeeDirectory = ({
     return Array.isArray(value) ? value.length > 0 : value !== ''
   }).length + (selectedTeamType ? 1 : 0) // Include My Team filter in count
 
-  // Filter and sort employees
+  // ============================================================================
+  // FILTER AND SORT EMPLOYEES
+  // ============================================================================
+  // Note: Backend now handles most filtering via API parameters
+  // This useMemo handles: AI filters, My Team filter, project filter (from allocations), and sorting
   const filteredAndSortedEmployees = useMemo(() => {
     try {
       // If AI filter is loading, return empty array to show loader
@@ -670,10 +1032,8 @@ const EmployeeDirectory = ({
         return []
       }
 
-
-      console.log("aiFilteredEmployees", aiFilteredEmployees)
-      // Use AI filtered employees if available, otherwise use regular filtering.
-      let filtered = aiFilteredEmployees || searchEmployees(searchTerm, filters) || []
+      // Use AI filtered employees if available, otherwise use paginated employees from backend
+      let filtered = aiFilteredEmployees || employees || []
 
       // Apply search term to AI filtered employees if search term exists
       if (aiFilteredEmployees && searchTerm && searchTerm.trim()) {
@@ -710,7 +1070,8 @@ const EmployeeDirectory = ({
         })
       }
 
-      // Apply project filter if specified (only if not using AI filters).
+      // Apply project filter if specified (only if not using AI filters)
+      // Note: Project filter uses allocation data which requires client-side filtering
       if (!aiFilteredEmployees && filters.project && filters.project.length > 0 && projects && weeklyAllocations) {
         const projectIds = filters.project.map(id => parseInt(id))
         const projectAllocations = weeklyAllocations.filter(alloc =>
@@ -743,9 +1104,9 @@ const EmployeeDirectory = ({
         }
       }
 
-      // Apply sorting
+      // Apply sorting (client-side for now, can be moved to backend if needed)
       if (sortConfig.key) {
-        filtered.sort((a, b) => {
+        filtered = [...filtered].sort((a, b) => {
           try {
             let aValue, bValue
 
@@ -793,12 +1154,10 @@ const EmployeeDirectory = ({
       console.error('Error in filteredAndSortedEmployees:', error)
       return []
     }
-  }, [searchTerm, filters, sortConfig, searchEmployees, projects, weeklyAllocations, aiFilteredEmployees, aiFilterLoading, selectedTeamType, currentUserEmployeeId, projectTeamEmployeeIds])
+  }, [employees, searchTerm, filters, sortConfig, projects, weeklyAllocations, aiFilteredEmployees, aiFilterLoading, selectedTeamType, currentUserEmployeeId, projectTeamEmployeeIds])
 
   // Debug filter state
   useEffect(() => {
-    console.log('Current filters:', filters)
-    console.log('Active filters count:', activeFiltersCount)
   }, [filters, activeFiltersCount])
 
   const handleSort = (key) => {
@@ -847,11 +1206,6 @@ const EmployeeDirectory = ({
         return
       }
 
-      console.log('Export data debug:', {
-        weeklyAllocations: weeklyAllocations?.length || 0,
-        projects: projects?.length || 0,
-        employees: filteredAndSortedEmployees?.length || 0
-      })
 
       const exportData = filteredAndSortedEmployees.map(employee => {
         // Format experience as decimal (e.g., 5.5) for import compatibility
@@ -934,7 +1288,6 @@ const EmployeeDirectory = ({
       // Write file and trigger download
       XLSX.writeFile(workbook, filename)
 
-      console.log(`Exported ${exportData.length} employee records to ${filename}`)
     } catch (error) {
       console.error('Error exporting employees:', error)
       alert('Error exporting employees. Please try again.')
@@ -1035,9 +1388,10 @@ const EmployeeDirectory = ({
     }
   }
 
-  const clearFilters = () => {
+  const clearFilters = useCallback(() => {
     setSearchTerm('')
-    setFilters({
+    setDebouncedSearchTerm('')
+    const defaultFilters = {
       parentDepartment: [],
       department: [],
       location: [],
@@ -1047,18 +1401,23 @@ const EmployeeDirectory = ({
       experience: [],
       skills: [],
       rates: []
-    })
+    }
+    setFilters(defaultFilters)
+    setDebouncedFilters(defaultFilters)
     setSortConfig({ key: null, direction: 'asc' })
     setShowAIFilter(false)
     setShowFilters(false)
     setAiFilteredEmployees(null) // Clear AI filtered results
     setAiFilterLoading(false) // Clear AI filter loading state
     setSelectedTeamType(null) // Clear My Team filter
-  }
+    
+    // Reset pagination and fetch fresh data with default filters
+    setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+    fetchEmployees(0, pagination.limit, '', defaultFilters, false)
+  }, [fetchEmployees, pagination.limit])
 
   // Handle AI filter application - fetch filtered employees from server
   const handleAIFilterApply = async (aiFilters) => {
-    console.log('Applying AI filters:', aiFilters)
 
     // If no filters, clear AI filtered results
     if (!aiFilters || aiFilters.length === 0) {
@@ -1094,7 +1453,6 @@ const EmployeeDirectory = ({
 
       if (response.ok) {
         const data = await response.json()
-        console.log('Filtered employees received:', data)
 
         // Update the filtered employees state with server results
         setAiFilteredEmployees(data.data || [])
@@ -1119,7 +1477,6 @@ const EmployeeDirectory = ({
     setSelectedTeamType(null) // Clear My Team filter when AI filter is closed
   }
 
-  console.log("filteredAndSortedEmployees", filteredAndSortedEmployees)
 
   const removeFilter = (filterKey) => {
     setFilters(prev => ({ 
@@ -1227,15 +1584,12 @@ const EmployeeDirectory = ({
       employee_status: editFormData.employeeStatus
     }
 
-    console.log('Saving employee changes:', backendData)
     const result = await updateEmployee(selectedEmployee.id, backendData)
-    console.log('Save result:', result)
 
     if (result.success) {
       setIsEditing(false)
       // Update the selected employee with new data
       setSelectedEmployee(prev => ({ ...prev, ...result.employee }))
-      console.log('Employee updated successfully')
     } else {
       alert('Error updating employee: ' + result.error)
     }
@@ -1281,14 +1635,16 @@ const EmployeeDirectory = ({
     try {
       // Ensure we have the correct employee ID format
       const idToDelete = employeeToDelete.id || selectedEmployee?.id || selectedEmployee?.employee_id || selectedEmployee?.employeeId
-      console.log('Deleting employee with ID:', idToDelete)
 
       const result = await deleteEmployee(idToDelete)
       if (result.success) {
         setShowEmployeeModal(false)
         setSelectedEmployee(null)
-        console.log('Employee deleted successfully')
-        // Employee list will be automatically updated by the context
+        
+        // Invalidate cache and refresh data
+        invalidateEmployeeCache()
+        setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+        fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false)
       } else {
         alert('Error deleting employee: ' + result.error)
       }
@@ -1390,6 +1746,30 @@ const EmployeeDirectory = ({
             </Link>
           </div>
         )}
+      </div>
+    </div>
+  )
+
+  // Error State Component
+  const ErrorState = ({ errorMessage, onRetry }) => (
+    <div className="flex items-center justify-center py-12">
+      <div className="text-center">
+        <svg className="mx-auto h-12 w-12 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+        <h3 className="mt-2 text-sm font-medium text-red-900">Error Loading Employees</h3>
+        <p className="mt-1 text-sm text-red-600">{errorMessage}</p>
+        <div className="mt-6">
+          <button
+            onClick={onRetry}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-green-700 text-white rounded-lg hover:bg-green-800 transition-colors"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            Try Again
+          </button>
+        </div>
       </div>
     </div>
   )
@@ -1953,8 +2333,19 @@ const EmployeeDirectory = ({
 
               {/* Enhanced Table */}
               <div className="overflow-x-auto rounded-xl border-2 border-slate-200 shadow-sm">
-                {loading || aiFilterLoading ? (
+                {loading || aiFilterLoading || !initialLoadComplete ? (
                   <LoadingSpinner />
+                ) : fetchError ? (
+                  <ErrorState 
+                    errorMessage={fetchError} 
+                    onRetry={() => {
+                      invalidateEmployeeCache()
+                      setFetchError(null)
+                      setLoading(true)
+                      setInitialLoadComplete(false)
+                      fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false)
+                    }} 
+                  />
                 ) : filteredAndSortedEmployees.length === 0 ? (
                   <EmptyState />
                 ) : (
@@ -2213,6 +2604,21 @@ const EmployeeDirectory = ({
                     </tbody>
                   </table>
                 )}
+                
+                {/* Infinite Scroll Trigger Element */}
+                {!aiFilteredEmployees && pagination.hasMore && filteredAndSortedEmployees.length > 0 && (
+                  <div 
+                    ref={loadMoreTriggerRef}
+                    className="flex items-center justify-center py-8"
+                  >
+                    {loadingMore && (
+                      <div className="flex items-center gap-3">
+                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-green-700"></div>
+                        <span className="text-slate-600 text-sm">Loading more employees...</span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Enhanced Results Footer */}
@@ -2220,21 +2626,33 @@ const EmployeeDirectory = ({
                 <div className="flex items-center justify-between mt-6 pt-6 border-t-2 border-slate-200">
                   <div className="flex items-center gap-4">
                     <div className="text-sm text-slate-600 font-medium">
-                      Showing <span className="font-bold text-slate-900">{filteredAndSortedEmployees.length}</span> of <span className="font-bold text-slate-900">{allEmployees.length}</span> employees
+                      Showing <span className="font-bold text-slate-900">{filteredAndSortedEmployees.length}</span>
+                      {pagination.totalCount > 0 && !aiFilteredEmployees && (
+                        <> of <span className="font-bold text-slate-900">{pagination.totalCount}</span></>
+                      )}
+                      {aiFilteredEmployees && (
+                        <> of <span className="font-bold text-slate-900">{allEmployees.length}</span></>
+                      )}
+                      {' '}employees
                     </div>
                     {aiFilteredEmployees ? (
                       <div className="text-xs text-green-700 bg-green-50 px-2 py-1 rounded-full font-medium">
                         AI Filtered
                       </div>
                     ) : null}
-                    {searchTerm && (
+                    {debouncedSearchTerm && (
                       <div className="text-xs text-green-700 bg-green-50 px-2 py-1 rounded-full font-medium">
-                        Search: "{searchTerm}"
+                        Search: "{debouncedSearchTerm}"
                       </div>
                     )}
-                    {filteredAndSortedEmployees.length !== allEmployees.length && !searchTerm && !aiFilteredEmployees && (
+                    {!aiFilteredEmployees && activeFiltersCount > 0 && (
                       <div className="text-xs text-green-800 bg-green-50 px-2 py-1 rounded-full font-medium">
-                        Filtered results
+                        {activeFiltersCount} filter{activeFiltersCount > 1 ? 's' : ''} applied
+                      </div>
+                    )}
+                    {pagination.hasMore && !aiFilteredEmployees && (
+                      <div className="text-xs text-blue-700 bg-blue-50 px-2 py-1 rounded-full font-medium">
+                        Scroll for more
                       </div>
                     )}
                   </div>
@@ -2274,6 +2692,10 @@ const EmployeeDirectory = ({
           onClose={() => setShowBulkImportModal(false)}
           onImportComplete={(result) => {
             setShowBulkImportModal(false)
+            // Invalidate cache and refresh data after import
+            invalidateEmployeeCache()
+            setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+            fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false)
           }}
         />
       )}
