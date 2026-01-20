@@ -2,12 +2,11 @@
 Project management routes
 """
 from flask import Blueprint, request, jsonify, send_file
-from flask_jwt_extended import jwt_required, get_jwt_identity
-from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 import os
 from werkzeug.utils import secure_filename
+from sqlalchemy.orm import joinedload
 from database.models import db, Project, Employee, ProjectAllocation, Customer, ProjectDocumentation
 from datetime import datetime, date
 from utils.audit_utils import log_audit_action
@@ -27,7 +26,14 @@ def get_projects():
         project_manager_id = request.args.get('project_manager_id')
         project_tab = request.args.get('project_tab')  # No default - return all projects if not specified
         
-        query = Project.query
+        # OPTIMIZATION: Add eager loading to prevent N+1 queries
+        # This loads customer and project_manager relationships in the same query
+        # Without this, accessing project.customer or project.project_manager in to_dict()
+        # would trigger lazy loading (one query per project!)
+        query = Project.query.options(
+            joinedload(Project.customer),
+            joinedload(Project.project_manager)
+        )
         
         if status:
             query = query.filter(Project.status == status)
