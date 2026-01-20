@@ -1574,10 +1574,12 @@ def update_employee(employee_id):
         
         db.session.commit()
         logger.info(f'Employee {employee_id} updated successfully')
+        print(f'Employee {employee_id} updated successfully')
         
         # Log employee update
         current_user_identity = get_jwt_identity()
         logger.info(f"Current user identity: {current_user_identity}")
+        print(f"Current user identity: {current_user_identity}")
         
         # Get user info from JWT payload
         jwt_payload = get_jwt()

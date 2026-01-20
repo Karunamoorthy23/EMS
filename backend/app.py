@@ -64,6 +64,7 @@ apm = ElasticAPM()
 def create_app(config_name=None):
     """Application factory pattern"""
     app = Flask(__name__)
+    config_name = config_name or os.getenv('FLASK_ENV', 'development')
 
     # Configure logging first (important for Cloud Run/Gunicorn)
     log_level = os.getenv('LOG_LEVEL', 'INFO').upper()
