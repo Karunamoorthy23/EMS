@@ -5,7 +5,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 import pandas as pd
-from sqlalchemy import func
+from sqlalchemy import func, cast, String
 from middlewares.permission_middleware import require_permission
 from database.models import db, KRA, Department, Employee, KRAAssignment, Goal
 from datetime import datetime
@@ -18,18 +18,130 @@ kra_bp = Blueprint('kras', __name__)
 @jwt_required()
 @require_permission('kra-view')
 def get_kras():
-    """Get all KRAs"""
+    """Get KRAs with pagination, filtering, and optimized department loading"""
     try:
-        # Get all KRAs (no join needed since department_id is now an array)
-        kras = db.session.query(KRA).order_by(KRA.kra_title).all()
+        # Get pagination parameters
+        limit = request.args.get('limit', type=int)
+        offset = request.args.get('offset', 0, type=int)
         
-        # Convert to dictionary format
-        kras_data = [kra.to_dict() for kra in kras]
+        # Get filter parameters
+        search = request.args.get('search', '').strip()
+        department_filter = request.args.get('department', '').strip()
+        role_filter = request.args.get('role', '').strip()
+        impact_filter = request.args.get('impact', '').strip()
+        year_filter = request.args.get('year', '').strip()
         
-        return jsonify(kras_data), 200
+        # Start building the query
+        query = db.session.query(KRA)
+        
+        # Apply search filter (searches in kra_title and description)
+        # Handle NULL details safely using COALESCE and cast for JSON field
+        if search:
+            search_term = f'%{search}%'
+            query = query.filter(
+                db.or_(
+                    KRA.kra_title.ilike(search_term),
+                    func.coalesce(cast(KRA.details['description'], String), '').ilike(search_term)
+                )
+            )
+        
+        # Apply year filter (supports multiple years separated by comma)
+        if year_filter:
+            years = [int(y.strip()) for y in year_filter.split(',') if y.strip().isdigit()]
+            if years:
+                query = query.filter(KRA.year.in_(years))
+        
+        # Apply impact filter (supports multiple impacts separated by comma)
+        if impact_filter:
+            impacts = [i.strip() for i in impact_filter.split(',') if i.strip()]
+            if impacts:
+                query = query.filter(KRA.impact.in_(impacts))
+        
+        # Order by title
+        query = query.order_by(KRA.kra_title)
+        
+        # Execute query to get ALL matching KRAs first (we need to filter by dept/role client-side)
+        all_kras = query.all()
+        
+        # OPTIMIZATION: Preload all departments in a single query to avoid N+1
+        all_dept_ids = set()
+        for kra in all_kras:
+            if kra.department_id:
+                all_dept_ids.update(kra.department_id)
+        
+        # Single query to get all departments
+        dept_lookup = {}
+        if all_dept_ids:
+            departments = Department.query.filter(
+                Department.department_id.in_(all_dept_ids)
+            ).all()
+            dept_lookup = {d.department_id: d.department_name for d in departments}
+        
+        # Parse department and role filters
+        dept_filters = [d.strip() for d in department_filter.split(',') if d.strip()] if department_filter else []
+        role_filters = [r.strip() for r in role_filter.split(',') if r.strip()] if role_filter else []
+        
+        # Convert to dictionary format and apply array-based filters
+        all_kras_data = []
+        for kra in all_kras:
+            # Get department names from lookup (no N+1 queries)
+            dept_names = [dept_lookup.get(did) for did in (kra.department_id or []) if dept_lookup.get(did)]
+            kra_roles = kra.role or []
+            
+            # Apply department filter (since department_id is an array, filter here)
+            if dept_filters:
+                if not any(dept in dept_names for dept in dept_filters):
+                    continue  # Skip this KRA if no department match
+            
+            # Apply role filter (since role is an array, filter here)
+            if role_filters:
+                if not any(role in kra_roles for role in role_filters):
+                    continue  # Skip this KRA if no role match
+            
+            kra_dict = {
+                'id': kra.id,
+                'kra_title': kra.kra_title,
+                'department_id': kra.department_id or [],
+                'department': dept_names[0] if dept_names else None,  # First for backward compatibility
+                'departments': dept_names,  # All department names
+                'role': kra_roles,
+                'impact': kra.impact,
+                'year': kra.year,
+                'description': kra.details.get('description') if kra.details else None,
+                'expectations': kra.details.get('expectations') if kra.details else [],
+                'details': kra.details,
+                'created_at': kra.created_at.isoformat() if kra.created_at else None,
+                'updated_at': kra.updated_at.isoformat() if kra.updated_at else None,
+                'created_by': kra.created_by,
+                'updated_by': kra.updated_by
+            }
+            
+            all_kras_data.append(kra_dict)
+        
+        # Now apply pagination to the filtered results
+        total_count = len(all_kras_data)
+        
+        # Apply pagination
+        if limit:
+            kras_data = all_kras_data[offset:offset + limit]
+        else:
+            kras_data = all_kras_data
+        
+        # Return response with pagination info
+        response = {
+            'kras': kras_data,
+            'total_count': total_count,
+            'offset': offset,
+            'limit': limit,
+            'has_more': (offset + len(kras_data)) < total_count if limit else False
+        }
+        
+        return jsonify(response), 200
         
     except Exception as e:
         logger.error(f"Error fetching KRAs: {e}")
+        import traceback
+        logger.error(f"Traceback: {traceback.format_exc()}")
         return jsonify({'error': 'Failed to fetch KRAs'}), 500
 
 @kra_bp.route('/kras', methods=['POST'])

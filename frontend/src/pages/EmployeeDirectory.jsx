@@ -23,6 +23,12 @@ const generateCacheKey = (offset, limit, search, filters) => {
   return `${offset}-${limit}-${search || ''}-${filterStr}`
 }
 
+// Generate base cache key (without offset) for accumulated data
+const generateBaseCacheKey = (search, filters, teamFilter) => {
+  const filterStr = JSON.stringify(filters || {})
+  return `base-${search || ''}-${filterStr}${teamFilter ? `_team:${teamFilter}` : ''}`
+}
+
 // Get cached data if valid
 const getCachedData = (cacheKey) => {
   const cached = employeeCache.get(cacheKey)
@@ -32,11 +38,28 @@ const getCachedData = (cacheKey) => {
   return null
 }
 
+// Get accumulated cached data (all loaded pages)
+const getAccumulatedCache = (baseKey) => {
+  const accumulatedKey = `accumulated_${baseKey}`
+  return getCachedData(accumulatedKey)
+}
+
 // Set cache data
 const setCacheData = (cacheKey, data) => {
   employeeCache.set(cacheKey, {
     data,
     timestamp: Date.now()
+  })
+}
+
+// Set accumulated cache data (all loaded pages)
+const setAccumulatedCache = (baseKey, allEmployees, hasMore, totalCount, currentOffset) => {
+  const accumulatedKey = `accumulated_${baseKey}`
+  setCacheData(accumulatedKey, {
+    employees: allEmployees,
+    hasMore,
+    totalCount,
+    offset: currentOffset
   })
 }
 
@@ -322,7 +345,7 @@ const EmployeeDirectory = ({
   const [fetchError, setFetchError] = useState(null) // Track API errors
   const [pagination, setPagination] = useState({
     offset: 0,
-    limit: 100,
+    limit: 50, // Increased from 20 - better balance of speed and UX
     hasMore: true,
     totalCount: 0
   })
@@ -407,7 +430,8 @@ const EmployeeDirectory = ({
     limit = 100, 
     search = '', 
     filterValues = debouncedFilters,
-    append = false
+    append = false,
+    teamFilter = null // 'direct-reports' or 'project-teams'
   ) => {
     // Cancel any in-flight requests
     if (abortControllerRef.current) {
@@ -415,10 +439,33 @@ const EmployeeDirectory = ({
     }
     abortControllerRef.current = new AbortController()
     
-    // Generate cache key
-    const cacheKey = generateCacheKey(offset, limit, search, filterValues)
+    // Generate cache key (include teamFilter)
+    const cacheKey = generateCacheKey(offset, limit, search, filterValues) + (teamFilter ? `_team:${teamFilter}` : '')
+    const baseCacheKey = generateBaseCacheKey(search, filterValues, teamFilter)
     
-    // Check cache first
+    // If loading from offset=0, check for accumulated cache first (all previously loaded pages)
+    if (!append && offset === 0) {
+      const accumulatedCache = getAccumulatedCache(baseCacheKey)
+      if (accumulatedCache) {
+        setEmployees(accumulatedCache.employees)
+        setPagination({
+          offset: accumulatedCache.offset,
+          limit,
+          hasMore: accumulatedCache.hasMore,
+          totalCount: accumulatedCache.totalCount
+        })
+        setLoading(false)
+        setLoadingMore(false)
+        setInitialLoadComplete(true)
+        return {
+          employees: accumulatedCache.employees,
+          hasMore: accumulatedCache.hasMore,
+          totalCount: accumulatedCache.totalCount
+        }
+      }
+    }
+    
+    // Check cache for specific page
     const cachedData = getCachedData(cacheKey)
     if (cachedData) {
       if (append) {
@@ -466,6 +513,12 @@ const EmployeeDirectory = ({
         offset: offset.toString()
       })
       
+      // OPTIMIZATION: Skip total_count on "load more" requests (offset > 0)
+      // This significantly speeds up pagination since COUNT queries are expensive
+      if (append && offset > 0) {
+        params.append('skip_count', 'true')
+      }
+      
       // Add search parameter
       if (search && search.trim()) {
         params.append('search', search.trim())
@@ -494,6 +547,11 @@ const EmployeeDirectory = ({
         params.append('project', filterValues.project.join(','))
       }
       
+      // Add My Team filter parameter (handled by backend)
+      if (teamFilter) {
+        params.append('team_filter', teamFilter)
+      }
+      
       const apiUrl = `${apiBaseUrl}/api/employees?${params.toString()}`
       
       const response = await fetch(apiUrl, {
@@ -510,30 +568,46 @@ const EmployeeDirectory = ({
       
       const data = await response.json()
       const fetchedEmployees = data.employees || []
-      const totalCount = data.total_count || data.totalCount || fetchedEmployees.length
-      const hasMore = fetchedEmployees.length === limit
+      // Use has_more from backend (more accurate) or fallback to length check
+      const hasMore = data.has_more !== undefined ? data.has_more : fetchedEmployees.length === limit
+      // Only update totalCount if provided (first page), otherwise keep existing
+      const totalCount = data.total_count || data.totalCount || (append ? pagination.totalCount : fetchedEmployees.length)
       
-      // Cache the response
-      const cacheData = {
+      // Create response data object
+      const responseData = {
         employees: fetchedEmployees,
         hasMore,
         totalCount
       }
-      setCacheData(cacheKey, cacheData)
       
-      // Update all state together to ensure proper batching and avoid flash of empty state
-      // Using a callback pattern to ensure React batches these updates
+      // Cache the response (per-page cache)
+      setCacheData(cacheKey, responseData)
+      
+      // Update state and calculate accumulated list
+      let allEmployeesList
+      const newOffset = offset + fetchedEmployees.length
+      const finalTotalCount = append ? pagination.totalCount : totalCount
+      
       if (append) {
-        setEmployees(prev => [...prev, ...fetchedEmployees])
+        // Use functional update to get current state and calculate accumulated list
+        setEmployees(prev => {
+          allEmployeesList = [...prev, ...fetchedEmployees]
+          // Update accumulated cache with all loaded employees
+          setAccumulatedCache(baseCacheKey, allEmployeesList, hasMore, finalTotalCount, newOffset)
+          return allEmployeesList
+        })
       } else {
+        allEmployeesList = fetchedEmployees
         setEmployees(fetchedEmployees)
+        // Update accumulated cache with all loaded employees
+        setAccumulatedCache(baseCacheKey, allEmployeesList, hasMore, finalTotalCount, newOffset)
       }
       
       setPagination({
-        offset: offset + fetchedEmployees.length,
+        offset: newOffset,
         limit,
         hasMore,
-        totalCount
+        totalCount: finalTotalCount
       })
       
       // Mark loading complete AFTER setting employees
@@ -541,7 +615,7 @@ const EmployeeDirectory = ({
       setLoadingMore(false)
       setInitialLoadComplete(true)
       
-      return cacheData
+      return responseData
     } catch (error) {
       if (error.name === 'AbortError') {
         // Request was cancelled, don't update loading states as new request will handle it
@@ -568,9 +642,10 @@ const EmployeeDirectory = ({
       pagination.limit,
       debouncedSearchTerm,
       debouncedFilters,
-      true // append mode
+      true, // append mode
+      selectedTeamType // team filter
     )
-  }, [loadingMore, pagination, debouncedSearchTerm, debouncedFilters, fetchEmployees, aiFilteredEmployees])
+  }, [loadingMore, pagination, debouncedSearchTerm, debouncedFilters, fetchEmployees, aiFilteredEmployees, selectedTeamType])
   
   // ============================================================================
   // DEBOUNCE SEARCH TERM (500ms delay)
@@ -595,7 +670,7 @@ const EmployeeDirectory = ({
   }, [filters])
   
   // ============================================================================
-  // FETCH ON SEARCH/FILTER CHANGE
+  // FETCH ON SEARCH/FILTER/TEAM CHANGE
   // ============================================================================
   useEffect(() => {
     // Skip initial mount - let the main useEffect handle initial load
@@ -607,17 +682,18 @@ const EmployeeDirectory = ({
     // Skip if AI filter is active
     if (aiFilteredEmployees) return
     
-    // Reset pagination and fetch fresh data when search/filters change
+    // Reset pagination and fetch fresh data when search/filters/team change
     setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
-    fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false)
-  }, [debouncedSearchTerm, debouncedFilters])
+    fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearchTerm, debouncedFilters, pagination.limit, aiFilteredEmployees, selectedTeamType])
   
   // ============================================================================
   // INITIAL DATA LOAD
   // ============================================================================
   useEffect(() => {
     if (!permissionsLoading && hasPermission('view-workforce')) {
-      fetchEmployees(0, pagination.limit, '', debouncedFilters, false)
+      fetchEmployees(0, pagination.limit, '', debouncedFilters, false, null) // No team filter on initial load
     }
   }, [permissionsLoading])
   
@@ -656,12 +732,12 @@ const EmployeeDirectory = ({
   const refreshData = useCallback(() => {
     invalidateEmployeeCache()
     setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
-    fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false)
+    fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType)
     // Also refresh context for other components
     if (refreshEmployees) {
       refreshEmployees()
     }
-  }, [debouncedSearchTerm, debouncedFilters, pagination.limit, fetchEmployees, refreshEmployees])
+  }, [debouncedSearchTerm, debouncedFilters, pagination.limit, fetchEmployees, refreshEmployees, selectedTeamType])
 
   // Get current user's employee ID from email
   useEffect(() => {
@@ -681,9 +757,10 @@ const EmployeeDirectory = ({
       return
     }
 
-    // Check for direct reports
+    // Check for direct reports (use parseInt for consistent comparison - handles string/number mismatch)
+    // Note: This is now mainly used for reference, as filtering is done by backend
     const directReports = allEmployees.filter(
-      emp => emp.reporting_manager_id === currentUserEmployeeId && emp.employee_status === 'Active'
+      emp => parseInt(emp.reporting_manager_id) === parseInt(currentUserEmployeeId) && emp.employee_status === 'Active'
     )
     setHasDirectReports(directReports.length > 0)
 
@@ -716,9 +793,9 @@ const EmployeeDirectory = ({
           }
         }
 
-        // Find projects where current user is project manager
+        // Find projects where current user is project manager (use parseInt for consistent comparison)
         const managedProjects = projectsToCheck.filter(
-          proj => proj.project_manager_id === currentUserEmployeeId
+          proj => parseInt(proj.project_manager_id) === parseInt(currentUserEmployeeId)
         )
 
         if (managedProjects.length === 0) {
@@ -916,7 +993,7 @@ const EmployeeDirectory = ({
       // Invalidate cache and reload
       invalidateEmployeeCache()
       setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
-      fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false)
+      fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType)
       
       if (refreshEmployees) {
         refreshEmployees()
@@ -1085,24 +1162,7 @@ const EmployeeDirectory = ({
         })
       }
 
-      // Apply My Team filter (only if not using AI filters)
-      if (!aiFilteredEmployees && selectedTeamType && currentUserEmployeeId) {
-        if (selectedTeamType === 'direct-reports') {
-          // Filter to show only direct reports (reporting_manager_id === currentUserEmployeeId)
-          filtered = filtered.filter(emp => {
-            const empId = emp.id || emp.employee_id || emp.employeeId
-            return emp.reporting_manager_id === currentUserEmployeeId && 
-                   emp.employee_status === 'Active' &&
-                   parseInt(empId) !== currentUserEmployeeId // Exclude self
-          })
-        } else if (selectedTeamType === 'project-teams') {
-          // Filter to show only employees in projects managed by current user
-          filtered = filtered.filter(emp => {
-            const empId = emp.id || emp.employee_id || emp.employeeId
-            return projectTeamEmployeeIds.has(parseInt(empId))
-          })
-        }
-      }
+      // Note: My Team filter (direct-reports, project-teams) is now handled by backend via team_filter parameter
 
       // Apply sorting (client-side for now, can be moved to backend if needed)
       if (sortConfig.key) {
@@ -1411,9 +1471,9 @@ const EmployeeDirectory = ({
     setAiFilterLoading(false) // Clear AI filter loading state
     setSelectedTeamType(null) // Clear My Team filter
     
-    // Reset pagination and fetch fresh data with default filters
+    // Reset pagination and fetch fresh data with default filters (no team filter)
     setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
-    fetchEmployees(0, pagination.limit, '', defaultFilters, false)
+    fetchEmployees(0, pagination.limit, '', defaultFilters, false, null)
   }, [fetchEmployees, pagination.limit])
 
   // Handle AI filter application - fetch filtered employees from server
@@ -1644,7 +1704,7 @@ const EmployeeDirectory = ({
         // Invalidate cache and refresh data
         invalidateEmployeeCache()
         setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
-        fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false)
+        fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType)
       } else {
         alert('Error deleting employee: ' + result.error)
       }
@@ -1913,8 +1973,8 @@ const EmployeeDirectory = ({
 
                   {/* Action Buttons - Aligned to the right */}
                   <div className="flex gap-2">
-                    {/* My Team Button - Show only if user has direct reports or project teams, always visible when available */}
-                    {(hasDirectReports || hasProjectTeams) && !showFilters && !showAIFilter && !aiFilteredEmployees ? (
+                    {/* My Team Button - Always visible for all users */}
+                    {!showFilters && !showAIFilter && !aiFilteredEmployees ? (
                       <div className="relative" ref={myTeamDropdownRef}>
                         <button
                           onClick={() => setShowMyTeamDropdown(!showMyTeamDropdown)}
@@ -1944,32 +2004,28 @@ const EmployeeDirectory = ({
                         {showMyTeamDropdown && (
                           <div className="absolute z-50 mt-1 w-36 bg-white border border-slate-300 rounded-lg shadow-lg">
                             <div className="py-1">
-                              {hasDirectReports && (
-                                <button
-                                  onClick={() => {
-                                    setSelectedTeamType(selectedTeamType === 'direct-reports' ? null : 'direct-reports')
-                                    setShowMyTeamDropdown(false)
-                                  }}
-                                  className={`w-full text-left px-4 py-2 text-xs hover:bg-slate-50 transition-colors ${
-                                    selectedTeamType === 'direct-reports' ? 'bg-green-50 text-green-800 font-medium' : 'text-slate-700'
-                                  }`}
-                                >
-                                  Direct Reportings
-                                </button>
-                              )}
-                              {hasProjectTeams && (
-                                <button
-                                  onClick={() => {
-                                    setSelectedTeamType(selectedTeamType === 'project-teams' ? null : 'project-teams')
-                                    setShowMyTeamDropdown(false)
-                                  }}
-                                  className={`w-full text-left px-4 py-2 text-xs hover:bg-slate-50 transition-colors ${
-                                    selectedTeamType === 'project-teams' ? 'bg-green-50 text-green-800 font-medium' : 'text-slate-700'
-                                  }`}
-                                >
-                                  Project Teams
-                                </button>
-                              )}
+                              <button
+                                onClick={() => {
+                                  setSelectedTeamType(selectedTeamType === 'direct-reports' ? null : 'direct-reports')
+                                  setShowMyTeamDropdown(false)
+                                }}
+                                className={`w-full text-left px-4 py-2 text-xs hover:bg-slate-50 transition-colors ${
+                                  selectedTeamType === 'direct-reports' ? 'bg-green-50 text-green-800 font-medium' : 'text-slate-700'
+                                }`}
+                              >
+                                Direct Reportings
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setSelectedTeamType(selectedTeamType === 'project-teams' ? null : 'project-teams')
+                                  setShowMyTeamDropdown(false)
+                                }}
+                                className={`w-full text-left px-4 py-2 text-xs hover:bg-slate-50 transition-colors ${
+                                  selectedTeamType === 'project-teams' ? 'bg-green-50 text-green-800 font-medium' : 'text-slate-700'
+                                }`}
+                              >
+                                Project Teams
+                              </button>
                               {selectedTeamType && (
                                 <button
                                   onClick={() => {
@@ -2343,7 +2399,7 @@ const EmployeeDirectory = ({
                       setFetchError(null)
                       setLoading(true)
                       setInitialLoadComplete(false)
-                      fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false)
+                      fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType)
                     }} 
                   />
                 ) : filteredAndSortedEmployees.length === 0 ? (
@@ -2695,7 +2751,7 @@ const EmployeeDirectory = ({
             // Invalidate cache and refresh data after import
             invalidateEmployeeCache()
             setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
-            fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false)
+            fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType)
           }}
         />
       )}

@@ -411,7 +411,7 @@ const EmployeeProfile = () => {
     { value: 'Q4', label: 'Q4 (October - December)' }
   ]
 
-  // Fetch employee data
+  // Fetch employee data - OPTIMIZED with parallel API calls
   const fetchEmployeeData = async () => {
     setLoading(true)
     setError(null)
@@ -419,30 +419,34 @@ const EmployeeProfile = () => {
     try {
       const token = getCookie(TOKEN)
       const baseUrl = getApiBaseUrl()
+      const headers = {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      }
       
-      // Fetch employee details
-      const employeeResponse = await fetch(`${baseUrl}/api/employees/${id}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      })
+      // OPTIMIZATION: Make all API calls in parallel instead of sequential
+      const [
+        employeeResponse,
+        allocationsResponse,
+        skillsResponse,
+        certificatesResponse,
+        kraResponse
+      ] = await Promise.all([
+        fetch(`${baseUrl}/api/employees/${id}`, { headers }),
+        fetch(`${baseUrl}/api/allocations?employee_id=${id}`, { headers }),
+        fetch(`${baseUrl}/api/employee-skills?employee_id=${id}`, { headers }),
+        fetch(`${baseUrl}/api/certificates/employee-certificates`, { headers }),
+        fetch(`${baseUrl}/api/kra-assignments/employee/${id}`, { headers })
+      ])
       
+      // Process employee response (required)
       if (!employeeResponse.ok) {
         throw new Error(`Failed to fetch employee: ${employeeResponse.status}`)
       }
-      
       const employeeData = await employeeResponse.json()
       setEmployee(employeeData.employee || employeeData)
       
-      // Fetch projects for this employee (using allocations to get project data)
-      const allocationsResponse = await fetch(`${baseUrl}/api/allocations?employee_id=${id}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      })
-      
+      // Process allocations response
       if (allocationsResponse.ok) {
         const allocationsData = await allocationsResponse.json()
         // Extract unique projects from allocations
@@ -465,27 +469,13 @@ const EmployeeProfile = () => {
         setProjects(Array.from(projectMap.values()))
       }
       
-      // Fetch employee skills
-      const skillsResponse = await fetch(`${baseUrl}/api/employee-skills?employee_id=${id}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      })
-      
+      // Process skills response
       if (skillsResponse.ok) {
         const skillsData = await skillsResponse.json()
         setSkills(skillsData.employee_skills || [])
       }
       
-      // Fetch employee certificate assignments
-      const certificatesResponse = await fetch(`${baseUrl}/api/certificates/employee-certificates`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      })
-      
+      // Process certificates response
       if (certificatesResponse.ok) {
         const certificatesData = await certificatesResponse.json()
         // Filter certificates for this specific employee
@@ -495,14 +485,7 @@ const EmployeeProfile = () => {
         setCertificates(employeeCertificates)
       }
       
-      // Fetch KRA assignments
-      const kraResponse = await fetch(`${baseUrl}/api/kra-assignments/employee/${id}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      })
-      
+      // Process KRA response
       if (kraResponse.ok) {
         const kraData = await kraResponse.json()
         setKraAssignments(kraData.data?.assignments || [])

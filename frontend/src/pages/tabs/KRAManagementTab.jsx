@@ -1,31 +1,133 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react'
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeeContext.jsx'
+import { useKRAs } from '../../hooks/useKRAs.js'
 import KRAForm from '../../components/KRAForm.jsx'
 import KRAImport from '../../components/KRAImport.jsx'
 import MultiSelect from '../../components/MultiSelect.jsx'
 
-const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh }) => {
+const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
   const { hasPermission } = usePermissions()
   const { user } = useAuth()
   const { getAllEmployees } = useEmployees()
   const allEmployees = getAllEmployees()
+  
+  // Use the KRAs hook with pagination enabled
+  const {
+    kras,
+    loading,
+    loadingMore,
+    error: fetchError,
+    pagination,
+    initialLoadComplete,
+    fetchKRAs,
+    loadMoreKRAs,
+    resetAndFetch,
+    createKRA,
+    updateKRA,
+    deleteKRA,
+    refresh,
+    invalidateCache
+  } = useKRAs({ enablePagination: true, defaultLimit: 20 })
 
   const [searchTerm, setSearchTerm] = useState('')
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('')
   const [filters, setFilters] = useState({
     department: [],
     role: [],
     impact: []
   })
+  const [debouncedFilters, setDebouncedFilters] = useState({
+    department: [],
+    role: [],
+    impact: []
+  })
   const [selectedYears, setSelectedYears] = useState([]) // Multi-select year filter
+  const [debouncedYears, setDebouncedYears] = useState([])
   const [expandedKRA, setExpandedKRA] = useState(null)
   const [showForm, setShowForm] = useState(false)
   const [editingKRA, setEditingKRA] = useState(null)
   const [showFilters, setShowFilters] = useState(false)
   const [formLoading, setFormLoading] = useState(false)
   const [showImport, setShowImport] = useState(false)
+  
+  // Ref for infinite scroll observer
+  const loadMoreTriggerRef = useRef(null)
+  const isInitialMount = useRef(true)
+
+  // ============================================================================
+  // Debounced Search and Filters
+  // ============================================================================
+  
+  // Debounce search term (500ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm)
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [searchTerm])
+  
+  // Debounce filters (300ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedFilters(filters)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [filters])
+  
+  // Debounce year filter (300ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedYears(selectedYears)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [selectedYears])
+
+  // ============================================================================
+  // Data Fetching
+  // ============================================================================
+  
+  // Build filter params for API
+  const getFilterParams = useCallback(() => {
+    return {
+      search: debouncedSearchTerm || undefined,
+      department: debouncedFilters.department.length > 0 ? debouncedFilters.department : undefined,
+      role: debouncedFilters.role.length > 0 ? debouncedFilters.role : undefined,
+      impact: debouncedFilters.impact.length > 0 ? debouncedFilters.impact : undefined,
+      year: debouncedYears.length > 0 ? debouncedYears : undefined
+    }
+  }, [debouncedSearchTerm, debouncedFilters, debouncedYears])
+  
+  // Initial load and filter change handler
+  useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false
+      // Initial fetch
+      resetAndFetch(getFilterParams())
+    } else {
+      // Fetch with new filters
+      resetAndFetch(getFilterParams())
+    }
+  }, [debouncedSearchTerm, debouncedFilters, debouncedYears])
+  
+  // Infinite scroll with IntersectionObserver
+  useEffect(() => {
+    if (!loadMoreTriggerRef.current || !pagination.hasMore || loadingMore || loading) return
+    
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && pagination.hasMore && !loadingMore && !loading) {
+          loadMoreKRAs(getFilterParams())
+        }
+      },
+      { threshold: 0.1, rootMargin: '100px' }
+    )
+    
+    observer.observe(loadMoreTriggerRef.current)
+    return () => observer.disconnect()
+  }, [pagination.hasMore, loadingMore, loading, loadMoreKRAs, getFilterParams])
 
   // Get all departments from employees (dynamic filter options)
   const getFilteredDepartments = useMemo(() => {
@@ -57,7 +159,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
   // Impact options
   const impacts = ['Low', 'Medium', 'High']
 
-  // Generate year options from KRAs
+  // Generate year options from KRAs (use all loaded KRAs)
   const getYearOptions = useMemo(() => {
     const allYears = new Set()
     kras.forEach(kra => {
@@ -68,6 +170,13 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
         if (!isNaN(yearNum)) allYears.add(yearNum)
       }
     })
+    // Also add common years if no KRAs loaded yet
+    if (allYears.size === 0) {
+      const currentYear = new Date().getFullYear()
+      for (let y = currentYear; y >= currentYear - 3; y--) {
+        allYears.add(y)
+      }
+    }
     return Array.from(allYears).sort((a, b) => b - a).map(year => ({
       value: year.toString(),
       label: year.toString()
@@ -85,55 +194,13 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     return isNaN(yearNum) ? null : yearNum
   }
 
-  // Check if KRA matches year filter
-  const kraMatchesYearFilter = (kra) => {
-    const kraYear = getKraYear(kra)
-    if (kraYear === null) return false
-    
-    // Check year filter - if no years selected, show all (default to all years)
-    if (selectedYears.length > 0) {
-      if (!selectedYears.includes(kraYear.toString())) {
-        return false
-      }
-    }
-    
-    return true
-  }
-
-  // Count active filters (including year multi-select)
+  // Count active filters (including year multi-select, but NOT search term)
   const activeFiltersCount = Object.entries(filters).filter(([key, value]) => {
     return Array.isArray(value) ? value.length > 0 : value !== ''
   }).length + (selectedYears.length > 0 && selectedYears.length < getYearOptions.length ? 1 : 0)
 
-  // Filter KRAs based on search and filters (optimized with useMemo)
-  const filteredKRAs = useMemo(() => {
-    return kras.filter(kra => {
-      const matchesSearch = !searchTerm ||
-        kra.kra_title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        kra.description?.toLowerCase().includes(searchTerm.toLowerCase())
-
-      // Handle department matching - support both single value (backward compatibility) and array
-      const kraDepartments = Array.isArray(kra.department_id) ? kra.department_id : [kra.department_id]
-      const kraDepartmentNames = Array.isArray(kra.departments) ? kra.departments : (kra.department ? [kra.department] : [])
-      const matchesDepartment = filters.department.length === 0 ||
-        filters.department.some(filterDept =>
-          kraDepartmentNames.includes(filterDept) ||
-          (kra.department && kra.department === filterDept) // Backward compatibility
-        )
-
-      // Handle role matching - support both single value (backward compatibility) and array
-      const kraRoles = Array.isArray(kra.role) ? kra.role : [kra.role]
-      const matchesRole = filters.role.length === 0 ||
-        filters.role.some(filterRole => kraRoles.includes(filterRole))
-
-      const matchesImpact = filters.impact.length === 0 || filters.impact.includes(kra.impact)
-
-      // Year filter
-      const matchesYear = kraMatchesYearFilter(kra)
-
-      return matchesSearch && matchesDepartment && matchesRole && matchesImpact && matchesYear
-    })
-  }, [kras, searchTerm, filters, selectedYears])
+  // KRAs are already filtered by backend, just use them directly
+  const filteredKRAs = kras
 
   const clearFilters = () => {
     setSearchTerm('')
@@ -144,6 +211,8 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     })
     // Reset to empty array (All Years)
     setSelectedYears([])
+    // Invalidate cache and refetch
+    invalidateCache()
   }
 
   const toggleExpand = (kraId) => {
@@ -152,7 +221,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
 
   const handleImpactChange = async (kra, newImpact) => {
     if (hasPermission('kra-edit')) {
-      await onUpdate(kra.id, { impact: newImpact })
+      await updateKRA(kra.id, { impact: newImpact })
     }
   }
 
@@ -170,14 +239,14 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
     setFormLoading(true)
     try {
       if (editingKRA) {
-        const result = await onUpdate(editingKRA.id, kraData)
+        const result = await updateKRA(editingKRA.id, kraData)
         if (result.success) {
           setShowForm(false)
           setEditingKRA(null)
         }
         return result
       } else {
-        const result = await onAdd(kraData)
+        const result = await createKRA(kraData)
         if (result.success) {
           setShowForm(false)
         }
@@ -204,17 +273,13 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
   const handleImportComplete = (result) => {
     // Refresh the KRAs list after successful import
     console.log('Import completed:', result)
-    if (onRefresh) {
-      console.log('Calling onRefresh to refresh KRAs data...')
-      onRefresh()
-    } else {
-      console.log('onRefresh function not available')
-    }
+    invalidateCache()
+    resetAndFetch(getFilterParams())
   }
 
   const handleDelete = async (kraId) => {
     if (window.confirm('Are you sure you want to delete this KRA?')) {
-      await onDelete(kraId)
+      await deleteKRA(kraId)
     }
   }
 
@@ -767,7 +832,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
                 <button
                   onClick={clearFilters}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
-                  disabled={activeFiltersCount === 0}
+                  disabled={activeFiltersCount === 0 && !searchTerm}
                 >
                   Clear all filters
                 </button>
@@ -779,24 +844,24 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
 
       {/* KRA Table */}
       <div className="overflow-x-auto rounded-b-xl">
-        {loading ? (
+        {(loading || !initialLoadComplete) && filteredKRAs.length === 0 ? (
           <div className="flex justify-center items-center py-12">
             <div className="w-8 h-8 border-4 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
             <span className="ml-3 text-slate-600">Loading KRAs...</span>
           </div>
-        ) : filteredKRAs.length === 0 ? (
+        ) : initialLoadComplete && filteredKRAs.length === 0 ? (
           <div className="text-center py-12">
             <svg className="mx-auto h-12 w-12 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
             <h3 className="mt-2 text-sm font-medium text-slate-900">No KRAs found</h3>
             <p className="mt-1 text-sm text-slate-500">
-              {searchTerm || Object.values(filters).some(f => f !== '')
+              {searchTerm || filters.department.length > 0 || filters.role.length > 0 || filters.impact.length > 0 || selectedYears.length > 0
                 ? 'Try adjusting your search or filters.'
                 : 'Get started by adding your first KRA.'
               }
             </p>
-            {!searchTerm && !Object.values(filters).some(f => f !== '') && hasPermission('kra-add') && (
+            {!searchTerm && filters.department.length === 0 && filters.role.length === 0 && filters.impact.length === 0 && selectedYears.length === 0 && hasPermission('kra-add') && (
               <div className="mt-6">
                 <button
                   onClick={handleAdd}
@@ -815,6 +880,7 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
             )}
           </div>
         ) : (
+          <>
           <table className="w-full text-sm">
             <thead className="bg-gradient-to-r from-slate-50 to-slate-100">
               <tr>
@@ -972,8 +1038,39 @@ const KRAManagementTab = ({ kras, loading, onAdd, onUpdate, onDelete, onRefresh 
               ))}
             </tbody>
           </table>
+          
+          {/* Infinite Scroll Trigger */}
+          <div ref={loadMoreTriggerRef} className="h-4" />
+          
+          {/* Loading More Indicator */}
+          {loadingMore && (
+            <div className="flex justify-center items-center py-4">
+              <div className="w-6 h-6 border-4 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
+              <span className="ml-3 text-slate-600 text-sm">Loading more KRAs...</span>
+            </div>
+          )}
+          
+        </>
         )}
       </div>
+      
+      {/* Error Display */}
+      {fetchError && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 mt-4">
+          <div className="flex items-center">
+            <svg className="w-5 h-5 text-red-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <p className="text-red-800">{fetchError}</p>
+            <button
+              onClick={() => resetAndFetch(getFilterParams())}
+              className="ml-4 px-3 py-1 bg-red-100 text-red-700 rounded hover:bg-red-200 text-sm"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* KRA Form Modal */}
       <KRAForm

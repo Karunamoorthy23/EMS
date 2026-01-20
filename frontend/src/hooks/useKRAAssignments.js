@@ -70,13 +70,12 @@ export const useKRAAssignments = () => {
         throw new Error(data.error || 'Failed to create KRA assignment')
       }
 
-      // Refresh assignments
-      await fetchAssignments()
+      // Note: Don't refresh ALL assignments - caller should refresh specific employee's assignments
       return { success: true, data }
     } catch (err) {
       return { success: false, error: err.message }
     }
-  }, [getAuthToken, fetchAssignments])
+  }, [getAuthToken])
 
   const updateAssignment = useCallback(async (assignmentId, updateData) => {
     const token = getAuthToken()
@@ -98,13 +97,12 @@ export const useKRAAssignments = () => {
         throw new Error(data.error || 'Failed to update KRA assignment')
       }
 
-      // Refresh assignments
-      await fetchAssignments()
+      // Note: Don't refresh ALL assignments - caller should refresh specific employee's assignments
       return { success: true, data }
     } catch (err) {
       return { success: false, error: err.message }
     }
-  }, [getAuthToken, fetchAssignments])
+  }, [getAuthToken])
 
   const deleteAssignment = useCallback(async (assignmentId) => {
     const token = getAuthToken()
@@ -125,13 +123,12 @@ export const useKRAAssignments = () => {
         throw new Error(data.error || 'Failed to delete KRA assignment')
       }
 
-      // Refresh assignments
-      await fetchAssignments()
+      // Note: Don't refresh ALL assignments - caller should refresh specific employee's assignments
       return { success: true, data }
     } catch (err) {
       return { success: false, error: err.message }
     }
-  }, [getAuthToken, fetchAssignments])
+  }, [getAuthToken])
 
   const bulkAssignKRAs = useCallback(async (assignments) => {
     const token = getAuthToken()
@@ -153,13 +150,12 @@ export const useKRAAssignments = () => {
         throw new Error(data.error || 'Failed to bulk assign KRAs')
       }
 
-      // Refresh assignments
-      await fetchAssignments()
+      // Note: Don't refresh ALL assignments - caller should refresh specific employee's assignments
       return { success: true, data }
     } catch (err) {
       return { success: false, error: err.message }
     }
-  }, [getAuthToken, fetchAssignments])
+  }, [getAuthToken])
 
   const getEmployeeAssignments = useCallback(async (employeeId) => {
     const token = getAuthToken()

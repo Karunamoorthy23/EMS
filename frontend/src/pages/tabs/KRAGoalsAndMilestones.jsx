@@ -421,21 +421,12 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
         console.log('Goals loaded successfully:', goalsData)
         setGoals(goalsData)
         
-        // Load milestones for each goal
+        // OPTIMIZATION: Milestones are already included in goals response - extract them
+        // No need for additional API calls per goal!
         const allMilestones = []
         for (const goal of goalsData) {
-          const milestonesResponse = await fetch(`${getApiBaseUrl()}/api/milestones?goal_id=${goal.id}`, {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Content-Type': 'application/json'
-            }
-          })
-          
-          if (milestonesResponse.ok) {
-            const milestonesData = await milestonesResponse.json()
-            allMilestones.push(...milestonesData)
-          } else {
-            console.error('Failed to load milestones for goal', goal.id, ':', milestonesResponse.status, milestonesResponse.statusText)
+          if (goal.milestones && Array.isArray(goal.milestones)) {
+            allMilestones.push(...goal.milestones)
           }
         }
         

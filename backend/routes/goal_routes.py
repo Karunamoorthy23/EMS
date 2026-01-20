@@ -5,8 +5,9 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 from datetime import datetime
+from sqlalchemy.orm import joinedload, selectinload
 from middlewares.permission_middleware import require_permission
-from database.models import db, Goal, Milestone, GoalComment, SelfGoalComment, Employee, KRA
+from database.models import db, Goal, Milestone, GoalComment, SelfGoalComment, Employee, KRA, Department
 from routes.overall_kra_allocation_routes import sync_employee_allocation
 from utils.audit_utils import log_audit_action
 from utils.auth_utils import get_user_permissions_from_role
@@ -22,7 +23,7 @@ goal_bp = Blueprint('goals', __name__)
 @jwt_required()
 @require_permission('kra-goals-view')
 def get_goals():
-    """Get all goals for an employee"""
+    """Get all goals for an employee - OPTIMIZED with eager loading"""
     try:
         employee_id = request.args.get('employee_id')
         if not employee_id:
@@ -34,26 +35,66 @@ def get_goals():
         except ValueError:
             return jsonify({'error': 'Employee ID must be a valid integer'}), 400
         
-        # Get goals with related data
-        goals = db.session.query(Goal).filter_by(employee_id=employee_id).all()
+        # OPTIMIZATION: Use eager loading to fetch all related data in minimal queries
+        goals = db.session.query(Goal).options(
+            joinedload(Goal.kra),  # Eager load KRA
+            selectinload(Goal.milestones),  # Eager load milestones
+            selectinload(Goal.comments),  # Eager load comments
+            selectinload(Goal.self_comments)  # Eager load self comments
+        ).filter_by(employee_id=employee_id).all()
+        
+        # OPTIMIZATION: Collect all KRA department IDs for batch fetch
+        all_dept_ids = set()
+        for goal in goals:
+            if goal.kra and goal.kra.department_id:
+                all_dept_ids.update(goal.kra.department_id)
+        
+        # Single query to get all departments
+        dept_lookup = {}
+        if all_dept_ids:
+            departments = Department.query.filter(
+                Department.department_id.in_(all_dept_ids)
+            ).all()
+            dept_lookup = {d.department_id: d.department_name for d in departments}
         
         goals_data = []
         for goal in goals:
             goal_dict = goal.to_dict()
-            # Add KRA information
+            
+            # Add KRA information with optimized department lookup
             if goal.kra:
-                goal_dict['kra'] = goal.kra.to_dict()
-            # Add milestones
+                kra = goal.kra
+                dept_names = [dept_lookup.get(did) for did in (kra.department_id or []) if dept_lookup.get(did)]
+                goal_dict['kra'] = {
+                    'id': kra.id,
+                    'kra_title': kra.kra_title,
+                    'department_id': kra.department_id or [],
+                    'department': dept_names[0] if dept_names else None,
+                    'departments': dept_names,
+                    'role': kra.role or [],
+                    'impact': kra.impact,
+                    'year': kra.year,
+                    'description': kra.details.get('description') if kra.details else None,
+                    'expectations': kra.details.get('expectations') if kra.details else [],
+                    'details': kra.details,
+                    'created_at': kra.created_at.isoformat() if kra.created_at else None,
+                    'updated_at': kra.updated_at.isoformat() if kra.updated_at else None,
+                }
+            
+            # Add milestones (already eager loaded)
             goal_dict['milestones'] = [milestone.to_dict() for milestone in goal.milestones]
-            # Add comments
+            # Add comments (already eager loaded)
             goal_dict['comments'] = [comment.to_dict() for comment in goal.comments]
-            # Add self comments
+            # Add self comments (already eager loaded)
             goal_dict['self_comments'] = [comment.to_dict() for comment in goal.self_comments]
             goals_data.append(goal_dict)
+        
         return jsonify(goals_data), 200
         
     except Exception as e:
         logger.error(f"Error fetching goals: {e}")
+        import traceback
+        logger.error(f"Traceback: {traceback.format_exc()}")
         return jsonify({'error': 'Failed to fetch goals'}), 500
 
 @goal_bp.route('/goals', methods=['POST'])

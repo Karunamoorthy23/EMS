@@ -81,7 +81,18 @@ const KRAAssignmentTab = () => {
     clearError 
   } = useKRAAssignments()
   
-  const { kras, loading: krasLoading } = useKRAs()
+  // Use the KRAs hook with pagination for the Available KRAs list
+  const { 
+    kras, 
+    loading: krasLoading, 
+    loadingMore: krasLoadingMore,
+    pagination: krasPagination,
+    initialLoadComplete: krasInitialLoadComplete,
+    fetchKRAs,
+    loadMoreKRAs,
+    resetAndFetch: resetAndFetchKRAs
+  } = useKRAs({ enablePagination: true, defaultLimit: 20 })
+  
   const { getAllEmployees, loading: employeesLoading } = useEmployees()
   const employees = getAllEmployees()
 
@@ -92,6 +103,12 @@ const KRAAssignmentTab = () => {
     role: []
   })
   const [selectedYears, setSelectedYears] = useState([]) // Multi-select year filter
+  const [debouncedFilters, setDebouncedFilters] = useState({
+    department: [],
+    role: []
+  })
+  const [debouncedYears, setDebouncedYears] = useState([])
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('')
   const [availableKRAs, setAvailableKRAs] = useState([])
   const [employeeAssignments, setEmployeeAssignments] = useState([])
   const [selectedKRAs, setSelectedKRAs] = useState([])
@@ -443,12 +460,81 @@ const KRAAssignmentTab = () => {
     return [...ordered, ...unordered]
   }
 
-  // Load all KRAs on component mount
+  // Ref for infinite scroll observer for Available KRAs
+  const kraLoadMoreTriggerRef = useRef(null)
+  const isKrasInitialMount = useRef(true)
+  
+  // ============================================================================
+  // Debounced Search and Filters for KRAs
+  // ============================================================================
+  
+  // Debounce search term (500ms)
   useEffect(() => {
-    if (kras.length > 0) {
-      setAvailableKRAs(kras)
+    const timer = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm)
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [searchTerm])
+  
+  // Debounce filters (300ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedFilters(filters)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [filters])
+  
+  // Debounce year filter (300ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedYears(selectedYears)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [selectedYears])
+  
+  // Build filter params for KRA API
+  const getKraFilterParams = useCallback(() => {
+    return {
+      search: debouncedSearchTerm || undefined,
+      department: debouncedFilters.department.length > 0 ? debouncedFilters.department : undefined,
+      role: debouncedFilters.role.length > 0 ? debouncedFilters.role : undefined,
+      year: debouncedYears.length > 0 ? debouncedYears : undefined
     }
-  }, [kras]) // Depend on kras from useKRAs hook
+  }, [debouncedSearchTerm, debouncedFilters, debouncedYears])
+  
+  // Initial load and filter change handler for KRAs
+  useEffect(() => {
+    if (isKrasInitialMount.current) {
+      isKrasInitialMount.current = false
+      // Initial fetch
+      resetAndFetchKRAs(getKraFilterParams())
+    } else {
+      // Fetch with new filters
+      resetAndFetchKRAs(getKraFilterParams())
+    }
+  }, [debouncedSearchTerm, debouncedFilters, debouncedYears])
+  
+  // Infinite scroll for Available KRAs
+  useEffect(() => {
+    if (!kraLoadMoreTriggerRef.current || !krasPagination.hasMore || krasLoadingMore || krasLoading) return
+    
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && krasPagination.hasMore && !krasLoadingMore && !krasLoading) {
+          loadMoreKRAs(getKraFilterParams())
+        }
+      },
+      { threshold: 0.1, rootMargin: '100px' }
+    )
+    
+    observer.observe(kraLoadMoreTriggerRef.current)
+    return () => observer.disconnect()
+  }, [krasPagination.hasMore, krasLoadingMore, krasLoading, loadMoreKRAs, getKraFilterParams])
+  
+  // Update availableKRAs when kras changes
+  useEffect(() => {
+    setAvailableKRAs(kras)
+  }, [kras])
 
   // Fetch user hierarchy and project team when component mounts or when employee ID changes
   useEffect(() => {
@@ -1275,17 +1361,19 @@ const KRAAssignmentTab = () => {
               )}
             </div>
           </div>
-          <div className="p-6">
-            {krasLoading ? (
+          <div className="p-6 max-h-[600px] overflow-y-auto">
+            {(krasLoading || !krasInitialLoadComplete) && filteredAvailableKRAs.length === 0 ? (
               <div className="flex justify-center items-center py-12">
                 <div className="w-8 h-8 border-4 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
                 <span className="ml-3 text-slate-600">Loading KRAs...</span>
               </div>
-            ) : filteredAvailableKRAs.length === 0 ? (
+            ) : krasInitialLoadComplete && filteredAvailableKRAs.length === 0 ? (
               <div className="text-center py-8 text-slate-500 text-sm">
                 {showOnlyUnassigned && selectedEmployee 
                   ? 'No unassigned KRAs available for this employee' 
-                  : 'No KRAs available'}
+                  : searchTerm || filters.department.length > 0 || filters.role.length > 0 || selectedYears.length > 0
+                    ? 'No KRAs found. Try adjusting your search or filters.'
+                    : 'No KRAs available'}
               </div>
             ) : (
               <div className="space-y-3">
@@ -1420,6 +1508,17 @@ const KRAAssignmentTab = () => {
                             </div>
                           )
                         })}
+                        
+                        {/* Infinite Scroll Trigger */}
+                        <div ref={kraLoadMoreTriggerRef} className="h-4" />
+                        
+                        {/* Loading More Indicator */}
+                        {krasLoadingMore && (
+                          <div className="flex justify-center items-center py-4">
+                            <div className="w-6 h-6 border-4 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
+                            <span className="ml-3 text-slate-600 text-sm">Loading more KRAs...</span>
+                          </div>
+                        )}
               </div>
             )}
           </div>
