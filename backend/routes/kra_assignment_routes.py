@@ -4,8 +4,9 @@ KRA Assignment management routes
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
+from sqlalchemy.orm import joinedload
 from middlewares.permission_middleware import require_permission
-from database.models import db, KRAAssignment, KRA, Employee
+from database.models import db, KRAAssignment, KRA, Employee, Department
 from datetime import datetime
 from routes.overall_kra_allocation_routes import sync_employee_allocation
 from utils.audit_utils import log_audit_action
@@ -35,50 +36,61 @@ def get_kra_assignments():
 @jwt_required()
 @require_permission('kra-assign-view')
 def get_employee_kra_assignments(employee_id):
-    """Get KRA assignments for a specific employee"""
+    """Get KRA assignments for a specific employee - OPTIMIZED to avoid N+1 queries"""
     try:
-        # Get assignments for the employee, ordered by display_order (nulls last) then by created_at
-        assignments = db.session.query(KRAAssignment).filter_by(employee_id=employee_id).order_by(
+        # OPTIMIZATION: Use joinedload to fetch KRA data in a single query (avoids N+1)
+        # No need to fetch employee data - we already know the employee_id
+        assignments = db.session.query(KRAAssignment).options(
+            joinedload(KRAAssignment.kra)  # Eager load KRA data
+        ).filter_by(employee_id=employee_id).order_by(
             KRAAssignment.display_order.asc().nullslast(),
             KRAAssignment.created_at.asc()
         ).all()
+        
         logger.info(f"Found {len(assignments)} assignments for employee {employee_id}")
         
-        # Convert to dictionary format
+        # OPTIMIZATION: Collect all department IDs from all KRAs to fetch in one query
+        all_dept_ids = set()
+        for assignment in assignments:
+            if assignment.kra and assignment.kra.department_id:
+                all_dept_ids.update(assignment.kra.department_id)
+        
+        # Single query to get all departments (avoids N+1 in KRA.to_dict())
+        dept_lookup = {}
+        if all_dept_ids:
+            departments = Department.query.filter(
+                Department.department_id.in_(all_dept_ids)
+            ).all()
+            dept_lookup = {d.department_id: d.department_name for d in departments}
+        
+        # Convert to dictionary format with optimized department lookup
         assignments_data = []
         for assignment in assignments:
             try:
-                # Try to get KRA data manually if relationship fails
                 kra_data = None
-                try:
-                    if assignment.kra:
-                        kra_data = assignment.kra.to_dict()
-                except:
-                    # If KRA relationship fails, try to get KRA data directly
-                    try:
-                        from database.models import KRA
-                        kra = KRA.query.get(assignment.kra_id)
-                        if kra:
-                            kra_data = kra.to_dict()
-                    except:
-                        logger.warning(f"Could not load KRA data for assignment {assignment.id}")
+                if assignment.kra:
+                    kra = assignment.kra
+                    # Get department names from lookup (no N+1 queries)
+                    dept_names = [dept_lookup.get(did) for did in (kra.department_id or []) if dept_lookup.get(did)]
+                    
+                    kra_data = {
+                        'id': kra.id,
+                        'kra_title': kra.kra_title,
+                        'department_id': kra.department_id or [],
+                        'department': dept_names[0] if dept_names else None,
+                        'departments': dept_names,
+                        'role': kra.role or [],
+                        'impact': kra.impact,
+                        'year': kra.year,
+                        'description': kra.details.get('description') if kra.details else None,
+                        'expectations': kra.details.get('expectations') if kra.details else [],
+                        'details': kra.details,
+                        'created_at': kra.created_at.isoformat() if kra.created_at else None,
+                        'updated_at': kra.updated_at.isoformat() if kra.updated_at else None,
+                        'created_by': kra.created_by,
+                        'updated_by': kra.updated_by
+                    }
                 
-                # Try to get Employee data manually if relationship fails
-                employee_data = None
-                try:
-                    if assignment.employee:
-                        employee_data = assignment.employee.to_dict()
-                except:
-                    # If Employee relationship fails, try to get Employee data directly
-                    try:
-                        from database.models import Employee
-                        employee = Employee.query.get(assignment.employee_id)
-                        if employee:
-                            employee_data = employee.to_dict()
-                    except:
-                        logger.warning(f"Could not load Employee data for assignment {assignment.id}")
-                
-                # Create assignment dict with manually loaded data
                 assignment_dict = {
                     'id': assignment.id,
                     'employee_id': assignment.employee_id,
@@ -88,15 +100,13 @@ def get_employee_kra_assignments(employee_id):
                     'created_at': assignment.created_at.isoformat() if assignment.created_at else None,
                     'updated_at': assignment.updated_at.isoformat() if assignment.updated_at else None,
                     'kra': kra_data,
-                    'employee': employee_data
+                    'employee': None  # Not needed - frontend already has employee data
                 }
                 
                 assignments_data.append(assignment_dict)
-                logger.info(f"Successfully converted assignment {assignment.id} to dict")
                 
             except Exception as dict_error:
                 logger.error(f"Error converting assignment {assignment.id} to dict: {dict_error}")
-                # Add a basic assignment dict without relationships
                 assignments_data.append({
                     'id': assignment.id,
                     'employee_id': assignment.employee_id,
@@ -118,8 +128,8 @@ def get_employee_kra_assignments(employee_id):
         
     except Exception as e:
         logger.error(f"Error fetching employee KRA assignments: {e}")
-        logger.error(f"Error type: {type(e)}")
-        logger.error(f"Error details: {str(e)}")
+        import traceback
+        logger.error(f"Traceback: {traceback.format_exc()}")
         return jsonify({'success': False, 'error': f'Failed to fetch employee KRA assignments: {str(e)}'}), 500
 
 @kra_assignment_bp.route('/kra-assignments', methods=['POST'])
@@ -216,7 +226,7 @@ def create_kra_assignment():
 @jwt_required()
 @require_permission('kra-assign')
 def bulk_create_kra_assignments():
-    """Create multiple KRA assignments at once"""
+    """Create multiple KRA assignments at once - OPTIMIZED to avoid N+1 queries"""
     try:
         data = request.get_json()
         
@@ -228,7 +238,37 @@ def bulk_create_kra_assignments():
         if not assignments:
             return jsonify({'error': 'No assignments provided'}), 400
         
+        # OPTIMIZATION: Collect all unique employee IDs and KRA IDs
+        employee_ids = set()
+        kra_ids = set()
+        for assignment_data in assignments:
+            if 'employee_id' in assignment_data:
+                employee_ids.add(assignment_data['employee_id'])
+            if 'kra_id' in assignment_data:
+                kra_ids.add(assignment_data['kra_id'])
+        
+        # OPTIMIZATION: Batch fetch all employees and KRAs in single queries
+        employees_dict = {}
+        if employee_ids:
+            employees = Employee.query.filter(Employee.id.in_(employee_ids)).all()
+            employees_dict = {emp.id: emp for emp in employees}
+        
+        kras_dict = {}
+        if kra_ids:
+            kras = KRA.query.filter(KRA.id.in_(kra_ids)).all()
+            kras_dict = {kra.id: kra for kra in kras}
+        
+        # OPTIMIZATION: Batch check for existing assignments
+        existing_pairs = set()
+        if employee_ids and kra_ids:
+            existing = KRAAssignment.query.filter(
+                KRAAssignment.employee_id.in_(employee_ids),
+                KRAAssignment.kra_id.in_(kra_ids)
+            ).all()
+            existing_pairs = {(a.employee_id, a.kra_id) for a in existing}
+        
         created_assignments = []
+        created_assignments_info = []  # Store employee/KRA info for audit logging
         errors = []
         
         for assignment_data in assignments:
@@ -238,37 +278,41 @@ def bulk_create_kra_assignments():
                     errors.append(f'Missing required fields in assignment: {assignment_data}')
                     continue
                 
-                # Check if assignment already exists
-                existing_assignment = KRAAssignment.query.filter_by(
-                    employee_id=assignment_data['employee_id'],
-                    kra_id=assignment_data['kra_id']
-                ).first()
+                emp_id = assignment_data['employee_id']
+                kra_id = assignment_data['kra_id']
                 
-                if existing_assignment:
-                    errors.append(f'KRA assignment already exists for employee {assignment_data["employee_id"]} and KRA {assignment_data["kra_id"]}')
+                # Check if assignment already exists (using pre-fetched data)
+                if (emp_id, kra_id) in existing_pairs:
+                    errors.append(f'KRA assignment already exists for employee {emp_id} and KRA {kra_id}')
                     continue
                 
-                # Validate employee exists
-                employee = Employee.query.get(assignment_data['employee_id'])
+                # Validate employee exists (using pre-fetched data)
+                employee = employees_dict.get(emp_id)
                 if not employee:
-                    errors.append(f'Employee not found: {assignment_data["employee_id"]}')
+                    errors.append(f'Employee not found: {emp_id}')
                     continue
                 
-                # Validate KRA exists
-                kra = KRA.query.get(assignment_data['kra_id'])
+                # Validate KRA exists (using pre-fetched data)
+                kra = kras_dict.get(kra_id)
                 if not kra:
-                    errors.append(f'KRA not found: {assignment_data["kra_id"]}')
+                    errors.append(f'KRA not found: {kra_id}')
                     continue
                 
                 # Create new assignment
                 new_assignment = KRAAssignment(
-                    employee_id=assignment_data['employee_id'],
-                    kra_id=assignment_data['kra_id'],
+                    employee_id=emp_id,
+                    kra_id=kra_id,
                     assigned_by=get_jwt_identity()
                 )
                 
                 db.session.add(new_assignment)
                 created_assignments.append(new_assignment)
+                # Store info for audit logging (avoid re-fetching)
+                created_assignments_info.append({
+                    'assignment': new_assignment,
+                    'employee': employee,
+                    'kra': kra
+                })
                 
             except Exception as e:
                 errors.append(f'Error processing assignment {assignment_data}: {str(e)}')
@@ -279,20 +323,20 @@ def bulk_create_kra_assignments():
         
         logger.info(f'Bulk KRA assignment completed: {len(created_assignments)} assignments created')
         
-        # Log audit action for each assignment individually (not as BULK_IMPORT since there's no file import)
-        if len(created_assignments) > 0:
+        # Log audit action for each assignment (using stored info, no extra queries)
+        if len(created_assignments_info) > 0:
             current_user_identity = get_jwt_identity()
             jwt_payload = get_jwt()
             user_name = jwt_payload.get('name', current_user_identity)
             user_email = jwt_payload.get('email', current_user_identity)
             
-            # Log each assignment creation individually
-            for assignment in created_assignments:
+            # Log each assignment creation individually (using pre-fetched data)
+            for info in created_assignments_info:
                 try:
-                    # Get employee and KRA for entity_name
-                    employee = Employee.query.get(assignment.employee_id)
-                    kra = KRA.query.get(assignment.kra_id)
-                    entity_name = f"{employee.first_name} {employee.last_name} -> {kra.kra_title}" if employee and kra else f"Assignment {assignment.id}"
+                    assignment = info['assignment']
+                    employee = info['employee']
+                    kra = info['kra']
+                    entity_name = f"{employee.first_name} {employee.last_name} -> {kra.kra_title}"
                     
                     log_audit_action(
                         action_page="KRA Assignment",
@@ -307,16 +351,17 @@ def bulk_create_kra_assignments():
                     logger.error(f"Error logging audit action for assignment {assignment.id}: {str(audit_error)}")
                     # Don't fail the main operation if audit logging fails
         
-        # Auto-sync overall allocations for affected employees
+        # Auto-sync overall allocations for affected employees (using pre-fetched KRA info)
         try:
-            # Get unique employee IDs and their KRA years
+            # Get unique employee IDs and their KRA years (from stored info, no extra queries)
             employee_years_map = {}
-            for assignment in created_assignments:
-                employee_id = assignment.employee_id
-                if assignment.kra and assignment.kra.year:
+            for info in created_assignments_info:
+                employee_id = info['assignment'].employee_id
+                kra = info['kra']
+                if kra and kra.year:
                     if employee_id not in employee_years_map:
                         employee_years_map[employee_id] = set()
-                    employee_years_map[employee_id].add(assignment.kra.year)
+                    employee_years_map[employee_id].add(kra.year)
             
             # Sync each employee's allocations
             for employee_id, years_set in employee_years_map.items():
@@ -492,26 +537,38 @@ def update_kra_assignment(assignment_id):
 @jwt_required()
 @require_permission('kra-assign')
 def delete_kra_assignment(assignment_id):
-    """Delete a KRA assignment"""
+    """Delete a KRA assignment - OPTIMIZED to avoid N+1 queries"""
     try:
-        # Find the assignment
-        assignment = KRAAssignment.query.get(assignment_id)
+        # OPTIMIZATION: Use joinedload to fetch KRA and Employee in single query
+        assignment = db.session.query(KRAAssignment).options(
+            joinedload(KRAAssignment.kra),
+            joinedload(KRAAssignment.employee)
+        ).filter(KRAAssignment.id == assignment_id).first()
+        
         if not assignment:
             return jsonify({'error': 'KRA assignment not found'}), 404
         
-        # Store assignment info for logging
+        # Store assignment info for logging (using already-loaded relationships)
         employee_id = assignment.employee_id
-        assignment_data = assignment.to_dict()  # Capture data before deletion
+        employee = assignment.employee
+        kra = assignment.kra
         
-        # Get employee and KRA names for entity_name
-        employee = Employee.query.get(employee_id)
-        kra = KRA.query.get(assignment.kra_id) if assignment.kra_id else None
+        # Build entity_name using pre-loaded data
         entity_name = f"{employee.first_name} {employee.last_name} -> {kra.kra_title}" if employee and kra else f"Assignment {assignment_id}"
         
         # Store year before deletion for sync
-        year_to_sync = None
-        if assignment.kra and assignment.kra.year:
-            year_to_sync = [assignment.kra.year]
+        year_to_sync = [kra.year] if kra and kra.year else None
+        
+        # Capture assignment data before deletion (optimized - build dict manually to avoid to_dict() N+1)
+        assignment_data = {
+            'id': assignment.id,
+            'employee_id': assignment.employee_id,
+            'kra_id': assignment.kra_id,
+            'assigned_by': assignment.assigned_by,
+            'display_order': assignment.display_order,
+            'created_at': assignment.created_at.isoformat() if assignment.created_at else None,
+            'updated_at': assignment.updated_at.isoformat() if assignment.updated_at else None,
+        }
         
         db.session.delete(assignment)
         db.session.commit()
@@ -520,15 +577,9 @@ def delete_kra_assignment(assignment_id):
         
         # Log KRA assignment deletion
         current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for KRA ASSIGNMENT DELETE: {current_user_identity}")
-        
-        # Get user info from JWT payload
         jwt_payload = get_jwt()
         user_name = jwt_payload.get('name', current_user_identity)
         user_email = jwt_payload.get('email', current_user_identity)
-        
-        logger.info(f"JWT payload for KRA ASSIGNMENT DELETE: {jwt_payload}")
-        logger.info(f"Logging KRA assignment deletion for user: {user_name} ({user_email})")
         
         try:
             log_audit_action(

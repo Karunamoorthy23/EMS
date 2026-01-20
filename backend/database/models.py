@@ -190,6 +190,37 @@ class Employee(db.Model):
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
             'role': self.role.to_dict() if self.role else None
         }
+    
+    def to_dict_list(self):
+        """Lightweight dict for list views - avoids loading unnecessary relationships"""
+        # Get department name from relationship if already loaded
+        department_name = None
+        if self.department_id and self.department_rel:
+            department_name = self.department_rel.department_name
+        
+        # Get designation name from relationship if already loaded
+        designation_name = None
+        if self.designation_id and self.designation_rel:
+            designation_name = self.designation_rel.designation_name
+        
+        return {
+            'id': self.id,
+            'employee_id': self.employee_id,
+            'first_name': self.first_name,
+            'last_name': self.last_name,
+            'email': self.email,
+            'parent_department': self.parent_department,
+            'department': department_name,
+            'department_id': self.department_id,
+            'designation': designation_name,
+            'designation_id': self.designation_id,
+            'city': self.city,
+            'employee_status': self.employee_status,
+            'photo': self.photo,
+            'total_experience': float(self.total_experience) if self.total_experience else None,
+            'date_of_joining': self.date_of_joining.isoformat() if self.date_of_joining else None,
+            'reporting_manager_id': self.reporting_manager_id,  # Needed for My Team filter
+        }
 
 
 class Customer(db.Model):

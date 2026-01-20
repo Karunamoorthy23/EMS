@@ -461,41 +461,138 @@ def sync_employee_allocation(employee_id, years, updated_by=None):
 @require_permission('kra-view')
 def get_overall_allocations():
     """
-    Get all overall KRA allocations directly from source tables (optimized bulk queries)
-    Returns one entry per employee with all their KRAs (frontend will filter by year/quarter)
+    Get overall KRA allocations with pagination and filtering
+    Supports: limit, offset, search, year, quarter, department, role, location
+    Returns paginated results with total_count for infinite scroll
     """
     try:
-        # OPTIMIZATION: Fetch all data in bulk queries
+        # Parse pagination parameters
+        limit = request.args.get('limit', type=int)
+        offset = request.args.get('offset', 0, type=int)
         
-        # Get all employees with KRA assignments (only show employees with active assignments)
-        assigned_employee_ids = set(row[0] for row in db.session.query(KRAAssignment.employee_id).distinct().all() if row[0])
+        # Parse filter parameters
+        search = request.args.get('search', '').strip()
+        year_filter = request.args.get('year', '').strip()
+        quarter_filter = request.args.get('quarter', '').strip()
+        department_filter = request.args.get('department', '').strip()
+        role_filter = request.args.get('role', '').strip()
+        location_filter = request.args.get('location', '').strip()
         
-        # Use assigned employee IDs only
-        all_employee_ids = list(assigned_employee_ids)
+        # Parse year filter (comma-separated for multi-select)
+        years = []
+        if year_filter:
+            years = [int(y.strip()) for y in year_filter.split(',') if y.strip().isdigit()]
         
-        if not all_employee_ids:
-            return jsonify([]), 200
+        # Parse quarter filter (comma-separated for multi-select)
+        quarters = []
+        if quarter_filter:
+            quarters = [q.strip() for q in quarter_filter.split(',') if q.strip()]
         
-        # OPTIMIZATION: Fetch all employees in one query
-        employees = db.session.query(Employee).filter(Employee.id.in_(all_employee_ids)).all()
+        # Parse department filter (comma-separated for multi-select)
+        departments = []
+        if department_filter:
+            departments = [d.strip() for d in department_filter.split(',') if d.strip()]
+        
+        # Parse role filter (comma-separated for multi-select)
+        roles = []
+        if role_filter:
+            roles = [r.strip() for r in role_filter.split(',') if r.strip()]
+        
+        # Parse location filter (comma-separated for multi-select)
+        locations = []
+        if location_filter:
+            locations = [l.strip() for l in location_filter.split(',') if l.strip()]
+        
+        # Step 1: Build base employee query with filters
+        employee_query = db.session.query(Employee).join(
+            KRAAssignment, Employee.id == KRAAssignment.employee_id
+        ).distinct()
+        
+        # Apply search filter (employee name, email, employee_id)
+        if search:
+            search_term = f'%{search}%'
+            employee_query = employee_query.filter(
+                db.or_(
+                    func.coalesce(Employee.first_name, '').ilike(search_term),
+                    func.coalesce(Employee.last_name, '').ilike(search_term),
+                    func.coalesce(Employee.email, '').ilike(search_term),
+                    func.coalesce(Employee.employee_id, '').ilike(search_term),
+                    (func.coalesce(Employee.first_name, '') + ' ' + func.coalesce(Employee.last_name, '')).ilike(search_term)
+                )
+            )
+        
+        # Apply department filter
+        if departments:
+            employee_query = employee_query.filter(Employee.department.in_(departments))
+        
+        # Apply role/designation filter
+        if roles:
+            employee_query = employee_query.filter(Employee.designation.in_(roles))
+        
+        # Apply location filter
+        if locations:
+            employee_query = employee_query.filter(Employee.city.in_(locations))
+        
+        # Apply employee_status filter (Active only)
+        employee_query = employee_query.filter(
+            db.or_(
+                Employee.employee_status == 'Active',
+                Employee.employee_status.is_(None)
+            )
+        )
+        
+        # Get total count before pagination
+        total_count = employee_query.count()
+        
+        # Apply pagination and ordering
+        employee_query = employee_query.order_by(Employee.first_name, Employee.last_name)
+        
+        if limit:
+            employee_query = employee_query.offset(offset).limit(limit)
+        
+        # Fetch filtered employees
+        employees = employee_query.all()
+        
+        if not employees:
+            return jsonify({
+                'allocations': [],
+                'total_count': total_count,
+                'offset': offset,
+                'limit': limit,
+                'has_more': False
+            }), 200
+        
+        # Get employee IDs for bulk queries
+        employee_ids = [emp.id for emp in employees]
         employees_dict = {emp.id: emp for emp in employees}
         
-        # OPTIMIZATION: Fetch all KRA assignments in one query
+        # OPTIMIZATION: Fetch all KRA assignments for these employees in one query
         all_assignments = db.session.query(KRAAssignment).filter(
-            KRAAssignment.employee_id.in_(all_employee_ids)
+            KRAAssignment.employee_id.in_(employee_ids)
         ).all()
         
-        # OPTIMIZATION: Fetch all KRAs in one query (only assigned KRAs)
-        assigned_kra_ids = [a.kra_id for a in all_assignments if a.kra_id]
-        all_kra_ids = list(set(assigned_kra_ids))
+        # Get KRA IDs
+        assigned_kra_ids = list(set(a.kra_id for a in all_assignments if a.kra_id))
         
-        all_kras = db.session.query(KRA).filter(KRA.id.in_(all_kra_ids)).all() if all_kra_ids else []
+        # OPTIMIZATION: Fetch all KRAs in one query with year filter
+        kras_query = db.session.query(KRA).filter(KRA.id.in_(assigned_kra_ids)) if assigned_kra_ids else None
+        
+        # Apply year filter on KRAs if specified
+        if kras_query and years:
+            kras_query = kras_query.filter(KRA.year.in_(years))
+        
+        all_kras = kras_query.all() if kras_query else []
         kras_dict = {kra.id: kra for kra in all_kras}
         
+        # Get valid KRA IDs (after year filter)
+        valid_kra_ids = set(kras_dict.keys())
+        
         # OPTIMIZATION: Fetch all goals in one query
-        all_goals = db.session.query(Goal).filter(
-            Goal.employee_id.in_(all_employee_ids)
-        ).all()
+        goals_query = db.session.query(Goal).filter(
+            Goal.employee_id.in_(employee_ids)
+        )
+        
+        all_goals = goals_query.all()
         
         # OPTIMIZATION: Batch resolve all rated_by names to IDs
         rated_by_names = set()
@@ -505,34 +602,24 @@ def get_overall_allocations():
         
         rated_by_mapping = {}
         if rated_by_names:
-            # Parse names into first_name and last_name parts
             first_names = set()
-            name_pairs = []
             for name in rated_by_names:
                 parts = name.split(' ', 1)
-                if len(parts) == 2:
-                    first_name, last_name = parts[0].strip(), parts[1].strip()
-                    name_pairs.append((first_name, last_name, name))
-                    first_names.add(first_name)
-                else:
-                    first_names.add(parts[0].strip())
+                first_names.add(parts[0].strip())
             
-            # Fetch employees matching the first names (more efficient than fetching all)
             if first_names:
                 matching_employees = db.session.query(Employee).filter(
                     Employee.first_name.in_(first_names)
                 ).all()
                 
-                # Build mapping from fetched employees
                 for emp in matching_employees:
                     full_name = f"{emp.first_name} {emp.last_name}".strip()
                     if full_name in rated_by_names:
                         rated_by_mapping[full_name] = emp.id
-                    # Also match by first_name only as fallback
                     if emp.first_name in rated_by_names and emp.first_name not in rated_by_mapping:
                         rated_by_mapping[emp.first_name] = emp.id
         
-        # Group goals by employee_id and kra_id for fast lookup
+        # Group goals by employee_id and kra_id
         goals_by_employee_kra = {}
         for goal in all_goals:
             if goal.employee_id and goal.kra_id:
@@ -548,39 +635,35 @@ def get_overall_allocations():
                 assignments_by_employee[assignment.employee_id] = []
             assignments_by_employee[assignment.employee_id].append(assignment)
         
-        # Build allocations - ONE entry per employee with ALL their KRAs (across all years)
+        # Build allocations data
         allocations_data = []
-        processed_employee_ids = set()  # Track processed employees to prevent duplicates
         
-        for employee_id in all_employee_ids:
-            # Skip if already processed or invalid
-            if not employee_id or employee_id in processed_employee_ids:
-                continue
-            
-            employee = employees_dict.get(employee_id)
-            if not employee:
-                continue
-            
-            processed_employee_ids.add(employee_id)
+        for employee in employees:
+            employee_id = employee.id
             
             kra_allocations = []
-            
-            # Process assigned KRAs
             assignments = assignments_by_employee.get(employee_id, [])
+            
             for assignment in assignments:
+                # Skip if KRA doesn't match year filter
+                if assignment.kra_id not in valid_kra_ids:
+                    continue
+                
                 kra = kras_dict.get(assignment.kra_id)
                 if not kra:
                     continue
                 
-                # Get all goals for this employee and KRA (no year filter - include all)
                 goals = goals_by_employee_kra.get((employee_id, assignment.kra_id), [])
                 
-                # Build goal details for all goals (frontend will filter by year/quarter)
+                # Build goal details with quarter filter
                 goals_list = []
                 for goal in goals:
                     goal_quarter = get_quarter_from_date(goal.start_date) if goal.start_date else None
                     
-                    # Use cached rated_by_id mapping
+                    # Apply quarter filter if specified
+                    if quarters and goal_quarter not in quarters:
+                        continue
+                    
                     rated_by_id = rated_by_mapping.get(goal.rating_given_by) if goal.rating_given_by else None
                     
                     goals_list.append({
@@ -597,8 +680,8 @@ def get_overall_allocations():
                         'quarter': goal_quarter
                     })
                 
-                # Include KRA if it has goals OR if KRA year exists (even without goals)
-                if goals_list or kra.year is not None:
+                # Include KRA if it has goals OR if no quarter filter is applied
+                if goals_list or not quarters:
                     kra_rating = calculate_kra_rating(goals_list) if goals_list else None
                     kra_allocations.append({
                         'kra_id': kra.id,
@@ -608,15 +691,13 @@ def get_overall_allocations():
                         'goals': goals_list
                     })
             
-            # Only include if there are KRA allocations and employee_id is valid
-            if kra_allocations and employee_id:
-                # Use employee_id as unique key (one entry per employee)
-                # Ensure id is always a valid number (not null)
+            # Only include if there are KRA allocations
+            if kra_allocations:
                 allocations_data.append({
-                    'id': int(employee_id),  # Ensure it's an integer, not null
+                    'id': int(employee_id),
                     'employee_id': int(employee_id),
                     'employee': employee.to_dict() if employee else None,
-                    'year': None,  # No longer grouping by year - frontend handles year filtering via kra_year
+                    'year': None,
                     'allocation_data': {
                         'kra_allocations': kra_allocations
                     },
@@ -626,13 +707,21 @@ def get_overall_allocations():
                     'updated_by': None
                 })
         
-        # Sort by employee_id
-        allocations_data.sort(key=lambda x: x['employee_id'])
+        # Calculate has_more
+        has_more = (offset + len(allocations_data)) < total_count if limit else False
         
-        return jsonify(allocations_data), 200
+        return jsonify({
+            'allocations': allocations_data,
+            'total_count': total_count,
+            'offset': offset,
+            'limit': limit,
+            'has_more': has_more
+        }), 200
         
     except Exception as e:
         logger.error(f"Error fetching overall KRA allocations: {e}")
+        import traceback
+        logger.error(f"Traceback: {traceback.format_exc()}")
         return jsonify({'error': 'Failed to fetch overall KRA allocations'}), 500
 
 

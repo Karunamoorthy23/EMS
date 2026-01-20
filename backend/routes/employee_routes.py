@@ -980,16 +980,19 @@ def create_employee():
 @employee_bp.route('', methods=['GET'])
 @jwt_required()
 def get_employees():
-    """Get employees with pagination, search, and filtering support"""
+    """Get employees with pagination, search, and filtering support - OPTIMIZED"""
     try:
-        # Use eager loading to prevent N+1 query problem
-        from sqlalchemy.orm import joinedload, selectinload
-        from sqlalchemy import func
-        from database.models import Department, Designation
+        from sqlalchemy.orm import joinedload
+        from sqlalchemy import func, distinct
+        from database.models import Department, Designation, Project, ProjectAllocation
         
         # Get pagination parameters
         limit = request.args.get('limit', type=int)
         offset = request.args.get('offset', 0, type=int)
+        
+        # Check if we need total_count (only on first page request for efficiency)
+        # Frontend can use hasMore = (returned_count == limit) for infinite scroll
+        skip_count = request.args.get('skip_count', 'false').lower() == 'true'
         
         # Get search parameter
         search = request.args.get('search', '').strip()
@@ -1002,17 +1005,162 @@ def get_employees():
         designation_filter = request.args.get('designation', None)
         experience_filter = request.args.get('experience', None)
         
-        # Build base query with eager loading and outer joins for search
-        query = Employee.query.options(
-            joinedload(Employee.department_rel),
-            joinedload(Employee.designation_rel),
-            selectinload(Employee.reporting_manager),
-            joinedload(Employee.role)
-        ).outerjoin(
-            Department, Employee.department_id == Department.department_id
-        ).outerjoin(
-            Designation, Employee.designation_id == Designation.designation_id
-        )
+        # Get My Team filter parameter (direct-reports or project-teams)
+        team_filter = request.args.get('team_filter', None)
+        
+        # Get current user's employee ID for team filtering
+        current_user_employee_id = None
+        if team_filter:
+            jwt_payload = get_jwt()
+            user_email = jwt_payload.get('email', '')
+            if user_email:
+                current_user = Employee.query.filter_by(email=user_email).first()
+                if current_user:
+                    current_user_employee_id = current_user.id
+        
+        # Check if we have any filters that require JOINs
+        needs_department_join = bool(search or department_filter)
+        needs_designation_join = bool(search or designation_filter)
+        
+        # ============================================================================
+        # FAST PATH: No search/complex filters - use simple optimized query
+        # ============================================================================
+        if not search and not department_filter and not designation_filter:
+            from sqlalchemy.orm import selectinload
+            
+            # Eager load based on whether we need full or list data
+            if limit is not None:
+                # For paginated list views - minimal eager loading
+                query = Employee.query.options(
+                    joinedload(Employee.department_rel),
+                    joinedload(Employee.designation_rel)
+                )
+            else:
+                # For full data (no pagination) - load all relationships for to_dict()
+                query = Employee.query.options(
+                    joinedload(Employee.department_rel),
+                    joinedload(Employee.designation_rel),
+                    selectinload(Employee.reporting_manager),
+                    joinedload(Employee.role)
+                )
+            
+            # Apply simple filters directly on Employee table
+            if status_filter:
+                status_values = [s.strip() for s in status_filter.split(',') if s.strip()]
+                if status_values:
+                    query = query.filter(Employee.employee_status.in_(status_values))
+            
+            if parent_department_filter:
+                parent_dept_values = [p.strip() for p in parent_department_filter.split(',') if p.strip()]
+                if parent_dept_values:
+                    query = query.filter(Employee.parent_department.in_(parent_dept_values))
+            
+            if location_filter:
+                location_values = [l.strip() for l in location_filter.split(',') if l.strip()]
+                if location_values:
+                    query = query.filter(Employee.city.in_(location_values))
+            
+            # Experience filter
+            if experience_filter:
+                experience_ranges = [e.strip() for e in experience_filter.split(',') if e.strip()]
+                if experience_ranges:
+                    experience_conditions = []
+                    for exp_range in experience_ranges:
+                        if exp_range == '10+':
+                            experience_conditions.append(Employee.total_experience >= 10)
+                        elif '-' in exp_range:
+                            parts = exp_range.split('-')
+                            if len(parts) == 2:
+                                try:
+                                    min_exp = float(parts[0])
+                                    max_exp = float(parts[1])
+                                    experience_conditions.append(
+                                        (Employee.total_experience >= min_exp) & 
+                                        (Employee.total_experience < max_exp)
+                                    )
+                                except ValueError:
+                                    pass
+                    if experience_conditions:
+                        query = query.filter(or_(*experience_conditions))
+            
+            # Apply My Team filter (direct-reports or project-teams)
+            if team_filter and current_user_employee_id:
+                if team_filter == 'direct-reports':
+                    # Filter employees who report to current user
+                    query = query.filter(Employee.reporting_manager_id == current_user_employee_id)
+                elif team_filter == 'project-teams':
+                    # Find projects where current user is project manager
+                    managed_project_ids = db.session.query(Project.id).filter(
+                        Project.project_manager_id == current_user_employee_id
+                    ).subquery()
+                    
+                    # Find employee IDs from active allocations in those projects
+                    team_employee_ids = db.session.query(ProjectAllocation.employee_id).filter(
+                        ProjectAllocation.project_id.in_(managed_project_ids),
+                        ProjectAllocation.status == 'Active'
+                    ).distinct().subquery()
+                    
+                    # Filter employees who are in the project teams
+                    query = query.filter(Employee.id.in_(team_employee_ids))
+            
+            # Order by ID for consistent pagination
+            query = query.order_by(Employee.id)
+            
+            # Get total count only if not skipping (first page) and limit is specified
+            total_count = None
+            if limit is not None and not skip_count and offset == 0:
+                # Simple count query - very fast
+                total_count = query.count()
+            
+            # Apply pagination
+            if limit is not None:
+                employees = query.offset(offset).limit(limit).all()
+                # Use lightweight serialization for paginated list views
+                employees_data = [employee.to_dict_list() for employee in employees]
+            else:
+                employees = query.all()
+                # Use full serialization when no pagination (for context/full data needs)
+                employees_data = [employee.to_dict() for employee in employees]
+            
+            return jsonify({
+                'employees': employees_data,
+                'total': len(employees),
+                'total_count': total_count if total_count is not None else len(employees),
+                'offset': offset,
+                'limit': limit,
+                'has_more': len(employees) == limit if limit else False
+            })
+        
+        # ============================================================================
+        # FULL PATH: Search/complex filters - use JOINs but optimized
+        # ============================================================================
+        from sqlalchemy.orm import selectinload
+        
+        # Eager load based on whether we need full or list data
+        if limit is not None:
+            # For paginated list views - minimal eager loading
+            query = Employee.query.options(
+                joinedload(Employee.department_rel),
+                joinedload(Employee.designation_rel)
+            )
+        else:
+            # For full data (no pagination) - load all relationships for to_dict()
+            query = Employee.query.options(
+                joinedload(Employee.department_rel),
+                joinedload(Employee.designation_rel),
+                selectinload(Employee.reporting_manager),
+                joinedload(Employee.role)
+            )
+        
+        # Add JOINs only when needed
+        if needs_department_join:
+            query = query.outerjoin(
+                Department, Employee.department_id == Department.department_id
+            )
+        if needs_designation_join:
+            query = query.outerjoin(
+                Designation, Employee.designation_id == Designation.designation_id
+            )
         
         # Apply search filter (search across multiple fields)
         if search:
@@ -1023,15 +1171,16 @@ def get_employees():
                 Employee.email.ilike(search_term),
                 Employee.employee_id.ilike(search_term),
                 Employee.city.ilike(search_term),
-                # Search in related tables
-                Department.department_name.ilike(search_term),
-                Designation.designation_name.ilike(search_term),
+                Employee.parent_department.ilike(search_term),
             ]
             
-            # Add parent_department search if column exists and has values
-            search_conditions.append(Employee.parent_department.ilike(search_term))
+            # Add search in related tables only if joined
+            if needs_department_join:
+                search_conditions.append(Department.department_name.ilike(search_term))
+            if needs_designation_join:
+                search_conditions.append(Designation.designation_name.ilike(search_term))
             
-            # Add full name search using coalesce for NULL safety
+            # Full name search
             search_conditions.append(
                 func.concat(
                     func.coalesce(Employee.first_name, ''), 
@@ -1042,37 +1191,37 @@ def get_employees():
             
             query = query.filter(or_(*search_conditions))
         
-        # Apply status filter (can be comma-separated for multiple values)
+        # Apply status filter
         if status_filter:
             status_values = [s.strip() for s in status_filter.split(',') if s.strip()]
             if status_values:
                 query = query.filter(Employee.employee_status.in_(status_values))
         
-        # Apply parent department filter (comma-separated)
+        # Apply parent department filter
         if parent_department_filter:
             parent_dept_values = [p.strip() for p in parent_department_filter.split(',') if p.strip()]
             if parent_dept_values:
                 query = query.filter(Employee.parent_department.in_(parent_dept_values))
         
-        # Apply department filter (comma-separated) - search in Department table
+        # Apply department filter
         if department_filter:
             dept_values = [d.strip() for d in department_filter.split(',') if d.strip()]
             if dept_values:
                 query = query.filter(Department.department_name.in_(dept_values))
         
-        # Apply location filter (comma-separated)
+        # Apply location filter
         if location_filter:
             location_values = [l.strip() for l in location_filter.split(',') if l.strip()]
             if location_values:
                 query = query.filter(Employee.city.in_(location_values))
         
-        # Apply designation filter (comma-separated) - search in Designation table
+        # Apply designation filter
         if designation_filter:
             designation_values = [d.strip() for d in designation_filter.split(',') if d.strip()]
             if designation_values:
                 query = query.filter(Designation.designation_name.in_(designation_values))
         
-        # Apply experience filter (comma-separated ranges like '0-1,1-3,5-8,10+')
+        # Apply experience filter
         if experience_filter:
             experience_ranges = [e.strip() for e in experience_filter.split(',') if e.strip()]
             if experience_ranges:
@@ -1092,28 +1241,91 @@ def get_employees():
                                 )
                             except ValueError:
                                 pass
-                
                 if experience_conditions:
                     query = query.filter(or_(*experience_conditions))
         
-        # Get total count before pagination (for frontend)
-        # Use subquery with count for efficiency and to avoid holding connections
-        from sqlalchemy import func
-        count_query = query.with_entities(Employee.id).distinct()
-        total_count = db.session.query(func.count()).select_from(count_query.subquery()).scalar()
+        # Apply My Team filter (direct-reports or project-teams)
+        if team_filter and current_user_employee_id:
+            if team_filter == 'direct-reports':
+                # Filter employees who report to current user
+                query = query.filter(Employee.reporting_manager_id == current_user_employee_id)
+            elif team_filter == 'project-teams':
+                # Find projects where current user is project manager
+                managed_project_ids = db.session.query(Project.id).filter(
+                    Project.project_manager_id == current_user_employee_id
+                ).subquery()
+                
+                # Find employee IDs from active allocations in those projects
+                team_employee_ids = db.session.query(ProjectAllocation.employee_id).filter(
+                    ProjectAllocation.project_id.in_(managed_project_ids),
+                    ProjectAllocation.status == 'Active'
+                ).distinct().subquery()
+                
+                # Filter employees who are in the project teams
+                query = query.filter(Employee.id.in_(team_employee_ids))
         
-        # Apply pagination if limit is specified
+        # Get total count only on first page (offset=0) for efficiency
+        total_count = None
+        if limit is not None and not skip_count and offset == 0:
+            # Optimized count query
+            count_query = db.session.query(func.count(distinct(Employee.id)))
+            
+            # Apply same filters to count query (reuse filter conditions)
+            if needs_department_join:
+                count_query = count_query.select_from(Employee).outerjoin(
+                    Department, Employee.department_id == Department.department_id
+                )
+            if needs_designation_join:
+                if not needs_department_join:
+                    count_query = count_query.select_from(Employee)
+                count_query = count_query.outerjoin(
+                    Designation, Employee.designation_id == Designation.designation_id
+                )
+            
+            # Re-apply filters to count query
+            if search:
+                search_term = f'%{search}%'
+                search_conditions = [
+                    Employee.first_name.ilike(search_term),
+                    Employee.last_name.ilike(search_term),
+                    Employee.email.ilike(search_term),
+                    Employee.employee_id.ilike(search_term),
+                    Employee.city.ilike(search_term),
+                    Employee.parent_department.ilike(search_term),
+                ]
+                if needs_department_join:
+                    search_conditions.append(Department.department_name.ilike(search_term))
+                if needs_designation_join:
+                    search_conditions.append(Designation.designation_name.ilike(search_term))
+                search_conditions.append(
+                    func.concat(func.coalesce(Employee.first_name, ''), ' ', func.coalesce(Employee.last_name, '')).ilike(search_term)
+                )
+                count_query = count_query.filter(or_(*search_conditions))
+            
+            if status_filter:
+                status_values = [s.strip() for s in status_filter.split(',') if s.strip()]
+                if status_values:
+                    count_query = count_query.filter(Employee.employee_status.in_(status_values))
+            
+            total_count = count_query.scalar()
+        
+        # Apply pagination with DISTINCT
         if limit is not None:
-            employees = query.distinct(Employee.id).offset(offset).limit(limit).all()
+            employees = query.distinct(Employee.id).order_by(Employee.id).offset(offset).limit(limit).all()
+            # Use lightweight serialization for paginated list views
+            employees_data = [employee.to_dict_list() for employee in employees]
         else:
-            employees = query.distinct(Employee.id).all()
+            employees = query.distinct(Employee.id).order_by(Employee.id).all()
+            # Use full serialization when no pagination (for context/full data needs)
+            employees_data = [employee.to_dict() for employee in employees]
         
         return jsonify({
-            'employees': [employee.to_dict() for employee in employees],
+            'employees': employees_data,
             'total': len(employees),
-            'total_count': total_count,
+            'total_count': total_count if total_count is not None else len(employees),
             'offset': offset,
-            'limit': limit
+            'limit': limit,
+            'has_more': len(employees) == limit if limit else False
         })
     except Exception as e:
         logger.error(f'Error fetching employees: {str(e)}')
