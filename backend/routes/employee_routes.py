@@ -1574,6 +1574,9 @@ def update_employee(employee_id):
         
         db.session.commit()
         logger.info(f'Employee {employee_id} updated successfully')
+        logger.warning(f'Employee {employee_id} updated successfully')
+        logger.error(f'Employee {employee_id} updated successfully')
+
         print(f'Employee {employee_id} updated successfully')
         
         # Log employee update
