@@ -46,6 +46,8 @@ from routes.program_routes import program_bp
 from routes.performance_evaluator_routes import performance_evaluator_bp
 from routes.morale_routes import morale_bp, peer_questions_bp
 from routes.zoho_webhook_routes import zoho_webhook_bp
+from pythonjsonlogger import jsonlogger
+            
 
 # Import middlewares
 from middlewares.error_handlers import register_error_handlers, register_jwt_error_handlers
@@ -62,8 +64,34 @@ apm = ElasticAPM()
 def create_app(config_name=None):
     """Application factory pattern"""
     app = Flask(__name__)
-    # Load configuration
     config_name = config_name or os.getenv('FLASK_ENV', 'development')
+
+    # Configure logging first (important for Cloud Run/Gunicorn)
+    log_level = os.getenv('LOG_LEVEL', 'INFO').upper()
+    handler = logging.StreamHandler()
+
+    
+    try:
+        formatter = jsonlogger.JsonFormatter(
+            '%(asctime)s %(name)s %(levelname)s %(message)s %(pathname)s %(lineno)d'
+        )
+    except ImportError:
+        # Fallback to standard formatter if json logger not available
+        formatter = logging.Formatter(
+            '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+        )
+   
+
+    handler.setFormatter(formatter)
+    logging.basicConfig(
+        level=getattr(logging, log_level, logging.INFO),
+        handlers=[handler]
+    )
+
+    # Set logging level for all existing loggers
+    logging.getLogger().setLevel(getattr(logging, log_level, logging.INFO))
+
+    # Load configuration
     app.config.from_object(config[config_name])
     
     # Initialize Elastic APM using init_app pattern
@@ -217,11 +245,7 @@ def create_app(config_name=None):
 app = create_app()
 
 if __name__ == '__main__':
-    # Configure logging
-    logging.basicConfig(
-        level=logging.INFO,
-        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-    )
+    # Note: Logging is already configured in create_app()
     logger = logging.getLogger(__name__)
     
     PORT = int(os.getenv('PORT', 8080))
