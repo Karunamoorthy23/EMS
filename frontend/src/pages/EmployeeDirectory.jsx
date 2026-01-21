@@ -934,18 +934,29 @@ const EmployeeDirectory = ({
     )
 
     // Get unique projects with their allocation percentages
+    // Use allocation data directly (includes project_name) instead of looking up in projects array
     const projectMap = new Map()
     employeeAllocations.forEach(allocation => {
       const projectId = allocation.project_id
-      const project = projects.find(p => p.id === projectId)
-      if (project) {
+      const projectName = allocation.project_name || 'Unknown Project'
+      
+      if (projectId) {
         if (projectMap.has(projectId)) {
           // Add to existing allocation percentage
-          projectMap.get(projectId).allocation_percentage += allocation.allocation_percentage || 0
+          const existing = projectMap.get(projectId)
+          existing.allocation_percentage += allocation.allocation_percentage || 0
         } else {
+          // Create project object from allocation data
           projectMap.set(projectId, {
-            ...project,
-            allocation_percentage: allocation.allocation_percentage || 0
+            id: projectId,
+            name: projectName,
+            allocation_percentage: allocation.allocation_percentage || 0,
+            // Note: status, client, start_date, end_date not available from allocations
+            // These would need to be fetched on-demand if needed
+            status: 'Active', // Default since we filter for Active allocations
+            client: null,
+            start_date: allocation.start_date || null,
+            end_date: allocation.end_date || null
           })
         }
       }
@@ -1111,18 +1122,27 @@ const EmployeeDirectory = ({
     )
 
     // Get unique projects with their allocation percentages
+    // Use allocation data directly (includes project_name) instead of looking up in projects array
     const projectMap = new Map()
     employeeAllocations.forEach(allocation => {
       const projectId = allocation.project_id
-      const project = projects.find(p => p.id === projectId)
-      if (project) {
+      const projectName = allocation.project_name || 'Unknown Project'
+      
+      if (projectId) {
         if (projectMap.has(projectId)) {
           // Add to existing allocation percentage
-          projectMap.get(projectId).allocation_percentage += allocation.allocation_percentage || 0
+          const existing = projectMap.get(projectId)
+          existing.allocation_percentage += allocation.allocation_percentage || 0
         } else {
+          // Create project object from allocation data
           projectMap.set(projectId, {
-            ...project,
-            allocation_percentage: allocation.allocation_percentage || 0
+            id: projectId,
+            name: projectName,
+            allocation_percentage: allocation.allocation_percentage || 0,
+            status: 'Active',
+            client: null,
+            start_date: allocation.start_date || null,
+            end_date: allocation.end_date || null
           })
         }
       }
@@ -2391,16 +2411,18 @@ const EmployeeDirectory = ({
                                                   <div>
                                                     <div className="font-medium text-slate-700">{project.name}</div>
                                                     <div className="text-xs text-slate-500">
-                                                      {project.status} • {project.client || 'No client'}
+                                                      {project.status || 'Active'} {project.client ? `• ${project.client}` : ''}
                                                     </div>
                                                   </div>
                                                   <div className="text-right">
                                                     <div className="font-semibold text-green-700">
                                                       {project.allocation_percentage}%
                                                     </div>
-                                                    <div className="text-xs text-slate-500">
-                                                      {new Date(project.start_date).toLocaleDateString()} - {new Date(project.end_date).toLocaleDateString()}
-                                                    </div>
+                                                    {project.start_date && project.end_date && (
+                                                      <div className="text-xs text-slate-500">
+                                                        {new Date(project.start_date).toLocaleDateString()} - {new Date(project.end_date).toLocaleDateString()}
+                                                      </div>
+                                                    )}
                                                   </div>
                                                 </div>
                                               ))}

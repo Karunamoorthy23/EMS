@@ -32,16 +32,10 @@ const Dashboard = () => {
       const baseUrl = getApiBaseUrl()
       
       // Fetch minimal projects (names only) for fast filter loading
-      // and full projects for expanded rows (need id, status, client, etc.)
       // and allocations for utilization calculation
-      const [minimalProjectsResponse, fullProjectsResponse, allocationsResponse] = await Promise.all([
+      // Note: Full project details are fetched on-demand when expanding rows if needed
+      const [minimalProjectsResponse, allocationsResponse] = await Promise.all([
         fetch(`${baseUrl}/api/projects/minimal`, {
-          headers: { 
-            'Authorization': `Bearer ${token}`, 
-            'Content-Type': 'application/json' 
-          }
-        }),
-        fetch(`${baseUrl}/api/projects`, {
           headers: { 
             'Authorization': `Bearer ${token}`, 
             'Content-Type': 'application/json' 
@@ -61,17 +55,7 @@ const Dashboard = () => {
         const projectNames = minimalData.projects || []
         // Convert to objects with name property for filter compatibility
         const filterProjects = projectNames.map(name => ({ name }))
-        
-        // Use full projects for expanded rows (if available)
-        if (fullProjectsResponse.ok) {
-          const fullData = await fullProjectsResponse.json()
-          const fullProjects = fullData.projects || []
-          // Merge: use full projects when available, fallback to minimal for filter
-          setProjects(fullProjects.length > 0 ? fullProjects : filterProjects)
-        } else {
-          // Fallback to minimal if full fetch fails
-          setProjects(filterProjects)
-        }
+        setProjects(filterProjects)
       } else {
         const errorData = await minimalProjectsResponse.json().catch(() => ({}))
         console.error('Error fetching projects:', minimalProjectsResponse.status, errorData)
