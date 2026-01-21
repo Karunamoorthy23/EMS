@@ -5,6 +5,7 @@ from flask import Flask
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager
 import os
+import json
 import logging
 from dotenv import load_dotenv
 
@@ -61,6 +62,32 @@ from elasticapm.contrib.flask import ElasticAPM
 apm = ElasticAPM()
 
 
+class CustomJsonFormatter(jsonlogger.JsonFormatter):
+    """Custom JSON formatter that outputs only required fields"""
+    def __init__(self, service_name, service_environment, *args, **kwargs):
+        self.service_name = service_name
+        self.service_environment = service_environment
+        super().__init__(*args, **kwargs)
+    
+    def format(self, record):
+        # Get the base JSON log record
+        log_data = super().format(record)
+        
+        # Parse the JSON string to a dict
+        log_dict = json.loads(log_data)
+        
+        # Create the formatted output with only required fields
+        formatted_log = {
+            'timestamp': log_dict.get('asctime', ''),
+            'message': log_dict.get('message', ''),
+            'logLevel': log_dict.get('levelname', ''),
+            'serviceName': self.service_name,
+            'serviceEnvironment': self.service_environment
+        }
+        
+        return json.dumps(formatted_log)
+
+
 def create_app(config_name=None):
     """Application factory pattern"""
     app = Flask(__name__)
@@ -70,10 +97,16 @@ def create_app(config_name=None):
     log_level = os.getenv('LOG_LEVEL', 'INFO').upper()
     handler = logging.StreamHandler()
 
+    # Get service name and environment from environment variables
+    # These match the ELASTIC_APM config values
+    service_name = os.getenv('ELASTIC_APM_SERVICE_NAME', 'employment_productivity')
+    service_environment = os.getenv('ELASTIC_APM_ENVIRONMENT', config_name or 'development')
     
     try:
-        formatter = jsonlogger.JsonFormatter(
-            '%(asctime)s %(name)s %(levelname)s %(message)s %(pathname)s %(lineno)d'
+        formatter = CustomJsonFormatter(
+            service_name=service_name,
+            service_environment=service_environment,
+            fmt='%(asctime)s %(levelname)s %(message)s'
         )
     except ImportError:
         # Fallback to standard formatter if json logger not available
