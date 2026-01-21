@@ -5,6 +5,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 from sqlalchemy import func
+from sqlalchemy.orm import joinedload
 from database.models import db, Customer, Project
 from datetime import datetime
 from utils.audit_utils import log_audit_action
@@ -17,14 +18,30 @@ customer_bp = Blueprint('customers', __name__)
 def get_customers():
     """Get all customers with their project counts"""
     try:
-        customers = Customer.query.all()
+        # OPTIMIZATION: Get project counts in a single query using GROUP BY
+        # This eliminates N+1 query problem (was: 1 query + N queries, now: 2 queries total)
+        project_counts_subquery = db.session.query(
+            Project.customer_id,
+            func.count(Project.id).label('project_count')
+        ).group_by(Project.customer_id).subquery()
         
-        # Get project counts for each customer
+        # OPTIMIZATION: Eager load account_manager to avoid lazy loading
+        # OPTIMIZATION: Left join project counts to get all customers (even with 0 projects)
+        customers = db.session.query(
+            Customer,
+            project_counts_subquery.c.project_count
+        ).outerjoin(
+            project_counts_subquery, 
+            Customer.id == project_counts_subquery.c.customer_id
+        ).options(
+            joinedload(Customer.account_manager)
+        ).all()
+        
+        # Build response with counts
         customers_with_counts = []
-        for customer in customers:
+        for customer, project_count in customers:
             customer_dict = customer.to_dict()
-            project_count = Project.query.filter_by(customer_id=customer.id).count()
-            customer_dict['project_count'] = project_count
+            customer_dict['project_count'] = project_count if project_count else 0
             customers_with_counts.append(customer_dict)
         
         return jsonify({
