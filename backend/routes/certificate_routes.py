@@ -291,6 +291,25 @@ def get_certificate_management():
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500
 
+@certificate_bp.route('/management/minimal', methods=['GET'])
+@jwt_required()
+def get_certificate_management_minimal():
+    """Get certificates with only certificate_name field - OPTIMIZED for Analysis tab"""
+    try:
+        certificates = CertificateManagement.query.order_by(CertificateManagement.certificate_name).all()
+        
+        return jsonify({
+            'certificates': [{'certificate_id': cert.certificate_id, 'certificate_name': cert.certificate_name} for cert in certificates],
+            'total': len(certificates)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching minimal certificates: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching certificates',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
 @certificate_bp.route('/management/<int:certificate_id>', methods=['PUT'])
 @jwt_required()
 @require_permission('certificate-edit')

@@ -420,9 +420,9 @@ const EmployeeProfile = () => {
       const token = getCookie(TOKEN)
       const baseUrl = getApiBaseUrl()
       const headers = {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json'
-      }
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
       
       // OPTIMIZATION: Make all API calls in parallel instead of sequential
       const [

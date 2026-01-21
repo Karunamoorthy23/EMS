@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react'
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import Header from '../components/Header.jsx'
@@ -504,6 +504,33 @@ const MultiSelect = ({
   )
 }
 
+// ============================================================================
+// Cache Utility for Skills Management
+// ============================================================================
+const CACHE_TTL = 5 * 60 * 1000 // 5 minutes
+const skillsCache = new Map()
+
+const generateSkillsCacheKey = (offset, limit, search, filters) => {
+  const filterStr = JSON.stringify(filters || {})
+  return `skills_${offset}-${limit}-${search || ''}-${filterStr}`
+}
+
+const getCachedSkills = (cacheKey) => {
+  const cached = skillsCache.get(cacheKey)
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
+    return cached.data
+  }
+  return null
+}
+
+const setCachedSkills = (cacheKey, data) => {
+  skillsCache.set(cacheKey, { data, timestamp: Date.now() })
+}
+
+const invalidateSkillsCache = () => {
+  skillsCache.clear()
+}
+
 const Skills = () => {
   const { user } = useAuth()
   const { hasPermission, loading: permissionsLoading } = usePermissions()
@@ -535,6 +562,18 @@ const Skills = () => {
   
   // Tab state
   const [activeTab, setActiveTab] = useState('skills-management')
+  
+  // Track which tabs have been loaded
+  const [loadedTabs, setLoadedTabs] = useState(new Set())
+  
+  // Tab-specific loading states
+  const [tabLoading, setTabLoading] = useState({
+    'skills-management': false,
+    'certificate-management': false,
+    'skills-matrix': false,
+    'certificate-matrix': false,
+    'analysis': false
+  })
   
   // Analysis tab state
   const [analysisType, setAnalysisType] = useState('skills') // 'skills' or 'certificate'
@@ -583,11 +622,23 @@ const Skills = () => {
   
   // Skills Management tab states
   const [skillSearchTerm, setSkillSearchTerm] = useState('')
+  const [debouncedSkillSearchTerm, setDebouncedSkillSearchTerm] = useState('')
   const [parentSkillFilter, setParentSkillFilter] = useState('All Categories')
   const [viewMode, setViewMode] = useState('grid') // 'grid' or 'list'
   const [showSkillsManagementFilters, setShowSkillsManagementFilters] = useState(false)
   const [skillsManagementParentCategoryFilter, setSkillsManagementParentCategoryFilter] = useState([])
   const [skillsManagementSkillCategoryFilter, setSkillsManagementSkillCategoryFilter] = useState([])
+  
+  // Skills Management pagination state
+  const [skillsPagination, setSkillsPagination] = useState({
+    offset: 0,
+    limit: 20,
+    hasMore: true,
+    totalCount: 0
+  })
+  const [loadingMoreSkills, setLoadingMoreSkills] = useState(false)
+  const skillsAbortControllerRef = useRef(null)
+  const loadMoreSkillsTriggerRef = useRef(null)
   
   const [certificateSearchTerm, setCertificateSearchTerm] = useState('')
   const [certificateCategoryFilter, setCertificateCategoryFilter] = useState('All Categories')
@@ -820,29 +871,65 @@ const Skills = () => {
     await fetchParentCategories()
   }
 
+  // Debounce skill search term
   useEffect(() => {
-    if (user) {
-      fetchData()
-      fetchParentCategories()
+    const timer = setTimeout(() => {
+      setDebouncedSkillSearchTerm(skillSearchTerm)
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [skillSearchTerm])
+  
+  // Fetch skills when search or backend filters change (for Skills Management tab)
+  useEffect(() => {
+    if (activeTab === 'skills-management' && loadedTabs.has('skills-management')) {
+      // Reset pagination and fetch fresh data
+      setSkillsPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+      fetchSkills(0, 20, debouncedSkillSearchTerm, {
+        category: parentSkillFilter !== 'All Categories' ? parentSkillFilter : null
+      }, false)
     }
-  }, [user])
-
-  // Set default tab based on permissions
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSkillSearchTerm, parentSkillFilter])
+  
+  // Reset pagination offset when client-side filters change (they filter already-loaded data)
   useEffect(() => {
-    if (hasPermission) {
+    if (activeTab === 'skills-management' && loadedTabs.has('skills-management')) {
+      // Client-side filters don't require new API calls, but reset offset for UI consistency
+      setSkillsPagination(prev => ({ ...prev, offset: 0 }))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skillsManagementParentCategoryFilter, skillsManagementSkillCategoryFilter])
+  
+  // Set default tab based on permissions and load its data
+  useEffect(() => {
+    if (hasPermission && user) {
+      let defaultTab = 'skills-management'
       if (hasPermission('view-skills-management')) {
-        setActiveTab('skills-management')
+        defaultTab = 'skills-management'
       } else if (hasPermission('view-certificate-management')) {
-        setActiveTab('certificate-management')
+        defaultTab = 'certificate-management'
       } else if (hasPermission('view-skills-matrix')) {
-        setActiveTab('skills-matrix')
+        defaultTab = 'skills-matrix'
       } else if (hasPermission('view-certificate-matrix')) {
-        setActiveTab('certificate-matrix')
+        defaultTab = 'certificate-matrix'
+      }
+      setActiveTab(defaultTab)
+      // Only fetch parent categories on initial load (needed for all tabs)
+      fetchParentCategories()
+      // Load default tab data
+      if (!loadedTabs.has(defaultTab)) {
+        loadTabData(defaultTab)
       }
     }
-  }, [hasPermission])
-
-
+  }, [hasPermission, user])
+  
+  // Load tab data when active tab changes
+  useEffect(() => {
+    if (user && activeTab && !loadedTabs.has(activeTab)) {
+      loadTabData(activeTab)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, user])
 
   // Helper function to retry API calls with exponential backoff
   const retryApiCall = async (apiCall, maxRetries = 2, retryCount = 0) => {
@@ -860,113 +947,411 @@ const Skills = () => {
     }
   }
 
-  const fetchData = async () => {
-    setLoading(true)
-    setError(null)
-    setErrors({
-      employees: null,
-      skills: null,
-      employeeSkills: null,
-      certificates: null,
-      employeeCertificates: null
-    })
+  // Fetch skills with pagination
+  const fetchSkills = useCallback(async (
+    offset = 0,
+    limit = 20,
+    search = '',
+    filters = {},
+    append = false
+  ) => {
+    // Cancel any in-flight requests
+    if (skillsAbortControllerRef.current) {
+      skillsAbortControllerRef.current.abort()
+    }
+    skillsAbortControllerRef.current = new AbortController()
+    
+    // Generate cache key
+    const cacheKey = generateSkillsCacheKey(offset, limit, search, filters)
+    
+    // Check cache
+    const cachedData = getCachedSkills(cacheKey)
+    if (cachedData) {
+      if (append) {
+        setSkills(prev => [...prev, ...cachedData.skills])
+      } else {
+        setSkills(cachedData.skills)
+      }
+      setSkillsPagination({
+        offset: offset + cachedData.skills.length,
+        limit,
+        hasMore: cachedData.hasMore,
+        totalCount: cachedData.totalCount
+      })
+      setTabLoading(prev => ({ ...prev, 'skills-management': false }))
+      setLoadingMoreSkills(false)
+      return cachedData
+    }
+    
+    // Set loading states
+    if (append) {
+      setLoadingMoreSkills(true)
+    } else {
+      setTabLoading(prev => ({ ...prev, 'skills-management': true }))
+    }
     
     try {
-      console.log('Starting data fetch...')
+      // Build query parameters
+      const params = new URLSearchParams({
+        limit: limit.toString(),
+        offset: offset.toString()
+      })
       
-      // Fetch all data in parallel with individual error handling and retry logic
-      const [employeesResponse, skillsResponse, employeeSkillsResponse, certificatesResponse, employeeCertificatesResponse] = await Promise.allSettled([
-        retryApiCall(() => apiClient.get('/api/employees')),
-        retryApiCall(() => apiClient.get('/api/skills')),
-        retryApiCall(() => apiClient.get('/api/employee-skills')),
-        retryApiCall(() => apiClient.get('/api/certificates/management')),
-        retryApiCall(() => apiClient.get('/api/certificates/employee-certificates'))
-      ])
-      
-      // Handle employees response
-      if (employeesResponse.status === 'fulfilled') {
-        console.log('Fetched employees:', employeesResponse.value.data.employees?.length || 0, 'employees')
-        setEmployees(employeesResponse.value.data.employees || [])
-        setErrors(prev => ({ ...prev, employees: null }))
-      } else {
-        const errorMsg = employeesResponse.reason?.code === 'ECONNABORTED' 
-          ? 'Request timed out. Please try again.' 
-          : 'Failed to load employees data'
-        console.error('Failed to fetch employees:', employeesResponse.reason)
-        setErrors(prev => ({ ...prev, employees: errorMsg }))
+      // Add search parameter
+      if (search && search.trim()) {
+        params.append('search', search.trim())
       }
       
-      // Handle skills response
-      if (skillsResponse.status === 'fulfilled') {
-        console.log('Fetched skills:', skillsResponse.value.data.skills?.length || 0, 'skills')
-        setSkills(skillsResponse.value.data.skills || [])
-        setErrors(prev => ({ ...prev, skills: null }))
-      } else {
-        const errorMsg = skillsResponse.reason?.code === 'ECONNABORTED' 
-          ? 'Request timed out. Please try again.' 
-          : 'Failed to load skills data'
-        console.error('Failed to fetch skills:', skillsResponse.reason)
-        setErrors(prev => ({ ...prev, skills: errorMsg }))
+      // Add category filter if applicable
+      if (filters.category) {
+        params.append('category', filters.category)
       }
       
-      // Handle employee skills response
-      if (employeeSkillsResponse.status === 'fulfilled') {
-        console.log('Fetched employee skills:', employeeSkillsResponse.value.data.employee_skills?.length || 0, 'employee skills')
-        setEmployeeSkills(employeeSkillsResponse.value.data.employee_skills || [])
-        setErrors(prev => ({ ...prev, employeeSkills: null }))
-      } else {
-        const errorMsg = employeeSkillsResponse.reason?.code === 'ECONNABORTED' 
-          ? 'Request timed out. Please try again.' 
-          : 'Failed to load employee skills data'
-        console.error('Failed to fetch employee skills:', employeeSkillsResponse.reason)
-        setErrors(prev => ({ ...prev, employeeSkills: errorMsg }))
-      }
+      const response = await apiClient.get(`/api/skills?${params.toString()}`, {
+        signal: skillsAbortControllerRef.current.signal
+      })
       
-      // Handle certificates response
-      if (certificatesResponse.status === 'fulfilled') {
-        console.log('Fetched certificates:', certificatesResponse.value.data.certificates?.length || 0, 'certificates')
-        setCertificates(certificatesResponse.value.data.certificates || [])
-        setErrors(prev => ({ ...prev, certificates: null }))
-      } else {
-        const errorMsg = certificatesResponse.reason?.code === 'ECONNABORTED' 
-          ? 'Request timed out. Please try again.' 
-          : 'Failed to load certificates data'
-        console.error('Failed to fetch certificates:', certificatesResponse.reason)
-        setErrors(prev => ({ ...prev, certificates: errorMsg }))
-      }
-      
-      // Handle employee certificates response
-      if (employeeCertificatesResponse.status === 'fulfilled') {
-        console.log('Fetched employee certificates:', employeeCertificatesResponse.value.data.employee_certificates?.length || 0, 'assignments')
-        const assignments = employeeCertificatesResponse.value.data.employee_certificates || []
-        console.log('Employee certificate assignments data:', assignments)
-        setEmployeeCertificateAssignments(assignments)
+      if (response.data) {
+        const fetchedSkills = response.data.skills || []
+        const hasMore = response.data.has_more !== undefined ? response.data.has_more : fetchedSkills.length === limit
+        const totalCount = response.data.total || response.data.totalCount || fetchedSkills.length
         
-        // Convert assignments to the format expected by the matrix (for backward compatibility)
-        const certificateMap = {}
-        assignments.forEach(assignment => {
-          if (!certificateMap[assignment.emp_id]) {
-            certificateMap[assignment.emp_id] = {}
-          }
-          certificateMap[assignment.emp_id][assignment.certificate_id] = true
+        const responseData = {
+          skills: fetchedSkills,
+          hasMore,
+          totalCount
+        }
+        
+        // Cache the response
+        setCachedSkills(cacheKey, responseData)
+        
+        // Update state
+        const newOffset = offset + fetchedSkills.length
+        if (append) {
+          setSkills(prev => [...prev, ...fetchedSkills])
+        } else {
+          setSkills(fetchedSkills)
+        }
+        
+        setSkillsPagination({
+          offset: newOffset,
+          limit,
+          hasMore,
+          totalCount
         })
-        setEmployeeCertificates(certificateMap)
-        setErrors(prev => ({ ...prev, employeeCertificates: null }))
-      } else {
-        const errorMsg = employeeCertificatesResponse.reason?.code === 'ECONNABORTED' 
-          ? 'Request timed out. Please try again.' 
-          : 'Failed to load employee certificates data'
-        console.error('Failed to fetch employee certificates:', employeeCertificatesResponse.reason)
-        setErrors(prev => ({ ...prev, employeeCertificates: errorMsg }))
+        
+        setErrors(prev => ({ ...prev, skills: null }))
+        return responseData
+      }
+    } catch (error) {
+      if (error.name === 'AbortError' || error.code === 'ERR_CANCELED') {
+        return null
+      }
+      const errorMsg = error.code === 'ECONNABORTED' 
+        ? 'Request timed out. Please try again.' 
+        : 'Failed to load skills data'
+      console.error('Failed to fetch skills:', error)
+      setErrors(prev => ({ ...prev, skills: errorMsg }))
+      return null
+    } finally {
+      setTabLoading(prev => ({ ...prev, 'skills-management': false }))
+      setLoadingMoreSkills(false)
+    }
+  }, [])
+  
+  // Load more skills (infinite scroll)
+  const loadMoreSkills = useCallback(() => {
+    if (loadingMoreSkills || !skillsPagination.hasMore) return
+    
+    const filters = {
+      category: parentSkillFilter !== 'All Categories' ? parentSkillFilter : null
+    }
+    
+    fetchSkills(
+      skillsPagination.offset,
+      skillsPagination.limit,
+      debouncedSkillSearchTerm,
+      filters,
+      true // append mode
+    )
+  }, [loadingMoreSkills, skillsPagination, debouncedSkillSearchTerm, parentSkillFilter, fetchSkills])
+  
+  // Intersection Observer for infinite scroll (Skills Management tab)
+  useEffect(() => {
+    if (!loadMoreSkillsTriggerRef.current || activeTab !== 'skills-management') return
+    
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const [entry] = entries
+        if (entry.isIntersecting && skillsPagination.hasMore && !loadingMoreSkills && !tabLoading['skills-management']) {
+          loadMoreSkills()
+        }
+      },
+      {
+        root: null,
+        rootMargin: '200px', // Trigger 200px before reaching the end
+        threshold: 0.1
+      }
+    )
+    
+    observer.observe(loadMoreSkillsTriggerRef.current)
+    
+    return () => {
+      if (loadMoreSkillsTriggerRef.current) {
+        observer.unobserve(loadMoreSkillsTriggerRef.current)
+      }
+    }
+  }, [loadMoreSkills, skillsPagination.hasMore, loadingMoreSkills, tabLoading, activeTab, viewMode])
+
+  // Tab-specific data loading functions
+  const loadTabData = async (tabName) => {
+    // Skip if already loaded
+    if (loadedTabs.has(tabName)) {
+      return
+    }
+    
+    setTabLoading(prev => ({ ...prev, [tabName]: true }))
+    setError(null)
+    
+    try {
+      console.log(`Loading data for tab: ${tabName}`)
+      
+      switch (tabName) {
+        case 'skills-management':
+          await loadSkillsManagementData()
+          break
+        case 'certificate-management':
+          await loadCertificateManagementData()
+          break
+        case 'skills-matrix':
+          await loadSkillsMatrixData()
+          break
+        case 'certificate-matrix':
+          await loadCertificateMatrixData()
+          break
+        case 'analysis':
+          await loadAnalysisData()
+          break
+        default:
+          console.warn(`Unknown tab: ${tabName}`)
       }
       
-      console.log('Data fetch completed')
+      // Mark tab as loaded
+      setLoadedTabs(prev => new Set([...prev, tabName]))
+      console.log(`Tab ${tabName} loaded successfully`)
       
     } catch (err) {
-      console.error('Error fetching data:', err)
-      setError('Failed to load data: ' + (err.message || 'Unknown error'))
+      console.error(`Error loading tab ${tabName}:`, err)
+      setError(`Failed to load ${tabName} data: ` + (err.message || 'Unknown error'))
     } finally {
-      setLoading(false)
+      setTabLoading(prev => ({ ...prev, [tabName]: false }))
+    }
+  }
+  
+  // Load data for Skills Management tab (uses pagination)
+  const loadSkillsManagementData = async () => {
+    // Reset pagination on initial load
+    setSkillsPagination({
+      offset: 0,
+      limit: 20,
+      hasMore: true,
+      totalCount: 0
+    })
+    await fetchSkills(0, 20, debouncedSkillSearchTerm, {
+      category: parentSkillFilter !== 'All Categories' ? parentSkillFilter : null
+    }, false)
+  }
+  
+  // Load data for Certificate Management tab
+  const loadCertificateManagementData = async () => {
+    const [certificatesResponse] = await Promise.allSettled([
+      retryApiCall(() => apiClient.get('/api/certificates/management'))
+    ])
+    
+    if (certificatesResponse.status === 'fulfilled') {
+      console.log('Fetched certificates:', certificatesResponse.value.data.certificates?.length || 0, 'certificates')
+      setCertificates(certificatesResponse.value.data.certificates || [])
+      setErrors(prev => ({ ...prev, certificates: null }))
+    } else {
+      const errorMsg = certificatesResponse.reason?.code === 'ECONNABORTED' 
+        ? 'Request timed out. Please try again.' 
+        : 'Failed to load certificates data'
+      console.error('Failed to fetch certificates:', certificatesResponse.reason)
+      setErrors(prev => ({ ...prev, certificates: errorMsg }))
+    }
+  }
+  
+  // Load data for Skills Matrix tab
+  const loadSkillsMatrixData = async () => {
+    const [employeesResponse, skillsResponse, employeeSkillsResponse] = await Promise.allSettled([
+      retryApiCall(() => apiClient.get('/api/employees/minimal')), // Use lightweight endpoint
+      retryApiCall(() => apiClient.get('/api/skills')),
+      retryApiCall(() => apiClient.get('/api/employee-skills'))
+    ])
+    
+    if (employeesResponse.status === 'fulfilled') {
+      console.log('Fetched employees (minimal):', employeesResponse.value.data.employees?.length || 0, 'employees')
+      setEmployees(employeesResponse.value.data.employees || [])
+      setErrors(prev => ({ ...prev, employees: null }))
+    } else {
+      const errorMsg = employeesResponse.reason?.code === 'ECONNABORTED' 
+        ? 'Request timed out. Please try again.' 
+        : 'Failed to load employees data'
+      console.error('Failed to fetch employees:', employeesResponse.reason)
+      setErrors(prev => ({ ...prev, employees: errorMsg }))
+    }
+    
+    if (skillsResponse.status === 'fulfilled') {
+      console.log('Fetched skills:', skillsResponse.value.data.skills?.length || 0, 'skills')
+      setSkills(skillsResponse.value.data.skills || [])
+      setErrors(prev => ({ ...prev, skills: null }))
+    } else {
+      const errorMsg = skillsResponse.reason?.code === 'ECONNABORTED' 
+        ? 'Request timed out. Please try again.' 
+        : 'Failed to load skills data'
+      console.error('Failed to fetch skills:', skillsResponse.reason)
+      setErrors(prev => ({ ...prev, skills: errorMsg }))
+    }
+    
+    if (employeeSkillsResponse.status === 'fulfilled') {
+      console.log('Fetched employee skills:', employeeSkillsResponse.value.data.employee_skills?.length || 0, 'employee skills')
+      setEmployeeSkills(employeeSkillsResponse.value.data.employee_skills || [])
+      setErrors(prev => ({ ...prev, employeeSkills: null }))
+    } else {
+      const errorMsg = employeeSkillsResponse.reason?.code === 'ECONNABORTED' 
+        ? 'Request timed out. Please try again.' 
+        : 'Failed to load employee skills data'
+      console.error('Failed to fetch employee skills:', employeeSkillsResponse.reason)
+      setErrors(prev => ({ ...prev, employeeSkills: errorMsg }))
+    }
+  }
+  
+  // Load data for Certificate Matrix tab
+  const loadCertificateMatrixData = async () => {
+    const [employeesResponse, certificatesResponse, employeeCertificatesResponse] = await Promise.allSettled([
+      retryApiCall(() => apiClient.get('/api/employees/minimal')), // Use lightweight endpoint
+      retryApiCall(() => apiClient.get('/api/certificates/management')),
+      retryApiCall(() => apiClient.get('/api/certificates/employee-certificates'))
+    ])
+    
+    if (employeesResponse.status === 'fulfilled') {
+      console.log('Fetched employees (minimal):', employeesResponse.value.data.employees?.length || 0, 'employees')
+      setEmployees(employeesResponse.value.data.employees || [])
+      setErrors(prev => ({ ...prev, employees: null }))
+    } else {
+      const errorMsg = employeesResponse.reason?.code === 'ECONNABORTED' 
+        ? 'Request timed out. Please try again.' 
+        : 'Failed to load employees data'
+      console.error('Failed to fetch employees:', employeesResponse.reason)
+      setErrors(prev => ({ ...prev, employees: errorMsg }))
+    }
+    
+    if (certificatesResponse.status === 'fulfilled') {
+      console.log('Fetched certificates:', certificatesResponse.value.data.certificates?.length || 0, 'certificates')
+      setCertificates(certificatesResponse.value.data.certificates || [])
+      setErrors(prev => ({ ...prev, certificates: null }))
+    } else {
+      const errorMsg = certificatesResponse.reason?.code === 'ECONNABORTED' 
+        ? 'Request timed out. Please try again.' 
+        : 'Failed to load certificates data'
+      console.error('Failed to fetch certificates:', certificatesResponse.reason)
+      setErrors(prev => ({ ...prev, certificates: errorMsg }))
+    }
+    
+    if (employeeCertificatesResponse.status === 'fulfilled') {
+      console.log('Fetched employee certificates:', employeeCertificatesResponse.value.data.employee_certificates?.length || 0, 'assignments')
+      const assignments = employeeCertificatesResponse.value.data.employee_certificates || []
+      setEmployeeCertificateAssignments(assignments)
+      
+      // Convert assignments to the format expected by the matrix (for backward compatibility)
+      const certificateMap = {}
+      assignments.forEach(assignment => {
+        if (!certificateMap[assignment.emp_id]) {
+          certificateMap[assignment.emp_id] = {}
+        }
+        certificateMap[assignment.emp_id][assignment.certificate_id] = true
+      })
+      setEmployeeCertificates(certificateMap)
+      setErrors(prev => ({ ...prev, employeeCertificates: null }))
+    } else {
+      const errorMsg = employeeCertificatesResponse.reason?.code === 'ECONNABORTED' 
+        ? 'Request timed out. Please try again.' 
+        : 'Failed to load employee certificates data'
+      console.error('Failed to fetch employee certificates:', employeeCertificatesResponse.reason)
+      setErrors(prev => ({ ...prev, employeeCertificates: errorMsg }))
+    }
+  }
+  
+  // Load data for Analysis tab
+  const loadAnalysisData = async () => {
+    const [employeesResponse, skillsResponse, employeeSkillsResponse, certificatesResponse, employeeCertificatesResponse] = await Promise.allSettled([
+      retryApiCall(() => apiClient.get('/api/employees/minimal')), // Use lightweight endpoint for employees
+      retryApiCall(() => apiClient.get('/api/skills')), // Use full skills endpoint (needs parent_skill for filtering)
+      retryApiCall(() => apiClient.get('/api/employee-skills')),
+      retryApiCall(() => apiClient.get('/api/certificates/management')), // Use full certificates endpoint
+      retryApiCall(() => apiClient.get('/api/certificates/employee-certificates'))
+    ])
+    
+    // Handle employees response
+    if (employeesResponse.status === 'fulfilled') {
+      console.log('Fetched employees (minimal):', employeesResponse.value.data.employees?.length || 0, 'employees')
+      setEmployees(employeesResponse.value.data.employees || [])
+      setErrors(prev => ({ ...prev, employees: null }))
+    } else {
+      const errorMsg = employeesResponse.reason?.code === 'ECONNABORTED' 
+        ? 'Request timed out. Please try again.' 
+        : 'Failed to load employees data'
+      console.error('Failed to fetch employees:', employeesResponse.reason)
+      setErrors(prev => ({ ...prev, employees: errorMsg }))
+    }
+    
+    if (skillsResponse.status === 'fulfilled') {
+      console.log('Fetched skills:', skillsResponse.value.data.skills?.length || 0, 'skills')
+      setSkills(skillsResponse.value.data.skills || [])
+      setErrors(prev => ({ ...prev, skills: null }))
+    } else {
+      const errorMsg = skillsResponse.reason?.code === 'ECONNABORTED' 
+        ? 'Request timed out. Please try again.' 
+        : 'Failed to load skills data'
+      console.error('Failed to fetch skills:', skillsResponse.reason)
+      setErrors(prev => ({ ...prev, skills: errorMsg }))
+    }
+    
+    if (employeeSkillsResponse.status === 'fulfilled') {
+      console.log('Fetched employee skills:', employeeSkillsResponse.value.data.employee_skills?.length || 0, 'employee skills')
+      setEmployeeSkills(employeeSkillsResponse.value.data.employee_skills || [])
+      setErrors(prev => ({ ...prev, employeeSkills: null }))
+    } else {
+      const errorMsg = employeeSkillsResponse.reason?.code === 'ECONNABORTED' 
+        ? 'Request timed out. Please try again.' 
+        : 'Failed to load employee skills data'
+      console.error('Failed to fetch employee skills:', employeeSkillsResponse.reason)
+      setErrors(prev => ({ ...prev, employeeSkills: errorMsg }))
+    }
+    
+    if (certificatesResponse.status === 'fulfilled') {
+      console.log('Fetched certificates:', certificatesResponse.value.data.certificates?.length || 0, 'certificates')
+      setCertificates(certificatesResponse.value.data.certificates || [])
+      setErrors(prev => ({ ...prev, certificates: null }))
+    } else {
+      const errorMsg = certificatesResponse.reason?.code === 'ECONNABORTED' 
+        ? 'Request timed out. Please try again.' 
+        : 'Failed to load certificates data'
+      console.error('Failed to fetch certificates:', certificatesResponse.reason)
+      setErrors(prev => ({ ...prev, certificates: errorMsg }))
+    }
+    
+    if (employeeCertificatesResponse.status === 'fulfilled') {
+      console.log('Fetched employee certificates:', employeeCertificatesResponse.value.data.employee_certificates?.length || 0, 'assignments')
+      const assignments = employeeCertificatesResponse.value.data.employee_certificates || []
+      setEmployeeCertificateAssignments(assignments)
+      setErrors(prev => ({ ...prev, employeeCertificates: null }))
+    } else {
+      const errorMsg = employeeCertificatesResponse.reason?.code === 'ECONNABORTED' 
+        ? 'Request timed out. Please try again.' 
+        : 'Failed to load employee certificates data'
+      console.error('Failed to fetch employee certificates:', employeeCertificatesResponse.reason)
+      setErrors(prev => ({ ...prev, employeeCertificates: errorMsg }))
     }
   }
 
@@ -1029,7 +1414,12 @@ const Skills = () => {
       }
       
       const response = await apiClient.post('/api/skills', skillData)
-      setSkills([...skills, response.data.skill])
+      // Invalidate cache and refresh skills list
+      invalidateSkillsCache()
+      setSkillsPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+      await fetchSkills(0, 20, debouncedSkillSearchTerm, {
+        category: parentSkillFilter !== 'All Categories' ? parentSkillFilter : null
+      }, false)
       setSkillForm({ skill_name: '', skill_category: 'Technical Skill', parent_skill: 'Web Development', custom_parent_skill: '' })
       setShowSkillModal(false)
       // Refresh parent categories to show new parent category if created
@@ -1073,9 +1463,12 @@ const Skills = () => {
       
       const response = await apiClient.put(`/api/skills/${editingSkill.skill_id}`, skillData)
       console.log('Skill updated successfully:', response.data)
-      setSkills(skills.map(skill => 
-        skill.skill_id === editingSkill.skill_id ? response.data.skill : skill
-      ))
+      // Invalidate cache and refresh skills list
+      invalidateSkillsCache()
+      setSkillsPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+      await fetchSkills(0, 20, debouncedSkillSearchTerm, {
+        category: parentSkillFilter !== 'All Categories' ? parentSkillFilter : null
+      }, false)
       setEditingSkill(null)
       setSkillForm({ skill_name: '', skill_category: 'Technical Skill', parent_skill: 'Web Development', custom_parent_skill: '' })
       setShowSkillModal(false)
@@ -1094,7 +1487,12 @@ const Skills = () => {
     if (window.confirm('Are you sure you want to delete this skill?')) {
       try {
         await apiClient.delete(`/api/skills/${skillId}`)
-        setSkills(skills.filter(skill => skill.skill_id !== skillId))
+        // Invalidate cache and refresh skills list
+        invalidateSkillsCache()
+        setSkillsPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+        await fetchSkills(0, 20, debouncedSkillSearchTerm, {
+          category: parentSkillFilter !== 'All Categories' ? parentSkillFilter : null
+        }, false)
         setEmployeeSkills(employeeSkills.filter(es => es.skill_id !== skillId))
         // Refresh parent categories to handle auto-cleanup
         await refreshParentCategories()
@@ -2983,17 +3381,15 @@ const Skills = () => {
 
   
   // Filter skills for Skills Management tab
+  // Filter skills for Skills Management tab
+  // Note: Search is done on backend via pagination, but parent_skill and skill_category filters
+  // are still done client-side since backend doesn't support them yet
   const getFilteredSkillsForManagement = () => {
-    let filtered = (showAIFilter && isAIDataFetched) ?  aiData : skills; 
+    let filtered = (showAIFilter && isAIDataFetched) ? aiData : skills
     
-    // Filter by search term
-    if (skillSearchTerm.trim()) {
-      filtered = filtered.filter(skill =>
-        (skill.skill_name || '').toLowerCase().includes(skillSearchTerm.toLowerCase())
-      )
-    }
+    // Search is handled by backend pagination, so we don't filter by search term here
     
-    // Filter by parent category (multi-select)
+    // Filter by parent category (multi-select) - client-side for now
     if (skillsManagementParentCategoryFilter.length > 0) {
       filtered = filtered.filter(skill => {
         if (skillsManagementParentCategoryFilter.includes('Others')) {
@@ -3004,7 +3400,7 @@ const Skills = () => {
       })
     }
     
-    // Filter by skill category (multi-select)
+    // Filter by skill category (multi-select) - client-side for now
     if (skillsManagementSkillCategoryFilter.length > 0) {
       filtered = filtered.filter(skill => 
         skillsManagementSkillCategoryFilter.includes(skill.skill_category)
@@ -3158,15 +3554,16 @@ const Skills = () => {
     )
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
-        <div className="w-[97%] mx-auto px-6 py-8">
-          <LoadingSpinner message="Loading skills data..." fullScreen={false} />
-        </div>
-      </div>
-    )
+  // Check if current tab is loading
+  const isCurrentTabLoading = tabLoading[activeTab] || false
+  
+  // Tab names for loading messages
+  const tabNames = {
+    'skills-management': 'Skills Management',
+    'certificate-management': 'Certificate Management',
+    'skills-matrix': 'Skills Matrix',
+    'certificate-matrix': 'Certificate Matrix',
+    'analysis': 'Analysis'
   }
 
   if (error) {
@@ -3190,13 +3587,13 @@ const Skills = () => {
       
       <div className="w-[97%] mx-auto px-6 py-4">
         {/* Page Header */}
-        <div className="mb-2 animate-fade-in mb-2">
+        <div className="mb-2 animate-fade-in">
           <h1 className="page-title text-xl">Skills & Certifications Matrix</h1>
           <p className="page-subtitle">Manage and track employee skills across the organization</p>
         </div>
 
         {/* Tab Navigation */}
-        <div className=" animate-fade-in">
+        <div className=" animate-fade-in mb-2">
           <div className="border-b border-slate-200">
             <nav className="-mb-px flex space-x-8">
               {hasPermission('view-skills-management') && (
@@ -3204,6 +3601,9 @@ const Skills = () => {
                   onClick={() => {
                     setActiveTab('skills-management')
                     setShowAIFilter(false)
+                    if (!loadedTabs.has('skills-management')) {
+                      loadTabData('skills-management')
+                    }
                   }}
                   className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
                     activeTab === 'skills-management'
@@ -3224,6 +3624,9 @@ const Skills = () => {
                   onClick={() => {
                     setActiveTab('certificate-management')
                     setShowAIFilter(false)
+                    if (!loadedTabs.has('certificate-management')) {
+                      loadTabData('certificate-management')
+                    }
                   }}
                   className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
                     activeTab === 'certificate-management'
@@ -3241,7 +3644,12 @@ const Skills = () => {
               )}
               {hasPermission('view-skills-matrix') && (
                 <button
-                  onClick={() => setActiveTab('skills-matrix')}
+                  onClick={() => {
+                    setActiveTab('skills-matrix')
+                    if (!loadedTabs.has('skills-matrix')) {
+                      loadTabData('skills-matrix')
+                    }
+                  }}
                   className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
                     activeTab === 'skills-matrix'
                       ? 'border-green-800 text-green-800'
@@ -3258,7 +3666,12 @@ const Skills = () => {
               )}
               {hasPermission('view-certificate-matrix') && (
                 <button
-                  onClick={() => setActiveTab('certificate-matrix')}
+                  onClick={() => {
+                    setActiveTab('certificate-matrix')
+                    if (!loadedTabs.has('certificate-matrix')) {
+                      loadTabData('certificate-matrix')
+                    }
+                  }}
                   className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
                     activeTab === 'certificate-matrix'
                       ? 'border-green-800 text-green-800'
@@ -3321,6 +3734,9 @@ const Skills = () => {
                     setActiveTab('analysis')
                     setShowAIFilter(false)
                     setError(null) // Clear errors when switching tabs
+                    if (!loadedTabs.has('analysis')) {
+                      loadTabData('analysis')
+                    }
                   }}
                   className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
                     activeTab === 'analysis'
@@ -3569,6 +3985,20 @@ const Skills = () => {
                         )}
                       </div>
                     ))}
+                    {/* Load more trigger for infinite scroll (grid view) */}
+                    {skillsPagination.hasMore && (
+                      <div ref={loadMoreSkillsTriggerRef} className="col-span-full flex justify-center py-4">
+                        {loadingMoreSkills && (
+                          <div className="flex items-center gap-2 text-slate-600">
+                            <svg className="animate-spin h-5 w-5" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span>Loading more skills...</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -3627,6 +4057,20 @@ const Skills = () => {
                         </div>
                       </div>
                     ))}
+                    {/* Load more trigger for infinite scroll (list view) */}
+                    {skillsPagination.hasMore && (
+                      <div ref={loadMoreSkillsTriggerRef} className="flex justify-center py-4">
+                        {loadingMoreSkills && (
+                          <div className="flex items-center gap-2 text-slate-600">
+                            <svg className="animate-spin h-5 w-5" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span>Loading more skills...</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )
               ) : (
@@ -3824,7 +4268,11 @@ const Skills = () => {
                 )}
               </div>
               
-              {filteredCertificatesForManagement.length > 0 ? (
+              {isCurrentTabLoading && !loadedTabs.has('certificate-management') ? (
+                <div className="flex justify-center items-center h-64">
+                  <LoadingSpinner message={`Loading ${tabNames['certificate-management']}...`} size="medium" />
+                </div>
+              ) : filteredCertificatesForManagement.length > 0 ? (
                 certificateViewMode === 'grid' ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {filteredCertificatesForManagement.map(certificate => (
@@ -4027,7 +4475,7 @@ const Skills = () => {
         {/* Search and Filter Container */}
         <div className="px-6 py-4 border-b border-slate-200 bg-white rounded-md shadow-md">
           {/* Search Bar and Filter Button */}
-          <div className="flex items-center gap-4 mb-4">
+          <div className="flex items-center gap-4">
               {/* Employee Search Box */}
               <div className="flex-1">
               <div className="relative">
@@ -4337,15 +4785,6 @@ const Skills = () => {
         </div>
 
         {/* Skills Matrix Container */}
-        <div className="px-6 py-4 border-b border-slate-200">
-          <div className="flex justify-between items-center">
-            <div className="flex items-center gap-6">
-              <h2 className="text-medium font-semibold text-slate-900">
-                Skills ({filteredEmployeesForSkillsMatrix.length} {filteredEmployeesForSkillsMatrix.length === 1 ? 'employee' : 'employees'})
-              </h2>
-            </div>
-          </div>
-        </div>
 
         <div className="overflow-x-auto shadow-md rounded-md bg-white">
           {/* Matrix Header */}
@@ -4408,9 +4847,15 @@ const Skills = () => {
           </div>
 
           {/* Skills Matrix Table */}
-          <div className="overflow-x-auto max-h-[700px] overflow-y-auto">
-            <table className="w-full border-collapse text-sm min-w-[800px]">
-                <thead className="sticky top-0 z-20">
+          {isCurrentTabLoading && !loadedTabs.has('skills-matrix') ? (
+            <div className="flex justify-center items-center h-64">
+              <LoadingSpinner message={`Loading ${tabNames['skills-matrix']}...`} size="medium" />
+            </div>
+          ) : (
+            <>
+            <div className="overflow-x-auto max-h-[700px] overflow-y-auto">
+              <table className="w-full border-collapse text-sm min-w-[800px]">
+                  <thead className="sticky top-0 z-20">
                   <tr>
                     <th className="bg-slate-50 border border-slate-200 p-2 sm:p-4 text-left font-semibold text-slate-900 min-w-48 sm:min-w-56 sticky left-0 z-30">
                       <div className="flex items-center gap-2">
@@ -4764,8 +5209,8 @@ const Skills = () => {
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+              </table>
+            </div>
 
           {/* Summary Stats */}
           <div className="bg-slate-100 border-t-2 border-slate-300 p-4 sm:p-6">
@@ -4784,6 +5229,8 @@ const Skills = () => {
               </div>
             </div>
           </div>
+          </>
+          )}
         </div>
           </div>
         )}
@@ -4793,7 +5240,7 @@ const Skills = () => {
         {/* Search and Filter Container */}
         <div className="px-6 py-4 border-b border-slate-200 bg-white rounded-md shadow-md">
           {/* Search Bar and Filter Button */}
-          <div className="flex items-center gap-4 mb-4">
+          <div className="flex items-center gap-4">
               {/* Employee Search Box */}
               <div className="flex-1">
               <div className="relative">
@@ -5080,15 +5527,6 @@ const Skills = () => {
         </div>
 
         {/* Certificate Matrix Container */}
-        <div className="px-6 py-4 border-b border-slate-200">
-          <div className="flex justify-between items-center">
-            <div className="flex items-center gap-6">
-              <h2 className="text-medium font-semibold text-slate-900">
-                Certificates ({filteredEmployeesForCertificateMatrix.length} {filteredEmployeesForCertificateMatrix.length === 1 ? 'employee' : 'employees'})
-              </h2>
-            </div>
-          </div>
-        </div>
 
         <div className="overflow-x-auto shadow-md rounded-md bg-white">
           {/* Matrix Header */}
@@ -5112,8 +5550,14 @@ const Skills = () => {
           </div>
 
           {/* Certificate Matrix Table */}
-          <div className="overflow-x-auto max-h-[700px] overflow-y-auto">
-            <table className="w-full border-collapse text-sm min-w-[800px]">
+          {isCurrentTabLoading && !loadedTabs.has('certificate-matrix') ? (
+            <div className="flex justify-center items-center h-64">
+              <LoadingSpinner message={`Loading ${tabNames['certificate-matrix']}...`} size="medium" />
+            </div>
+          ) : (
+            <>
+            <div className="overflow-x-auto max-h-[700px] overflow-y-auto">
+              <table className="w-full border-collapse text-sm min-w-[800px]">
                 <thead className="sticky top-0 z-20">
                   <tr>
                     <th className="bg-slate-50 border border-slate-200 p-2 sm:p-4 text-left font-semibold text-slate-900 min-w-48 sm:min-w-56 sticky left-0 z-30">
@@ -5325,8 +5769,8 @@ const Skills = () => {
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+              </table>
+            </div>
 
           {/* Summary Stats */}
           <div className="bg-slate-100 border-t-2 border-slate-300 p-4 sm:p-6">
@@ -5341,6 +5785,8 @@ const Skills = () => {
               </div>
             </div>
           </div>
+          </>
+          )}
         </div>
           </div>
         )}
@@ -5390,6 +5836,12 @@ const Skills = () => {
         {/* Analysis Tab */}
         {activeTab === 'analysis' && hasPermission('view-skills-Certify-Analysis') && (
           <div className="animate-fade-in">
+            {isCurrentTabLoading && !loadedTabs.has('analysis') ? (
+              <div className="card p-6 mb-6">
+                <LoadingSpinner message={`Loading ${tabNames['analysis']}...`} fullScreen={false} />
+              </div>
+            ) : (
+              <>
             {/* Analysis Content */}
             {analysisType === 'skills' && (
               <SkillsAnalysis
@@ -5438,6 +5890,8 @@ const Skills = () => {
                 certificateMatrixLocationFilter={analysisCertificateMatrixLocationFilter}
                 setCertificateMatrixLocationFilter={setAnalysisCertificateMatrixLocationFilter}
               />
+            )}
+          </>
             )}
           </div>
         )}

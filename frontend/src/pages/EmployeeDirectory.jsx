@@ -506,7 +506,7 @@ const EmployeeDirectory = ({
       }
       
       const apiBaseUrl = getApiBaseUrl()
-      
+
       // Build query parameters
       const params = new URLSearchParams({
         limit: limit.toString(),
@@ -523,7 +523,7 @@ const EmployeeDirectory = ({
       if (search && search.trim()) {
         params.append('search', search.trim())
       }
-      
+
       // Add filter parameters
       if (filterValues.parentDepartment && filterValues.parentDepartment.length > 0) {
         params.append('parent_department', filterValues.parentDepartment.join(','))
@@ -546,7 +546,7 @@ const EmployeeDirectory = ({
       if (filterValues.project && filterValues.project.length > 0) {
         params.append('project', filterValues.project.join(','))
       }
-      
+
       // Add My Team filter parameter (handled by backend)
       if (teamFilter) {
         params.append('team_filter', teamFilter)
@@ -561,18 +561,18 @@ const EmployeeDirectory = ({
         },
         signal: abortControllerRef.current.signal
       })
-      
+
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`)
       }
-      
+
       const data = await response.json()
       const fetchedEmployees = data.employees || []
       // Use has_more from backend (more accurate) or fallback to length check
       const hasMore = data.has_more !== undefined ? data.has_more : fetchedEmployees.length === limit
       // Only update totalCount if provided (first page), otherwise keep existing
       const totalCount = data.total_count || data.totalCount || (append ? pagination.totalCount : fetchedEmployees.length)
-      
+
       // Create response data object
       const responseData = {
         employees: fetchedEmployees,
@@ -654,10 +654,10 @@ const EmployeeDirectory = ({
     const timer = setTimeout(() => {
       setDebouncedSearchTerm(searchTerm)
     }, 500)
-    
+
     return () => clearTimeout(timer)
   }, [searchTerm])
-  
+
   // ============================================================================
   // DEBOUNCE FILTERS (300ms delay)
   // ============================================================================
@@ -668,7 +668,7 @@ const EmployeeDirectory = ({
     
     return () => clearTimeout(timer)
   }, [filters])
-  
+
   // ============================================================================
   // FETCH ON SEARCH/FILTER/TEAM CHANGE
   // ============================================================================
@@ -702,13 +702,13 @@ const EmployeeDirectory = ({
   // ============================================================================
   useEffect(() => {
     if (!loadMoreTriggerRef.current || aiFilteredEmployees) return
-    
+
     const observer = new IntersectionObserver(
       (entries) => {
-        const [entry] = entries
+      const [entry] = entries
         if (entry.isIntersecting && pagination.hasMore && !loadingMore && !loading) {
           loadMoreEmployees()
-        }
+      }
       },
       {
         root: null,
@@ -718,7 +718,7 @@ const EmployeeDirectory = ({
     )
     
     observer.observe(loadMoreTriggerRef.current)
-    
+
     return () => {
       if (loadMoreTriggerRef.current) {
         observer.unobserve(loadMoreTriggerRef.current)
@@ -2004,28 +2004,28 @@ const EmployeeDirectory = ({
                         {showMyTeamDropdown && (
                           <div className="absolute z-50 mt-1 w-36 bg-white border border-slate-300 rounded-lg shadow-lg">
                             <div className="py-1">
-                              <button
-                                onClick={() => {
-                                  setSelectedTeamType(selectedTeamType === 'direct-reports' ? null : 'direct-reports')
-                                  setShowMyTeamDropdown(false)
-                                }}
-                                className={`w-full text-left px-4 py-2 text-xs hover:bg-slate-50 transition-colors ${
-                                  selectedTeamType === 'direct-reports' ? 'bg-green-50 text-green-800 font-medium' : 'text-slate-700'
-                                }`}
-                              >
-                                Direct Reportings
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setSelectedTeamType(selectedTeamType === 'project-teams' ? null : 'project-teams')
-                                  setShowMyTeamDropdown(false)
-                                }}
-                                className={`w-full text-left px-4 py-2 text-xs hover:bg-slate-50 transition-colors ${
-                                  selectedTeamType === 'project-teams' ? 'bg-green-50 text-green-800 font-medium' : 'text-slate-700'
-                                }`}
-                              >
-                                Project Teams
-                              </button>
+                                <button
+                                  onClick={() => {
+                                    setSelectedTeamType(selectedTeamType === 'direct-reports' ? null : 'direct-reports')
+                                    setShowMyTeamDropdown(false)
+                                  }}
+                                  className={`w-full text-left px-4 py-2 text-xs hover:bg-slate-50 transition-colors ${
+                                    selectedTeamType === 'direct-reports' ? 'bg-green-50 text-green-800 font-medium' : 'text-slate-700'
+                                  }`}
+                                >
+                                  Direct Reportings
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setSelectedTeamType(selectedTeamType === 'project-teams' ? null : 'project-teams')
+                                    setShowMyTeamDropdown(false)
+                                  }}
+                                  className={`w-full text-left px-4 py-2 text-xs hover:bg-slate-50 transition-colors ${
+                                    selectedTeamType === 'project-teams' ? 'bg-green-50 text-green-800 font-medium' : 'text-slate-700'
+                                  }`}
+                                >
+                                  Project Teams
+                                </button>
                               {selectedTeamType && (
                                 <button
                                   onClick={() => {
@@ -2652,7 +2652,7 @@ const EmployeeDirectory = ({
                                     </div>
                                   </div>
                                 </td>
-                              </tr>
+                                      </tr>
                             )}
                           </React.Fragment>
                         )

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react'
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useEmployees } from '../../context/EmployeeContext.jsx'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
@@ -7,6 +7,32 @@ import { getCookie } from '../../utils/helpers.js'
 import { animationStyles } from './LearningManagementComponents.jsx'
 import AddProgram from './AddProgram.jsx'
 import EditProgram from './EditProgram.jsx'
+
+// ============================================================================
+// Constants
+// ============================================================================
+const CACHE_TTL = 5 * 60 * 1000 // 5 minutes
+
+// ============================================================================
+// Cache Utility
+// ============================================================================
+const programsCache = new Map()
+
+const getCachedPrograms = () => {
+  const cached = programsCache.get('programs')
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
+    return cached.data
+  }
+  return null
+}
+
+const setCachedPrograms = (data) => {
+  programsCache.set('programs', { data, timestamp: Date.now() })
+}
+
+const invalidateProgramsCache = () => {
+  programsCache.clear()
+}
 
 const LearningManagement = () => {
   const { hasPermission } = usePermissions()
@@ -76,8 +102,52 @@ const LearningManagement = () => {
       .filter(owner => owner !== null) // Remove inactive employees
   }
 
-  // Fetch programs from API (fetch all programs, no filters)
-  const fetchPrograms = async () => {
+  // AbortController ref for request cancellation
+  const abortControllerRef = useRef(null)
+
+  // Transform programs data - memoized to avoid recalculation
+  const transformPrograms = useCallback((programsList) => {
+    return programsList.map(program => {
+      // Get participants array (IDs) - preserve original for edit form
+      const participantsArray = Array.isArray(program.participants) 
+        ? program.participants 
+        : []
+      
+      // Calculate participants count for display
+      const participantsCount = participantsArray.length
+      
+      // Get owner IDs and map them to names using current employeeMap
+      const ownerIds = Array.isArray(program.owners) ? program.owners : []
+      const mappedOwners = mapOwners(ownerIds, employeeMap)
+      
+      return {
+        id: program.program_id,
+        program_name: program.program_name,
+        program_type: program.program_type, // 'Training' or 'Certification'
+        estimated_duration: program.estimated_duration,
+        description: program.description,
+        category_tags: program.category_tags,
+        // Store owner IDs for future updates
+        ownerIds: ownerIds,
+        // Mapped owners with names
+        owners: mappedOwners,
+        // Resources are already in correct format
+        resources: program.resources || [],
+        // Store participants array (IDs) for edit form
+        participants: participantsArray,
+        // Store participants count for display
+        participantsCount: participantsCount,
+        // Store full data for edit view
+        ...program,
+        // Override with mapped owners and participants to ensure correct format
+        owners: mappedOwners,
+        participants: participantsArray
+      }
+    })
+  }, [employeeMap])
+
+  // Fetch programs from API with caching
+  const fetchPrograms = useCallback(async (forceRefresh = false) => {
     // Check permission before making API call
     if (!hasPermission('learning-management-view')) {
       console.warn('User does not have learning-management-view permission')
@@ -85,6 +155,28 @@ const LearningManagement = () => {
       setLoading(false)
       return
     }
+
+    // Check cache first (unless force refresh)
+    if (!forceRefresh) {
+      const cachedData = getCachedPrograms()
+      if (cachedData) {
+        console.log('Using cached programs data')
+        // Transform cached data with current employeeMap
+        const transformedPrograms = transformPrograms(cachedData)
+        setPrograms(transformedPrograms)
+        setLoading(false)
+        return
+      }
+    }
+
+    // Cancel any pending request
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort()
+    }
+
+    // Create new AbortController for this request
+    const abortController = new AbortController()
+    abortControllerRef.current = abortController
 
     try {
       setLoading(true)
@@ -95,51 +187,24 @@ const LearningManagement = () => {
       const response = await fetch(url, {
         headers: {
           'Authorization': `Bearer ${token}`
-        }
+        },
+        signal: abortController.signal
       })
+      
+      // Check if request was aborted
+      if (abortController.signal.aborted) {
+        return
+      }
       
       if (response.ok) {
         const data = await response.json()
         const programsList = data.programs || []
         
+        // Cache the raw programs data
+        setCachedPrograms(programsList)
+        
         // Transform programs to match UI format
-        const transformedPrograms = programsList.map(program => {
-          // Get participants array (IDs) - preserve original for edit form
-          const participantsArray = Array.isArray(program.participants) 
-            ? program.participants 
-            : []
-          
-          // Calculate participants count for display
-          const participantsCount = participantsArray.length
-          
-          // Get owner IDs and map them to names using current employeeMap
-          const ownerIds = Array.isArray(program.owners) ? program.owners : []
-          const mappedOwners = mapOwners(ownerIds, employeeMap)
-          
-          return {
-            id: program.program_id,
-            program_name: program.program_name,
-            program_type: program.program_type, // 'Training' or 'Certification'
-            estimated_duration: program.estimated_duration,
-            description: program.description,
-            category_tags: program.category_tags,
-            // Store owner IDs for future updates
-            ownerIds: ownerIds,
-            // Mapped owners with names
-            owners: mappedOwners,
-            // Resources are already in correct format
-            resources: program.resources || [],
-            // Store participants array (IDs) for edit form
-            participants: participantsArray,
-            // Store participants count for display
-            participantsCount: participantsCount,
-            // Store full data for edit view
-            ...program,
-            // Override with mapped owners and participants to ensure correct format
-            owners: mappedOwners,
-            participants: participantsArray
-          }
-        })
+        const transformedPrograms = transformPrograms(programsList)
         
         setPrograms(transformedPrograms)
       } else if (response.status === 403) {
@@ -147,83 +212,61 @@ const LearningManagement = () => {
         const errorData = await response.json().catch(() => ({ error: 'Permission denied' }))
         console.error('Permission denied:', errorData)
         setPrograms([])
-        // You could show a toast notification here
       } else {
         console.error('Failed to fetch programs:', response.status, response.statusText)
         setPrograms([])
       }
     } catch (error) {
+      // Ignore abort errors
+      if (error.name === 'AbortError') {
+        console.log('Request aborted')
+        return
+      }
       console.error('Error fetching programs:', error)
       setPrograms([])
     } finally {
-      setLoading(false)
+      // Only update loading state if this request wasn't aborted
+      if (!abortController.signal.aborted) {
+        setLoading(false)
+      }
     }
-  }
+  }, [hasPermission, transformPrograms])
 
-  // Fetch programs when component mounts or when employeeMap becomes available
+  // Fetch programs when component mounts
   useEffect(() => {
-    fetchPrograms()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []) // Only fetch on mount
+    fetchPrograms(false) // Don't force refresh on mount, use cache if available
+    
+    // Cleanup: abort pending request on unmount
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort()
+      }
+    }
+  }, [fetchPrograms])
 
-  // Track the last employeeMap keys to prevent unnecessary updates
-  const lastEmployeeMapKeysRef = useRef('')
-  
-  // Update owner names when employee map becomes available or changes
-  // Only update if owner names are missing or "Unknown", not if they already have names
+  // Update owner names when employee map becomes available - memoized transformation
   useEffect(() => {
     if (Object.keys(employeeMap).length > 0 && programs.length > 0) {
-      // Create a string representation of employeeMap keys to detect actual changes
-      const currentMapKeys = Object.keys(employeeMap).sort().join(',')
-      
-      // Skip if employeeMap hasn't actually changed (same keys)
-      if (currentMapKeys === lastEmployeeMapKeysRef.current && lastEmployeeMapKeysRef.current !== '') {
-        return
-      }
-      
-      // Update the ref
-      lastEmployeeMapKeysRef.current = currentMapKeys
-      
       // Use functional update to get the latest programs state
       setPrograms(currentPrograms => {
-        // Check if any programs need owner name updates
-        const needsUpdate = currentPrograms.some(program => {
-          if (!program.owners || program.owners.length === 0) {
-            return program.ownerIds && program.ownerIds.length > 0
-          }
-          // Check if any owner has "Unknown" or missing name (but not if they already have valid names)
-          return program.owners.some(owner => {
-            const ownerName = typeof owner === 'object' ? owner.name : null
-            return !ownerName || ownerName === 'Unknown'
-          })
-        })
-        
-        if (!needsUpdate) {
-          return currentPrograms // No update needed, return current state
-        }
-        
-        // Update owner names only for programs that need it
+        // Transform programs with updated owner names
         const updatedPrograms = currentPrograms.map(program => {
           // Get owner IDs
-        let ownerIds = program.ownerIds || []
-        if (!ownerIds.length && Array.isArray(program.owners)) {
-          ownerIds = program.owners.map(o => (typeof o === 'object' && o.id ? o.id : o))
-        }
-        
-          // Only update if owners are missing or have "Unknown" names
-          const currentOwners = program.owners || []
-          const hasUnknownOwners = currentOwners.some(owner => {
-            const ownerName = typeof owner === 'object' ? owner.name : null
-            return !ownerName || ownerName === 'Unknown'
-          })
-          
-          if (!hasUnknownOwners && currentOwners.length > 0) {
-            // Owners already have valid names, don't update
-            return program
+          let ownerIds = program.ownerIds || []
+          if (!ownerIds.length && Array.isArray(program.owners)) {
+            ownerIds = program.owners.map(o => (typeof o === 'object' && o.id ? o.id : o))
           }
           
           // Map owner IDs to names
           const mappedOwners = mapOwners(ownerIds, employeeMap)
+          
+          // Only update if owners changed
+          const currentOwnersStr = JSON.stringify(program.owners || [])
+          const updatedOwnersStr = JSON.stringify(mappedOwners)
+          
+          if (currentOwnersStr === updatedOwnersStr) {
+            return program // No change needed
+          }
           
           return {
             ...program,
@@ -231,11 +274,9 @@ const LearningManagement = () => {
           }
         })
         
-        // Only return updated programs if there are actual changes
+        // Check if any changes were made
         const hasChanges = updatedPrograms.some((updated, index) => {
-          const currentOwnersStr = JSON.stringify(currentPrograms[index].owners || [])
-          const updatedOwnersStr = JSON.stringify(updated.owners)
-          return currentOwnersStr !== updatedOwnersStr
+          return updated !== currentPrograms[index]
         })
         
         return hasChanges ? updatedPrograms : currentPrograms
@@ -345,8 +386,9 @@ const LearningManagement = () => {
       const result = await response.json()
       console.log('Program saved successfully:', result)
       
-      // Refresh programs list
-      await fetchPrograms()
+      // Invalidate cache and refresh programs list
+      invalidateProgramsCache()
+      await fetchPrograms(true) // Force refresh after save
       
       // Go back to list view
       setViewMode('list')
@@ -389,7 +431,8 @@ const LearningManagement = () => {
       })
       
       if (response.ok) {
-        // Remove program from local state instead of refreshing
+        // Invalidate cache and remove program from local state
+        invalidateProgramsCache()
         setPrograms(prevPrograms => prevPrograms.filter(p => p.id !== programToDelete.id))
         
         // If deleting from edit mode, go back to list
@@ -451,10 +494,6 @@ const LearningManagement = () => {
     }
   }, [viewMode, hasPermission])
 
-  if (loading) {
-    return <LoadingSpinner />
-  }
-
   // Add Program View - Only allow if user has permission
   if (viewMode === 'add') {
     if (!hasPermission('learning-management-add')) {
@@ -488,16 +527,8 @@ const LearningManagement = () => {
     <>
       <style>{animationStyles}</style>
       <div className="animate-fade-in">
-        {/* Page Header */}
-        <div className="mb-2 animate-fade-in mb-2">
-          <h1 className="page-title text-xl">Learning & Training Programs</h1>
-        </div>
-
         {/* Stats Cards */}
         <div className="card p-4 mb-2">
-          <div className="flex justify-between items-center mb-2">
-            <h3 className="text-medium font-semibold text-slate-900">Programs Overview</h3>
-          </div>
           <div className="grid grid-cols-3 gap-4">
             <div className="text-center border border-slate-200 rounded-xl px-1 py-1 bg-slate-50">
               <div className="text-medium font-bold text-slate-900">{totalPrograms}</div>
@@ -572,8 +603,13 @@ const LearningManagement = () => {
           </div>
 
           {/* Programs Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
+          {loading ? (
+            <div className="flex justify-center items-center h-64">
+              <LoadingSpinner message="Loading programs..." size="medium" />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50">
                   <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase tracking-wider">Program Name</th>
@@ -699,8 +735,9 @@ const LearningManagement = () => {
                   </tr>
                 )}
               </tbody>
-            </table>
-          </div>
+              </table>
+            </div>
+          )}
         </div>
       </div>
 

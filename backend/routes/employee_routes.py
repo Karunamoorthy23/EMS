@@ -1386,6 +1386,45 @@ def get_employee_roles():
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500
 
+@employee_bp.route('/minimal', methods=['GET'])
+@jwt_required()
+def get_employees_minimal():
+    """Get employees with minimal fields (id, first_name, last_name, designation) - OPTIMIZED for Skills page"""
+    try:
+        from sqlalchemy.orm import joinedload
+        from database.models import Designation
+        
+        # Query employees with only designation join (minimal JOIN)
+        employees = Employee.query.options(
+            joinedload(Employee.designation_rel)
+        ).filter(Employee.employee_status != 'Inactive').all()
+        
+        # Return only required fields
+        employees_data = []
+        for employee in employees:
+            designation_name = employee.designation_rel.designation_name if employee.designation_rel else None
+            employees_data.append({
+                'id': employee.id,
+                'employee_id': employee.employee_id,
+                'first_name': employee.first_name,
+                'last_name': employee.last_name,
+                'designation': designation_name
+            })
+        
+        return jsonify({
+            'employees': employees_data,
+            'total': len(employees_data)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching minimal employees: {str(e)}')
+        import traceback
+        logger.error(f'Traceback: {traceback.format_exc()}')
+        return jsonify({
+            'error': 'Error fetching employees',
+            'code': 'FETCH_ERROR',
+            'details': str(e)
+        }), 500
+
 @employee_bp.route('/locations', methods=['GET'])
 @jwt_required()
 def get_work_locations():
