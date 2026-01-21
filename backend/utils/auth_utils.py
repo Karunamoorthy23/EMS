@@ -59,33 +59,82 @@ def verify_google_token(token):
         logger.error(f"Google token verification failed: {str(e)}")
         raise e
 
+# Simple in-memory cache for user role and permissions (5 minute TTL)
+_user_cache = {}
+_cache_ttl = 5 * 60  # 5 minutes in seconds
+
 def get_user_role_from_employee(email):
-    """Get user role from employee table by email"""
-    from database.models import Employee, Role
+    """Get user role from employee table by email - OPTIMIZED with caching"""
+    import time
+    from database.models import Employee, Role, db
     
-    employee = Employee.query.filter_by(email=email.lower()).first()
-    if employee and employee.user_role:
-        role = Role.query.get(employee.user_role)
-        if role:
-            return role.role_name
-    return None
+    # Check cache first
+    cache_key = f'role_{email.lower()}'
+    if cache_key in _user_cache:
+        cached_data, cached_time = _user_cache[cache_key]
+        if time.time() - cached_time < _cache_ttl:
+            return cached_data
+    
+    # OPTIMIZATION: Use JOIN to get role in single query instead of 2 separate queries
+    result = db.session.query(Role.role_name).join(
+        Employee, Employee.user_role == Role.id
+    ).filter(
+        Employee.email == email.lower(),
+        Employee.user_role.isnot(None)
+    ).first()
+    
+    role_name = result[0] if result else None
+    
+    # Cache the result
+    if role_name:
+        _user_cache[cache_key] = (role_name, time.time())
+    
+    return role_name
 
 def get_user_permissions_from_role(email):
-    """Get user permissions from role via employee table by email"""
+    """Get user permissions from role via employee table by email - OPTIMIZED with caching and single query"""
+    import time
     from database.models import Employee, Role, Permission, RolePermission, db
     
-    employee = Employee.query.filter_by(email=email.lower()).first()
-    if employee and employee.user_role:
-        # Get all permissions for this role
-        permissions = db.session.query(Permission.permission_name).join(
-            RolePermission, Permission.id == RolePermission.permission_id
-        ).filter(
-            RolePermission.role_id == employee.user_role
-        ).all()
-        
-        # Extract permission names from the query result
-        return [permission[0] for permission in permissions]
-    return []
+    # Check cache first
+    cache_key = f'permissions_{email.lower()}'
+    if cache_key in _user_cache:
+        cached_data, cached_time = _user_cache[cache_key]
+        if time.time() - cached_time < _cache_ttl:
+            return cached_data
+    
+    # OPTIMIZATION: Single query with JOINs instead of multiple queries
+    # Get permissions in one query: Employee -> Role -> RolePermission -> Permission
+    permissions = db.session.query(Permission.permission_name).join(
+        RolePermission, Permission.id == RolePermission.permission_id
+    ).join(
+        Role, Role.id == RolePermission.role_id
+    ).join(
+        Employee, Employee.user_role == Role.id
+    ).filter(
+        Employee.email == email.lower(),
+        Employee.user_role.isnot(None)
+    ).all()
+    
+    # Extract permission names from the query result
+    permission_list = [permission[0] for permission in permissions]
+    
+    # Cache the result
+    _user_cache[cache_key] = (permission_list, time.time())
+    
+    return permission_list
+
+def invalidate_user_cache(email=None):
+    """Invalidate user cache - call this when user role/permissions change"""
+    import time
+    if email:
+        # Invalidate specific user cache
+        keys_to_remove = [k for k in _user_cache.keys() if email.lower() in k]
+        for key in keys_to_remove:
+            _user_cache.pop(key, None)
+    else:
+        # Invalidate all cache
+        _user_cache.clear()
 
 def authenticate_user(email, password):
     """Authenticate user with email and password using database"""

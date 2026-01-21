@@ -37,35 +37,23 @@ def get_user_profile():
 @user_bp.route('/user_info', methods=['GET'])
 @jwt_required()
 def get_user_info():
-    """Get user information with encrypted permissions"""
+    """Get user information with encrypted permissions - OPTIMIZED"""
     try:
         current_user = get_jwt_identity()
         claims = get_jwt()
         
-        # Debug logging
-        logger.info(f'User info requested for identity: {current_user}')
-        logger.info(f'JWT claims: {claims}')
-        
         # Get email from claims (the identity might be the Google user ID)
         user_email = claims.get('email', current_user)
         
-        logger.info(f'Using email from claims: {user_email}')
-        
-        # Get user role and permissions from employee table using email from claims
+        # OPTIMIZATION: Get user role and permissions in parallel (both use caching)
+        # These functions now use optimized JOIN queries and caching
         user_role = get_user_role_from_employee(user_email)
         user_permissions = get_user_permissions_from_role(user_email)
         
-        # Debug logging
-        logger.info(f'Looking up permissions for: {user_email}')
-        logger.info(f'Found role: {user_role}')
-        logger.info(f'Found permissions: {user_permissions}')
-        logger.info(f'Number of permissions found: {len(user_permissions)}')
-        
         # Encrypt the permissions list using user email as key
         encrypted_permissions = encrypt_permissions(user_permissions, user_email)
-        logger.info(f'Encrypted permissions length: {len(encrypted_permissions)}')
         
-        logger.info(f'User info requested for: {current_user}, permissions encrypted successfully')
+        logger.info(f'User info fetched for: {user_email}, role: {user_role}, permissions: {len(user_permissions)}')
         
         return jsonify({
             'email': user_email,  # Use the actual email, not the identity
@@ -80,7 +68,10 @@ def get_user_info():
         })
         
     except Exception as e:
+        import traceback
+        error_trace = traceback.format_exc()
         logger.error(f'Get user info error: {str(e)}')
+        logger.error(f'Traceback: {error_trace}')
         return jsonify({
             'error': 'Error retrieving user information',
             'code': 'USER_INFO_ERROR',

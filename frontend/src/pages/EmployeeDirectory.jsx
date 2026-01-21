@@ -329,7 +329,7 @@ const EmployeeDirectory = ({
   allocationLoading = false,
   allocationError = null
 }) => {
-  const { searchEmployees, getAllEmployees, loading: contextLoading, deleteEmployee, updateEmployee, refreshEmployees } = useEmployees()
+  const { searchEmployees, loading: contextLoading, deleteEmployee, updateEmployee, refreshEmployees } = useEmployees()
   const { hasPermission, loading: permissionsLoading } = usePermissions()
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -388,13 +388,19 @@ const EmployeeDirectory = ({
   const [aiFilteredEmployees, setAiFilteredEmployees] = useState(null)
   const [aiFilterLoading, setAiFilterLoading] = useState(false)
   
+  // Filter options state (fetched from minimal endpoints)
+  const [filterOptions, setFilterOptions] = useState({
+    parentDepartments: [],
+    departments: [],
+    roles: [],
+    locations: [],
+    statuses: []
+  })
+  const [filterOptionsLoading, setFilterOptionsLoading] = useState(true)
+
   // My Team filter state
   const [selectedTeamType, setSelectedTeamType] = useState(null) // null | 'direct-reports' | 'project-teams'
   const [showMyTeamDropdown, setShowMyTeamDropdown] = useState(false)
-  const [hasDirectReports, setHasDirectReports] = useState(false)
-  const [hasProjectTeams, setHasProjectTeams] = useState(false)
-  const [currentUserEmployeeId, setCurrentUserEmployeeId] = useState(null)
-  const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set())
   const myTeamDropdownRef = useRef(null)
   const [showBulkImportModal, setShowBulkImportModal] = useState(false)
   const [selectedEmployee, setSelectedEmployee] = useState(null)
@@ -419,8 +425,8 @@ const EmployeeDirectory = ({
   const [contextMenuPosition, setContextMenuPosition] = useState({ x: 0, y: 0 })
   const [contextMenuEmployee, setContextMenuEmployee] = useState(null)
 
-  // Get all employees from context (used for filter dropdowns and summary cards)
-  const allEmployees = getAllEmployees()
+  // Note: Removed getAllEmployees() call - filter options now come from minimal endpoints
+  // EmployeeDirectory uses paginated employees for display
   
   // ============================================================================
   // FETCH EMPLOYEES WITH PAGINATION, SEARCH, AND FILTERS
@@ -431,7 +437,9 @@ const EmployeeDirectory = ({
     search = '', 
     filterValues = debouncedFilters,
     append = false,
-    teamFilter = null // 'direct-reports' or 'project-teams'
+    teamFilter = null, // 'direct-reports' or 'project-teams'
+    sortKey = null, // Sort column key
+    sortDirection = 'asc' // Sort direction
   ) => {
     // Cancel any in-flight requests
     if (abortControllerRef.current) {
@@ -552,6 +560,12 @@ const EmployeeDirectory = ({
         params.append('team_filter', teamFilter)
       }
       
+      // Add sorting parameters
+      if (sortKey) {
+        params.append('sort_by', sortKey)
+        params.append('sort_direction', sortDirection)
+      }
+      
       const apiUrl = `${apiBaseUrl}/api/employees?${params.toString()}`
       
       const response = await fetch(apiUrl, {
@@ -643,9 +657,11 @@ const EmployeeDirectory = ({
       debouncedSearchTerm,
       debouncedFilters,
       true, // append mode
-      selectedTeamType // team filter
+      selectedTeamType, // team filter
+      sortConfig.key, // sort key
+      sortConfig.direction // sort direction
     )
-  }, [loadingMore, pagination, debouncedSearchTerm, debouncedFilters, fetchEmployees, aiFilteredEmployees, selectedTeamType])
+  }, [loadingMore, pagination, debouncedSearchTerm, debouncedFilters, fetchEmployees, aiFilteredEmployees, selectedTeamType, sortConfig])
   
   // ============================================================================
   // DEBOUNCE SEARCH TERM (500ms delay)
@@ -682,20 +698,95 @@ const EmployeeDirectory = ({
     // Skip if AI filter is active
     if (aiFilteredEmployees) return
     
-    // Reset pagination and fetch fresh data when search/filters/team change
+    // Reset pagination and fetch fresh data when search/filters/team/sort change
     setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
-    fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType)
+    fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearchTerm, debouncedFilters, pagination.limit, aiFilteredEmployees, selectedTeamType])
+  }, [debouncedSearchTerm, debouncedFilters, pagination.limit, aiFilteredEmployees, selectedTeamType, sortConfig])
   
   // ============================================================================
   // INITIAL DATA LOAD
   // ============================================================================
   useEffect(() => {
     if (!permissionsLoading && hasPermission('view-workforce')) {
-      fetchEmployees(0, pagination.limit, '', debouncedFilters, false, null) // No team filter on initial load
+      fetchEmployees(0, pagination.limit, '', debouncedFilters, false, null, sortConfig.key, sortConfig.direction) // No team filter on initial load
     }
   }, [permissionsLoading])
+
+  // ============================================================================
+  // FETCH FILTER OPTIONS (minimal data for filter dropdowns)
+  // ============================================================================
+  useEffect(() => {
+    const fetchFilterOptions = async () => {
+      const token = getCookie(TOKEN)
+      if (!token) {
+        setFilterOptionsLoading(false)
+        return
+      }
+
+      try {
+        setFilterOptionsLoading(true)
+        const apiBaseUrl = getApiBaseUrl()
+
+        // Fetch all filter options in parallel
+        const [minimalEmployeesRes, departmentsRes, rolesRes] = await Promise.all([
+          fetch(`${apiBaseUrl}/api/employees/minimal`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          }),
+          fetch(`${apiBaseUrl}/api/departments?minimal=true`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          }),
+          fetch(`${apiBaseUrl}/api/employees/roles`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          })
+        ])
+
+        const filterData = {
+          parentDepartments: [],
+          departments: [],
+          roles: [],
+          locations: [],
+          statuses: []
+        }
+
+        if (minimalEmployeesRes.ok) {
+          const minimalData = await minimalEmployeesRes.json()
+          filterData.parentDepartments = minimalData.parent_departments || []
+          filterData.locations = minimalData.locations || []
+          filterData.statuses = minimalData.statuses || []
+        }
+
+        if (departmentsRes.ok) {
+          const departmentsData = await departmentsRes.json()
+          filterData.departments = departmentsData.departments || []
+        }
+
+        if (rolesRes.ok) {
+          const rolesData = await rolesRes.json()
+          filterData.roles = rolesData.roles || []
+        }
+
+        setFilterOptions(filterData)
+      } catch (error) {
+        console.error('Error fetching filter options:', error)
+      } finally {
+        setFilterOptionsLoading(false)
+      }
+    }
+
+    if (!permissionsLoading && hasPermission('view-workforce')) {
+      fetchFilterOptions()
+    }
+  }, [permissionsLoading, hasPermission])
   
   // ============================================================================
   // INTERSECTION OBSERVER FOR INFINITE SCROLL
@@ -732,137 +823,13 @@ const EmployeeDirectory = ({
   const refreshData = useCallback(() => {
     invalidateEmployeeCache()
     setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
-    fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType)
+    fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
     // Also refresh context for other components
     if (refreshEmployees) {
       refreshEmployees()
     }
-  }, [debouncedSearchTerm, debouncedFilters, pagination.limit, fetchEmployees, refreshEmployees, selectedTeamType])
+  }, [debouncedSearchTerm, debouncedFilters, pagination.limit, fetchEmployees, refreshEmployees, selectedTeamType, sortConfig])
 
-  // Get current user's employee ID from email
-  useEffect(() => {
-    if (user?.email && allEmployees.length > 0) {
-      const employee = allEmployees.find(emp => emp.email === user.email)
-      if (employee) {
-        setCurrentUserEmployeeId(employee.id)
-      }
-    }
-  }, [user?.email, allEmployees])
-
-  // Check for direct reports and project teams
-  useEffect(() => {
-    if (!currentUserEmployeeId || allEmployees.length === 0) {
-      setHasDirectReports(false)
-      setHasProjectTeams(false)
-      return
-    }
-
-    // Check for direct reports (use parseInt for consistent comparison - handles string/number mismatch)
-    // Note: This is now mainly used for reference, as filtering is done by backend
-    const directReports = allEmployees.filter(
-      emp => parseInt(emp.reporting_manager_id) === parseInt(currentUserEmployeeId) && emp.employee_status === 'Active'
-    )
-    setHasDirectReports(directReports.length > 0)
-
-    // Check for project teams - fetch projects if not provided as prop
-    const checkProjectTeams = async () => {
-      try {
-        const token = getCookie(TOKEN)
-        if (!token) {
-          setHasProjectTeams(false)
-          return
-        }
-
-        // If projects are provided as prop, use them
-        let projectsToCheck = projects
-        if (!projectsToCheck || projectsToCheck.length === 0) {
-          // Fetch projects from API
-          const response = await fetch(`${getApiBaseUrl()}/api/projects`, {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Content-Type': 'application/json'
-            }
-          })
-          
-          if (response.ok) {
-            const data = await response.json()
-            projectsToCheck = data.projects || []
-          } else {
-            setHasProjectTeams(false)
-            return
-          }
-        }
-
-        // Find projects where current user is project manager (use parseInt for consistent comparison)
-        const managedProjects = projectsToCheck.filter(
-          proj => parseInt(proj.project_manager_id) === parseInt(currentUserEmployeeId)
-        )
-
-        if (managedProjects.length === 0) {
-          setHasProjectTeams(false)
-          setProjectTeamEmployeeIds(new Set())
-          return
-        }
-
-        // Fetch team members for all managed projects
-        const allTeamEmployeeIds = new Set()
-        const projectIds = managedProjects.map(p => p.id)
-
-        // Fetch allocations to get project team members
-        const allocationsResponse = await fetch(`${getApiBaseUrl()}/api/allocations`, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          }
-        })
-
-        if (allocationsResponse.ok) {
-          const allocationsData = await allocationsResponse.json()
-          const allocations = allocationsData.allocations || []
-          
-          // Get employee IDs from allocations for managed projects
-          allocations.forEach(alloc => {
-            if (projectIds.includes(alloc.project_id) && alloc.status === 'Active') {
-              allTeamEmployeeIds.add(alloc.employee_id)
-            }
-          })
-        }
-
-        // Also check direct project team endpoints for each project
-        for (const project of managedProjects) {
-          try {
-            const teamResponse = await fetch(`${getApiBaseUrl()}/api/projects/${project.id}/team`, {
-              headers: {
-                'Authorization': `Bearer ${token}`,
-                'Content-Type': 'application/json'
-              }
-            })
-            
-            if (teamResponse.ok) {
-              const teamData = await teamResponse.json()
-              const teamMembers = teamData.team_members || []
-              teamMembers.forEach(member => {
-                if (member.employee_id) {
-                  allTeamEmployeeIds.add(member.employee_id)
-                }
-              })
-            }
-          } catch (err) {
-            console.warn(`Failed to fetch team for project ${project.id}:`, err)
-          }
-        }
-
-        setHasProjectTeams(allTeamEmployeeIds.size > 0)
-        setProjectTeamEmployeeIds(allTeamEmployeeIds)
-      } catch (error) {
-        console.error('Error checking project teams:', error)
-        setHasProjectTeams(false)
-        setProjectTeamEmployeeIds(new Set())
-      }
-    }
-
-    checkProjectTeams()
-  }, [currentUserEmployeeId, allEmployees, projects])
 
   // Close My Team dropdown when clicking outside
   useEffect(() => {
@@ -890,9 +857,11 @@ const EmployeeDirectory = ({
     }
   }
 
-  // Calculate average utilization for all employees using AllocationAnalysis formula
+  // Calculate average utilization using loaded employees (optimized - uses paginated data)
   const calculateAverageUtilization = () => {
-    if (!allEmployees || allEmployees.length === 0 || !weeklyAllocations || weeklyAllocations.length === 0) {
+    // Use loaded employees instead of allEmployees for better performance
+    const employeesToCalculate = employees.length > 0 ? employees : filteredAndSortedEmployees
+    if (!employeesToCalculate || employeesToCalculate.length === 0 || !weeklyAllocations || weeklyAllocations.length === 0) {
       return 0
     }
 
@@ -923,8 +892,9 @@ const EmployeeDirectory = ({
     let employeesWithAllocations = 0
 
     // Process each employee (matching AllocationAnalysis approach)
-    allEmployees.forEach(employee => {
-      const allocations = employeeAllocations[employee.id] || []
+    employeesToCalculate.forEach(employee => {
+      const empId = employee.id || employee.employee_id || employee.employeeId
+      const allocations = employeeAllocations[empId] || []
 
       if (allocations.length > 0) {
         employeesWithAllocations++
@@ -939,7 +909,7 @@ const EmployeeDirectory = ({
     })
 
     // Overall Utilization = Sum of all employee allocation percentages ÷ Total employees
-    return allEmployees.length > 0 ? (totalAllocationPercentage / allEmployees.length) : 0
+    return employeesToCalculate.length > 0 ? (totalAllocationPercentage / employeesToCalculate.length) : 0
   }
 
   // Check if allocation overlaps with current week
@@ -993,7 +963,7 @@ const EmployeeDirectory = ({
       // Invalidate cache and reload
       invalidateEmployeeCache()
       setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
-      fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType)
+      fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
       
       if (refreshEmployees) {
         refreshEmployees()
@@ -1030,66 +1000,21 @@ const EmployeeDirectory = ({
     }
   }, [showContextMenu])
 
-  // Get unique values for filter dropdowns
-  const uniqueParentDepartments = [...new Set(allEmployees.map(emp => emp.parent_department).filter(Boolean))]
+  // Use fetched filter options (from minimal endpoints)
+  const uniqueParentDepartments = filterOptions.parentDepartments || []
+  const uniqueLocations = filterOptions.locations || []
+  const uniqueStatuses = filterOptions.statuses || ['Active', 'Inactive', 'Resigned', 'Terminated']
   
-  // Get departments based on selected parent departments (cascading filter)
+  // Get departments from fetched options (cascading filter will be handled by backend if needed)
+  // For now, show all departments - cascading can be added later if needed
   const getFilteredDepartments = useMemo(() => {
-    if (filters.parentDepartment.length === 0) {
-      // If no parent department selected, show all departments
-      return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))]
-    } else {
-      // Only show departments that belong to selected parent departments
-      return [...new Set(allEmployees
-        .filter(emp => 
-          emp.parent_department && 
-          filters.parentDepartment.includes(emp.parent_department) &&
-          emp.department
-        )
-        .map(emp => emp.department)
-        .filter(Boolean)
-      )]
-    }
-  }, [allEmployees, filters.parentDepartment])
+    return filterOptions.departments || []
+  }, [filterOptions.departments])
   
-  // Get designations/roles based on selected parent departments and departments (cascading filter)
+  // Get roles from fetched options
   const getFilteredRoles = useMemo(() => {
-    return [...new Set(allEmployees
-      .filter(emp => {
-        // If parent department is selected, filter by parent department first
-        if (filters.parentDepartment.length > 0) {
-          const matchesParentDept = emp.parent_department && 
-            filters.parentDepartment.includes(emp.parent_department)
-          
-          // If department is also selected, further filter by department
-          if (filters.department.length > 0) {
-            return matchesParentDept && 
-                   emp.department && 
-                   filters.department.includes(emp.department) &&
-                   (emp.designation || emp.title)
-          } else {
-            // Only parent department selected, show roles from departments within parent department
-            return matchesParentDept && (emp.designation || emp.title)
-          }
-        } else {
-          // No parent department selected
-          // If department is selected, filter by department
-          if (filters.department.length > 0) {
-            return emp.department && 
-                   filters.department.includes(emp.department) &&
-                   (emp.designation || emp.title)
-          } else {
-            // No filters, show all roles
-            return emp.designation || emp.title
-          }
-        }
-      })
-      .map(emp => emp.designation || emp.title)
-      .filter(Boolean)
-    )]
-  }, [allEmployees, filters.parentDepartment, filters.department])
-  
-  const uniqueLocations = [...new Set(allEmployees.map(emp => emp.city || emp.location).filter(Boolean))]
+    return filterOptions.roles || []
+  }, [filterOptions.roles])
 
   // Count active filters (excluding status when it's set to default 'Active')
   const activeFiltersCount = Object.entries(filters).filter(([key, value]) => {
@@ -1147,74 +1072,16 @@ const EmployeeDirectory = ({
         })
       }
 
-      // Apply project filter if specified (only if not using AI filters)
-      // Note: Project filter uses allocation data which requires client-side filtering
-      if (!aiFilteredEmployees && filters.project && filters.project.length > 0 && projects && weeklyAllocations) {
-        const projectIds = filters.project.map(id => parseInt(id))
-        const projectAllocations = weeklyAllocations.filter(alloc =>
-          projectIds.includes(alloc.project_id) && alloc.status === 'Active'
-        )
-        const employeeIdsInProject = new Set(projectAllocations.map(alloc => alloc.employee_id))
-
-        filtered = filtered.filter(emp => {
-          const empId = emp.id || emp.employee_id || emp.employeeId
-          return employeeIdsInProject.has(parseInt(empId))
-        })
-      }
-
+      // Note: Project filter is now handled by backend via project parameter
       // Note: My Team filter (direct-reports, project-teams) is now handled by backend via team_filter parameter
-
-      // Apply sorting (client-side for now, can be moved to backend if needed)
-      if (sortConfig.key) {
-        filtered = [...filtered].sort((a, b) => {
-          try {
-            let aValue, bValue
-
-            if (sortConfig.key === 'name') {
-              aValue = `${a.first_name || a.firstName || ''} ${a.last_name || a.lastName || ''}`.trim()
-              bValue = `${b.first_name || b.firstName || ''} ${b.last_name || b.lastName || ''}`.trim()
-            } else if (sortConfig.key === 'employee_id') {
-              aValue = a.employee_id || a.employeeId || a.id || ''
-              bValue = b.employee_id || b.employeeId || b.id || ''
-            } else if (sortConfig.key === 'designation') {
-              aValue = a.designation || a.title || ''
-              bValue = b.designation || b.title || ''
-            } else if (sortConfig.key === 'total_experience') {
-              aValue = a.total_experience || a.experience || 0
-              bValue = b.total_experience || b.experience || 0
-            } else {
-              aValue = a[sortConfig.key] || ''
-              bValue = b[sortConfig.key] || ''
-            }
-
-            // Handle numeric values
-            if (sortConfig.key === 'total_experience') {
-              const aNum = typeof aValue === 'string' ? parseFloat(aValue) || 0 : aValue
-              const bNum = typeof bValue === 'string' ? parseFloat(bValue) || 0 : bValue
-              return sortConfig.direction === 'asc' ? aNum - bNum : bNum - aNum
-            }
-
-            // Handle string values
-            if (aValue < bValue) {
-              return sortConfig.direction === 'asc' ? -1 : 1
-            }
-            if (aValue > bValue) {
-              return sortConfig.direction === 'asc' ? 1 : -1
-            }
-            return 0
-          } catch (error) {
-            console.warn('Error sorting employees:', error)
-            return 0
-          }
-        })
-      }
+      // Note: Sorting is now handled by backend via sort_by and sort_direction parameters
 
       return filtered
     } catch (error) {
       console.error('Error in filteredAndSortedEmployees:', error)
       return []
     }
-  }, [employees, searchTerm, filters, sortConfig, projects, weeklyAllocations, aiFilteredEmployees, aiFilterLoading, selectedTeamType, currentUserEmployeeId, projectTeamEmployeeIds])
+  }, [employees, searchTerm, filters, sortConfig, projects, weeklyAllocations, aiFilteredEmployees, aiFilterLoading, selectedTeamType])
 
   // Debug filter state
   useEffect(() => {
@@ -1225,7 +1092,13 @@ const EmployeeDirectory = ({
     if (sortConfig.key === key && sortConfig.direction === 'asc') {
       direction = 'desc'
     }
-    setSortConfig({ key, direction })
+    const newSortConfig = { key, direction }
+    setSortConfig(newSortConfig)
+    
+    // Reset pagination and fetch with new sort parameters
+    invalidateEmployeeCache()
+    setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+    fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, key, direction)
   }
 
   // Get all active projects for an employee (for export purposes)
@@ -1473,8 +1346,8 @@ const EmployeeDirectory = ({
     
     // Reset pagination and fetch fresh data with default filters (no team filter)
     setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
-    fetchEmployees(0, pagination.limit, '', defaultFilters, false, null)
-  }, [fetchEmployees, pagination.limit])
+    fetchEmployees(0, pagination.limit, '', defaultFilters, false, null, sortConfig.key, sortConfig.direction)
+  }, [fetchEmployees, pagination.limit, sortConfig])
 
   // Handle AI filter application - fetch filtered employees from server
   const handleAIFilterApply = async (aiFilters) => {
@@ -1704,7 +1577,7 @@ const EmployeeDirectory = ({
         // Invalidate cache and refresh data
         invalidateEmployeeCache()
         setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
-        fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType)
+        fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
       } else {
         alert('Error deleting employee: ' + result.error)
       }
@@ -1892,7 +1765,9 @@ const EmployeeDirectory = ({
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-slate-600">Employees</p>
-                    <p className="text-medium font-bold text-slate-900">{allEmployees.length}</p>
+                    <p className="text-medium font-bold text-slate-900">
+                      {pagination.totalCount > 0 ? pagination.totalCount : (loading ? '...' : filteredAndSortedEmployees.length)}
+                    </p>
                   </div>
                   <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
                     <svg className="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2152,170 +2027,67 @@ const EmployeeDirectory = ({
                       {/* Parent Department Filter */}
                       <MultiSelect
                         label="Parent Department"
-                        options={uniqueParentDepartments.map(dept => ({ value: dept, label: dept }))}
+                        options={filterOptionsLoading ? [] : uniqueParentDepartments.map(dept => ({ value: dept, label: dept }))}
                         selectedValues={filters.parentDepartment}
                         onSelectionChange={(values) => {
-                          // When parent department changes, filter departments and roles
-                          const newFilters = { ...filters, parentDepartment: values }
-                          
-                          // If parent department is cleared, keep all departments but remove invalid selections
-                          if (values.length === 0) {
-                            // No parent department selected, allow all departments
-                            // But remove any department selections that don't exist
-                            // Also clear role filter if it has invalid roles (but keep valid ones)
-                            setFilters(newFilters)
-                          } else {
-                            // Parent department selected, filter departments
-                            // Remove department selections that don't belong to selected parent departments
-                            const validDepartments = filters.department.filter(dept => {
-                              return allEmployees.some(emp => 
-                                emp.department === dept &&
-                                emp.parent_department &&
-                                values.includes(emp.parent_department)
-                              )
-                            })
-                            newFilters.department = validDepartments
-                            
-                            // Update role filter based on parent department (and department if selected)
-                            // Filter roles to only show those from departments within selected parent departments
-                            const validRoles = filters.role.filter(role => {
-                              return allEmployees.some(emp => {
-                                const roleMatches = (emp.designation === role || emp.title === role)
-                                const parentDeptMatches = emp.parent_department && 
-                                  values.includes(emp.parent_department)
-                                
-                                // If department is also selected, further filter by department
-                                if (validDepartments.length > 0) {
-                                  return roleMatches && 
-                                         parentDeptMatches && 
-                                         emp.department && 
-                                         validDepartments.includes(emp.department)
-                                } else {
-                                  // Only parent department selected, show roles from any department within parent
-                                  return roleMatches && parentDeptMatches
-                                }
-                              })
-                            })
-                            newFilters.role = validRoles
-                          }
-                          setFilters(newFilters)
+                          // Update parent department filter
+                          // Note: Cascading filter logic (filtering departments/roles by parent department) 
+                          // can be handled by backend if needed
+                          setFilters({ ...filters, parentDepartment: values })
                         }}
-                        placeholder="All Parent Departments"
+                        placeholder={filterOptionsLoading ? "Loading parent departments..." : "All Parent Departments"}
                         searchPlaceholder="Filter parent departments..."
                       />
 
                       {/* Department Filter */}
                       <MultiSelect
                         label="Department"
-                        options={getFilteredDepartments.map(dept => ({ value: dept, label: dept }))}
+                        options={filterOptionsLoading ? [] : getFilteredDepartments.map(dept => ({ value: dept, label: dept }))}
                         selectedValues={filters.department}
                         onSelectionChange={(values) => {
-                          // When department changes, clear role filter if selected roles are no longer valid
-                          const newFilters = { ...filters, department: values }
-                          
-                          // Update role filter considering both parent department and department filters
-                          if (values.length === 0 || 
-                              filters.role.length === 0 || 
-                              filters.role.some(role => {
-                                // Check if this role still exists considering parent department and department filters
-                                const roleExists = allEmployees.some(emp => {
-                                  const roleMatches = (emp.designation === role || emp.title === role)
-                                  
-                                  // If parent department is selected, check parent department match
-                                  if (filters.parentDepartment.length > 0) {
-                                    const parentDeptMatches = emp.parent_department && 
-                                      filters.parentDepartment.includes(emp.parent_department)
-                                    
-                                    // If department is also selected, check both
-                                    if (values.length > 0) {
-                                      return roleMatches && 
-                                             parentDeptMatches && 
-                                             emp.department && 
-                                             values.includes(emp.department)
-                                    } else {
-                                      // Only parent department selected
-                                      return roleMatches && parentDeptMatches
-                                    }
-                                  } else {
-                                    // No parent department, just check department
-                                    return roleMatches && 
-                                           (values.length === 0 || (emp.department && values.includes(emp.department)))
-                                  }
-                                })
-                                return !roleExists
-                              })) {
-                            // Keep valid roles, remove invalid ones
-                            if (values.length > 0 || filters.parentDepartment.length > 0) {
-                              const validRoles = filters.role.filter(role => {
-                                return allEmployees.some(emp => {
-                                  const roleMatches = (emp.designation === role || emp.title === role)
-                                  
-                                  // If parent department is selected, check parent department match
-                                  if (filters.parentDepartment.length > 0) {
-                                    const parentDeptMatches = emp.parent_department && 
-                                      filters.parentDepartment.includes(emp.parent_department)
-                                    
-                                    // If department is also selected, check both
-                                    if (values.length > 0) {
-                                      return roleMatches && 
-                                             parentDeptMatches && 
-                                             emp.department && 
-                                             values.includes(emp.department)
-                                    } else {
-                                      // Only parent department selected
-                                      return roleMatches && parentDeptMatches
-                                    }
-                                  } else {
-                                    // No parent department, just check department
-                                    return roleMatches && 
-                                           emp.department && 
-                                           values.includes(emp.department)
-                                  }
-                                })
-                              })
-                              newFilters.role = validRoles
-                            } else {
-                              // If no departments or parent departments selected, keep all roles
-                            }
-                          }
-                          setFilters(newFilters)
+                          // Update department filter
+                          // Note: Cascading filter logic (filtering roles by department) can be handled by backend if needed
+                          setFilters({ ...filters, department: values })
                         }}
-                        placeholder={filters.parentDepartment.length > 0 ? "All Departments" : "All Departments"}
+                        placeholder={filterOptionsLoading ? "Loading departments..." : "All Departments"}
                         searchPlaceholder="Filter departments..."
                       />
 
                       {/* Role Filter (Designations) */}
                       <MultiSelect
                         label="Role"
-                        options={getFilteredRoles.map(role => ({ value: role, label: role }))}
+                        options={filterOptionsLoading ? [] : getFilteredRoles.map(role => ({ value: role, label: role }))}
                         selectedValues={filters.role}
                         onSelectionChange={(values) => setFilters({ ...filters, role: values })}
-                        placeholder={filters.department.length > 0 ? "All Roles" : "All Roles"}
+                        placeholder={filterOptionsLoading ? "Loading roles..." : (filters.department.length > 0 ? "All Roles" : "All Roles")}
                         searchPlaceholder="Filter roles/designations..."
                       />
 
                       {/* Location Filter */}
                       <MultiSelect
                         label="Location"
-                        options={uniqueLocations.map(location => ({ value: location, label: location }))}
+                        options={filterOptionsLoading ? [] : uniqueLocations.map(location => ({ value: location, label: location }))}
                         selectedValues={filters.location}
                         onSelectionChange={(values) => setFilters({ ...filters, location: values })}
-                        placeholder="All Locations"
+                        placeholder={filterOptionsLoading ? "Loading locations..." : "All Locations"}
                         searchPlaceholder="Filter locations..."
                       />
 
                       {/* Status Filter */}
                       <MultiSelect
                         label="Status"
-                        options={[
-                          { value: 'Active', label: 'Active' },
-                          { value: 'Inactive', label: 'Inactive' },
-                          { value: 'Resigned', label: 'Resigned' },
-                          { value: 'Terminated', label: 'Terminated' }
-                        ]}
+                        options={uniqueStatuses.length > 0 
+                          ? uniqueStatuses.map(status => ({ value: status, label: status }))
+                          : [
+                              { value: 'Active', label: 'Active' },
+                              { value: 'Inactive', label: 'Inactive' },
+                              { value: 'Resigned', label: 'Resigned' },
+                              { value: 'Terminated', label: 'Terminated' }
+                            ]
+                        }
                         selectedValues={filters.status}
                         onSelectionChange={(values) => setFilters({ ...filters, status: values })}
-                        placeholder="All Status"
+                        placeholder={filterOptionsLoading ? "Loading statuses..." : "All Status"}
                         searchPlaceholder="Filter status..."
                       />
 
@@ -2349,10 +2121,13 @@ const EmployeeDirectory = ({
                       {/* All Projects Filter */}
                       <MultiSelect
                         label="All Projects"
-                        options={projects.map(project => ({ value: project.id.toString(), label: project.name }))}
+                        options={Array.isArray(projects) ? projects.map(project => ({ 
+                          value: project.name || project || 'Unnamed Project', 
+                          label: project.name || project || 'Unnamed Project' 
+                        })) : []}
                         selectedValues={filters.project}
                         onSelectionChange={(values) => setFilters({ ...filters, project: values })}
-                        placeholder="All Projects"
+                        placeholder={allocationLoading ? "Loading projects..." : "All Projects"}
                         searchPlaceholder="Filter projects..."
                       />
 
@@ -2399,7 +2174,7 @@ const EmployeeDirectory = ({
                       setFetchError(null)
                       setLoading(true)
                       setInitialLoadComplete(false)
-                      fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType)
+                      fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
                     }} 
                   />
                 ) : filteredAndSortedEmployees.length === 0 ? (
@@ -2687,7 +2462,7 @@ const EmployeeDirectory = ({
                         <> of <span className="font-bold text-slate-900">{pagination.totalCount}</span></>
                       )}
                       {aiFilteredEmployees && (
-                        <> of <span className="font-bold text-slate-900">{allEmployees.length}</span></>
+                        <> of <span className="font-bold text-slate-900">{aiFilteredEmployees.length}</span></>
                       )}
                       {' '}employees
                     </div>
@@ -2751,7 +2526,7 @@ const EmployeeDirectory = ({
             // Invalidate cache and refresh data after import
             invalidateEmployeeCache()
             setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
-            fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType)
+            fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
           }}
         />
       )}

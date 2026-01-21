@@ -31,8 +31,16 @@ const Dashboard = () => {
       
       const baseUrl = getApiBaseUrl()
       
-      // Fetch projects and allocations
-      const [projectsResponse, allocationsResponse] = await Promise.all([
+      // Fetch minimal projects (names only) for fast filter loading
+      // and full projects for expanded rows (need id, status, client, etc.)
+      // and allocations for utilization calculation
+      const [minimalProjectsResponse, fullProjectsResponse, allocationsResponse] = await Promise.all([
+        fetch(`${baseUrl}/api/projects/minimal`, {
+          headers: { 
+            'Authorization': `Bearer ${token}`, 
+            'Content-Type': 'application/json' 
+          }
+        }),
         fetch(`${baseUrl}/api/projects`, {
           headers: { 
             'Authorization': `Bearer ${token}`, 
@@ -47,14 +55,34 @@ const Dashboard = () => {
         })
       ])
       
-      if (projectsResponse.ok) {
-        const projectsData = await projectsResponse.json()
-        setProjects(projectsData.projects || [])
+      // Use minimal projects for filter dropdown (names only)
+      if (minimalProjectsResponse.ok) {
+        const minimalData = await minimalProjectsResponse.json()
+        const projectNames = minimalData.projects || []
+        // Convert to objects with name property for filter compatibility
+        const filterProjects = projectNames.map(name => ({ name }))
+        
+        // Use full projects for expanded rows (if available)
+        if (fullProjectsResponse.ok) {
+          const fullData = await fullProjectsResponse.json()
+          const fullProjects = fullData.projects || []
+          // Merge: use full projects when available, fallback to minimal for filter
+          setProjects(fullProjects.length > 0 ? fullProjects : filterProjects)
+        } else {
+          // Fallback to minimal if full fetch fails
+          setProjects(filterProjects)
+        }
+      } else {
+        const errorData = await minimalProjectsResponse.json().catch(() => ({}))
+        console.error('Error fetching projects:', minimalProjectsResponse.status, errorData)
+        setAllocationError(`Failed to load projects: ${minimalProjectsResponse.status}`)
       }
       
       if (allocationsResponse.ok) {
         const allocationsData = await allocationsResponse.json()
         setWeeklyAllocations(allocationsData.allocations || [])
+      } else {
+        console.error('Error fetching allocations:', allocationsResponse.status)
       }
       
     } catch (err) {
