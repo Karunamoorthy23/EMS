@@ -13,7 +13,7 @@ from database.models import db, Employee
 from utils.excel_utils import process_excel_data, normalize_value, calculate_age, calculate_current_experience
 from middlewares.permission_middleware import require_permission
 from utils.audit_utils import log_employee_action, log_bulk_import_action
-from sqlalchemy import or_, func
+from sqlalchemy import or_, func, cast, Integer
 
 logger = logging.getLogger(__name__)
 employee_bp = Blueprint('employees', __name__)
@@ -1159,6 +1159,25 @@ def get_employees():
                         query = query.order_by(name_expr.desc())
                     else:
                         query = query.order_by(name_expr.asc())
+                elif sort_by == 'employee_id':
+                    # Natural sort for employee_id: sort by prefix first, then numeric part
+                    # This handles mixed formats like SQSHFT0179, AQSHFT0199, INTO200 correctly
+                    # Extract prefix (non-numeric part) and numeric part separately
+                    prefix_part = func.regexp_replace(Employee.employee_id, '[0-9]', '', 'g')
+                    numeric_part = cast(
+                        func.coalesce(
+                            func.nullif(
+                                func.regexp_replace(Employee.employee_id, '[^0-9]', '', 'g'),
+                                ''
+                            ),
+                            '0'
+                        ),
+                        Integer
+                    )
+                    if sort_direction == 'desc':
+                        query = query.order_by(prefix_part.desc(), numeric_part.desc(), Employee.employee_id.desc())
+                    else:
+                        query = query.order_by(prefix_part.asc(), numeric_part.asc(), Employee.employee_id.asc())
                 else:
                     # Use mapped column for other fields
                     sort_column = sort_column_map[sort_by]
@@ -1368,6 +1387,25 @@ def get_employees():
                     query = query.order_by(name_expr.asc())
                 # Add ID as secondary sort for consistent pagination
                 query = query.order_by(Employee.id)
+            elif sort_by == 'employee_id':
+                # Natural sort for employee_id: sort by prefix first, then numeric part
+                # This handles mixed formats like SQSHFT0179, AQSHFT0199, INTO200 correctly
+                # Extract prefix (non-numeric part) and numeric part separately
+                prefix_part = func.regexp_replace(Employee.employee_id, '[0-9]', '', 'g')
+                numeric_part = cast(
+                    func.coalesce(
+                        func.nullif(
+                            func.regexp_replace(Employee.employee_id, '[^0-9]', '', 'g'),
+                            ''
+                        ),
+                        '0'
+                    ),
+                    Integer
+                )
+                if sort_direction == 'desc':
+                    query = query.order_by(prefix_part.desc(), numeric_part.desc(), Employee.employee_id.desc())
+                else:
+                    query = query.order_by(prefix_part.asc(), numeric_part.asc(), Employee.employee_id.asc())
             elif sort_by == 'designation':
                 # Ensure Designation join exists
                 if not needs_designation_join:
