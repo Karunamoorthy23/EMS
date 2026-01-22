@@ -28,7 +28,9 @@ def get_skills():
         search = request.args.get('search', '').strip()
         
         # Query parameters for filtering
-        category = request.args.get('category')
+        category = request.args.get('category')  # Legacy single category filter
+        parent_category = request.args.get('parent_category')  # Multiple values, comma-separated
+        skill_category = request.args.get('skill_category')  # Multiple values, comma-separated
         
         # Build query
         query = Skill.query
@@ -43,9 +45,40 @@ def get_skills():
                 )
             )
         
-        # Apply category filter
+        # Apply legacy category filter (for backward compatibility)
         if category:
             query = query.filter(Skill.skill_category == category)
+        
+        # Apply parent_category filter (supports multiple values)
+        if parent_category:
+            parent_categories = [cat.strip() for cat in parent_category.split(',') if cat.strip()]
+            if parent_categories:
+                # Handle 'Others' special case - skills with null or empty parent_skill
+                if 'Others' in parent_categories:
+                    parent_categories.remove('Others')
+                    if parent_categories:
+                        query = query.filter(
+                            or_(
+                                Skill.parent_skill.in_(parent_categories),
+                                Skill.parent_skill.is_(None),
+                                Skill.parent_skill == ''
+                            )
+                        )
+                    else:
+                        query = query.filter(
+                            or_(
+                                Skill.parent_skill.is_(None),
+                                Skill.parent_skill == ''
+                            )
+                        )
+                else:
+                    query = query.filter(Skill.parent_skill.in_(parent_categories))
+        
+        # Apply skill_category filter (supports multiple values)
+        if skill_category:
+            skill_categories = [cat.strip() for cat in skill_category.split(',') if cat.strip()]
+            if skill_categories:
+                query = query.filter(Skill.skill_category.in_(skill_categories))
         
         # Get total count (only if limit is provided, for pagination)
         total_count = None

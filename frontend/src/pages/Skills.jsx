@@ -641,12 +641,24 @@ const Skills = () => {
   const loadMoreSkillsTriggerRef = useRef(null)
   
   const [certificateSearchTerm, setCertificateSearchTerm] = useState('')
+  const [debouncedCertificateSearchTerm, setDebouncedCertificateSearchTerm] = useState('')
   const [certificateCategoryFilter, setCertificateCategoryFilter] = useState('All Categories')
   const [certificateDifficultyFilter, setCertificateDifficultyFilter] = useState('All Difficulties')
   const [certificateViewMode, setCertificateViewMode] = useState('grid') // 'grid' or 'list'
   const [showCertificateManagementFilters, setShowCertificateManagementFilters] = useState(false)
   const [certificateManagementParentCategoryFilter, setCertificateManagementParentCategoryFilter] = useState([])
   const [certificateManagementDifficultyFilter, setCertificateManagementDifficultyFilter] = useState([])
+  
+  // Certificate Management pagination state
+  const [certificatesPagination, setCertificatesPagination] = useState({
+    offset: 0,
+    limit: 20,
+    hasMore: true,
+    totalCount: 0
+  })
+  const [loadingMoreCertificates, setLoadingMoreCertificates] = useState(false)
+  const certificatesAbortControllerRef = useRef(null)
+  const loadMoreCertificatesTriggerRef = useRef(null)
   
   // Accordion states for skill categories
   const [accordionState, setAccordionState] = useState({
@@ -879,26 +891,39 @@ const Skills = () => {
     return () => clearTimeout(timer)
   }, [skillSearchTerm])
   
+  // Debounce certificate search term
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedCertificateSearchTerm(certificateSearchTerm)
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [certificateSearchTerm])
+  
   // Fetch skills when search or backend filters change (for Skills Management tab)
   useEffect(() => {
     if (activeTab === 'skills-management' && loadedTabs.has('skills-management')) {
       // Reset pagination and fetch fresh data
       setSkillsPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
       fetchSkills(0, 20, debouncedSkillSearchTerm, {
-        category: parentSkillFilter !== 'All Categories' ? parentSkillFilter : null
+        parent_category: skillsManagementParentCategoryFilter.length > 0 ? skillsManagementParentCategoryFilter : null,
+        skill_category: skillsManagementSkillCategoryFilter.length > 0 ? skillsManagementSkillCategoryFilter : null
       }, false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSkillSearchTerm, parentSkillFilter])
+  }, [debouncedSkillSearchTerm, skillsManagementParentCategoryFilter, skillsManagementSkillCategoryFilter])
   
-  // Reset pagination offset when client-side filters change (they filter already-loaded data)
+  // Fetch certificates when search or backend filters change (for Certificate Management tab)
   useEffect(() => {
-    if (activeTab === 'skills-management' && loadedTabs.has('skills-management')) {
-      // Client-side filters don't require new API calls, but reset offset for UI consistency
-      setSkillsPagination(prev => ({ ...prev, offset: 0 }))
+    if (activeTab === 'certificate-management' && loadedTabs.has('certificate-management')) {
+      // Reset pagination and fetch fresh data
+      setCertificatesPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+      fetchCertificates(0, 20, debouncedCertificateSearchTerm, {
+        parent_category: certificateManagementParentCategoryFilter.length > 0 ? certificateManagementParentCategoryFilter : null,
+        difficulty_levels: certificateManagementDifficultyFilter.length > 0 ? certificateManagementDifficultyFilter : null
+      }, false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [skillsManagementParentCategoryFilter, skillsManagementSkillCategoryFilter])
+  }, [debouncedCertificateSearchTerm, certificateManagementParentCategoryFilter, certificateManagementDifficultyFilter])
   
   // Set default tab based on permissions and load its data
   useEffect(() => {
@@ -1002,7 +1027,17 @@ const Skills = () => {
         params.append('search', search.trim())
       }
       
-      // Add category filter if applicable
+      // Add parent_category filter (multiple values, comma-separated)
+      if (filters.parent_category && filters.parent_category.length > 0) {
+        params.append('parent_category', filters.parent_category.join(','))
+      }
+      
+      // Add skill_category filter (multiple values, comma-separated)
+      if (filters.skill_category && filters.skill_category.length > 0) {
+        params.append('skill_category', filters.skill_category.join(','))
+      }
+      
+      // Legacy category filter (for backward compatibility)
       if (filters.category) {
         params.append('category', filters.category)
       }
@@ -1064,7 +1099,8 @@ const Skills = () => {
     if (loadingMoreSkills || !skillsPagination.hasMore) return
     
     const filters = {
-      category: parentSkillFilter !== 'All Categories' ? parentSkillFilter : null
+      parent_category: skillsManagementParentCategoryFilter.length > 0 ? skillsManagementParentCategoryFilter : null,
+      skill_category: skillsManagementSkillCategoryFilter.length > 0 ? skillsManagementSkillCategoryFilter : null
     }
     
     fetchSkills(
@@ -1074,34 +1110,79 @@ const Skills = () => {
       filters,
       true // append mode
     )
-  }, [loadingMoreSkills, skillsPagination, debouncedSkillSearchTerm, parentSkillFilter, fetchSkills])
+  }, [loadingMoreSkills, skillsPagination, debouncedSkillSearchTerm, skillsManagementParentCategoryFilter, skillsManagementSkillCategoryFilter, fetchSkills])
   
   // Intersection Observer for infinite scroll (Skills Management tab)
   useEffect(() => {
-    if (!loadMoreSkillsTriggerRef.current || activeTab !== 'skills-management') return
+    if (activeTab !== 'skills-management') return
     
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const [entry] = entries
-        if (entry.isIntersecting && skillsPagination.hasMore && !loadingMoreSkills && !tabLoading['skills-management']) {
-          loadMoreSkills()
-        }
-      },
-      {
-        root: null,
-        rootMargin: '200px', // Trigger 200px before reaching the end
-        threshold: 0.1
+    let observer = null
+    let retryTimeoutId = null
+    let isMounted = true
+    
+    // Function to setup observer with retry logic
+    const setupObserver = (retryCount = 0) => {
+      if (!isMounted) return
+      
+      // Don't retry indefinitely
+      if (retryCount > 20) {
+        console.warn('Failed to setup intersection observer after 20 retries')
+        return
       }
-    )
+      
+      if (!loadMoreSkillsTriggerRef.current) {
+        // Retry after a short delay if element doesn't exist yet
+        retryTimeoutId = setTimeout(() => {
+          if (isMounted) {
+            setupObserver(retryCount + 1)
+          }
+        }, 100)
+        return
+      }
+      
+      // Disconnect any existing observer first
+      if (observer && loadMoreSkillsTriggerRef.current) {
+        observer.disconnect()
+        observer = null
+      }
+      
+      observer = new IntersectionObserver(
+        (entries) => {
+          const [entry] = entries
+          if (entry.isIntersecting && skillsPagination.hasMore && !loadingMoreSkills && !tabLoading['skills-management']) {
+            loadMoreSkills()
+          }
+        },
+        {
+          root: null,
+          rootMargin: '200px', // Trigger 200px before reaching the end
+          threshold: 0.1
+        }
+      )
+      
+      observer.observe(loadMoreSkillsTriggerRef.current)
+    }
     
-    observer.observe(loadMoreSkillsTriggerRef.current)
+    // Wait a bit for the DOM to update, especially when viewMode changes or on initial load
+    // Also wait for skills to be loaded if we're on initial load
+    const initialDelay = (skills.length === 0 && tabLoading['skills-management']) ? 500 : 200
+    const timeoutId = setTimeout(() => {
+      if (isMounted) {
+        setupObserver()
+      }
+    }, initialDelay)
     
     return () => {
-      if (loadMoreSkillsTriggerRef.current) {
-        observer.unobserve(loadMoreSkillsTriggerRef.current)
+      isMounted = false
+      clearTimeout(timeoutId)
+      if (retryTimeoutId) {
+        clearTimeout(retryTimeoutId)
+      }
+      if (observer && loadMoreSkillsTriggerRef.current) {
+        observer.disconnect()
       }
     }
-  }, [loadMoreSkills, skillsPagination.hasMore, loadingMoreSkills, tabLoading, activeTab, viewMode])
+  }, [loadMoreSkills, skillsPagination.hasMore, loadingMoreSkills, tabLoading, activeTab, viewMode, skills.length])
 
   // Tab-specific data loading functions
   const loadTabData = async (tabName) => {
@@ -1148,6 +1229,137 @@ const Skills = () => {
     }
   }
   
+  // Fetch certificates with pagination
+  const fetchCertificates = useCallback(async (
+    offset = 0,
+    limit = 20,
+    search = '',
+    filters = {},
+    append = false
+  ) => {
+    // Cancel any in-flight requests
+    if (certificatesAbortControllerRef.current) {
+      certificatesAbortControllerRef.current.abort()
+    }
+    certificatesAbortControllerRef.current = new AbortController()
+    
+    // Set loading states
+    if (append) {
+      setLoadingMoreCertificates(true)
+    } else {
+      setTabLoading(prev => ({ ...prev, 'certificate-management': true }))
+    }
+    
+    try {
+      // Build query parameters
+      const params = new URLSearchParams({
+        limit: limit.toString(),
+        offset: offset.toString()
+      })
+      
+      // Add search parameter
+      if (search && search.trim()) {
+        params.append('search', search.trim())
+      }
+      
+      // Add parent_category filter (multiple values, comma-separated)
+      if (filters.parent_category && filters.parent_category.length > 0) {
+        params.append('parent_category', filters.parent_category.join(','))
+      }
+      
+      // Add difficulty_levels filter (multiple values, comma-separated)
+      if (filters.difficulty_levels && filters.difficulty_levels.length > 0) {
+        params.append('difficulty_levels', filters.difficulty_levels.join(','))
+      }
+      
+      const response = await apiClient.get(`/api/certificates/management?${params.toString()}`, {
+        signal: certificatesAbortControllerRef.current.signal
+      })
+      
+      if (response.data) {
+        const fetchedCertificates = response.data.certificates || []
+        const hasMore = response.data.has_more !== undefined ? response.data.has_more : fetchedCertificates.length === limit
+        const totalCount = response.data.total || response.data.totalCount || fetchedCertificates.length
+        
+        // Update state
+        const newOffset = offset + fetchedCertificates.length
+        if (append) {
+          setCertificates(prev => [...prev, ...fetchedCertificates])
+        } else {
+          setCertificates(fetchedCertificates)
+        }
+        
+        setCertificatesPagination({
+          offset: newOffset,
+          limit,
+          hasMore,
+          totalCount
+        })
+        
+        setErrors(prev => ({ ...prev, certificates: null }))
+        return { certificates: fetchedCertificates, hasMore, totalCount }
+      }
+    } catch (error) {
+      if (error.name === 'AbortError' || error.code === 'ERR_CANCELED') {
+        return null
+      }
+      const errorMsg = error.code === 'ECONNABORTED' 
+        ? 'Request timed out. Please try again.' 
+        : 'Failed to load certificates data'
+      console.error('Failed to fetch certificates:', error)
+      setErrors(prev => ({ ...prev, certificates: errorMsg }))
+      return null
+    } finally {
+      setTabLoading(prev => ({ ...prev, 'certificate-management': false }))
+      setLoadingMoreCertificates(false)
+    }
+  }, [])
+  
+  // Load more certificates (infinite scroll)
+  const loadMoreCertificates = useCallback(() => {
+    if (loadingMoreCertificates || !certificatesPagination.hasMore) return
+    
+    const filters = {
+      parent_category: certificateManagementParentCategoryFilter.length > 0 ? certificateManagementParentCategoryFilter : null,
+      difficulty_levels: certificateManagementDifficultyFilter.length > 0 ? certificateManagementDifficultyFilter : null
+    }
+    
+    fetchCertificates(
+      certificatesPagination.offset,
+      certificatesPagination.limit,
+      debouncedCertificateSearchTerm,
+      filters,
+      true // append mode
+    )
+  }, [loadingMoreCertificates, certificatesPagination, debouncedCertificateSearchTerm, certificateManagementParentCategoryFilter, certificateManagementDifficultyFilter, fetchCertificates])
+  
+  // Intersection Observer for infinite scroll (Certificate Management tab)
+  useEffect(() => {
+    if (!loadMoreCertificatesTriggerRef.current || activeTab !== 'certificate-management') return
+    
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const [entry] = entries
+        if (entry.isIntersecting && certificatesPagination.hasMore && !loadingMoreCertificates && !tabLoading['certificate-management']) {
+          loadMoreCertificates()
+        }
+      },
+      {
+        root: null,
+        rootMargin: '200px', // Trigger 200px before reaching the end
+        threshold: 0.1
+      }
+    )
+    
+    observer.observe(loadMoreCertificatesTriggerRef.current)
+    
+    return () => {
+      if (loadMoreCertificatesTriggerRef.current) {
+        observer.unobserve(loadMoreCertificatesTriggerRef.current)
+      }
+    }
+  }, [loadMoreCertificates, certificatesPagination.hasMore, loadingMoreCertificates, tabLoading, activeTab, certificateViewMode])
+  
   // Load data for Skills Management tab (uses pagination)
   const loadSkillsManagementData = async () => {
     // Reset pagination on initial load
@@ -1158,27 +1370,24 @@ const Skills = () => {
       totalCount: 0
     })
     await fetchSkills(0, 20, debouncedSkillSearchTerm, {
-      category: parentSkillFilter !== 'All Categories' ? parentSkillFilter : null
+      parent_category: skillsManagementParentCategoryFilter.length > 0 ? skillsManagementParentCategoryFilter : null,
+      skill_category: skillsManagementSkillCategoryFilter.length > 0 ? skillsManagementSkillCategoryFilter : null
     }, false)
   }
   
-  // Load data for Certificate Management tab
+  // Load data for Certificate Management tab (uses pagination)
   const loadCertificateManagementData = async () => {
-    const [certificatesResponse] = await Promise.allSettled([
-      retryApiCall(() => apiClient.get('/api/certificates/management'))
-    ])
-    
-    if (certificatesResponse.status === 'fulfilled') {
-      console.log('Fetched certificates:', certificatesResponse.value.data.certificates?.length || 0, 'certificates')
-      setCertificates(certificatesResponse.value.data.certificates || [])
-      setErrors(prev => ({ ...prev, certificates: null }))
-    } else {
-      const errorMsg = certificatesResponse.reason?.code === 'ECONNABORTED' 
-        ? 'Request timed out. Please try again.' 
-        : 'Failed to load certificates data'
-      console.error('Failed to fetch certificates:', certificatesResponse.reason)
-      setErrors(prev => ({ ...prev, certificates: errorMsg }))
-    }
+    // Reset pagination on initial load
+    setCertificatesPagination({
+      offset: 0,
+      limit: 20,
+      hasMore: true,
+      totalCount: 0
+    })
+    await fetchCertificates(0, 20, debouncedCertificateSearchTerm, {
+      parent_category: certificateManagementParentCategoryFilter.length > 0 ? certificateManagementParentCategoryFilter : null,
+      difficulty_levels: certificateManagementDifficultyFilter.length > 0 ? certificateManagementDifficultyFilter : null
+    }, false)
   }
   
   // Load data for Skills Matrix tab
@@ -3385,65 +3594,18 @@ const Skills = () => {
   // Note: Search is done on backend via pagination, but parent_skill and skill_category filters
   // are still done client-side since backend doesn't support them yet
   const getFilteredSkillsForManagement = () => {
-    let filtered = (showAIFilter && isAIDataFetched) ? aiData : skills
-    
-    // Search is handled by backend pagination, so we don't filter by search term here
-    
-    // Filter by parent category (multi-select) - client-side for now
-    if (skillsManagementParentCategoryFilter.length > 0) {
-      filtered = filtered.filter(skill => {
-        if (skillsManagementParentCategoryFilter.includes('Others')) {
-          return !skill.parent_skill || skill.parent_skill.trim() === '' || 
-                 skillsManagementParentCategoryFilter.includes(skill.parent_skill)
-        }
-        return skillsManagementParentCategoryFilter.includes(skill.parent_skill)
-      })
-    }
-    
-    // Filter by skill category (multi-select) - client-side for now
-    if (skillsManagementSkillCategoryFilter.length > 0) {
-      filtered = filtered.filter(skill => 
-        skillsManagementSkillCategoryFilter.includes(skill.skill_category)
-      )
-    }
-    
-    return filtered
+    // All filtering is now handled by backend, so just return skills (or AI data if applicable)
+    // No client-side filtering needed
+    return (showAIFilter && isAIDataFetched) ? aiData : skills
   }
   
   const filteredSkillsForManagement = getFilteredSkillsForManagement()
   
   // Filter certificates for Certificate Management tab
   const getFilteredCertificatesForManagement = () => {
-    let filtered = (showAIFilter && isAIDataFetched) ?  aiData : certificates; 
-    
-    // Filter by search term
-    if (certificateSearchTerm.trim()) {
-      filtered = filtered.filter(cert =>
-        (cert.certificate_name || '').toLowerCase().includes(certificateSearchTerm.toLowerCase()) ||
-        (cert.issued_by && cert.issued_by.toLowerCase().includes(certificateSearchTerm.toLowerCase())) ||
-        (cert.description && cert.description.toLowerCase().includes(certificateSearchTerm.toLowerCase()))
-      )
-    }
-    
-    // Filter by parent category (multi-select)
-    if (certificateManagementParentCategoryFilter.length > 0) {
-      filtered = filtered.filter(cert => {
-        if (certificateManagementParentCategoryFilter.includes('Others')) {
-          return !parentCertificateCategories.includes(cert.certificate_category) || 
-                 certificateManagementParentCategoryFilter.includes(cert.certificate_category)
-        }
-        return certificateManagementParentCategoryFilter.includes(cert.certificate_category)
-      })
-    }
-    
-    // Filter by difficulty (multi-select)
-    if (certificateManagementDifficultyFilter.length > 0) {
-      filtered = filtered.filter(cert => 
-        certificateManagementDifficultyFilter.includes(cert.difficulty_level)
-      )
-    }
-    
-    return filtered
+    // All filtering is now handled by backend, so just return certificates (or AI data if applicable)
+    // No client-side filtering needed
+    return (showAIFilter && isAIDataFetched) ? aiData : certificates
   }
 
   const AIFilterButton = () => {
@@ -3929,9 +4091,16 @@ const Skills = () => {
                 )}
               </div>
               
-              {filteredSkillsForManagement.length > 0 ? (
-                viewMode === 'grid' ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {tabLoading['skills-management'] ? (
+                <div className="flex items-center justify-center py-12">
+                  <div className="flex flex-col items-center gap-4">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700"></div>
+                    <p className="text-slate-600 font-medium">Loading skills...</p>
+                  </div>
+                </div>
+              ) : filteredSkillsForManagement.length > 0 ? (
+                  viewMode === 'grid' ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {filteredSkillsForManagement.map(skill => (
                       <div key={skill.skill_id} className="border border-slate-200 rounded-lg p-4 hover:shadow-md transition-shadow">
                         <div className="flex justify-between items-start mb-2">
@@ -3985,9 +4154,9 @@ const Skills = () => {
                         )}
                       </div>
                     ))}
-                    {/* Load more trigger for infinite scroll (grid view) */}
+                    {/* Load more trigger for infinite scroll (grid view) - Always render when hasMore is true */}
                     {skillsPagination.hasMore && (
-                      <div ref={loadMoreSkillsTriggerRef} className="col-span-full flex justify-center py-4">
+                      <div ref={loadMoreSkillsTriggerRef} className="col-span-full flex justify-center py-4 min-h-[50px]">
                         {loadingMoreSkills && (
                           <div className="flex items-center gap-2 text-slate-600">
                             <svg className="animate-spin h-5 w-5" fill="none" viewBox="0 0 24 24">
@@ -4057,9 +4226,9 @@ const Skills = () => {
                         </div>
                       </div>
                     ))}
-                    {/* Load more trigger for infinite scroll (list view) */}
+                    {/* Load more trigger for infinite scroll (list view) - Always render when hasMore is true */}
                     {skillsPagination.hasMore && (
-                      <div ref={loadMoreSkillsTriggerRef} className="flex justify-center py-4">
+                      <div ref={loadMoreSkillsTriggerRef} className="flex justify-center py-4 min-h-[50px]">
                         {loadingMoreSkills && (
                           <div className="flex items-center gap-2 text-slate-600">
                             <svg className="animate-spin h-5 w-5" fill="none" viewBox="0 0 24 24">
@@ -4359,6 +4528,16 @@ const Skills = () => {
                         )}
                       </div>
                     ))}
+                    {certificatesPagination.hasMore && (
+                      <div ref={loadMoreCertificatesTriggerRef} className="col-span-full flex justify-center py-4">
+                        {loadingMoreCertificates && (
+                          <div className="flex items-center gap-2 text-slate-600">
+                            <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-green-700"></div>
+                            <span>Loading more certificates...</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -4451,6 +4630,16 @@ const Skills = () => {
                         </div>
                       </div>
                     ))}
+                    {certificatesPagination.hasMore && (
+                      <div ref={loadMoreCertificatesTriggerRef} className="flex justify-center py-4">
+                        {loadingMoreCertificates && (
+                          <div className="flex items-center gap-2 text-slate-600">
+                            <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-green-700"></div>
+                            <span>Loading more certificates...</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )
               ) : (
