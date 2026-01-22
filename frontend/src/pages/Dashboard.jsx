@@ -31,9 +31,11 @@ const Dashboard = () => {
       
       const baseUrl = getApiBaseUrl()
       
-      // Fetch projects and allocations
-      const [projectsResponse, allocationsResponse] = await Promise.all([
-        fetch(`${baseUrl}/api/projects`, {
+      // Fetch minimal projects (names only) for fast filter loading
+      // and allocations for utilization calculation
+      // Note: Full project details are fetched on-demand when expanding rows if needed
+      const [minimalProjectsResponse, allocationsResponse] = await Promise.all([
+        fetch(`${baseUrl}/api/projects/minimal`, {
           headers: { 
             'Authorization': `Bearer ${token}`, 
             'Content-Type': 'application/json' 
@@ -47,14 +49,24 @@ const Dashboard = () => {
         })
       ])
       
-      if (projectsResponse.ok) {
-        const projectsData = await projectsResponse.json()
-        setProjects(projectsData.projects || [])
+      // Use minimal projects for filter dropdown (names only)
+      if (minimalProjectsResponse.ok) {
+        const minimalData = await minimalProjectsResponse.json()
+        const projectNames = minimalData.projects || []
+        // Convert to objects with name property for filter compatibility
+        const filterProjects = projectNames.map(name => ({ name }))
+        setProjects(filterProjects)
+      } else {
+        const errorData = await minimalProjectsResponse.json().catch(() => ({}))
+        console.error('Error fetching projects:', minimalProjectsResponse.status, errorData)
+        setAllocationError(`Failed to load projects: ${minimalProjectsResponse.status}`)
       }
       
       if (allocationsResponse.ok) {
         const allocationsData = await allocationsResponse.json()
         setWeeklyAllocations(allocationsData.allocations || [])
+      } else {
+        console.error('Error fetching allocations:', allocationsResponse.status)
       }
       
     } catch (err) {

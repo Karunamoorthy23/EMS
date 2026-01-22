@@ -4,7 +4,7 @@ Admin routes for RBAC management
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from database.models import db, Permission, Role, RolePermission, Employee
-from utils.auth_utils import authenticate_user
+from utils.auth_utils import authenticate_user, invalidate_user_cache
 import logging
 import os
 from datetime import datetime
@@ -440,6 +440,9 @@ def assign_role_to_employee(employee_id):
         employee.user_role = role_id
         db.session.commit()
         
+        # Invalidate user cache for this employee
+        invalidate_user_cache(employee.email)
+        
         logger.info(f'Role {role_id} assigned to employee {employee_id}')
         return jsonify({'message': 'Role assigned successfully', 'employee': employee.to_dict()}), 200
         
@@ -466,6 +469,9 @@ def remove_role_from_employee(employee_id, role_id):
         # Remove the role by setting user_role to NULL
         employee.user_role = None
         db.session.commit()
+        
+        # Invalidate user cache for this employee
+        invalidate_user_cache(employee.email)
         
         logger.info(f'Role {role_id} removed from employee {employee_id}')
         return jsonify({'message': 'Role removed successfully'})
@@ -505,6 +511,9 @@ def update_employee_roles(employee_id):
             employee.user_role = None
         
         db.session.commit()
+        
+        # Invalidate user cache for this employee
+        invalidate_user_cache(employee.email)
         
         logger.info(f'Employee {employee_id} role updated to {employee.user_role}')
         return jsonify({'message': 'Employee role updated successfully', 'employee': employee.to_dict()})

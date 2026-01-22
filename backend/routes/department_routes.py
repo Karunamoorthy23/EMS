@@ -4,23 +4,60 @@ Department management routes
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required
 import logging
+import time
 from database.models import db, Department
 
 logger = logging.getLogger(__name__)
 department_bp = Blueprint('departments', __name__)
+
+# Simple in-memory cache for filter options (5 minute TTL)
+_filter_cache = {}
+_cache_ttl = 5 * 60  # 5 minutes in seconds
 
 @department_bp.route('', methods=['GET'])
 @jwt_required()
 def get_departments():
     """Get all departments"""
     try:
-        departments = Department.query.all()
-        return jsonify({
-            'departments': [department.to_dict() for department in departments],
-            'total': len(departments)
-        })
+        # Check if minimal data is requested (for filter dropdowns)
+        minimal = request.args.get('minimal', 'false').lower() == 'true'
+        
+        if minimal:
+            # Check cache first (5 minute TTL)
+            cache_key = 'departments_minimal'
+            if cache_key in _filter_cache:
+                cached_data, cached_time = _filter_cache[cache_key]
+                if time.time() - cached_time < _cache_ttl:
+                    logger.info('Returning cached departments (minimal mode)')
+                    return jsonify(cached_data)
+            
+            # Return only department names as a simple list for fast filter loading
+            departments = db.session.query(Department.department_name).order_by(Department.department_name.asc()).all()
+            department_list = [dept[0] for dept in departments if dept[0]]
+            
+            result = {
+                'departments': department_list,
+                'total': len(department_list)
+            }
+            
+            # Cache the result
+            _filter_cache[cache_key] = (result, time.time())
+            
+            logger.info(f'Fetched {len(department_list)} departments (minimal mode) successfully')
+            return jsonify(result)
+        else:
+            # Return full department data
+            departments = Department.query.all()
+            logger.info(f'Fetched {len(departments)} departments (full mode) successfully')
+            return jsonify({
+                'departments': [department.to_dict() for department in departments],
+                'total': len(departments)
+            })
     except Exception as e:
+        import traceback
+        error_trace = traceback.format_exc()
         logger.error(f'Error fetching departments: {str(e)}')
+        logger.error(f'Traceback: {error_trace}')
         return jsonify({
             'error': 'Error fetching departments',
             'code': 'FETCH_ERROR',
