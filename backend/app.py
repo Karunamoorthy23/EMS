@@ -102,17 +102,23 @@ def create_app(config_name=None):
     service_name = os.getenv('ELASTIC_APM_SERVICE_NAME', 'employment_productivity')
     service_environment = os.getenv('ELASTIC_APM_ENVIRONMENT', config_name or 'development')
     
-    try:
-        formatter = CustomJsonFormatter(
-            service_name=service_name,
-            service_environment=service_environment,
-            fmt='%(asctime)s %(levelname)s %(message)s'
-        )
-    except ImportError:
-        # Fallback to standard formatter if json logger not available
+    if config_name == 'development':
+        # Use human-readable format for development
         formatter = logging.Formatter(
             '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
         )
+    else:
+        try:
+            formatter = CustomJsonFormatter(
+                service_name=service_name,
+                service_environment=service_environment,
+                fmt='%(asctime)s %(levelname)s %(message)s'
+            )
+        except ImportError:
+            # Fallback to standard formatter if json logger not available
+            formatter = logging.Formatter(
+                '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+            )
    
 
     handler.setFormatter(formatter)
