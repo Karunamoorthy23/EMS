@@ -281,16 +281,15 @@ def get_certificate_management():
         
         query = CertificateManagement.query
         
-        # Apply search filter (searches in certificate_name, issued_by, and description)
+        # Apply search filter (searches in certificate_name and issued_by)
         if search:
             search_term = f'%{search}%'
-            query = query.filter(
-                or_(
-                    CertificateManagement.certificate_name.ilike(search_term),
-                    CertificateManagement.issued_by.ilike(search_term) if CertificateManagement.issued_by else False,
-                    CertificateManagement.description.ilike(search_term) if CertificateManagement.description else False
-                )
-            )
+            # Build search conditions - handle NULL values for issued_by
+            search_conditions = [
+                CertificateManagement.certificate_name.ilike(search_term),
+                CertificateManagement.issued_by.ilike(search_term)
+            ]
+            query = query.filter(or_(*search_conditions))
         
         # Legacy certificate_name filter (for backward compatibility)
         if certificate_name:

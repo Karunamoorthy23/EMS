@@ -35,15 +35,10 @@ def get_skills():
         # Build query
         query = Skill.query
         
-        # Apply search filter (searches in skill_name and description)
+        # Apply search filter (searches in skill_name)
         if search:
             search_term = f'%{search}%'
-            query = query.filter(
-                or_(
-                    Skill.skill_name.ilike(search_term),
-                    Skill.description.ilike(search_term) if Skill.description else False
-                )
-            )
+            query = query.filter(Skill.skill_name.ilike(search_term))
         
         # Apply legacy category filter (for backward compatibility)
         if category:
