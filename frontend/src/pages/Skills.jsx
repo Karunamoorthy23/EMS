@@ -899,6 +899,8 @@ const Skills = () => {
   // Fetch skills when search or backend filters change (for Skills Management tab)
   useEffect(() => {
     if (activeTab === 'skills-management' && loadedTabs.has('skills-management')) {
+      // Set loading state first to prevent "not found" flash
+      setTabLoading(prev => ({ ...prev, 'skills-management': true }))
       // Reset pagination and fetch fresh data
       setSkillsPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
       fetchSkills(0, 20, debouncedSkillSearchTerm, {
@@ -912,9 +914,8 @@ const Skills = () => {
   // Fetch certificates when search or backend filters change (for Certificate Management tab)
   useEffect(() => {
     if (activeTab === 'certificate-management' && loadedTabs.has('certificate-management')) {
-      // Clear data first, then set loading state
-
-      setCertificates([])
+      // Set loading state first to prevent "not found" flash
+      // Don't clear data - it will be replaced when new data arrives
       setTabLoading(prev => ({ ...prev, 'certificate-management': true }))
 
       // Reset pagination and fetch fresh data
@@ -1012,12 +1013,11 @@ const Skills = () => {
       return cachedData
     }
 
-    // Set loading states
+    // Set loading states - don't clear data yet, it will be replaced when API succeeds
+    // This prevents "Data Not Found" flash during aborted requests in dev mode
     if (append) {
       setLoadingMoreSkills(true)
     } else {
-      // Clear existing data and set loading state immediately
-      setSkills([])
       setTabLoading(prev => ({ ...prev, 'skills-management': true }))
     }
 
@@ -1203,7 +1203,14 @@ const Skills = () => {
       return
     }
 
-    setTabLoading(prev => ({ ...prev, [tabName]: true }))
+    // Tabs that have their own abort controller and loading state management
+    const tabsWithAbortController = ['skills-management', 'certificate-management']
+    const hasOwnLoadingManagement = tabsWithAbortController.includes(tabName)
+
+    // Only set loading here for tabs that don't manage their own loading state
+    if (!hasOwnLoadingManagement) {
+      setTabLoading(prev => ({ ...prev, [tabName]: true }))
+    }
     setError(null)
 
     try {
@@ -1236,8 +1243,16 @@ const Skills = () => {
     } catch (err) {
       console.error(`Error loading tab ${tabName}:`, err)
       setError(`Failed to load ${tabName} data: ` + (err.message || 'Unknown error'))
+      // Only clear loading here for tabs that don't manage their own loading state
+      if (!hasOwnLoadingManagement) {
+        setTabLoading(prev => ({ ...prev, [tabName]: false }))
+      }
     } finally {
-      setTabLoading(prev => ({ ...prev, [tabName]: false }))
+      // Only clear loading here for tabs that DON'T have their own abort controller
+      // For skills-management and certificate-management, the fetch functions handle loading state
+      if (!hasOwnLoadingManagement) {
+        setTabLoading(prev => ({ ...prev, [tabName]: false }))
+      }
     }
   }
 
@@ -1256,14 +1271,12 @@ const Skills = () => {
     const currentAbortController = new AbortController()
     certificatesAbortControllerRef.current = currentAbortController
 
-    // Set loading states
+    // Set loading states - don't clear data yet, it will be replaced when API succeeds
+    // This prevents "Data Not Found" flash during aborted requests in dev mode
     if (append) {
       setLoadingMoreCertificates(true)
     } else {
-      // Clear existing data and set loading state immediately
-      setCertificates([])
       setTabLoading(prev => ({ ...prev, 'certificate-management': true }))
-
     }
 
     try {
@@ -1384,6 +1397,9 @@ const Skills = () => {
 
   // Load data for Skills Management tab (uses pagination)
   const loadSkillsManagementData = async () => {
+    // Set loading state immediately before any async operations
+    setTabLoading(prev => ({ ...prev, 'skills-management': true }))
+
     // Reset pagination on initial load
     setSkillsPagination({
       offset: 0,
