@@ -1435,13 +1435,13 @@ const Skills = () => {
   // Load data for Skills Matrix tab
   const loadSkillsMatrixData = async () => {
     const [employeesResponse, skillsResponse, employeeSkillsResponse] = await Promise.allSettled([
-      retryApiCall(() => apiClient.get('/api/employees/minimal')), // Use lightweight endpoint
+      retryApiCall(() => apiClient.get('/api/employees/brief')), // Use brief endpoint for Skills Matrix
       retryApiCall(() => apiClient.get('/api/skills')),
       retryApiCall(() => apiClient.get('/api/employee-skills'))
     ])
 
     if (employeesResponse.status === 'fulfilled') {
-      console.log('Fetched employees (minimal):', employeesResponse.value.data.employees?.length || 0, 'employees')
+      console.log('Fetched employees (brief):', employeesResponse.value.data.employees?.length || 0, 'employees')
       setEmployees(employeesResponse.value.data.employees || [])
       setErrors(prev => ({ ...prev, employees: null }))
     } else {
@@ -1480,13 +1480,13 @@ const Skills = () => {
   // Load data for Certificate Matrix tab
   const loadCertificateMatrixData = async () => {
     const [employeesResponse, certificatesResponse, employeeCertificatesResponse] = await Promise.allSettled([
-      retryApiCall(() => apiClient.get('/api/employees/minimal')), // Use lightweight endpoint
+      retryApiCall(() => apiClient.get('/api/employees/brief')), // Use brief endpoint for Skills Matrix
       retryApiCall(() => apiClient.get('/api/certificates/management')),
       retryApiCall(() => apiClient.get('/api/certificates/employee-certificates'))
     ])
 
     if (employeesResponse.status === 'fulfilled') {
-      console.log('Fetched employees (minimal):', employeesResponse.value.data.employees?.length || 0, 'employees')
+      console.log('Fetched employees (brief):', employeesResponse.value.data.employees?.length || 0, 'employees')
       setEmployees(employeesResponse.value.data.employees || [])
       setErrors(prev => ({ ...prev, employees: null }))
     } else {
@@ -1536,7 +1536,7 @@ const Skills = () => {
   // Load data for Analysis tab
   const loadAnalysisData = async () => {
     const [employeesResponse, skillsResponse, employeeSkillsResponse, certificatesResponse, employeeCertificatesResponse] = await Promise.allSettled([
-      retryApiCall(() => apiClient.get('/api/employees/minimal')), // Use lightweight endpoint for employees
+      retryApiCall(() => apiClient.get('/api/employees/brief')), // Use brief endpoint for Skills Matrix for employees
       retryApiCall(() => apiClient.get('/api/skills')), // Use full skills endpoint (needs parent_skill for filtering)
       retryApiCall(() => apiClient.get('/api/employee-skills')),
       retryApiCall(() => apiClient.get('/api/certificates/management')), // Use full certificates endpoint
@@ -1545,7 +1545,7 @@ const Skills = () => {
 
     // Handle employees response
     if (employeesResponse.status === 'fulfilled') {
-      console.log('Fetched employees (minimal):', employeesResponse.value.data.employees?.length || 0, 'employees')
+      console.log('Fetched employees (brief):', employeesResponse.value.data.employees?.length || 0, 'employees')
       setEmployees(employeesResponse.value.data.employees || [])
       setErrors(prev => ({ ...prev, employees: null }))
     } else {

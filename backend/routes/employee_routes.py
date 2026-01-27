@@ -1425,6 +1425,53 @@ def get_employees_minimal():
             'details': str(e)
         }), 500
 
+@employee_bp.route('/brief', methods=['GET'])
+@jwt_required()
+def get_employees_brief():
+    """Get employees with brief fields (id, employee_id, first_name, last_name, designation, department, city) - OPTIMIZED for Skills Matrix"""
+    try:
+        from sqlalchemy.orm import joinedload
+        from database.models import Designation, Department
+        
+        # Query employees with designation and department joins
+        employees = Employee.query.options(
+            joinedload(Employee.designation_rel),
+            joinedload(Employee.department_rel)
+        ).filter(Employee.employee_status != 'Inactive').all()
+        
+        # Return only required fields for Skills Matrix
+        employees_data = []
+        for employee in employees:
+            designation_name = employee.designation_rel.designation_name if employee.designation_rel else None
+            department_name = employee.department_rel.department_name if employee.department_rel else None
+            # Use city as location (location column was removed, using city instead)
+            location_value = employee.city or employee.work_location_state
+            employees_data.append({
+                'id': employee.id,
+                'employee_id': employee.employee_id,
+                'first_name': employee.first_name,
+                'last_name': employee.last_name,
+                'designation': designation_name,
+                'department': department_name,
+                'city': employee.city,
+                'location': location_value,
+                'employee_status': employee.employee_status
+            })
+        
+        return jsonify({
+            'employees': employees_data,
+            'total': len(employees_data)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching brief employees: {str(e)}')
+        import traceback
+        logger.error(f'Traceback: {traceback.format_exc()}')
+        return jsonify({
+            'error': 'Error fetching employees',
+            'code': 'FETCH_ERROR',
+            'details': str(e)
+        }), 500
+
 @employee_bp.route('/locations', methods=['GET'])
 @jwt_required()
 def get_work_locations():
