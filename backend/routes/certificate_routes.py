@@ -259,34 +259,118 @@ def create_certificate_management():
 @certificate_bp.route('/management', methods=['GET'])
 @jwt_required()
 def get_certificate_management():
-    """Get all certificate management records with optional filtering"""
+    """Get certificate management records with pagination, search, and optional filtering"""
     try:
-        # Query parameters for filtering
+        from sqlalchemy import func, or_
+        
+        # Get pagination parameters
+        limit = request.args.get('limit', type=int, default=None)
+        offset = request.args.get('offset', type=int, default=0)
+        
+        # Get search parameter
+        search = request.args.get('search', '').strip()
+        
+        # Query parameters for filtering (legacy single value filters)
         certificate_name = request.args.get('certificate_name')
         certificate_category = request.args.get('certificate_category')
         difficulty_level = request.args.get('difficulty_level')
         
+        # New multi-value filter parameters
+        parent_category = request.args.get('parent_category')  # Multiple values, comma-separated
+        difficulty_levels = request.args.get('difficulty_levels')  # Multiple values, comma-separated
+        
         query = CertificateManagement.query
         
+        # Apply search filter (searches in certificate_name and issued_by)
+        if search:
+            search_term = f'%{search}%'
+            # Build search conditions - handle NULL values for issued_by
+            search_conditions = [
+                CertificateManagement.certificate_name.ilike(search_term),
+                CertificateManagement.issued_by.ilike(search_term)
+            ]
+            query = query.filter(or_(*search_conditions))
+        
+        # Legacy certificate_name filter (for backward compatibility)
         if certificate_name:
             query = query.filter(CertificateManagement.certificate_name.ilike(f'%{certificate_name}%'))
         
-        if certificate_category and certificate_category != 'All Categories':
+        # Apply parent_category filter (supports multiple values)
+        if parent_category:
+            parent_categories = [cat.strip() for cat in parent_category.split(',') if cat.strip()]
+            if parent_categories:
+                # Handle 'Others' special case - certificates with categories not in parent categories list
+                if 'Others' in parent_categories:
+                    parent_categories.remove('Others')
+                    # For 'Others', we need to get all parent categories first
+                    all_parent_categories = db.session.query(CertificateManagement.certificate_category).distinct().all()
+                    all_parent_cat_list = [cat[0] for cat in all_parent_categories if cat[0]]
+                    other_categories = [cat for cat in all_parent_cat_list if cat not in parent_categories]
+                    if other_categories:
+                        query = query.filter(CertificateManagement.certificate_category.in_(other_categories + parent_categories))
+                    elif parent_categories:
+                        query = query.filter(CertificateManagement.certificate_category.in_(parent_categories))
+                else:
+                    query = query.filter(CertificateManagement.certificate_category.in_(parent_categories))
+        # Legacy certificate_category filter (for backward compatibility)
+        elif certificate_category and certificate_category != 'All Categories':
             query = query.filter(CertificateManagement.certificate_category == certificate_category)
         
-        if difficulty_level and difficulty_level != 'All Difficulties':
+        # Apply difficulty_level filter (supports multiple values)
+        if difficulty_levels:
+            difficulty_list = [diff.strip() for diff in difficulty_levels.split(',') if diff.strip()]
+            if difficulty_list:
+                query = query.filter(CertificateManagement.difficulty_level.in_(difficulty_list))
+        # Legacy difficulty_level filter (for backward compatibility)
+        elif difficulty_level and difficulty_level != 'All Difficulties':
             query = query.filter(CertificateManagement.difficulty_level == difficulty_level)
         
-        certificates = query.order_by(CertificateManagement.created_at.desc()).all()
+        # Get total count (only if limit is provided, for pagination)
+        total_count = None
+        has_more = False
+        if limit is not None:
+            total_count = query.count()
+            # Apply pagination
+            certificates = query.order_by(CertificateManagement.created_at.desc()).offset(offset).limit(limit + 1).all()
+            # Check if there are more records
+            has_more = len(certificates) > limit
+            if has_more:
+                certificates = certificates[:limit]  # Remove the extra record
+        else:
+            # No pagination - return all (with safety limit for backward compatibility)
+            certificates = query.order_by(CertificateManagement.created_at.desc()).limit(1000).all()
+            total_count = len(certificates)
         
         return jsonify({
             'certificates': [cert.to_dict() for cert in certificates],
-            'total': len(certificates)
+            'total': total_count if total_count is not None else len(certificates),
+            'offset': offset,
+            'limit': limit,
+            'has_more': has_more
         })
     except Exception as e:
         logger.error(f'Error fetching certificate management records: {str(e)}')
         return jsonify({
             'error': 'Error fetching certificate management records',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@certificate_bp.route('/management/minimal', methods=['GET'])
+@jwt_required()
+def get_certificate_management_minimal():
+    """Get certificates with only certificate_name field - OPTIMIZED for Analysis tab"""
+    try:
+        certificates = CertificateManagement.query.order_by(CertificateManagement.certificate_name).all()
+        
+        return jsonify({
+            'certificates': [{'certificate_id': cert.certificate_id, 'certificate_name': cert.certificate_name} for cert in certificates],
+            'total': len(certificates)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching minimal certificates: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching certificates',
             'code': 'FETCH_ERROR',
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500

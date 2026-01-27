@@ -16,26 +16,109 @@ skill_bp = Blueprint('skills', __name__)
 @skill_bp.route('', methods=['GET'])
 @jwt_required()
 def get_skills():
-    """Get all skills with optional filtering"""
+    """Get skills with pagination, search, and optional filtering"""
     try:
-        # Query parameters for filtering
-        category = request.args.get('category')
+        from sqlalchemy import func, or_
         
-        # Use more efficient query with limit to prevent large datasets
+        # Get pagination parameters
+        limit = request.args.get('limit', type=int, default=None)
+        offset = request.args.get('offset', type=int, default=0)
+        
+        # Get search parameter
+        search = request.args.get('search', '').strip()
+        
+        # Query parameters for filtering
+        category = request.args.get('category')  # Legacy single category filter
+        parent_category = request.args.get('parent_category')  # Multiple values, comma-separated
+        skill_category = request.args.get('skill_category')  # Multiple values, comma-separated
+        
+        # Build query
         query = Skill.query
         
+        # Apply search filter (searches in skill_name)
+        if search:
+            search_term = f'%{search}%'
+            query = query.filter(Skill.skill_name.ilike(search_term))
+        
+        # Apply legacy category filter (for backward compatibility)
         if category:
             query = query.filter(Skill.skill_category == category)
         
-        # Add limit to prevent timeout with very large datasets
-        skills = query.order_by(Skill.skill_name).limit(1000).all()
+        # Apply parent_category filter (supports multiple values)
+        if parent_category:
+            parent_categories = [cat.strip() for cat in parent_category.split(',') if cat.strip()]
+            if parent_categories:
+                # Handle 'Others' special case - skills with null or empty parent_skill
+                if 'Others' in parent_categories:
+                    parent_categories.remove('Others')
+                    if parent_categories:
+                        query = query.filter(
+                            or_(
+                                Skill.parent_skill.in_(parent_categories),
+                                Skill.parent_skill.is_(None),
+                                Skill.parent_skill == ''
+                            )
+                        )
+                    else:
+                        query = query.filter(
+                            or_(
+                                Skill.parent_skill.is_(None),
+                                Skill.parent_skill == ''
+                            )
+                        )
+                else:
+                    query = query.filter(Skill.parent_skill.in_(parent_categories))
+        
+        # Apply skill_category filter (supports multiple values)
+        if skill_category:
+            skill_categories = [cat.strip() for cat in skill_category.split(',') if cat.strip()]
+            if skill_categories:
+                query = query.filter(Skill.skill_category.in_(skill_categories))
+        
+        # Get total count (only if limit is provided, for pagination)
+        total_count = None
+        has_more = False
+        if limit is not None:
+            total_count = query.count()
+            # Apply pagination
+            skills = query.order_by(Skill.skill_name).offset(offset).limit(limit + 1).all()
+            # Check if there are more records
+            has_more = len(skills) > limit
+            if has_more:
+                skills = skills[:limit]  # Remove the extra record
+        else:
+            # No pagination - return all (with safety limit for backward compatibility)
+            skills = query.order_by(Skill.skill_name).limit(1000).all()
+            total_count = len(skills)
         
         return jsonify({
             'skills': [skill.to_dict() for skill in skills],
-            'total': len(skills)
+            'total': total_count if total_count is not None else len(skills),
+            'offset': offset,
+            'limit': limit,
+            'has_more': has_more
         })
     except Exception as e:
         logger.error(f'Error fetching skills: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching skills',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
+
+@skill_bp.route('/minimal', methods=['GET'])
+@jwt_required()
+def get_skills_minimal():
+    """Get skills with only skill_name field - OPTIMIZED for Analysis tab"""
+    try:
+        skills = Skill.query.order_by(Skill.skill_name).all()
+        
+        return jsonify({
+            'skills': [{'skill_id': skill.skill_id, 'skill_name': skill.skill_name} for skill in skills],
+            'total': len(skills)
+        })
+    except Exception as e:
+        logger.error(f'Error fetching minimal skills: {str(e)}')
         return jsonify({
             'error': 'Error fetching skills',
             'code': 'FETCH_ERROR',
