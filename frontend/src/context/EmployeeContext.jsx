@@ -46,13 +46,9 @@ export const EmployeeProvider = ({ children }) => {
     }
   }
 
-  // Load employees from backend when component mounts
-  useEffect(() => {
-    if (isAuthenticated()) {
-      refreshEmployees()
-    }
-    // Always try to fetch from database, don't use mock data
-  }, [isAuthenticated])
+  // Note: Removed automatic fetch on mount to optimize performance
+  // EmployeeDirectory now uses paginated employees and minimal endpoints for filters
+  // refreshEmployees() can be called explicitly when needed (e.g., after create/update/delete)
 
   // Get all employees
   const getAllEmployees = () => employees

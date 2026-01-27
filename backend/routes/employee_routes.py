@@ -13,10 +13,14 @@ from database.models import db, Employee
 from utils.excel_utils import process_excel_data, normalize_value, calculate_age, calculate_current_experience
 from middlewares.permission_middleware import require_permission
 from utils.audit_utils import log_employee_action, log_bulk_import_action
-from sqlalchemy import or_
+from sqlalchemy import or_, func, cast, Integer
 
 logger = logging.getLogger(__name__)
 employee_bp = Blueprint('employees', __name__)
+
+# Simple in-memory cache for filter options (5 minute TTL)
+_filter_cache = {}
+_cache_ttl = 5 * 60  # 5 minutes in seconds
 
 def clean_data_for_json(data):
     """Clean data to remove NaN values and other non-JSON serializable values"""
@@ -1004,9 +1008,28 @@ def get_employees():
         location_filter = request.args.get('location', None)
         designation_filter = request.args.get('designation', None)
         experience_filter = request.args.get('experience', None)
+        project_filter = request.args.get('project', None)
         
         # Get My Team filter parameter (direct-reports or project-teams)
         team_filter = request.args.get('team_filter', None)
+        
+        # Get sorting parameters
+        sort_by = request.args.get('sort_by', None)
+        sort_direction = request.args.get('sort_direction', 'asc').lower()
+        
+        # Validate sort direction
+        if sort_direction not in ['asc', 'desc']:
+            sort_direction = 'asc'
+        
+        # Map frontend sort keys to backend column names
+        sort_column_map = {
+            'employee_id': Employee.employee_id,
+            'name': Employee.first_name,  # Will sort by first_name, can be enhanced for full name
+            'designation': Employee.designation_id,  # Will need to join with Designation table
+            'total_experience': Employee.total_experience,
+            'parent_department': Employee.parent_department,
+            'department': Employee.department_id,  # Will need to join with Department table
+        }
         
         # Get current user's employee ID for team filtering
         current_user_employee_id = None
@@ -1083,6 +1106,26 @@ def get_employees():
                     if experience_conditions:
                         query = query.filter(or_(*experience_conditions))
             
+            # Apply project filter (filter employees by their active project allocations)
+            if project_filter:
+                # Accept project names (comma-separated) instead of IDs
+                project_names = [p.strip() for p in project_filter.split(',') if p.strip()]
+                if project_names:
+                    # Look up project IDs from names
+                    from database.models import Project
+                    project_ids = db.session.query(Project.id).filter(
+                        Project.name.in_(project_names)
+                    ).subquery()
+                    
+                    # Find employee IDs from active allocations in selected projects
+                    project_employee_ids = db.session.query(ProjectAllocation.employee_id).filter(
+                        ProjectAllocation.project_id.in_(project_ids),
+                        ProjectAllocation.status == 'Active'
+                    ).distinct().subquery()
+                    
+                    # Filter employees who are allocated to the selected projects
+                    query = query.filter(Employee.id.in_(project_employee_ids))
+            
             # Apply My Team filter (direct-reports or project-teams)
             if team_filter and current_user_employee_id:
                 if team_filter == 'direct-reports':
@@ -1103,8 +1146,50 @@ def get_employees():
                     # Filter employees who are in the project teams
                     query = query.filter(Employee.id.in_(team_employee_ids))
             
-            # Order by ID for consistent pagination
-            query = query.order_by(Employee.id)
+            # Apply sorting
+            if sort_by and sort_by in sort_column_map:
+                if sort_by == 'name':
+                    # Sort by concatenated first_name and last_name
+                    name_expr = func.concat(
+                        func.coalesce(Employee.first_name, ''),
+                        ' ',
+                        func.coalesce(Employee.last_name, '')
+                    )
+                    if sort_direction == 'desc':
+                        query = query.order_by(name_expr.desc())
+                    else:
+                        query = query.order_by(name_expr.asc())
+                elif sort_by == 'employee_id':
+                    # Natural sort for employee_id: sort by prefix first, then numeric part
+                    # This handles mixed formats like SQSHFT0179, AQSHFT0199, INTO200 correctly
+                    # Extract prefix (non-numeric part) and numeric part separately
+                    prefix_part = func.regexp_replace(Employee.employee_id, '[0-9]', '', 'g')
+                    numeric_part = cast(
+                        func.coalesce(
+                            func.nullif(
+                                func.regexp_replace(Employee.employee_id, '[^0-9]', '', 'g'),
+                                ''
+                            ),
+                            '0'
+                        ),
+                        Integer
+                    )
+                    if sort_direction == 'desc':
+                        query = query.order_by(prefix_part.desc(), numeric_part.desc(), Employee.employee_id.desc())
+                    else:
+                        query = query.order_by(prefix_part.asc(), numeric_part.asc(), Employee.employee_id.asc())
+                else:
+                    # Use mapped column for other fields
+                    sort_column = sort_column_map[sort_by]
+                    if sort_direction == 'desc':
+                        query = query.order_by(sort_column.desc())
+                    else:
+                        query = query.order_by(sort_column.asc())
+                # Add ID as secondary sort for consistent pagination
+                query = query.order_by(Employee.id)
+            else:
+                # Default order by ID for consistent pagination
+                query = query.order_by(Employee.id)
             
             # Get total count only if not skipping (first page) and limit is specified
             total_count = None
@@ -1244,6 +1329,26 @@ def get_employees():
                 if experience_conditions:
                     query = query.filter(or_(*experience_conditions))
         
+        # Apply project filter (filter employees by their active project allocations)
+        if project_filter:
+            # Accept project names (comma-separated) instead of IDs
+            project_names = [p.strip() for p in project_filter.split(',') if p.strip()]
+            if project_names:
+                # Look up project IDs from names
+                from database.models import Project
+                project_ids = db.session.query(Project.id).filter(
+                    Project.name.in_(project_names)
+                ).subquery()
+                
+                # Find employee IDs from active allocations in selected projects
+                project_employee_ids = db.session.query(ProjectAllocation.employee_id).filter(
+                    ProjectAllocation.project_id.in_(project_ids),
+                    ProjectAllocation.status == 'Active'
+                ).distinct().subquery()
+                
+                # Filter employees who are allocated to the selected projects
+                query = query.filter(Employee.id.in_(project_employee_ids))
+        
         # Apply My Team filter (direct-reports or project-teams)
         if team_filter and current_user_employee_id:
             if team_filter == 'direct-reports':
@@ -1263,6 +1368,79 @@ def get_employees():
                 
                 # Filter employees who are in the project teams
                 query = query.filter(Employee.id.in_(team_employee_ids))
+        
+        # Apply sorting
+        if sort_by and sort_by in sort_column_map:
+            sort_column = sort_column_map[sort_by]
+            
+            # Handle special cases that require joins or expressions
+            if sort_by == 'name':
+                # Sort by concatenated first_name and last_name
+                name_expr = func.concat(
+                    func.coalesce(Employee.first_name, ''),
+                    ' ',
+                    func.coalesce(Employee.last_name, '')
+                )
+                if sort_direction == 'desc':
+                    query = query.order_by(name_expr.desc())
+                else:
+                    query = query.order_by(name_expr.asc())
+                # Add ID as secondary sort for consistent pagination
+                query = query.order_by(Employee.id)
+            elif sort_by == 'employee_id':
+                # Natural sort for employee_id: sort by prefix first, then numeric part
+                # This handles mixed formats like SQSHFT0179, AQSHFT0199, INTO200 correctly
+                # Extract prefix (non-numeric part) and numeric part separately
+                prefix_part = func.regexp_replace(Employee.employee_id, '[0-9]', '', 'g')
+                numeric_part = cast(
+                    func.coalesce(
+                        func.nullif(
+                            func.regexp_replace(Employee.employee_id, '[^0-9]', '', 'g'),
+                            ''
+                        ),
+                        '0'
+                    ),
+                    Integer
+                )
+                if sort_direction == 'desc':
+                    query = query.order_by(prefix_part.desc(), numeric_part.desc(), Employee.employee_id.desc())
+                else:
+                    query = query.order_by(prefix_part.asc(), numeric_part.asc(), Employee.employee_id.asc())
+            elif sort_by == 'designation':
+                # Ensure Designation join exists
+                if not needs_designation_join:
+                    query = query.outerjoin(
+                        Designation, Employee.designation_id == Designation.designation_id
+                    )
+                if sort_direction == 'desc':
+                    query = query.order_by(Designation.designation_name.desc())
+                else:
+                    query = query.order_by(Designation.designation_name.asc())
+                # Add ID as secondary sort for consistent pagination
+                query = query.order_by(Employee.id)
+            elif sort_by == 'department':
+                # Ensure Department join exists
+                if not needs_department_join:
+                    query = query.outerjoin(
+                        Department, Employee.department_id == Department.department_id
+                    )
+                if sort_direction == 'desc':
+                    query = query.order_by(Department.department_name.desc())
+                else:
+                    query = query.order_by(Department.department_name.asc())
+                # Add ID as secondary sort for consistent pagination
+                query = query.order_by(Employee.id)
+            else:
+                # Standard column sorting
+                if sort_direction == 'desc':
+                    query = query.order_by(sort_column.desc())
+                else:
+                    query = query.order_by(sort_column.asc())
+                # Add ID as secondary sort for consistent pagination
+                query = query.order_by(Employee.id)
+        else:
+            # Default order by ID for consistent pagination
+            query = query.order_by(Employee.id)
         
         # Get total count only on first page (offset=0) for efficiency
         total_count = None
@@ -1310,12 +1488,13 @@ def get_employees():
             total_count = count_query.scalar()
         
         # Apply pagination with DISTINCT
+        # Note: order_by is already applied above, so we don't need to add it again
         if limit is not None:
-            employees = query.distinct(Employee.id).order_by(Employee.id).offset(offset).limit(limit).all()
+            employees = query.distinct(Employee.id).offset(offset).limit(limit).all()
             # Use lightweight serialization for paginated list views
             employees_data = [employee.to_dict_list() for employee in employees]
         else:
-            employees = query.distinct(Employee.id).order_by(Employee.id).all()
+            employees = query.distinct(Employee.id).all()
             # Use full serialization when no pagination (for context/full data needs)
             employees_data = [employee.to_dict() for employee in employees]
         
@@ -1367,6 +1546,15 @@ def get_employee(employee_id):
 def get_employee_roles():
     """Get unique employee roles/designations"""
     try:
+        # Check cache first (5 minute TTL)
+        import time
+        cache_key = 'employee_roles'
+        if cache_key in _filter_cache:
+            cached_data, cached_time = _filter_cache[cache_key]
+            if time.time() - cached_time < _cache_ttl:
+                logger.info('Returning cached employee roles')
+                return jsonify(cached_data)
+        
         # Get unique designations from designations table
         from database.models import Designation
         designations = Designation.query.all()
@@ -1374,12 +1562,22 @@ def get_employee_roles():
         # Extract designation names and sort them
         role_list = sorted([desig.designation_name for desig in designations if desig.designation_name])
         
-        return jsonify({
+        result = {
             'roles': role_list,
             'total': len(role_list)
-        })
+        }
+        
+        # Cache the result
+        _filter_cache[cache_key] = (result, time.time())
+        
+        logger.info(f'Fetched {len(role_list)} employee roles successfully')
+        
+        return jsonify(result)
     except Exception as e:
+        import traceback
+        error_trace = traceback.format_exc()
         logger.error(f'Error fetching employee roles: {str(e)}')
+        logger.error(f'Traceback: {error_trace}')
         return jsonify({
             'error': 'Error fetching employee roles',
             'code': 'FETCH_ERROR',
@@ -1470,6 +1668,68 @@ def get_employees_brief():
             'error': 'Error fetching employees',
             'code': 'FETCH_ERROR',
             'details': str(e)
+    """Get minimal employee data (only filter-related fields) for fast filter option loading"""
+    try:
+        # Check cache first (5 minute TTL)
+        import time
+        cache_key = 'employees_minimal'
+        if cache_key in _filter_cache:
+            cached_data, cached_time = _filter_cache[cache_key]
+            if time.time() - cached_time < _cache_ttl:
+                logger.info('Returning cached minimal employee filter options')
+                return jsonify(cached_data)
+        
+        # OPTIMIZATION: Use separate DISTINCT queries at database level instead of fetching all rows
+        # This is much faster for large datasets as the database handles deduplication
+        
+        # Get unique parent departments (database-level DISTINCT)
+        parent_dept_results = db.session.query(
+            Employee.parent_department
+        ).filter(
+            Employee.parent_department.isnot(None),
+            Employee.parent_department != ''
+        ).distinct().all()
+        parent_departments = sorted([dept[0] for dept in parent_dept_results if dept[0]], key=str.lower)
+        
+        # Get unique locations (database-level DISTINCT)
+        location_results = db.session.query(
+            Employee.city
+        ).filter(
+            Employee.city.isnot(None),
+            Employee.city != ''
+        ).distinct().all()
+        locations = sorted([loc[0] for loc in location_results if loc[0]], key=str.lower)
+        
+        # Get unique statuses (database-level DISTINCT)
+        status_results = db.session.query(
+            Employee.employee_status
+        ).filter(
+            Employee.employee_status.isnot(None),
+            Employee.employee_status != ''
+        ).distinct().all()
+        statuses = sorted([status[0] for status in status_results if status[0]], key=str.lower)
+        
+        result = {
+            'parent_departments': parent_departments,
+            'locations': locations,
+            'statuses': statuses
+        }
+        
+        # Cache the result
+        _filter_cache[cache_key] = (result, time.time())
+        
+        logger.info(f'Fetched minimal employee filter options: {len(parent_departments)} parent departments, {len(locations)} locations, {len(statuses)} statuses')
+        
+        return jsonify(result)
+    except Exception as e:
+        import traceback
+        error_trace = traceback.format_exc()
+        logger.error(f'Error fetching minimal employees: {str(e)}')
+        logger.error(f'Traceback: {error_trace}')
+        return jsonify({
+            'error': 'Error fetching employee filter options',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
         }), 500
 
 @employee_bp.route('/locations', methods=['GET'])

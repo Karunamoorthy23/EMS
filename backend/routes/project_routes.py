@@ -2,12 +2,11 @@
 Project management routes
 """
 from flask import Blueprint, request, jsonify, send_file
-from flask_jwt_extended import jwt_required, get_jwt_identity
-from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 import os
 from werkzeug.utils import secure_filename
+from sqlalchemy.orm import joinedload
 from database.models import db, Project, Employee, ProjectAllocation, Customer, ProjectDocumentation
 from datetime import datetime, date
 from utils.audit_utils import log_audit_action
@@ -16,6 +15,62 @@ from utils.document_parser import parse_document
 
 logger = logging.getLogger(__name__)
 project_bp = Blueprint('projects', __name__)
+
+# Simple in-memory cache for filter options (5 minute TTL)
+_filter_cache = {}
+_cache_ttl = 5 * 60  # 5 minutes in seconds
+
+@project_bp.route('/minimal', methods=['GET'])
+@jwt_required()
+def get_projects_minimal():
+    """Get minimal project data (names only) for fast loading in filters"""
+    try:
+        # Check cache first (5 minute TTL)
+        import time
+        cache_key = 'projects_minimal'
+        if cache_key in _filter_cache:
+            cached_data, cached_time = _filter_cache[cache_key]
+            if time.time() - cached_time < _cache_ttl:
+                logger.info('Returning cached minimal projects')
+                return jsonify(cached_data)
+        
+        # Query parameters for filtering
+        status = request.args.get('status')
+        project_manager_id = request.args.get('project_manager_id')
+        
+        query = db.session.query(Project.name)
+        
+        if status:
+            query = query.filter(Project.status == status)
+        if project_manager_id:
+            query = query.filter(Project.project_manager_id == project_manager_id)
+        
+        # Query project names and order by name - SQLAlchemy will optimize
+        project_results = query.order_by(Project.name.asc()).distinct().all()
+        project_names = sorted([proj[0] for proj in project_results if proj[0]], key=str.lower)
+        
+        result = {
+            'projects': project_names,
+            'total': len(project_names)
+        }
+        
+        # Cache the result
+        _filter_cache[cache_key] = (result, time.time())
+        
+        logger.info(f'Fetched {len(project_names)} minimal projects successfully (status={status}, project_manager_id={project_manager_id})')
+        
+        # Return only names (minimal data for filter dropdown, like departments/roles)
+        return jsonify(result)
+    except Exception as e:
+        import traceback
+        error_trace = traceback.format_exc()
+        logger.error(f'Error fetching minimal projects: {str(e)}')
+        logger.error(f'Traceback: {error_trace}')
+        return jsonify({
+            'error': 'Error fetching projects',
+            'code': 'FETCH_ERROR',
+            'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
+        }), 500
 
 @project_bp.route('', methods=['GET'])
 @jwt_required()
@@ -27,7 +82,14 @@ def get_projects():
         project_manager_id = request.args.get('project_manager_id')
         project_tab = request.args.get('project_tab')  # No default - return all projects if not specified
         
-        query = Project.query
+        # OPTIMIZATION: Add eager loading to prevent N+1 queries
+        # This loads customer and project_manager relationships in the same query
+        # Without this, accessing project.customer or project.project_manager in to_dict()
+        # would trigger lazy loading (one query per project!)
+        query = Project.query.options(
+            joinedload(Project.customer),
+            joinedload(Project.project_manager)
+        )
         
         if status:
             query = query.filter(Project.status == status)
