@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import React, { useState, useEffect } from 'react'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeeContext.jsx'
@@ -9,62 +9,6 @@ import { animationStyles, SearchableSelect } from './LearningManagementComponent
 import DateInput from '../../components/DateInput.jsx'
 import DateHistoryTracker from '../../components/DateHistoryTracker.jsx'
 import { parseDateToStorage, formatDateForDisplay, formatDateToMonthFormat } from '../../utils/dateUtils.js'
-
-// ============================================================================
-// Constants
-// ============================================================================
-const CACHE_TTL = 5 * 60 * 1000 // 5 minutes
-
-// ============================================================================
-// Cache Utility
-// ============================================================================
-const programsCache = new Map()
-const participantsCache = new Map() // Cache by program ID
-const employeesCache = new Map()
-
-const getCachedPrograms = () => {
-  const cached = programsCache.get('programs')
-  if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
-    return cached.data
-  }
-  return null
-}
-
-const setCachedPrograms = (data) => {
-  programsCache.set('programs', { data, timestamp: Date.now() })
-}
-
-const getCachedParticipants = (programId) => {
-  const cached = participantsCache.get(programId)
-  if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
-    return cached.data
-  }
-  return null
-}
-
-const setCachedParticipants = (programId, data) => {
-  participantsCache.set(programId, { data, timestamp: Date.now() })
-}
-
-const getCachedEmployees = () => {
-  const cached = employeesCache.get('employees')
-  if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
-    return cached.data
-  }
-  return null
-}
-
-const setCachedEmployees = (data) => {
-  employeesCache.set('employees', { data, timestamp: Date.now() })
-}
-
-const invalidateParticipantsCache = (programId = null) => {
-  if (programId) {
-    participantsCache.delete(programId)
-  } else {
-    participantsCache.clear()
-  }
-}
 
 const LearningAndTraining = () => {
   const { hasPermission } = usePermissions()
@@ -100,162 +44,64 @@ const LearningAndTraining = () => {
   const [baseDateChanges, setBaseDateChanges] = useState({}) // Format: "participantId": { "moduleIndex": { startDate, endDate }, ... }
   const [savingBaseDates, setSavingBaseDates] = useState(null) // Track which participant's base dates are being saved
 
-  // AbortController refs for request cancellation
-  const programsAbortControllerRef = useRef(null)
-  const employeesAbortControllerRef = useRef(null)
-  const participantsAbortControllerRef = useRef(null)
-
-  // Fetch programs from API with caching
-  const fetchPrograms = useCallback(async (forceRefresh = false) => {
-    // Check cache first (unless force refresh)
-    if (!forceRefresh) {
-      const cachedData = getCachedPrograms()
-      if (cachedData) {
-        console.log('Using cached programs data')
-        setPrograms(cachedData)
+  // Fetch programs from API
+  useEffect(() => {
+    const fetchPrograms = async () => {
+      try {
+        setLoading(true)
+        const token = getCookie(TOKEN)
+        const response = await fetch(`${getApiBaseUrl()}/api/programs`, {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        })
         
-        // Set first program as selected by default if not already selected
-        if (cachedData.length > 0 && !selectedProgram) {
-          setSelectedProgram(cachedData[0])
+        if (response.ok) {
+          const data = await response.json()
+          const programsList = data.programs || []
+          setPrograms(programsList)
+          
+          // Set first program as selected by default
+          if (programsList.length > 0 && !selectedProgram) {
+            setSelectedProgram(programsList[0])
+          }
+        } else {
+          console.error('Failed to fetch programs:', response.statusText)
+          setPrograms([])
         }
-        return
-      }
-    }
-
-    // Cancel any pending request
-    if (programsAbortControllerRef.current) {
-      programsAbortControllerRef.current.abort()
-    }
-
-    // Create new AbortController for this request
-    const abortController = new AbortController()
-    programsAbortControllerRef.current = abortController
-
-    try {
-      setLoading(true)
-      const token = getCookie(TOKEN)
-      const response = await fetch(`${getApiBaseUrl()}/api/programs`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        },
-        signal: abortController.signal
-      })
-      
-      // Check if request was aborted
-      if (abortController.signal.aborted) {
-        return
-      }
-      
-      if (response.ok) {
-        const data = await response.json()
-        const programsList = data.programs || []
-        
-        // Cache the programs data
-        setCachedPrograms(programsList)
-        setPrograms(programsList)
-        
-        // Set first program as selected by default
-        if (programsList.length > 0 && !selectedProgram) {
-          setSelectedProgram(programsList[0])
-        }
-      } else {
-        console.error('Failed to fetch programs:', response.statusText)
+      } catch (error) {
+        console.error('Error fetching programs:', error)
         setPrograms([])
-      }
-    } catch (error) {
-      // Ignore abort errors
-      if (error.name === 'AbortError') {
-        console.log('Programs request aborted')
-        return
-      }
-      console.error('Error fetching programs:', error)
-      setPrograms([])
-    } finally {
-      // Only update loading state if this request wasn't aborted
-      if (!abortController.signal.aborted) {
+      } finally {
         setLoading(false)
       }
     }
-  }, [selectedProgram])
-
-  // Fetch employees for mapping IDs to names - use minimal endpoint or cache
-  const fetchEmployees = useCallback(async (forceRefresh = false) => {
-    // Try to use employees from context first (already loaded)
-    const employeesList = getAllEmployees()
-    if (employeesList && employeesList.length > 0) {
-      console.log('Using employees from context')
-      setEmployees(employeesList)
-      return
-    }
-
-    // Check cache
-    if (!forceRefresh) {
-      const cachedData = getCachedEmployees()
-      if (cachedData) {
-        console.log('Using cached employees data')
-        setEmployees(cachedData)
-        return
-      }
-    }
-
-    // Cancel any pending request
-    if (employeesAbortControllerRef.current) {
-      employeesAbortControllerRef.current.abort()
-    }
-
-    // Create new AbortController for this request
-    const abortController = new AbortController()
-    employeesAbortControllerRef.current = abortController
-
-    try {
-      const token = getCookie(TOKEN)
-      // Use minimal endpoint for faster loading
-      const response = await fetch(`${getApiBaseUrl()}/api/employees/minimal`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        },
-        signal: abortController.signal
-      })
-      
-      // Check if request was aborted
-      if (abortController.signal.aborted) {
-        return
-      }
-      
-      if (response.ok) {
-        const data = await response.json()
-        const employeesList = data.employees || []
-        
-        // Cache the employees data
-        setCachedEmployees(employeesList)
-        setEmployees(employeesList)
-      }
-    } catch (error) {
-      // Ignore abort errors
-      if (error.name === 'AbortError') {
-        console.log('Employees request aborted')
-        return
-      }
-      console.error('Error fetching employees:', error)
-      setEmployees([])
-    }
-  }, [getAllEmployees])
-
-  // Fetch programs and employees on mount
-  useEffect(() => {
-    fetchPrograms(false) // Use cache if available
-    fetchEmployees(false) // Use cache if available
     
-    // Cleanup: abort pending requests on unmount
-    return () => {
-      if (programsAbortControllerRef.current) {
-        programsAbortControllerRef.current.abort()
-      }
-      if (employeesAbortControllerRef.current) {
-        employeesAbortControllerRef.current.abort()
+    fetchPrograms()
+  }, [])
+
+  // Fetch employees for mapping IDs to names
+  useEffect(() => {
+    const fetchEmployees = async () => {
+      try {
+        const token = getCookie(TOKEN)
+        const response = await fetch(`${getApiBaseUrl()}/api/employees`, {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        })
+        if (response.ok) {
+          const data = await response.json()
+          const employeesList = Array.isArray(data) ? data : (data.employees || [])
+          setEmployees(employeesList)
+        }
+      } catch (error) {
+        console.error('Error fetching employees:', error)
+        setEmployees([])
       }
     }
-  }, [fetchPrograms, fetchEmployees])
+    fetchEmployees()
+  }, [])
 
   // Get current user's employee ID
   const getCurrentUserEmployeeId = () => {
@@ -329,174 +175,126 @@ const LearningAndTraining = () => {
     }
   }
 
-  // Transform participants data - memoized to avoid recalculation
-  const transformParticipants = useCallback((participantsList, programId, employeesList) => {
-    if (participantsList.length === 0) {
-      return []
-    }
-
-    // Filter participants to only include active employees
-    const activeParticipantsList = participantsList.filter(participant => {
-      const employee = employeesList.find(emp => 
-        (emp.id || emp.employee_id) === participant.employee_id
-      )
-      // Only include if employee is active (default to Active if status is missing)
-      return (employee?.employee_status || 'Active') === 'Active'
-    })
-    
-    // Transform API response to match frontend structure
-    return activeParticipantsList.map(participant => {
-      const participantKey = participant.id || `${programId}-${participant.employee_id}`
-      
-      // ONLY use module_data from employee_program_participation table - NO fallback to program data
-      let modules = []
-      if (participant.module_data && participant.module_data.length > 0) {
-        // Use module_data from database (this contains employee-specific dates)
-        modules = participant.module_data.map(module => ({
-          ...module,
-          name: module.module_name,
-          startDate: module.start_date, // Map from database format
-          endDate: module.end_date, // Map from database format
-          change_count: module.change_count || 0, // Preserve change_count from database
-          base_dates: module.base_dates || null, // Include base dates from database
-          submodules: (module.submodules || []).map(sub => ({
-            ...sub,
-            name: sub.submodule_name,
-            startDate: sub.start_date, // Map from database format
-            endDate: sub.end_date, // Map from database format
-            progress: sub.progress || 0,
-            change_count: sub.change_count || 0, // Preserve change_count from database
-            base_dates: sub.base_dates || null, // Include base dates from database
-            url: sub.url || sub.URL || null // Include URL from database
-          }))
-        }))
-      }
-      
-      // Use dates from module_data if available, otherwise from participant record
-      let employeeStartDate = participant.start_date || ''
-      let employeeEndDate = participant.end_date || ''
-      
-      // If module_data exists, calculate dates from modules
-      if (modules && modules.length > 0) {
-        const moduleStartDates = modules.map(m => m.startDate).filter(d => d)
-        const moduleEndDates = modules.map(m => m.endDate).filter(d => d)
-        if (moduleStartDates.length > 0) {
-          employeeStartDate = moduleStartDates.reduce((min, d) => d < min ? d : min, moduleStartDates[0])
-        }
-        if (moduleEndDates.length > 0) {
-          employeeEndDate = moduleEndDates.reduce((max, d) => d > max ? d : max, moduleEndDates[0])
-        }
-      }
-      
-      return {
-        id: participantKey,
-        employee_id: participant.employee_id,
-        employee_name: participant.employee_name,
-        employee_title: participant.employee_title,
-        start_date: employeeStartDate,
-        end_date: employeeEndDate,
-        progress: participant.progress || 0,
-        status: participant.status || 'Not Started',
-        change_count: participant.total_change_count || 0,
-        has_modules: modules && modules.length > 0,
-        modules: modules,
-        base_date: participant.base_date || {},
-        comments: participant.comments || []
-      }
-    })
-  }, [])
-
-  // Fetch participants when program is selected - with caching
-  const fetchParticipants = useCallback(async (program, forceRefresh = false) => {
-    if (!program) {
+  // Fetch participants when program is selected
+  useEffect(() => {
+    if (!selectedProgram) {
       setParticipants([])
       return
     }
 
-    const programId = program.program_id || program.id
-    
-    // Check cache first (unless force refresh)
-    if (!forceRefresh) {
-      const cachedData = getCachedParticipants(programId)
-      if (cachedData) {
-        console.log(`Using cached participants data for program ${programId}`)
-        // Transform cached data with current employees
-        const transformedParticipants = transformParticipants(cachedData, programId, employees)
-        setParticipants(transformedParticipants)
-        setLoading(false)
-        return
-      }
-    }
-
-    // Cancel any pending request
-    if (participantsAbortControllerRef.current) {
-      participantsAbortControllerRef.current.abort()
-    }
-
-    // Create new AbortController for this request
-    const abortController = new AbortController()
-    participantsAbortControllerRef.current = abortController
-
-    try {
-      setLoading(true)
-      const token = getCookie(TOKEN)
-      const response = await fetch(`${getApiBaseUrl()}/api/programs/${programId}/participants`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        },
-        signal: abortController.signal
-      })
-      
-      // Check if request was aborted
-      if (abortController.signal.aborted) {
-        return
-      }
-      
-      if (response.ok) {
-        const data = await response.json()
-        const participantsList = data.participants || []
+    const fetchParticipants = async () => {
+      try {
+        setLoading(true)
+        const programId = selectedProgram.program_id || selectedProgram.id
+        const token = getCookie(TOKEN)
+        const response = await fetch(`${getApiBaseUrl()}/api/programs/${programId}/participants`, {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        })
         
-        // Cache the raw participants data
-        setCachedParticipants(programId, participantsList)
-        
-        // Transform participants data
-        const transformedParticipants = transformParticipants(participantsList, programId, employees)
-        setParticipants(transformedParticipants)
-      } else {
-        console.error('Failed to fetch participants from employee_program_participation table')
+        if (response.ok) {
+          const data = await response.json()
+          const participantsList = data.participants || []
+          
+          if (participantsList.length > 0) {
+            // Filter participants to only include active employees
+            const activeParticipantsList = participantsList.filter(participant => {
+              const employee = employees.find(emp => 
+                (emp.id || emp.employee_id) === participant.employee_id
+              )
+              // Only include if employee is active (default to Active if status is missing)
+              return (employee?.employee_status || 'Active') === 'Active'
+            })
+            
+            // Transform API response to match frontend structure
+            const mappedParticipants = activeParticipantsList.map(participant => {
+              const participantKey = participant.id || `${programId}-${participant.employee_id}`
+              
+              // ONLY use module_data from employee_program_participation table - NO fallback to program data
+              let modules = []
+              if (participant.module_data && participant.module_data.length > 0) {
+                // Use module_data from database (this contains employee-specific dates)
+                modules = participant.module_data.map(module => ({
+                  ...module,
+                  name: module.module_name,
+                  startDate: module.start_date, // Map from database format
+                  endDate: module.end_date, // Map from database format
+                  change_count: module.change_count || 0, // Preserve change_count from database
+                  base_dates: module.base_dates || null, // Include base dates from database
+                  submodules: (module.submodules || []).map(sub => ({
+                    ...sub,
+                    name: sub.submodule_name,
+                    startDate: sub.start_date, // Map from database format
+                    endDate: sub.end_date, // Map from database format
+                    progress: sub.progress || 0,
+                    change_count: sub.change_count || 0, // Preserve change_count from database
+                    base_dates: sub.base_dates || null, // Include base dates from database
+                    url: sub.url || sub.URL || null // Include URL from database
+                  }))
+                }))
+                console.log(`Participant ${participantKey} - Using module_data from employee_program_participation, modules:`, modules)
+              } else {
+                // If module_data is empty, show empty modules (don't fall back to program data)
+                console.log(`Participant ${participantKey} - No module_data found in employee_program_participation, showing empty modules`)
+                modules = []
+              }
+              
+              // Use dates from module_data if available, otherwise from participant record
+              let employeeStartDate = participant.start_date || ''
+              let employeeEndDate = participant.end_date || ''
+              
+              // If module_data exists, calculate dates from modules
+              if (modules && modules.length > 0) {
+                const moduleStartDates = modules.map(m => m.startDate).filter(d => d)
+                const moduleEndDates = modules.map(m => m.endDate).filter(d => d)
+                if (moduleStartDates.length > 0) {
+                  employeeStartDate = moduleStartDates.reduce((min, d) => d < min ? d : min, moduleStartDates[0])
+                }
+                if (moduleEndDates.length > 0) {
+                  employeeEndDate = moduleEndDates.reduce((max, d) => d > max ? d : max, moduleEndDates[0])
+                }
+              }
+              
+              return {
+                id: participantKey,
+                employee_id: participant.employee_id,
+                employee_name: participant.employee_name,
+                employee_title: participant.employee_title,
+                start_date: employeeStartDate,
+                end_date: employeeEndDate,
+                progress: participant.progress || 0,
+                status: participant.status || 'Not Started',
+                change_count: participant.total_change_count || 0,
+                has_modules: modules && modules.length > 0,
+                modules: modules,
+                base_date: participant.base_date || {},
+                comments: participant.comments || []
+              }
+            })
+            
+            setParticipants(mappedParticipants)
+          } else {
+            // API returned empty array - no participation records exist yet
+            // Don't fall back to program data - only show data from employee_program_participation
+            console.log('No participation records found in employee_program_participation table')
+            setParticipants([])
+          }
+        } else {
+          // API call failed - don't fall back to program data
+          console.error('Failed to fetch participants from employee_program_participation table')
+          setParticipants([])
+        }
+      } catch (error) {
+        console.error('Error fetching participants:', error)
         setParticipants([])
-      }
-    } catch (error) {
-      // Ignore abort errors
-      if (error.name === 'AbortError') {
-        console.log('Participants request aborted')
-        return
-      }
-      console.error('Error fetching participants:', error)
-      setParticipants([])
-    } finally {
-      // Only update loading state if this request wasn't aborted
-      if (!abortController.signal.aborted) {
+      } finally {
         setLoading(false)
       }
     }
-  }, [employees, transformParticipants])
-
-  // Fetch participants when program is selected
-  useEffect(() => {
-    if (selectedProgram) {
-      fetchParticipants(selectedProgram, false) // Use cache if available
-    } else {
-      setParticipants([])
-    }
     
-    // Cleanup: abort pending request when program changes
-    return () => {
-      if (participantsAbortControllerRef.current) {
-        participantsAbortControllerRef.current.abort()
-      }
-    }
-  }, [selectedProgram, fetchParticipants])
+    fetchParticipants()
+  }, [selectedProgram, employees.length])
 
   const toggleModules = (participantId) => {
     setExpandedParticipants(prev => {
@@ -748,9 +546,6 @@ const LearningAndTraining = () => {
       // Update local state directly instead of refreshing all participants
       const responseData = await response.json()
       const savedParticipation = responseData.participation
-      
-      // Invalidate cache for this program's participants
-      invalidateParticipantsCache(programId)
       
       // Update the specific participant's data in local state
       setParticipants(prevParticipants => {
@@ -1734,9 +1529,6 @@ const LearningAndTraining = () => {
       
       await Promise.all(savePromises)
       
-      // Invalidate cache for this program's participants
-      invalidateParticipantsCache(programId)
-      
       // Clear local changes after successful save
       setSubmoduleChanges({})
       setModuleChanges({})
@@ -2259,9 +2051,6 @@ const LearningAndTraining = () => {
         throw new Error(errorData.error || 'Failed to save base dates')
       }
 
-      // Invalidate cache for this program's participants
-      invalidateParticipantsCache(programId)
-
       // Refresh participant data
       const refreshResponse = await fetch(`${getApiBaseUrl()}/api/programs/${programId}/participants`, {
         headers: {
@@ -2356,10 +2145,19 @@ const LearningAndTraining = () => {
     }
   }
 
+  if (loading) {
+    return <LoadingSpinner />
+  }
+
   return (
     <>
       <style>{animationStyles}</style>
       <div className="animate-fade-in">
+        {/* Page Header */}
+        <div className="mb-2 animate-fade-in mb-2">
+          <h1 className="page-title text-xl">Learning & Training Tracker</h1>
+        </div>
+
         {/* Program Selector and Controls */}
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-2 mb-2">
           <div className="grid grid-cols-[2fr_auto_auto_auto] gap-3 items-center">
@@ -2424,14 +2222,9 @@ const LearningAndTraining = () => {
 
         {/* Participants Table */}
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-0 mb-6">
-          {loading ? (
-            <div className="flex justify-center items-center h-64">
-              <LoadingSpinner message="Loading participants..." size="medium" />
-            </div>
-          ) : (
-            <>
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse" style={{ minWidth: '1000px' }}>
+        
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse" style={{ minWidth: '1000px' }}>
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50">
                   <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase tracking-wider" style={{ width: '20%' }}>Participant</th>
@@ -3008,14 +2801,12 @@ const LearningAndTraining = () => {
                   </tr>
                 )}
               </tbody>
-              </table>
-            </div>
+            </table>
+          </div>
 
-            {/* Footer */}
-            <div className="border-t border-slate-200 px-4 py-3 bg-slate-50 flex justify-between items-center">
-            </div>
-            </>
-          )}
+          {/* Footer */}
+          <div className="border-t border-slate-200 px-4 py-3 bg-slate-50 flex justify-between items-center">
+          </div>
         </div>
       </div>
 

@@ -1,38 +1,118 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react'
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { getAccessibleEmployees, getPeerQuestions, saveEntry, getEntry } from '../../../utils/moraleApi.js'
 import LoadingSpinner from '../../../components/LoadingSpinner.jsx'
 import apiClient from '../../../utils/auth.js'
 import { usePermissions } from '../../../context/PermissionContext.jsx'
+import { useEmployees } from '../../../context/EmployeeContext.jsx'
 import { useAuth } from '../../../context/AuthContext.jsx'
+import { getCookie } from '../../../utils/helpers.js'
+import { TOKEN, getApiBaseUrl } from '../../../utils/constants.js'
 
-const EntryTab = ({ 
-  onNavigateToView, 
-  editData,
-  allEmployees = [],
-  employeesLoading = false,
-  currentUserEmployeeId = null,
-  hierarchyEmployeeIds = new Set(),
-  projectTeamEmployeeIds = new Set(),
-  hierarchyLoading = false
-}) => {
+const EntryTab = ({ onNavigateToView, editData }) => {
+  const { getAllEmployees } = useEmployees()
+  const allEmployeesList = getAllEmployees()
   const { hasPermission } = usePermissions()
   const { user } = useAuth()
-  
-  // Use allEmployees from props, but keep the name allEmployeesList for compatibility
-  const allEmployeesList = allEmployees
+  const [hierarchyEmployeeIds, setHierarchyEmployeeIds] = useState(new Set())
+  const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set())
+  const [hierarchyLoading, setHierarchyLoading] = useState(false)
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('')
   const [selectedEmployee, setSelectedEmployee] = useState(null)
   const [employeeSearchTerm, setEmployeeSearchTerm] = useState('')
   const [showEmployeeDropdown, setShowEmployeeDropdown] = useState(false)
   const employeeDropdownRef = useRef(null)
   
-  // Get current user's employee ID (from props)
+  // Get current user's employee ID from email
   const getCurrentUserEmployeeId = useMemo(() => {
-    return currentUserEmployeeId
-  }, [currentUserEmployeeId])
+    if (!user?.email) return null
+    const employee = allEmployeesList.find(emp => emp.email === user.email)
+    return employee?.id || null
+  }, [user?.email, allEmployeesList])
+  
+  // Extract all employee IDs from hierarchy tree recursively
+  const extractEmployeeIdsFromTree = (node) => {
+    if (!node) return []
+    const ids = [node.id]
+    if (node.children && node.children.length > 0) {
+      node.children.forEach(child => {
+        ids.push(...extractEmployeeIdsFromTree(child))
+      })
+    }
+    return ids
+  }
+  
+  // Fetch current user's hierarchy to get all employees under them
+  const fetchUserHierarchy = useCallback(async (employeeId) => {
+    if (!employeeId) return
+    
+    setHierarchyLoading(true)
+    try {
+      const token = getCookie(TOKEN)
+      const baseUrl = getApiBaseUrl()
+      
+      // Fetch hierarchy employees
+      const hierarchyResponse = await fetch(`${baseUrl}/api/employee-tree/employee/${employeeId}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      let hierarchyIds = new Set()
+      if (hierarchyResponse.ok) {
+        const data = await hierarchyResponse.json()
+        if (data.success && data.tree) {
+          // Extract all employee IDs from the tree (including the root employee)
+          const employeeIds = extractEmployeeIdsFromTree(data.tree)
+          hierarchyIds = new Set(employeeIds)
+          setHierarchyEmployeeIds(hierarchyIds)
+        }
+      } else {
+        console.warn('Failed to fetch user hierarchy')
+      }
+      
+      // Fetch project team employees (employees from projects where user is PM)
+      const projectTeamResponse = await fetch(`${baseUrl}/api/employee-tree/project-team-employees/${employeeId}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      let projectTeamIds = new Set()
+      if (projectTeamResponse.ok) {
+        const projectData = await projectTeamResponse.json()
+        if (projectData.success && projectData.employee_ids) {
+          projectTeamIds = new Set(projectData.employee_ids)
+          setProjectTeamEmployeeIds(projectTeamIds)
+        }
+      } else {
+        console.warn('Failed to fetch project team employees')
+      }
+      
+    } catch (err) {
+      console.error('Error fetching user hierarchy or project team:', err)
+      // If fetch fails, set empty sets (will rely on permission check)
+      setHierarchyEmployeeIds(new Set())
+      setProjectTeamEmployeeIds(new Set())
+    } finally {
+      setHierarchyLoading(false)
+    }
+  }, [])
   
   // Check if user has permission to view all employees
   const canViewAllEmployees = hasPermission('culture-morale-view-all')
+  
+  // Fetch user hierarchy and project team when component mounts or when employee ID changes
+  useEffect(() => {
+    const employeeId = getCurrentUserEmployeeId
+    
+    // Only fetch hierarchy and project team if user doesn't have permission to view all employees
+    // If they have permission to view all, we don't need to fetch hierarchy/project teams
+    if (employeeId && !canViewAllEmployees) {
+      fetchUserHierarchy(employeeId)
+    }
+  }, [getCurrentUserEmployeeId, fetchUserHierarchy, user?.email, canViewAllEmployees])
   
   // Filter employees based on hierarchy and project teams
   const filteredEmployees = useMemo(() => {
@@ -73,13 +153,13 @@ const EntryTab = ({
     return filteredEmployees.map(emp => ({
       id: emp.id,
       name: `${emp.first_name || ''} ${emp.last_name || ''}`.trim(),
-      role: emp.designation || 'N/A',
+      role: emp.designation || emp.zoho_role || 'N/A',
       department: emp.department || 'N/A'
     }))
   }, [filteredEmployees])
   
   // For dropdown - use all employees if view-all permission, otherwise use filtered
-  const dropdownEmployees = useMemo(() => {
+  const allEmployees = useMemo(() => {
     if (canViewAllEmployees) {
       return allEmployeesList.filter(emp => 
         (emp.employee_status || emp.status) === 'Active'
@@ -89,6 +169,7 @@ const EntryTab = ({
         last_name: emp.last_name,
         name: `${emp.first_name || ''} ${emp.last_name || ''}`.trim(),
         designation: emp.designation,
+        zoho_role: emp.zoho_role,
         department: emp.department
       }))
     }
@@ -98,6 +179,7 @@ const EntryTab = ({
       last_name: emp.last_name,
       name: `${emp.first_name || ''} ${emp.last_name || ''}`.trim(),
       designation: emp.designation,
+      zoho_role: emp.zoho_role,
       department: emp.department
     }))
   }, [allEmployeesList, filteredEmployees, canViewAllEmployees])
@@ -1081,7 +1163,7 @@ const EntryTab = ({
                           Who (Names) *
                         </label>
                         <EmployeeMultiSelect
-                          allEmployees={dropdownEmployees}
+                          allEmployees={allEmployees}
                           selectedIds={selectedEmployeeIds}
                           onChange={(ids) => handleEmployeeSelect(q.question_number, ids)}
                           questionNumber={q.question_number}
@@ -1170,7 +1252,7 @@ const EmployeeMultiSelect = ({ allEmployees, selectedIds, onChange, questionNumb
     const term = searchTerm.toLowerCase()
     return allEmployees.filter(emp => 
       `${emp.first_name} ${emp.last_name}`.toLowerCase().includes(term) ||
-      emp.employee_id?.toLowerCase().includes(term) ||
+      emp.email?.toLowerCase().includes(term) ||
       emp.designation?.toLowerCase().includes(term)
     ).slice(0, 50)
   }, [allEmployees, searchTerm])

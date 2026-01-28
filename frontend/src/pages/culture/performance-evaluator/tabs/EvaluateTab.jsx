@@ -1,7 +1,10 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react'
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import apiClient from '../../../../utils/auth.js'
+import { useEmployees } from '../../../../context/EmployeeContext.jsx'
 import { usePermissions } from '../../../../context/PermissionContext.jsx'
 import { useAuth } from '../../../../context/AuthContext.jsx'
+import { getCookie } from '../../../../utils/helpers.js'
+import { TOKEN, getApiBaseUrl } from '../../../../utils/constants.js'
 
 const CRITERIA_DEFINITIONS = [
   { name: 'Domain Mastery', category: 'Role Effectiveness', description: 'How skilled is this employee in their chosen area of work?' },
@@ -23,17 +26,14 @@ const CRITERIA_DEFINITIONS = [
   { name: 'Building for Scale', category: 'Growth & Leadership', description: 'Creates systems, not just solutions' },
 ]
 
-const EvaluateTab = ({ 
-  editData,
-  allEmployees = [],
-  employeesLoading = false,
-  currentUserEmployeeId = null,
-  hierarchyEmployeeIds = new Set(),
-  projectTeamEmployeeIds = new Set(),
-  hierarchyLoading = false
-}) => {
+const EvaluateTab = ({ editData }) => {
+  const { getAllEmployees } = useEmployees()
+  const allEmployees = getAllEmployees()
   const { hasPermission } = usePermissions()
   const { user } = useAuth()
+  const [hierarchyEmployeeIds, setHierarchyEmployeeIds] = useState(new Set())
+  const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set())
+  const [hierarchyLoading, setHierarchyLoading] = useState(false)
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('')
   const [selectedEmployee, setSelectedEmployee] = useState(null)
   const [employeeSearchTerm, setEmployeeSearchTerm] = useState('')
@@ -54,13 +54,97 @@ const EvaluateTab = ({
   const [error, setError] = useState(null)
   const [success, setSuccess] = useState(null)
   
-  // Get current user's employee ID (from props)
+  // Get current user's employee ID from email
   const getCurrentUserEmployeeId = useMemo(() => {
-    return currentUserEmployeeId
-  }, [currentUserEmployeeId])
+    if (!user?.email) return null
+    const employee = allEmployees.find(emp => emp.email === user.email)
+    return employee?.id || null
+  }, [user?.email, allEmployees])
+
+  // Extract all employee IDs from hierarchy tree recursively
+  const extractEmployeeIdsFromTree = (node) => {
+    if (!node) return []
+    const ids = [node.id]
+    if (node.children && node.children.length > 0) {
+      node.children.forEach(child => {
+        ids.push(...extractEmployeeIdsFromTree(child))
+      })
+    }
+    return ids
+  }
+
+  // Fetch current user's hierarchy to get all employees under them
+  const fetchUserHierarchy = useCallback(async (employeeId) => {
+    if (!employeeId) return
+    
+    setHierarchyLoading(true)
+    try {
+      const token = getCookie(TOKEN)
+      const baseUrl = getApiBaseUrl()
+      
+      // Fetch hierarchy employees
+      const hierarchyResponse = await fetch(`${baseUrl}/api/employee-tree/employee/${employeeId}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      let hierarchyIds = new Set()
+      if (hierarchyResponse.ok) {
+        const data = await hierarchyResponse.json()
+        if (data.success && data.tree) {
+          // Extract all employee IDs from the tree (including the root employee)
+          const employeeIds = extractEmployeeIdsFromTree(data.tree)
+          hierarchyIds = new Set(employeeIds)
+          setHierarchyEmployeeIds(hierarchyIds)
+          }
+        } else {
+        console.warn('Failed to fetch user hierarchy')
+      }
+      
+      // Fetch project team employees (employees from projects where user is PM)
+      const projectTeamResponse = await fetch(`${baseUrl}/api/employee-tree/project-team-employees/${employeeId}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      let projectTeamIds = new Set()
+      if (projectTeamResponse.ok) {
+        const projectData = await projectTeamResponse.json()
+        if (projectData.success && projectData.employee_ids) {
+          projectTeamIds = new Set(projectData.employee_ids)
+          setProjectTeamEmployeeIds(projectTeamIds)
+        }
+      } else {
+        console.warn('Failed to fetch project team employees')
+      }
+      
+      } catch (err) {
+      console.error('Error fetching user hierarchy or project team:', err)
+      // If fetch fails, set empty sets (will rely on permission check)
+      setHierarchyEmployeeIds(new Set())
+      setProjectTeamEmployeeIds(new Set())
+      } finally {
+      setHierarchyLoading(false)
+    }
+  }, [])
 
   // Check if user has permission to view all employees
   const canViewAllEmployees = hasPermission('culture-performance-view-all')
+  
+  // Fetch user hierarchy and project team when component mounts or when employee ID changes
+  useEffect(() => {
+    const employeeId = getCurrentUserEmployeeId
+    
+    // Only fetch hierarchy and project team if user doesn't have permission to view all employees
+    // If they have permission to view all, we don't need to fetch hierarchy/project teams
+    if (employeeId && !canViewAllEmployees) {
+      fetchUserHierarchy(employeeId)
+    }
+  }, [getCurrentUserEmployeeId, fetchUserHierarchy, user?.email, canViewAllEmployees])
   
   // Filter employees based on hierarchy and project teams
   const filteredEmployees = useMemo(() => {
@@ -117,13 +201,13 @@ const EvaluateTab = ({
     // When searching, filter through all employees
     const filtered = filteredEmployees.filter(emp => {
       const fullName = `${emp.first_name} ${emp.last_name}`.toLowerCase()
-      const employeeId = emp.employee_id?.toLowerCase() || ''
+      const email = emp.email?.toLowerCase() || ''
       const department = emp.department?.toLowerCase() || ''
-      const designation = emp.designation?.toLowerCase() || ''
+      const designation = (emp.designation || emp.zoho_role || '').toLowerCase()
       const searchLower = employeeSearchTerm.toLowerCase()
       
       return fullName.includes(searchLower) || 
-             employeeId.includes(searchLower) || 
+             email.includes(searchLower) || 
              department.includes(searchLower) || 
              designation.includes(searchLower)
     })
@@ -815,7 +899,7 @@ const EvaluateTab = ({
                           {emp.first_name} {emp.last_name}
                         </div>
                         <div className="text-xs text-slate-500">
-                          {emp.department} • {emp.designation || 'N/A'}
+                          {emp.department} • {emp.designation || emp.zoho_role || 'N/A'}
                         </div>
                       </button>
                     ))}

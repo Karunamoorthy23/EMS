@@ -3,14 +3,7 @@ import ViewTab from './tabs/ViewTab.jsx'
 import EvaluateTab from './tabs/EvaluateTab.jsx'
 import AnalyticsTab from './tabs/AnalyticsTab.jsx'
 
-const PerformanceEvaluator = ({ 
-  allEmployees = [],
-  employeesLoading = false,
-  currentUserEmployeeId = null,
-  hierarchyEmployeeIds = new Set(),
-  projectTeamEmployeeIds = new Set(),
-  hierarchyLoading = false
-}) => {
+const PerformanceEvaluator = () => {
   const [activeTab, setActiveTab] = useState('view')
   const [editData, setEditData] = useState(null) // { employeeId, period }
   
@@ -83,28 +76,8 @@ const PerformanceEvaluator = ({
       
       {/* Tab Content */}
       <div className="p-6">
-        {activeTab === 'view' && (
-          <ViewTab 
-            onNavigateToEvaluate={handleNavigateToEvaluate}
-            allEmployees={allEmployees}
-            employeesLoading={employeesLoading}
-            currentUserEmployeeId={currentUserEmployeeId}
-            hierarchyEmployeeIds={hierarchyEmployeeIds}
-            projectTeamEmployeeIds={projectTeamEmployeeIds}
-            hierarchyLoading={hierarchyLoading}
-          />
-        )}
-        {activeTab === 'evaluate' && (
-          <EvaluateTab 
-            editData={editData}
-            allEmployees={allEmployees}
-            employeesLoading={employeesLoading}
-            currentUserEmployeeId={currentUserEmployeeId}
-            hierarchyEmployeeIds={hierarchyEmployeeIds}
-            projectTeamEmployeeIds={projectTeamEmployeeIds}
-            hierarchyLoading={hierarchyLoading}
-          />
-        )}
+        {activeTab === 'view' && <ViewTab onNavigateToEvaluate={handleNavigateToEvaluate} />}
+        {activeTab === 'evaluate' && <EvaluateTab editData={editData} />}
         {activeTab === 'analytics' && <AnalyticsTab onNavigateToView={() => handleTabChange('view')} />}
       </div>
     </div>

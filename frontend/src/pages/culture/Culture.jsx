@@ -1,27 +1,15 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Header from '../../components/Header.jsx'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { usePermissions } from '../../context/PermissionContext.jsx'
-import { useAuth } from '../../context/AuthContext.jsx'
-import { getCookie } from '../../utils/helpers.js'
-import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
 import PerformanceEvaluator from './performance-evaluator/PerformanceEvaluator.jsx'
 import MoraleTracker from './morale-tracker/MoraleTracker.jsx'
 
 const Culture = () => {
   const { hasPermission, loading: permissionsLoading } = usePermissions()
-  const { user } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
-  
-  // Shared employee data state - fetched once for all tabs
-  const [allEmployees, setAllEmployees] = useState([])
-  const [employeesLoading, setEmployeesLoading] = useState(false)
-  const [currentUserEmployeeId, setCurrentUserEmployeeId] = useState(null)
-  const [hierarchyEmployeeIds, setHierarchyEmployeeIds] = useState(new Set())
-  const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set())
-  const [hierarchyLoading, setHierarchyLoading] = useState(false)
   
   // Determine active sub-tab based on current route
   const getActiveSubTab = () => {
@@ -36,152 +24,6 @@ const Culture = () => {
   // Declare these early so they can be used in useEffect
   const hasPerformanceRead = hasPermission('culture-performance-read')
   const hasMoraleRead = hasPermission('culture-morale-read')
-  
-  // Extract all employee IDs from hierarchy tree recursively
-  const extractEmployeeIdsFromTree = useCallback((node) => {
-    if (!node) return []
-    const ids = [node.id]
-    if (node.children && node.children.length > 0) {
-      node.children.forEach(child => {
-        ids.push(...extractEmployeeIdsFromTree(child))
-      })
-    }
-    return ids
-  }, [])
-  
-  // Fetch employees from /api/employees/brief - ONCE for all tabs
-  useEffect(() => {
-    const fetchEmployees = async () => {
-      setEmployeesLoading(true)
-      try {
-        const token = getCookie(TOKEN)
-        if (!token) return
-        
-        const response = await fetch(`${getApiBaseUrl()}/api/employees/brief`, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          }
-        })
-        
-        if (response.ok) {
-          const data = await response.json()
-          setAllEmployees(data.employees || [])
-        } else {
-          console.error('Failed to fetch employees:', response.status)
-        }
-      } catch (error) {
-        console.error('Error fetching employees:', error)
-      } finally {
-        setEmployeesLoading(false)
-      }
-    }
-    
-    fetchEmployees()
-  }, [])
-  
-  // Fetch current user's employee ID separately (since brief API doesn't include email) - ONCE
-  useEffect(() => {
-    const fetchCurrentUserEmployeeId = async () => {
-      if (!user?.email) return
-      
-      try {
-        const token = getCookie(TOKEN)
-        if (!token) return
-        
-        // Fetch current user's employee data by email
-        const response = await fetch(`${getApiBaseUrl()}/api/employees?email=${encodeURIComponent(user.email)}&limit=1`, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          }
-        })
-        
-        if (response.ok) {
-          const data = await response.json()
-          const employee = data.employees?.[0]
-          if (employee?.id) {
-            setCurrentUserEmployeeId(employee.id)
-          }
-        }
-      } catch (error) {
-        console.error('Error fetching current user employee ID:', error)
-      }
-    }
-    
-    fetchCurrentUserEmployeeId()
-  }, [user?.email])
-  
-  // Fetch current user's hierarchy to get all employees under them - ONCE
-  const fetchUserHierarchy = useCallback(async (employeeId) => {
-    if (!employeeId) return
-    
-    setHierarchyLoading(true)
-    try {
-      const token = getCookie(TOKEN)
-      const baseUrl = getApiBaseUrl()
-      
-      // Fetch hierarchy employees
-      const hierarchyResponse = await fetch(`${baseUrl}/api/employee-tree/employee/${employeeId}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      })
-      
-      let hierarchyIds = new Set()
-      if (hierarchyResponse.ok) {
-        const data = await hierarchyResponse.json()
-        if (data.success && data.tree) {
-          // Extract all employee IDs from the tree (including the root employee)
-          const employeeIds = extractEmployeeIdsFromTree(data.tree)
-          hierarchyIds = new Set(employeeIds)
-          setHierarchyEmployeeIds(hierarchyIds)
-        }
-      } else {
-        console.warn('Failed to fetch user hierarchy')
-      }
-      
-      // Fetch project team employees (employees from projects where user is PM)
-      const projectTeamResponse = await fetch(`${baseUrl}/api/employee-tree/project-team-employees/${employeeId}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      })
-      
-      let projectTeamIds = new Set()
-      if (projectTeamResponse.ok) {
-        const projectData = await projectTeamResponse.json()
-        if (projectData.success && projectData.employee_ids) {
-          projectTeamIds = new Set(projectData.employee_ids)
-          setProjectTeamEmployeeIds(projectTeamIds)
-        }
-      } else {
-        console.warn('Failed to fetch project team employees')
-      }
-      
-    } catch (err) {
-      console.error('Error fetching user hierarchy or project team:', err)
-      // If fetch fails, set empty sets (will rely on permission check)
-      setHierarchyEmployeeIds(new Set())
-      setProjectTeamEmployeeIds(new Set())
-    } finally {
-      setHierarchyLoading(false)
-    }
-  }, [extractEmployeeIdsFromTree])
-  
-  // Fetch user hierarchy when current user employee ID is available
-  // Only fetch if user doesn't have view-all permission (for both performance and morale)
-  const canViewAllPerformance = hasPermission('culture-performance-view-all')
-  const canViewAllMorale = hasPermission('culture-morale-view-all')
-  const needsHierarchy = !canViewAllPerformance || !canViewAllMorale
-  
-  useEffect(() => {
-    if (currentUserEmployeeId && needsHierarchy) {
-      fetchUserHierarchy(currentUserEmployeeId)
-    }
-  }, [currentUserEmployeeId, needsHierarchy, fetchUserHierarchy])
   
   // Update active sub-tab when route changes
   useEffect(() => {
@@ -282,26 +124,8 @@ const Culture = () => {
         
         {/* Tab Content */}
         <div className="mt-4">
-          {activeSubTab === 'performance' && hasPerformanceRead && (
-            <PerformanceEvaluator 
-              allEmployees={allEmployees}
-              employeesLoading={employeesLoading}
-              currentUserEmployeeId={currentUserEmployeeId}
-              hierarchyEmployeeIds={hierarchyEmployeeIds}
-              projectTeamEmployeeIds={projectTeamEmployeeIds}
-              hierarchyLoading={hierarchyLoading}
-            />
-          )}
-          {activeSubTab === 'morale' && hasMoraleRead && (
-            <MoraleTracker 
-              allEmployees={allEmployees}
-              employeesLoading={employeesLoading}
-              currentUserEmployeeId={currentUserEmployeeId}
-              hierarchyEmployeeIds={hierarchyEmployeeIds}
-              projectTeamEmployeeIds={projectTeamEmployeeIds}
-              hierarchyLoading={hierarchyLoading}
-            />
-          )}
+          {activeSubTab === 'performance' && hasPerformanceRead && <PerformanceEvaluator />}
+          {activeSubTab === 'morale' && hasMoraleRead && <MoraleTracker />}
         </div>
       </div>
     </div>

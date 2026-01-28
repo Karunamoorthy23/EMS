@@ -1,44 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { useEmployees } from '../../context/EmployeeContext.jsx'
 import { getApiBaseUrl, TOKEN } from '../../utils/constants.js'
 import { getCookie } from '../../utils/helpers.js'
 import * as XLSX from 'xlsx'
-
-// ============================================================================
-// Constants
-// ============================================================================
-const DEFAULT_LIMIT = 20
-const CACHE_TTL = 5 * 60 * 1000 // 5 minutes
-
-// ============================================================================
-// Cache Utility
-// ============================================================================
-const allocationsCache = new Map()
-
-const generateCacheKey = (params) => {
-  const sortedParams = Object.keys(params)
-    .sort()
-    .map(key => `${key}=${params[key] || ''}`)
-    .join('&')
-  return `allocations_${sortedParams}`
-}
-
-const getCachedData = (key) => {
-  const cached = allocationsCache.get(key)
-  if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
-    return cached.data
-  }
-  return null
-}
-
-const setCacheData = (key, data) => {
-  allocationsCache.set(key, { data, timestamp: Date.now() })
-}
-
-const invalidateAllocationsCache = () => {
-  allocationsCache.clear()
-}
 
 // Multi-Select Component
 const MultiSelect = ({
@@ -248,151 +214,28 @@ const MultiSelect = ({
 const OverallKRAAllocationsTab = () => {
   const { hasPermission } = usePermissions()
   const { user } = useAuth()
-  const [allEmployees, setAllEmployees] = useState([])
-  const [employeesLoading, setEmployeesLoading] = useState(false)
-  
-  // ============================================================================
-  // State Management
-  // ============================================================================
+  const { getAllEmployees } = useEmployees()
+  const allEmployees = getAllEmployees()
   const [allocations, setAllocations] = useState([])
   const [loading, setLoading] = useState(false)
-  const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState(null)
-  const [initialLoadComplete, setInitialLoadComplete] = useState(false)
-  
-  // Pagination state
-  const [pagination, setPagination] = useState({
-    offset: 0,
-    limit: DEFAULT_LIMIT,
-    hasMore: true,
-    totalCount: 0
-  })
-  
-  // Filter state
-  const [searchTerm, setSearchTerm] = useState('')
   const [selectedYears, setSelectedYears] = useState([])
   const [selectedQuarters, setSelectedQuarters] = useState([])
   const [selectedDepartments, setSelectedDepartments] = useState([])
   const [selectedRoles, setSelectedRoles] = useState([])
   const [selectedLocations, setSelectedLocations] = useState([])
-  
-  // Debounced filter state
-  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('')
-  const [debouncedYears, setDebouncedYears] = useState([])
-  const [debouncedQuarters, setDebouncedQuarters] = useState([])
-  const [debouncedDepartments, setDebouncedDepartments] = useState([])
-  const [debouncedRoles, setDebouncedRoles] = useState([])
-  const [debouncedLocations, setDebouncedLocations] = useState([])
-  
-  // UI state
   const [showFilters, setShowFilters] = useState(false)
+  const [searchTerm, setSearchTerm] = useState('')
   const [expandedEmployees, setExpandedEmployees] = useState(new Set())
-  const [expandedKRAs, setExpandedKRAs] = useState(new Set())
+  const [expandedKRAs, setExpandedKRAs] = useState(new Set()) // Track expanded KRAs: "employeeId-kraId"
   const [generating, setGenerating] = useState(false)
-  const [sortOrder, setSortOrder] = useState(null)
+  const [sortOrder, setSortOrder] = useState(null) // null, 'asc', or 'desc'
+  const [hierarchyEmployeeIds, setHierarchyEmployeeIds] = useState(new Set()) // Employee IDs in current user's hierarchy
+  const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set()) // Employee IDs from projects where user is PM
+  const [currentUserEmployeeId, setCurrentUserEmployeeId] = useState(null) // Current logged-in user's employee ID
+  const [hierarchyLoading, setHierarchyLoading] = useState(false)
   const [showGoalDetailModal, setShowGoalDetailModal] = useState(false)
   const [selectedGoal, setSelectedGoal] = useState(null)
-  
-  // Hierarchy state
-  const [hierarchyEmployeeIds, setHierarchyEmployeeIds] = useState(new Set())
-  const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set())
-  const [currentUserEmployeeId, setCurrentUserEmployeeId] = useState(null)
-  const [hierarchyLoading, setHierarchyLoading] = useState(false)
-  
-  // Refs
-  const loadMoreTriggerRef = useRef(null)
-  const isInitialMount = useRef(true)
-  const abortControllerRef = useRef(null)
-
-  // ============================================================================
-  // Fetch Employees from /api/employees/brief
-  // ============================================================================
-  
-  useEffect(() => {
-    const fetchEmployees = async () => {
-      setEmployeesLoading(true)
-      try {
-        const token = getCookie(TOKEN)
-        if (!token) return
-        
-        const response = await fetch(`${getApiBaseUrl()}/api/employees/brief`, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          }
-        })
-        
-        if (response.ok) {
-          const data = await response.json()
-          setAllEmployees(data.employees || [])
-        } else {
-          console.error('Failed to fetch employees:', response.statusText)
-        }
-      } catch (error) {
-        console.error('Error fetching employees:', error)
-      } finally {
-        setEmployeesLoading(false)
-      }
-    }
-    
-    fetchEmployees()
-  }, [])
-
-  // ============================================================================
-  // Debouncing Effects
-  // ============================================================================
-  
-  // Debounce search term (500ms)
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearchTerm(searchTerm)
-    }, 500)
-    return () => clearTimeout(timer)
-  }, [searchTerm])
-  
-  // Debounce year filter (300ms)
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedYears(selectedYears)
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [selectedYears])
-  
-  // Debounce quarter filter (300ms)
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedQuarters(selectedQuarters)
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [selectedQuarters])
-  
-  // Debounce department filter (300ms)
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedDepartments(selectedDepartments)
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [selectedDepartments])
-  
-  // Debounce role filter (300ms)
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedRoles(selectedRoles)
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [selectedRoles])
-  
-  // Debounce location filter (300ms)
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedLocations(selectedLocations)
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [selectedLocations])
-
-  // ============================================================================
-  // Filter Options (Dynamic)
-  // ============================================================================
 
   // Get all departments from employees (dynamic filter options)
   const getFilteredDepartments = useMemo(() => {
@@ -404,7 +247,7 @@ const OverallKRAAllocationsTab = () => {
     if (selectedDepartments.length === 0) {
       // If no department selected, show all designations from employees
       return [...new Set(allEmployees
-        .map(emp => emp.designation)
+        .map(emp => emp.designation || emp.title)
         .filter(Boolean)
       )].sort()
     } else {
@@ -413,9 +256,9 @@ const OverallKRAAllocationsTab = () => {
         .filter(emp =>
           emp.department &&
           selectedDepartments.includes(emp.department) &&
-          emp.designation
+          (emp.designation || emp.title)
         )
-        .map(emp => emp.designation)
+        .map(emp => emp.designation || emp.title)
         .filter(Boolean)
       )].sort()
     }
@@ -461,43 +304,12 @@ const OverallKRAAllocationsTab = () => {
   ]
 
   // Get current user's employee ID from email
-  // Since brief API doesn't include email, we need to fetch it separately
   const getCurrentUserEmployeeId = useMemo(() => {
-    // We'll fetch this separately via useEffect below
-    return null
-  }, [user?.email])
-  
-  // Fetch current user's employee ID separately
-  useEffect(() => {
-    const fetchCurrentUserEmployeeId = async () => {
-      if (!user?.email) return
-      
-      try {
-        const token = getCookie(TOKEN)
-        if (!token) return
-        
-        // Fetch current user's employee data by email
-        const response = await fetch(`${getApiBaseUrl()}/api/employees?email=${encodeURIComponent(user.email)}&limit=1`, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          }
-        })
-        
-        if (response.ok) {
-          const data = await response.json()
-          const employee = data.employees?.[0]
-          if (employee) {
-            setCurrentUserEmployeeId(employee.id)
-          }
-        }
-      } catch (error) {
-        console.error('Error fetching current user employee ID:', error)
-      }
-    }
-    
-    fetchCurrentUserEmployeeId()
-  }, [user?.email])
+    if (!user?.email) return null
+    const employees = getAllEmployees()
+    const employee = employees.find(emp => emp.email === user.email)
+    return employee?.id || null
+  }, [user?.email, getAllEmployees])
 
   // Extract all employee IDs from hierarchy tree recursively
   const extractEmployeeIdsFromTree = (node) => {
@@ -570,192 +382,39 @@ const OverallKRAAllocationsTab = () => {
     }
   }, [])
 
-  // ============================================================================
-  // Build Filter Params for API
-  // ============================================================================
-  const getFilterParams = useCallback(() => {
-    return {
-      search: debouncedSearchTerm || undefined,
-      year: debouncedYears.length > 0 ? debouncedYears.join(',') : undefined,
-      quarter: debouncedQuarters.length > 0 ? debouncedQuarters.join(',') : undefined,
-      department: debouncedDepartments.length > 0 ? debouncedDepartments.join(',') : undefined,
-      role: debouncedRoles.length > 0 ? debouncedRoles.join(',') : undefined,
-      location: debouncedLocations.length > 0 ? debouncedLocations.join(',') : undefined
-    }
-  }, [debouncedSearchTerm, debouncedYears, debouncedQuarters, debouncedDepartments, debouncedRoles, debouncedLocations])
-
-  // ============================================================================
-  // Fetch Allocations with Pagination
-  // ============================================================================
-  const fetchAllocations = useCallback(async (isLoadMore = false) => {
-    const token = getCookie(TOKEN)
-    if (!token) {
-      setError('No authentication token')
-      return
-    }
-    
-    // Cancel any pending request
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort()
-    }
-    abortControllerRef.current = new AbortController()
-    
-    const currentOffset = isLoadMore ? pagination.offset + pagination.limit : 0
-    const filterParams = getFilterParams()
-    
-    // Generate cache key
-    const cacheKey = generateCacheKey({
-      offset: currentOffset,
-      limit: DEFAULT_LIMIT,
-      ...filterParams
-    })
-    
-    // Check cache for non-load-more requests
-    if (!isLoadMore) {
-      const cachedData = getCachedData(cacheKey)
-      if (cachedData) {
-        setAllocations(cachedData.allocations)
-        setPagination({
-          offset: cachedData.offset,
-          limit: cachedData.limit || DEFAULT_LIMIT,
-          hasMore: cachedData.has_more,
-          totalCount: cachedData.total_count
-        })
-        setInitialLoadComplete(true)
-        setLoading(false)
-        return
-      }
-    }
-    
-    // Set loading state
-    if (isLoadMore) {
-      setLoadingMore(true)
-    } else {
-      setLoading(true)
-    }
+  // Fetch all allocations once on component mount
+  const fetchAllocations = async () => {
+    setLoading(true)
     setError(null)
     
     try {
+      const token = getCookie(TOKEN)
       const baseUrl = getApiBaseUrl()
       
-      // Build URL with params
-      const params = new URLSearchParams()
-      params.append('limit', DEFAULT_LIMIT.toString())
-      params.append('offset', currentOffset.toString())
-      
-      if (filterParams.search) params.append('search', filterParams.search)
-      if (filterParams.year) params.append('year', filterParams.year)
-      if (filterParams.quarter) params.append('quarter', filterParams.quarter)
-      if (filterParams.department) params.append('department', filterParams.department)
-      if (filterParams.role) params.append('role', filterParams.role)
-      if (filterParams.location) params.append('location', filterParams.location)
-      
-      const url = `${baseUrl}/api/overall-kra-allocations?${params.toString()}`
+      // Fetch ALL allocations without any filters
+      const url = `${baseUrl}/api/overall-kra-allocations`
       
       const response = await fetch(url, {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
-        },
-        signal: abortControllerRef.current.signal
+        }
       })
       
-      if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`)
-      }
-      
-      const data = await response.json()
-      
-      // Update state
-      if (isLoadMore) {
-        // Append to existing allocations
-        setAllocations(prev => {
-          const existingIds = new Set(prev.map(a => a.id))
-          const newAllocations = data.allocations.filter(a => !existingIds.has(a.id))
-          return [...prev, ...newAllocations]
-        })
+      if (response.ok) {
+        const data = await response.json()
+        setAllocations(data)
       } else {
-        // Replace allocations
-        setAllocations(data.allocations || [])
-        // Cache the data
-        setCacheData(cacheKey, data)
+        const errorData = await response.json()
+        setError(errorData.error || 'Failed to fetch allocations')
       }
-      
-      setPagination({
-        offset: data.offset || currentOffset,
-        limit: data.limit || DEFAULT_LIMIT,
-        hasMore: data.has_more || false,
-        totalCount: data.total_count || 0
-      })
-      
-      setInitialLoadComplete(true)
-      
     } catch (err) {
-      if (err.name === 'AbortError') {
-        return // Ignore aborted requests
-      }
       console.error('Error fetching allocations:', err)
-      setError(err.message || 'Failed to fetch allocations')
+      setError('Failed to fetch allocations')
     } finally {
       setLoading(false)
-      setLoadingMore(false)
     }
-  }, [pagination.offset, pagination.limit, getFilterParams])
-
-  // Load more allocations (for infinite scroll)
-  const loadMoreAllocations = useCallback(() => {
-    if (!pagination.hasMore || loadingMore || loading) return
-    fetchAllocations(true)
-  }, [pagination.hasMore, loadingMore, loading, fetchAllocations])
-
-  // Reset and fetch with new filters
-  const resetAndFetch = useCallback(() => {
-    setAllocations([])
-    setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
-    setInitialLoadComplete(false)
-    fetchAllocations(false)
-  }, [fetchAllocations])
-
-  // ============================================================================
-  // Effects
-  // ============================================================================
-  
-  // Initial load on component mount
-  useEffect(() => {
-    // Fetch on initial mount
-    fetchAllocations(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []) // Only run once on mount
-  
-  // Filter change handler (after initial load)
-  useEffect(() => {
-    // Skip on initial mount - the above effect handles that
-    if (isInitialMount.current) {
-      isInitialMount.current = false
-      return
-    }
-    // Filters changed, reset and fetch
-    resetAndFetch()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearchTerm, debouncedYears, debouncedQuarters, debouncedDepartments, debouncedRoles, debouncedLocations])
-
-  // Infinite scroll with IntersectionObserver
-  useEffect(() => {
-    if (!loadMoreTriggerRef.current || !pagination.hasMore || loadingMore || loading) return
-    
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting && pagination.hasMore && !loadingMore && !loading) {
-          loadMoreAllocations()
-        }
-      },
-      { threshold: 0.1, rootMargin: '100px' }
-    )
-    
-    observer.observe(loadMoreTriggerRef.current)
-    return () => observer.disconnect()
-  }, [pagination.hasMore, loadingMore, loading, loadMoreAllocations])
+  }
 
   // Generate allocations
   const handleGenerateAllocations = async () => {
@@ -811,22 +470,28 @@ const OverallKRAAllocationsTab = () => {
     }
   }
 
-  // Fetch user hierarchy when current user employee ID is available
+  // Update current user employee ID when user or employees change
   useEffect(() => {
+    const employeeId = getCurrentUserEmployeeId
+    setCurrentUserEmployeeId(employeeId)
+    
+    // Check permission once
     const canViewAll = hasPermission('view-all-kra-list')
     
-    if (canViewAll) {
+    // Fetch hierarchy and project team if employee ID is available and user doesn't have view-all permission
+    if (employeeId && !canViewAll) {
+      fetchUserHierarchy(employeeId)
+    } else if (canViewAll) {
       // If user has view-all permission, clear filters (show all)
       setHierarchyEmployeeIds(new Set())
       setProjectTeamEmployeeIds(new Set())
-      return
     }
-    
-    // Fetch hierarchy and project team if employee ID is available
-    if (currentUserEmployeeId) {
-      fetchUserHierarchy(currentUserEmployeeId)
-    }
-  }, [currentUserEmployeeId, fetchUserHierarchy, hasPermission])
+  }, [getCurrentUserEmployeeId, fetchUserHierarchy, hasPermission, user?.email])
+
+  // Fetch all allocations once on component mount
+  useEffect(() => {
+    fetchAllocations()
+  }, []) // Only run once on mount
 
   // Helper to get quarter from date
   const getQuarterFromDate = (dateString) => {
@@ -1016,34 +681,162 @@ const OverallKRAAllocationsTab = () => {
     return (sum / selfRatings.length).toFixed(2)
   }
 
-  // Allocations are now filtered by backend - only apply hierarchy permission and sorting on frontend
+  // Filter allocations by year, quarter, search term, and hierarchy permission (frontend filtering)
   const filteredAllocations = useMemo(() => {
     let filtered = allocations
 
-    // Filter by hierarchy permission (frontend only)
+    // Filter by hierarchy permission first (before other filters)
     // If user has 'view-all-kra-list' permission, show all employees
     // Otherwise, show only employees in their hierarchy OR from projects where they are PM
     if (!hasPermission('view-all-kra-list')) {
+      // Combine hierarchy and project team employee IDs
       const allowedEmployeeIds = new Set([
         ...hierarchyEmployeeIds,
         ...projectTeamEmployeeIds
       ])
       
+      // Filter to show only employees in current user's hierarchy or project teams
       if (allowedEmployeeIds.size > 0) {
         filtered = filtered.filter(alloc => {
           const employee = alloc.employee
           if (!employee) return false
           return allowedEmployeeIds.has(employee.id)
         })
-      } else if (currentUserEmployeeId) {
-        filtered = filtered.filter(alloc => {
-          const employee = alloc.employee
-          return employee && employee.id === currentUserEmployeeId
-        })
       } else {
-        filtered = []
+        // If neither hierarchy nor project teams are loaded yet and user doesn't have view-all permission,
+        // show empty list (or show only current user)
+        if (currentUserEmployeeId) {
+          filtered = filtered.filter(alloc => {
+            const employee = alloc.employee
+            return employee && employee.id === currentUserEmployeeId
+          })
+        } else {
+          // No employee ID found, show empty
+          filtered = []
+        }
       }
     }
+    // If user has 'view-all-kra-list' permission, show all allocations (no hierarchy filter)
+
+    // Filter by search term (employee name, email, ID)
+    if (searchTerm.trim()) {
+      filtered = filtered.filter(alloc => {
+        const employee = alloc.employee
+        if (!employee) return false
+        
+        const fullName = `${employee.first_name} ${employee.last_name}`.toLowerCase()
+        const email = employee.email?.toLowerCase() || ''
+        const employeeId = employee.employee_id?.toString().toLowerCase() || ''
+        
+        return fullName.includes(searchTerm.toLowerCase()) ||
+               email.includes(searchTerm.toLowerCase()) ||
+               employeeId.includes(searchTerm.toLowerCase())
+      })
+    }
+
+    // Filter by department
+    if (selectedDepartments.length > 0) {
+      filtered = filtered.filter(alloc => {
+        const employee = alloc.employee
+        if (!employee || !employee.department) return false
+        return selectedDepartments.includes(employee.department)
+      })
+    }
+
+    // Filter by role (designation)
+    if (selectedRoles.length > 0) {
+      filtered = filtered.filter(alloc => {
+        const employee = alloc.employee
+        if (!employee) return false
+        const employeeRole = employee.designation || employee.title
+        if (!employeeRole) return false
+        return selectedRoles.includes(employeeRole)
+      })
+    }
+
+    // Filter by location (multi-select) - exactly like Skills.jsx
+    if (selectedLocations.length > 0) {
+      filtered = filtered.filter(alloc => {
+        const employee = alloc.employee
+        if (!employee) return false
+        return selectedLocations.includes(employee.city || employee.location)
+      })
+    }
+
+    // Filter by employee status - always show only Active employees
+    filtered = filtered.filter(alloc => {
+      const employee = alloc.employee
+      if (!employee) return false
+      return (employee.employee_status || 'Active') === 'Active'
+    })
+
+    // Filter KRAs by year and goals by quarter
+    filtered = filtered.map(alloc => {
+      const kraAllocations = alloc.allocation_data?.kra_allocations || []
+      
+      // Filter KRAs by year and goals by quarter
+      const filteredKraAllocations = kraAllocations
+        .map(kra => {
+          // First check if KRA matches year filter (both multi-select and simple year filter)
+          if (!kraMatchesYearFilter(kra)) {
+            return null
+          }
+          
+          // Filter goals by quarter (but keep KRA even if no goals match)
+          const allGoals = kra.goals || []
+          const filteredGoals = allGoals.filter(goal => goalMatchesQuarterFilter(goal))
+          
+          // Recalculate KRA rating with filtered goals (only completed goals with ratings)
+          // Filter only completed goals with valid ratings
+          const completedGoals = filteredGoals.filter(g =>
+            (g?.status || '').toLowerCase() === 'completed' &&
+            g?.goal_rating !== undefined && g?.goal_rating !== null &&
+            !Number.isNaN(Number(g.goal_rating))
+          )
+          
+          let kraRating = null
+          if (completedGoals.length > 0) {
+            // Calculate weighted rating: Σ(Rᵢ × Wᵢ) / 100
+            let weightedSum = 0
+            completedGoals.forEach(goal => {
+              const weight = getGoalWeight(goal)
+              const rating = Number(goal.goal_rating)
+              
+              // Skip if weight or rating is invalid
+              if (weight === null || Number.isNaN(weight) || Number.isNaN(rating)) {
+                return
+              }
+              
+              weightedSum += weight * rating
+            })
+            
+            const calculatedRating = weightedSum / 100
+            kraRating = Number(Math.max(0, Math.min(5, calculatedRating)).toFixed(2))
+          }
+          
+          // Return KRA even if it has no goals (show empty KRA)
+          return {
+            ...kra,
+            goals: filteredGoals,
+            kra_rating: kraRating
+          }
+        })
+        .filter(kra => kra !== null) // Remove null entries (only KRAs that don't match year filter)
+      
+      // Only include allocation if it has at least one KRA that matches the year filter
+      // (even if those KRAs have no goals)
+      if (filteredKraAllocations.length === 0) {
+        return null
+      }
+      
+      return {
+        ...alloc,
+        allocation_data: {
+          ...alloc.allocation_data,
+          kra_allocations: filteredKraAllocations
+        }
+      }
+    }).filter(alloc => alloc !== null) // Remove allocations with no KRAs matching year filter
 
     // Sort by overall rating if sort order is set
     if (sortOrder) {
@@ -1054,15 +847,15 @@ const OverallKRAAllocationsTab = () => {
         const ratingB = parseFloat(calculateOverallRating(kraAllocationsB)) || 0
         
         if (sortOrder === 'desc') {
-          return ratingB - ratingA
+          return ratingB - ratingA // Descending: highest first
         } else {
-          return ratingA - ratingB
+          return ratingA - ratingB // Ascending: lowest first
         }
       })
     }
 
     return filtered
-  }, [allocations, sortOrder, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds, currentUserEmployeeId])
+  }, [allocations, selectedYears, selectedQuarters, selectedDepartments, selectedRoles, selectedLocations, searchTerm, sortOrder, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds, currentUserEmployeeId])
 
   // Get display years text
   const getYearsDisplayText = () => {
@@ -1080,28 +873,6 @@ const OverallKRAAllocationsTab = () => {
     }
     return `${selectedQuarters.length} quarters selected`
   }
-
-  // Clear all filters
-  const clearFilters = useCallback(() => {
-    setSearchTerm('')
-    setSelectedYears([])
-    setSelectedQuarters([])
-    setSelectedDepartments([])
-    setSelectedRoles([])
-    setSelectedLocations([])
-    invalidateAllocationsCache()
-  }, [])
-
-  // Count active filters (excluding search term)
-  const activeFiltersCount = useMemo(() => {
-    let count = 0
-    if (selectedYears.length > 0 && selectedYears.length < getYearOptions.length) count++
-    if (selectedQuarters.length > 0) count++
-    if (selectedDepartments.length > 0) count++
-    if (selectedRoles.length > 0) count++
-    if (selectedLocations.length > 0) count++
-    return count
-  }, [selectedYears, selectedQuarters, selectedDepartments, selectedRoles, selectedLocations, getYearOptions.length])
 
   // Export allocations to Excel
   const handleExportAllocations = () => {
@@ -1526,6 +1297,28 @@ const OverallKRAAllocationsTab = () => {
                   </button>
                 )}
               </div>
+
+              {/* Generate Button */}
+              {/* {hasPermission('kra-edit') && (
+                <button
+                  onClick={handleGenerateAllocations}
+                  disabled={generating || selectedYears.length === 0}
+                  className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    generating || selectedYears.length === 0
+                      ? 'bg-green-700 cursor-not-allowed text-white'
+                      : 'bg-green-800 text-white hover:bg-green-900'
+                  }`}
+                >
+                  {generating ? (
+                    <div className="flex items-center gap-2">
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                      Generating...
+                    </div>
+                  ) : (
+                    'Generate Allocations'
+                  )}
+                </button>
+              )} */}
             </div>
             
             <div className="flex items-center gap-2">
@@ -1534,11 +1327,8 @@ const OverallKRAAllocationsTab = () => {
                 <svg className="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
                 </svg>
-                <span className="text-slate-900 font-semibold">
-                  {filteredAllocations.length}
-                  {pagination.totalCount > filteredAllocations.length && ` / ${pagination.totalCount}`}
-                </span>
-                <span className="text-slate-600">Employee{pagination.totalCount !== 1 ? 's' : ''} with KRA</span>
+                <span className="text-slate-900 font-semibold">{filteredAllocations.length}</span>
+                <span className="text-slate-600">Employee{filteredAllocations.length !== 1 ? 's' : ''} with KRA</span>
               </div>
 
               {/* Expand/Collapse All KRA Button */}
@@ -1610,7 +1400,7 @@ const OverallKRAAllocationsTab = () => {
               <button
                 onClick={() => setShowFilters(!showFilters)}
                 className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-lg transition-all duration-200 border ${
-                  showFilters || activeFiltersCount > 0
+                  showFilters || (selectedYears.length > 0 && selectedYears.length < getYearOptions.length) || selectedQuarters.length > 0 || selectedDepartments.length > 0 || selectedRoles.length > 0 || selectedLocations.length > 0
                     ? 'bg-green-700 text-white border-green-700'
                     : 'bg-green-700 text-white border-green-700 hover:bg-green-800'
                 }`}
@@ -1619,11 +1409,6 @@ const OverallKRAAllocationsTab = () => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
                 </svg>
                 Filters
-                {activeFiltersCount > 0 && (
-                  <span className="bg-white text-green-700 text-xs font-bold px-1.5 py-0.5 rounded-full">
-                    {activeFiltersCount}
-                  </span>
-                )}
                 <svg className={`w-3.5 h-3.5 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
                 </svg>
@@ -1686,7 +1471,7 @@ const OverallKRAAllocationsTab = () => {
                         selectedRoles.some(role => {
                           // Check if this role still exists in the new department filter
                           const roleExists = allEmployees.some(emp =>
-                            emp.designation === role &&
+                            (emp.designation === role || emp.title === role) &&
                             (values.length === 0 || values.includes(emp.department))
                           )
                           return !roleExists
@@ -1695,7 +1480,7 @@ const OverallKRAAllocationsTab = () => {
                         if (values.length > 0) {
                           const validRoles = selectedRoles.filter(role => {
                             return allEmployees.some(emp =>
-                              emp.designation === role &&
+                              (emp.designation === role || emp.title === role) &&
                               values.includes(emp.department)
                             )
                           })
@@ -1738,9 +1523,16 @@ const OverallKRAAllocationsTab = () => {
               {/* Clear Filters Button */}
               <div className="mt-3 flex justify-end">
                 <button
-                  onClick={clearFilters}
+                  onClick={() => {
+                    // Reset to empty array (All Years)
+                    setSelectedYears([])
+                    setSelectedQuarters([])
+                    setSelectedDepartments([])
+                    setSelectedRoles([])
+                    setSelectedLocations([])
+                  }}
                   className="text-sm text-slate-600 hover:text-slate-800 transition-colors"
-                  disabled={activeFiltersCount === 0 && !searchTerm}
+                  disabled={selectedYears.length === 0 && selectedQuarters.length === 0 && selectedDepartments.length === 0 && selectedRoles.length === 0 && selectedLocations.length === 0}
                 >
                   Clear all filters
                 </button>
@@ -1750,7 +1542,7 @@ const OverallKRAAllocationsTab = () => {
         )}
 
         {/* Active Filters Display */}
-        {activeFiltersCount > 0 ? (
+        {(selectedYears.length > 0 && getYearOptions.length > 0 && selectedYears.length < getYearOptions.length) || selectedQuarters.length > 0 || selectedDepartments.length > 0 || selectedRoles.length > 0 || selectedLocations.length > 0 ? (
           <div className="px-4 py-3 border-b border-slate-200">
             <div className="flex items-center gap-2 text-sm text-slate-600 flex-wrap">
               <span className="font-medium">Active Filters:</span>
@@ -1787,7 +1579,7 @@ const OverallKRAAllocationsTab = () => {
       {/* Allocations List */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200">
         <div className="p-4">
-          {(loading || hierarchyLoading || !initialLoadComplete) ? (
+          {(loading || hierarchyLoading) ? (
             <div className="flex justify-center items-center py-12">
               <div className="w-8 h-8 border-4 border-green-200 border-t-green-800 rounded-full animate-spin"></div>
               <span className="ml-3 text-slate-600">Loading allocations...</span>
@@ -2062,17 +1854,6 @@ const OverallKRAAllocationsTab = () => {
                   </div>
                 )
               })}
-              
-              {/* Infinite Scroll Trigger */}
-              <div ref={loadMoreTriggerRef} className="h-4" />
-              
-              {/* Loading More Indicator */}
-              {loadingMore && (
-                <div className="flex justify-center items-center py-4">
-                  <div className="w-6 h-6 border-4 border-green-200 border-t-green-800 rounded-full animate-spin"></div>
-                  <span className="ml-3 text-slate-600 text-sm">Loading more allocations...</span>
-                </div>
-              )}
             </div>
           )}
         </div>
