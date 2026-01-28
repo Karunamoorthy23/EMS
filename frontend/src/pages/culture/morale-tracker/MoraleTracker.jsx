@@ -3,7 +3,14 @@ import ViewTab from './ViewTab.jsx'
 import EntryTab from './EntryTab.jsx'
 import AnalyticsTab from './AnalyticsTab.jsx'
 
-const MoraleTracker = () => {
+const MoraleTracker = ({ 
+  allEmployees = [],
+  employeesLoading = false,
+  currentUserEmployeeId = null,
+  hierarchyEmployeeIds = new Set(),
+  projectTeamEmployeeIds = new Set(),
+  hierarchyLoading = false
+}) => {
   const [activeTab, setActiveTab] = useState('view')
   const [editData, setEditData] = useState(null) // { employeeId, period }
   
@@ -76,8 +83,29 @@ const MoraleTracker = () => {
       
       {/* Tab Content */}
       <div className="p-6">
-        {activeTab === 'view' && <ViewTab onNavigateToEntry={handleNavigateToEntry} />}
-        {activeTab === 'entry' && <EntryTab onNavigateToView={() => handleTabChange('view')} editData={editData} />}
+        {activeTab === 'view' && (
+          <ViewTab 
+            onNavigateToEntry={handleNavigateToEntry}
+            allEmployees={allEmployees}
+            employeesLoading={employeesLoading}
+            currentUserEmployeeId={currentUserEmployeeId}
+            hierarchyEmployeeIds={hierarchyEmployeeIds}
+            projectTeamEmployeeIds={projectTeamEmployeeIds}
+            hierarchyLoading={hierarchyLoading}
+          />
+        )}
+        {activeTab === 'entry' && (
+          <EntryTab 
+            onNavigateToView={() => handleTabChange('view')} 
+            editData={editData}
+            allEmployees={allEmployees}
+            employeesLoading={employeesLoading}
+            currentUserEmployeeId={currentUserEmployeeId}
+            hierarchyEmployeeIds={hierarchyEmployeeIds}
+            projectTeamEmployeeIds={projectTeamEmployeeIds}
+            hierarchyLoading={hierarchyLoading}
+          />
+        )}
         {activeTab === 'analytics' && <AnalyticsTab onNavigateToView={() => handleTabChange('view')} />}
       </div>
     </div>
