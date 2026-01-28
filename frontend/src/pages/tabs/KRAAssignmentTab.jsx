@@ -4,7 +4,6 @@ import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useKRAAssignments } from '../../hooks/useKRAAssignments.js'
 import { useKRAs } from '../../hooks/useKRAs.js'
-import { useEmployees } from '../../context/EmployeeContext.jsx'
 import { getCookie } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
 import MultiSelect from '../../components/MultiSelect.jsx'
@@ -93,8 +92,8 @@ const KRAAssignmentTab = () => {
     resetAndFetch: resetAndFetchKRAs
   } = useKRAs({ enablePagination: true, defaultLimit: 20 })
   
-  const { getAllEmployees, loading: employeesLoading } = useEmployees()
-  const employees = getAllEmployees()
+  const [employees, setEmployees] = useState([])
+  const [employeesLoading, setEmployeesLoading] = useState(false)
 
   // State management
   const [selectedEmployee, setSelectedEmployee] = useState(null)
@@ -130,6 +129,7 @@ const KRAAssignmentTab = () => {
   const [hierarchyEmployeeIds, setHierarchyEmployeeIds] = useState(new Set()) // Employee IDs in current user's hierarchy
   const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set()) // Employee IDs from projects where user is PM
   const [hierarchyLoading, setHierarchyLoading] = useState(false)
+  const [currentUserEmployeeId, setCurrentUserEmployeeId] = useState(null) // Current user's employee ID
   const [assignmentOrder, setAssignmentOrder] = useState([]) // Order of assignment IDs for display
   const [draggedItem, setDraggedItem] = useState(null) // Currently dragged assignment
   const [draggedOverIndex, setDraggedOverIndex] = useState(null) // Index where item is being dragged over
@@ -147,9 +147,40 @@ const KRAAssignmentTab = () => {
     setNotification(prev => ({ ...prev, isVisible: false }))
   }
 
+  // Fetch employees from /api/employees/brief
+  useEffect(() => {
+    const fetchEmployees = async () => {
+      setEmployeesLoading(true)
+      try {
+        const token = getCookie(TOKEN)
+        if (!token) return
+        
+        const response = await fetch(`${getApiBaseUrl()}/api/employees/brief`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+        
+        if (response.ok) {
+          const data = await response.json()
+          setEmployees(data.employees || [])
+        } else {
+          console.error('Failed to fetch employees:', response.statusText)
+        }
+      } catch (error) {
+        console.error('Error fetching employees:', error)
+      } finally {
+        setEmployeesLoading(false)
+      }
+    }
+    
+    fetchEmployees()
+  }, [])
+
   // Dynamic filter options
   const departments = [...new Set(employees.map(emp => emp.department).filter(Boolean))].sort()
-  const roles = [...new Set(employees.map(emp => emp.designation || emp.zoho_role).filter(Boolean))].sort()
+  const roles = [...new Set(employees.map(emp => emp.designation).filter(Boolean))].sort()
 
   // Generate year options from KRAs
   const getYearOptions = useMemo(() => {
@@ -194,12 +225,6 @@ const KRAAssignmentTab = () => {
     return true
   }
 
-  // Get current user's employee ID from email
-  const getCurrentUserEmployeeId = useMemo(() => {
-    if (!user?.email) return null
-    const employee = employees.find(emp => emp.email === user.email)
-    return employee?.id || null
-  }, [user?.email, employees])
 
   // Extract all employee IDs from hierarchy tree recursively
   const extractEmployeeIdsFromTree = (node) => {
@@ -302,9 +327,7 @@ const KRAAssignmentTab = () => {
     // Apply department and role filters, and always filter for active employees only
     return filtered.filter(emp => {
       const matchesDepartment = filters.department.length === 0 || filters.department.includes(emp.department)
-      const matchesRole = filters.role.length === 0 || 
-        filters.role.includes(emp.designation) || 
-        filters.role.includes(emp.zoho_role)
+      const matchesRole = filters.role.length === 0 || filters.role.includes(emp.designation)
       const matchesStatus = (emp.employee_status || 'Active') === 'Active'
       return matchesDepartment && matchesRole && matchesStatus
     })
@@ -325,13 +348,13 @@ const KRAAssignmentTab = () => {
     // When searching, filter through all employees
     const filtered = filteredEmployees.filter(emp => {
       const fullName = `${emp.first_name} ${emp.last_name}`.toLowerCase()
-      const email = emp.email?.toLowerCase() || ''
       const department = emp.department?.toLowerCase() || ''
       const designation = emp.designation?.toLowerCase() || ''
+      const employeeId = emp.employee_id?.toLowerCase() || ''
       const searchLower = employeeSearchTerm.toLowerCase()
       
       return fullName.includes(searchLower) || 
-             email.includes(searchLower) || 
+             employeeId.includes(searchLower) || 
              department.includes(searchLower) || 
              designation.includes(searchLower)
     })
@@ -536,20 +559,46 @@ const KRAAssignmentTab = () => {
     setAvailableKRAs(kras)
   }, [kras])
 
-  // Fetch user hierarchy and project team when component mounts or when employee ID changes
+  // Fetch user hierarchy and project team when component mounts
+  // Since brief API doesn't have email, we need to fetch current user's employee ID separately
   useEffect(() => {
-    const employeeId = getCurrentUserEmployeeId
-    const canViewAll = hasPermission('view-all-kra-list')
-    
-    // Fetch hierarchy and project team if employee ID is available and user doesn't have view-all permission
-    if (employeeId && !canViewAll) {
-      fetchUserHierarchy(employeeId)
-    } else {
-      // If user has view-all permission, clear filters (show all)
-      setHierarchyEmployeeIds(new Set())
-      setProjectTeamEmployeeIds(new Set())
+    const fetchCurrentUserEmployeeId = async () => {
+      const canViewAll = hasPermission('view-all-kra-list')
+      if (canViewAll) {
+        setHierarchyEmployeeIds(new Set())
+        setProjectTeamEmployeeIds(new Set())
+        return
+      }
+      
+      if (!user?.email) return
+      
+      try {
+        const token = getCookie(TOKEN)
+        if (!token) return
+        
+        // Fetch current user's employee data by email from full employees API
+        const response = await fetch(`${getApiBaseUrl()}/api/employees?email=${encodeURIComponent(user.email)}&limit=1`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+        
+        if (response.ok) {
+          const data = await response.json()
+          const employee = data.employees?.[0]
+          if (employee?.id) {
+            setCurrentUserEmployeeId(employee.id)
+            fetchUserHierarchy(employee.id)
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching current user employee ID:', error)
+      }
     }
-  }, [getCurrentUserEmployeeId, fetchUserHierarchy, hasPermission, user?.email])
+    
+    fetchCurrentUserEmployeeId()
+  }, [user?.email, hasPermission, fetchUserHierarchy])
 
   // Handle click outside to close employee dropdown
   useEffect(() => {
@@ -1575,7 +1624,7 @@ const KRAAssignmentTab = () => {
                                     </div>
                                   ) : searchableEmployees.length === 0 ? (
                                     <div className="px-3 py-2 text-sm text-slate-500">
-                                      {!hasPermission('view-all-kra-list') && hierarchyEmployeeIds.size === 0 && projectTeamEmployeeIds.size === 0 && getCurrentUserEmployeeId
+                                      {!hasPermission('view-all-kra-list') && hierarchyEmployeeIds.size === 0 && projectTeamEmployeeIds.size === 0 && currentUserEmployeeId
                                         ? 'No employees found in your hierarchy or project teams. You can only view KRA assignments for employees who report to you or are in your project teams.'
                                         : 'No employees found'}
                                     </div>
@@ -1591,7 +1640,7 @@ const KRAAssignmentTab = () => {
                                             {emp.first_name} {emp.last_name}
                                           </div>
                                           <div className="text-xs text-slate-500">
-                                            {emp.department} • {emp.designation || emp.zoho_role}
+                                            {emp.department} • {emp.designation}
                                           </div>
                                         </button>
                                       ))}

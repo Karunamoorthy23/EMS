@@ -656,6 +656,9 @@ const Skills = () => {
   const [loadingMoreCertificates, setLoadingMoreCertificates] = useState(false)
   const certificatesAbortControllerRef = useRef(null)
   const loadMoreCertificatesTriggerRef = useRef(null)
+  
+  // Track if parent categories have been fetched to prevent duplicate calls
+  const parentCategoriesFetchedRef = useRef(false)
 
   // Accordion states for skill categories
   const [accordionState, setAccordionState] = useState({
@@ -943,8 +946,11 @@ const Skills = () => {
         defaultTab = 'certificate-matrix'
       }
       setActiveTab(defaultTab)
-      // Only fetch parent categories on initial load (needed for all tabs)
-      fetchParentCategories()
+      // Only fetch parent categories once on initial load (needed for all tabs)
+      if (!parentCategoriesFetchedRef.current) {
+        parentCategoriesFetchedRef.current = true
+        fetchParentCategories()
+      }
       // Load default tab data
       if (!loadedTabs.has(defaultTab)) {
         loadTabData(defaultTab)

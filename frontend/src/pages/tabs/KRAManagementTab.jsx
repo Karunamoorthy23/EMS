@@ -2,17 +2,18 @@ import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { useEmployees } from '../../context/EmployeeContext.jsx'
 import { useKRAs } from '../../hooks/useKRAs.js'
 import KRAForm from '../../components/KRAForm.jsx'
 import KRAImport from '../../components/KRAImport.jsx'
 import MultiSelect from '../../components/MultiSelect.jsx'
+import { getCookie } from '../../utils/helpers.js'
+import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
 
 const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
   const { hasPermission } = usePermissions()
   const { user } = useAuth()
-  const { getAllEmployees } = useEmployees()
-  const allEmployees = getAllEmployees()
+  const [allEmployees, setAllEmployees] = useState([])
+  const [employeesLoading, setEmployeesLoading] = useState(false)
   
   // Use the KRAs hook with pagination enabled
   const {
@@ -56,6 +57,40 @@ const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
   // Ref for infinite scroll observer
   const loadMoreTriggerRef = useRef(null)
   const isInitialMount = useRef(true)
+
+  // ============================================================================
+  // Fetch Employees from /api/employees/brief
+  // ============================================================================
+  
+  useEffect(() => {
+    const fetchEmployees = async () => {
+      setEmployeesLoading(true)
+      try {
+        const token = getCookie(TOKEN)
+        if (!token) return
+        
+        const response = await fetch(`${getApiBaseUrl()}/api/employees/brief`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+        
+        if (response.ok) {
+          const data = await response.json()
+          setAllEmployees(data.employees || [])
+        } else {
+          console.error('Failed to fetch employees:', response.statusText)
+        }
+      } catch (error) {
+        console.error('Error fetching employees:', error)
+      } finally {
+        setEmployeesLoading(false)
+      }
+    }
+    
+    fetchEmployees()
+  }, [])
 
   // ============================================================================
   // Debounced Search and Filters
@@ -139,7 +174,7 @@ const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
     if (filters.department.length === 0) {
       // If no department selected, show all designations from employees
       return [...new Set(allEmployees
-        .map(emp => emp.designation || emp.title)
+        .map(emp => emp.designation)
         .filter(Boolean)
       )].sort()
     } else {
@@ -148,9 +183,9 @@ const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
         .filter(emp =>
           emp.department &&
           filters.department.includes(emp.department) &&
-          (emp.designation || emp.title)
+          emp.designation
         )
-        .map(emp => emp.designation || emp.title)
+        .map(emp => emp.designation)
         .filter(Boolean)
       )].sort()
     }
@@ -776,17 +811,17 @@ const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
                         filters.role.length === 0 ||
                         filters.role.some(role => {
                           // Check if this role still exists in the new department filter
-                          const roleExists = allEmployees.some(emp =>
-                            (emp.designation === role || emp.title === role) &&
-                            (values.length === 0 || values.includes(emp.department))
-                          )
+                        const roleExists = allEmployees.some(emp =>
+                          emp.designation === role &&
+                          (values.length === 0 || values.includes(emp.department))
+                        )
                           return !roleExists
                         })) {
                         // Keep valid roles, remove invalid ones
                         if (values.length > 0) {
                           const validRoles = filters.role.filter(role => {
                             return allEmployees.some(emp =>
-                              (emp.designation === role || emp.title === role) &&
+                              emp.designation === role &&
                               values.includes(emp.department)
                             )
                           })

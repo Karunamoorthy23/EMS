@@ -6,7 +6,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 import logging
 from middlewares.permission_middleware import require_permission
-from database.models import db, Employee, KRAAssignment, Goal, KRA
+from database.models import db, Employee, KRAAssignment, Goal, KRA, Department, Designation
 # Note: OverallKRAAllocation import removed - table is no longer used
 # Data is now queried directly from KRAAssignment, KRA, and Goal tables
 from datetime import datetime
@@ -506,7 +506,16 @@ def get_overall_allocations():
         # Step 1: Build base employee query with filters
         employee_query = db.session.query(Employee).join(
             KRAAssignment, Employee.id == KRAAssignment.employee_id
-        ).distinct()
+        )
+        
+        # Join with Department and Designation tables for filtering (use outerjoin to avoid excluding employees without department/designation)
+        if departments:
+            employee_query = employee_query.outerjoin(Department, Employee.department_id == Department.department_id)
+        
+        if roles:
+            employee_query = employee_query.outerjoin(Designation, Employee.designation_id == Designation.designation_id)
+        
+        employee_query = employee_query.distinct()
         
         # Apply search filter (employee name, email, employee_id)
         if search:
@@ -521,13 +530,13 @@ def get_overall_allocations():
                 )
             )
         
-        # Apply department filter
+        # Apply department filter (filter by department_name from Department table)
         if departments:
-            employee_query = employee_query.filter(Employee.department.in_(departments))
+            employee_query = employee_query.filter(Department.department_name.in_(departments))
         
-        # Apply role/designation filter
+        # Apply role/designation filter (filter by designation_name from Designation table)
         if roles:
-            employee_query = employee_query.filter(Employee.designation.in_(roles))
+            employee_query = employee_query.filter(Designation.designation_name.in_(roles))
         
         # Apply location filter
         if locations:

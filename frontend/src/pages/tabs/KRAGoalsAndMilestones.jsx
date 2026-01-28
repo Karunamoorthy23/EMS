@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { useEmployees } from '../../context/EmployeeContext.jsx'
 import { useKRAAssignments } from '../../hooks/useKRAAssignments.js'
 import { getApiBaseUrl, TOKEN } from '../../utils/constants.js'
 import { getCookie } from '../../utils/helpers.js'
@@ -16,8 +15,75 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
   const isStandalone = location.pathname === '/goals-milestones'
   const { hasPermission, permissions, refreshPermissions } = usePermissions()
   const { user } = useAuth()
-  const { getAllEmployees, loading: employeesLoading } = useEmployees()
   const { getEmployeeAssignments } = useKRAAssignments()
+  
+  // State for employees from brief API
+  const [employees, setEmployees] = useState([])
+  const [employeesLoading, setEmployeesLoading] = useState(false)
+  const [currentUserEmployeeId, setCurrentUserEmployeeId] = useState(null)
+  
+  // Fetch employees from /api/employees/brief
+  useEffect(() => {
+    const fetchEmployees = async () => {
+      setEmployeesLoading(true)
+      try {
+        const token = getCookie(TOKEN)
+        if (!token) return
+        
+        const response = await fetch(`${getApiBaseUrl()}/api/employees/brief`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+        
+        if (response.ok) {
+          const data = await response.json()
+          setEmployees(data.employees || [])
+        } else {
+          console.error('Failed to fetch employees:', response.status)
+        }
+      } catch (error) {
+        console.error('Error fetching employees:', error)
+      } finally {
+        setEmployeesLoading(false)
+      }
+    }
+    
+    fetchEmployees()
+  }, [])
+  
+  // Fetch current user's employee ID separately (since brief API doesn't include email)
+  useEffect(() => {
+    const fetchCurrentUserEmployeeId = async () => {
+      if (!user?.email) return
+      
+      try {
+        const token = getCookie(TOKEN)
+        if (!token) return
+        
+        // Fetch current user's employee data by email
+        const response = await fetch(`${getApiBaseUrl()}/api/employees?email=${encodeURIComponent(user.email)}&limit=1`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+        
+        if (response.ok) {
+          const data = await response.json()
+          const employee = data.employees?.[0]
+          if (employee?.id) {
+            setCurrentUserEmployeeId(employee.id)
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching current user employee ID:', error)
+      }
+    }
+    
+    fetchCurrentUserEmployeeId()
+  }, [user?.email])
   
   // Function to get username from user ID
   const getUsername = (userId) => {
@@ -31,8 +97,8 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
       return user.name || user.displayName || user.email?.split('@')[0] || 'Current User'
     }
     
-    // Try to find user in employees list
-    const employee = employees.find(emp => emp.id === parseInt(userId) || emp.email === userId)
+    // Try to find user in employees list by ID
+    const employee = employees.find(emp => emp.id === parseInt(userId))
     if (employee) {
       return `${employee.first_name} ${employee.last_name}`
     }
@@ -40,8 +106,6 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     // If not found, return the user ID as fallback
     return userId
   }
-  
-  const employees = getAllEmployees()
 
   // State management
   const [selectedEmployee, setSelectedEmployee] = useState(null)
@@ -138,12 +202,10 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
   const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set()) // Employee IDs from projects where user is PM
   const [hierarchyLoading, setHierarchyLoading] = useState(false)
 
-  // Get current user's employee ID from email
+  // Get current user's employee ID (fetched separately)
   const getCurrentUserEmployeeId = useMemo(() => {
-    if (!user?.email) return null
-    const employee = employees.find(emp => emp.email === user.email)
-    return employee?.id || null
-  }, [user?.email, employees])
+    return currentUserEmployeeId
+  }, [currentUserEmployeeId])
 
   // Extract all employee IDs from hierarchy tree recursively
   const extractEmployeeIdsFromTree = (node) => {
@@ -265,13 +327,13 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     // When searching, filter through all employees
     const filtered = filteredEmployees.filter(emp => {
       const fullName = `${emp.first_name} ${emp.last_name}`.toLowerCase()
-      const email = emp.email?.toLowerCase() || ''
+      const employeeId = emp.employee_id?.toLowerCase() || ''
       const department = emp.department?.toLowerCase() || ''
       const designation = emp.designation?.toLowerCase() || ''
       const searchLower = employeeSearchTerm.toLowerCase()
       
       return fullName.includes(searchLower) || 
-             email.includes(searchLower) || 
+             employeeId.includes(searchLower) || 
              department.includes(searchLower) || 
              designation.includes(searchLower)
     })
@@ -2623,7 +2685,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
                             {emp.first_name} {emp.last_name}
                           </div>
                           <div className="text-xs text-slate-500">
-                            {emp.department} • {emp.designation || emp.zoho_role}
+                            {emp.department} • {emp.designation}
                           </div>
                         </button>
                       ))}

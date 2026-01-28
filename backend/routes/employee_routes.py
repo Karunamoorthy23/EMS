@@ -1668,6 +1668,11 @@ def get_employees_brief():
             'error': 'Error fetching employees',
             'code': 'FETCH_ERROR',
             'details': str(e)
+        }), 500
+
+@employee_bp.route('/filter-options', methods=['GET'])
+@jwt_required()
+def get_employee_filter_options():
     """Get minimal employee data (only filter-related fields) for fast filter option loading"""
     try:
         # Check cache first (5 minute TTL)

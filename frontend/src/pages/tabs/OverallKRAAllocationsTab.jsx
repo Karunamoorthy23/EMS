@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { useEmployees } from '../../context/EmployeeContext.jsx'
 import { getApiBaseUrl, TOKEN } from '../../utils/constants.js'
 import { getCookie } from '../../utils/helpers.js'
 import * as XLSX from 'xlsx'
@@ -249,8 +248,8 @@ const MultiSelect = ({
 const OverallKRAAllocationsTab = () => {
   const { hasPermission } = usePermissions()
   const { user } = useAuth()
-  const { getAllEmployees } = useEmployees()
-  const allEmployees = getAllEmployees()
+  const [allEmployees, setAllEmployees] = useState([])
+  const [employeesLoading, setEmployeesLoading] = useState(false)
   
   // ============================================================================
   // State Management
@@ -304,6 +303,40 @@ const OverallKRAAllocationsTab = () => {
   const loadMoreTriggerRef = useRef(null)
   const isInitialMount = useRef(true)
   const abortControllerRef = useRef(null)
+
+  // ============================================================================
+  // Fetch Employees from /api/employees/brief
+  // ============================================================================
+  
+  useEffect(() => {
+    const fetchEmployees = async () => {
+      setEmployeesLoading(true)
+      try {
+        const token = getCookie(TOKEN)
+        if (!token) return
+        
+        const response = await fetch(`${getApiBaseUrl()}/api/employees/brief`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+        
+        if (response.ok) {
+          const data = await response.json()
+          setAllEmployees(data.employees || [])
+        } else {
+          console.error('Failed to fetch employees:', response.statusText)
+        }
+      } catch (error) {
+        console.error('Error fetching employees:', error)
+      } finally {
+        setEmployeesLoading(false)
+      }
+    }
+    
+    fetchEmployees()
+  }, [])
 
   // ============================================================================
   // Debouncing Effects
@@ -371,7 +404,7 @@ const OverallKRAAllocationsTab = () => {
     if (selectedDepartments.length === 0) {
       // If no department selected, show all designations from employees
       return [...new Set(allEmployees
-        .map(emp => emp.designation || emp.title)
+        .map(emp => emp.designation)
         .filter(Boolean)
       )].sort()
     } else {
@@ -380,9 +413,9 @@ const OverallKRAAllocationsTab = () => {
         .filter(emp =>
           emp.department &&
           selectedDepartments.includes(emp.department) &&
-          (emp.designation || emp.title)
+          emp.designation
         )
-        .map(emp => emp.designation || emp.title)
+        .map(emp => emp.designation)
         .filter(Boolean)
       )].sort()
     }
@@ -428,12 +461,43 @@ const OverallKRAAllocationsTab = () => {
   ]
 
   // Get current user's employee ID from email
+  // Since brief API doesn't include email, we need to fetch it separately
   const getCurrentUserEmployeeId = useMemo(() => {
-    if (!user?.email) return null
-    const employees = getAllEmployees()
-    const employee = employees.find(emp => emp.email === user.email)
-    return employee?.id || null
-  }, [user?.email, getAllEmployees])
+    // We'll fetch this separately via useEffect below
+    return null
+  }, [user?.email])
+  
+  // Fetch current user's employee ID separately
+  useEffect(() => {
+    const fetchCurrentUserEmployeeId = async () => {
+      if (!user?.email) return
+      
+      try {
+        const token = getCookie(TOKEN)
+        if (!token) return
+        
+        // Fetch current user's employee data by email
+        const response = await fetch(`${getApiBaseUrl()}/api/employees?email=${encodeURIComponent(user.email)}&limit=1`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+        
+        if (response.ok) {
+          const data = await response.json()
+          const employee = data.employees?.[0]
+          if (employee) {
+            setCurrentUserEmployeeId(employee.id)
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching current user employee ID:', error)
+      }
+    }
+    
+    fetchCurrentUserEmployeeId()
+  }, [user?.email])
 
   // Extract all employee IDs from hierarchy tree recursively
   const extractEmployeeIdsFromTree = (node) => {
@@ -747,23 +811,22 @@ const OverallKRAAllocationsTab = () => {
     }
   }
 
-  // Update current user employee ID when user or employees change
+  // Fetch user hierarchy when current user employee ID is available
   useEffect(() => {
-    const employeeId = getCurrentUserEmployeeId
-    setCurrentUserEmployeeId(employeeId)
-    
-    // Check permission once
     const canViewAll = hasPermission('view-all-kra-list')
     
-    // Fetch hierarchy and project team if employee ID is available and user doesn't have view-all permission
-    if (employeeId && !canViewAll) {
-      fetchUserHierarchy(employeeId)
-    } else if (canViewAll) {
+    if (canViewAll) {
       // If user has view-all permission, clear filters (show all)
       setHierarchyEmployeeIds(new Set())
       setProjectTeamEmployeeIds(new Set())
+      return
     }
-  }, [getCurrentUserEmployeeId, fetchUserHierarchy, hasPermission, user?.email])
+    
+    // Fetch hierarchy and project team if employee ID is available
+    if (currentUserEmployeeId) {
+      fetchUserHierarchy(currentUserEmployeeId)
+    }
+  }, [currentUserEmployeeId, fetchUserHierarchy, hasPermission])
 
   // Helper to get quarter from date
   const getQuarterFromDate = (dateString) => {
@@ -1623,7 +1686,7 @@ const OverallKRAAllocationsTab = () => {
                         selectedRoles.some(role => {
                           // Check if this role still exists in the new department filter
                           const roleExists = allEmployees.some(emp =>
-                            (emp.designation === role || emp.title === role) &&
+                            emp.designation === role &&
                             (values.length === 0 || values.includes(emp.department))
                           )
                           return !roleExists
@@ -1632,7 +1695,7 @@ const OverallKRAAllocationsTab = () => {
                         if (values.length > 0) {
                           const validRoles = selectedRoles.filter(role => {
                             return allEmployees.some(emp =>
-                              (emp.designation === role || emp.title === role) &&
+                              emp.designation === role &&
                               values.includes(emp.department)
                             )
                           })
