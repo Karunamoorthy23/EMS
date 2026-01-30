@@ -14,6 +14,8 @@ from utils.excel_utils import process_excel_data, normalize_value, calculate_age
 from middlewares.permission_middleware import require_permission
 from utils.audit_utils import log_employee_action, log_bulk_import_action
 from sqlalchemy import or_, func, cast, Integer
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning, log_bulk_operation
+from sqlalchemy import or_
 
 logger = logging.getLogger(__name__)
 employee_bp = Blueprint('employees', __name__)
@@ -387,11 +389,13 @@ def calculate_match_percentage(existing_employee, import_data):
 def bulk_import_employees():
     """Bulk import employees from Excel file with detailed analysis"""
     try:
+        log_route_entry('BULK_IMPORT', 'Employee', analyze_only=request.args.get('analyze', 'false').lower() == 'true')
         # Check if this is an analysis request
         analyze_only = request.args.get('analyze', 'false').lower() == 'true'
         
         # Check if file is present
         if 'file' not in request.files:
+            log_route_error('BULK_IMPORT', 'Employee', error_message='No file provided', error_code='NO_FILE')
             return jsonify({
                 'error': 'No file provided',
                 'code': 'NO_FILE'
@@ -652,6 +656,7 @@ def bulk_import_employees():
             user_email=user_email
         )
         
+        log_bulk_operation('IMPORT', 'Employee', len(processed_data), imported_count, len(import_errors) if import_errors else 0, updated_count=updated_count, skipped_count=skipped_count)
         return jsonify({
             'message': 'Bulk import completed successfully',
             'imported_count': imported_count,
@@ -662,7 +667,7 @@ def bulk_import_employees():
         })
         
     except Exception as e:
-        logger.error(f'Bulk import error: {str(e)}')
+        log_route_error('BULK_IMPORT', 'Employee', error_message=str(e), error_code='BULK_IMPORT_ERROR', exception=e)
         return jsonify({
             'error': 'Internal server error during bulk import',
             'code': 'BULK_IMPORT_ERROR',
@@ -675,10 +680,11 @@ def bulk_import_employees():
 def create_employee():
     """Create a new employee"""
     try:
-        logger.info("Create employee called")
+        log_route_entry('CREATE', 'Employee', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         if not data:
+            log_route_error('CREATE', 'Employee', error_message='No data provided', error_code='NO_DATA')
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
@@ -967,6 +973,7 @@ def create_employee():
         
         log_employee_action('CREATE', employee, new_values=employee.to_dict(), user_name=user_name, user_email=user_email)
         
+        log_route_success('CREATE', 'Employee', entity_id=employee.id, employee_id=employee.employee_id, email=employee.email)
         return jsonify({
             'message': 'Employee created successfully',
             'employee': employee.to_dict()
@@ -974,7 +981,7 @@ def create_employee():
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error creating employee: {str(e)}')
+        log_route_error('CREATE', 'Employee', error_message=str(e), error_code='CREATE_ERROR', exception=e)
         return jsonify({
             'error': 'Error creating employee',
             'code': 'CREATE_ERROR',
@@ -986,9 +993,11 @@ def create_employee():
 def get_employees():
     """Get employees with pagination, search, and filtering support - OPTIMIZED"""
     try:
-        from sqlalchemy.orm import joinedload
-        from sqlalchemy import func, distinct
-        from database.models import Department, Designation, Project, ProjectAllocation
+        log_route_entry('GET', 'Employee', **{k: v for k, v in request.args.items()})
+        # Use eager loading to prevent N+1 query problem
+        from sqlalchemy.orm import joinedload, selectinload
+        from sqlalchemy import func
+        from database.models import Department, Designation
         
         # Get pagination parameters
         limit = request.args.get('limit', type=int)
@@ -1518,6 +1527,7 @@ def get_employees():
             # Use full serialization when no pagination (for context/full data needs)
             employees_data = [employee.to_dict() for employee in employees]
         
+        log_route_success('GET', 'Employee', total_count=total_count, returned_count=len(employees), offset=offset, limit=limit)
         return jsonify({
             'employees': employees_data,
             'total': len(employees),
@@ -1527,9 +1537,7 @@ def get_employees():
             'has_more': len(employees) == limit if limit else False
         })
     except Exception as e:
-        logger.error(f'Error fetching employees: {str(e)}')
-        import traceback
-        logger.error(f'Traceback: {traceback.format_exc()}')
+        log_route_error('GET', 'Employee', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({
             'error': 'Error fetching employees',
             'code': 'FETCH_ERROR',
@@ -1570,6 +1578,7 @@ def get_current_user_employee():
 def get_employee(employee_id):
     """Get a specific employee by ID"""
     try:
+        log_route_entry('GET', 'Employee', entity_id=employee_id)
         # Use eager loading to prevent N+1 query problem
         from sqlalchemy.orm import joinedload, selectinload
         employee = Employee.query.options(
@@ -1579,11 +1588,12 @@ def get_employee(employee_id):
             selectinload(Employee.reporting_manager),
             joinedload(Employee.role)
         ).get_or_404(employee_id)
+        log_route_success('GET', 'Employee', entity_id=employee_id)
         return jsonify({
             'employee': employee.to_dict()
         })
     except Exception as e:
-        logger.error(f'Error fetching employee {employee_id}: {str(e)}')
+        log_route_error('GET', 'Employee', error_message=str(e), error_code='EMPLOYEE_NOT_FOUND', entity_id=employee_id, exception=e)
         return jsonify({
             'error': 'Employee not found',
             'code': 'EMPLOYEE_NOT_FOUND',
@@ -1604,6 +1614,7 @@ def get_employee_roles():
                 logger.info('Returning cached employee roles')
                 return jsonify(cached_data)
         
+        log_route_entry('GET', 'EmployeeRole')
         # Get unique designations from designations table
         from database.models import Designation
         designations = Designation.query.all()
@@ -1611,10 +1622,11 @@ def get_employee_roles():
         # Extract designation names and sort them
         role_list = sorted([desig.designation_name for desig in designations if desig.designation_name])
         
-        result = {
+        log_route_success('GET', 'EmployeeRole', total_count=len(role_list))
+        return jsonify({
             'roles': role_list,
             'total': len(role_list)
-        }
+        })
         
         # Cache the result
         _filter_cache[cache_key] = (result, time.time())
@@ -1627,6 +1639,7 @@ def get_employee_roles():
         error_trace = traceback.format_exc()
         logger.error(f'Error fetching employee roles: {str(e)}')
         logger.error(f'Traceback: {error_trace}')
+        log_route_error('GET', 'EmployeeRole', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({
             'error': 'Error fetching employee roles',
             'code': 'FETCH_ERROR',
@@ -1875,6 +1888,7 @@ def get_employee_filter_options():
 def get_work_locations():
     """Get unique work locations from city field with work_location_state fallback"""
     try:
+        log_route_entry('GET', 'WorkLocation')
         # Get unique work locations from employees table, prioritizing city field
         # First try to get from city field
         city_locations = db.session.query(Employee.city).filter(
@@ -1892,12 +1906,13 @@ def get_work_locations():
         else:
             location_list = sorted([location[0] for location in city_locations if location[0]], key=str.lower)
         
+        log_route_success('GET', 'WorkLocation', total_count=len(location_list))
         return jsonify({
             'locations': location_list,
             'total': len(location_list)
         })
     except Exception as e:
-        logger.error(f'Error fetching work locations: {str(e)}')
+        log_route_error('GET', 'WorkLocation', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({
             'error': 'Error fetching work locations',
             'code': 'FETCH_ERROR',
@@ -1910,14 +1925,12 @@ def get_work_locations():
 def update_employee(employee_id):
     """Update an employee"""
     try:
-        # Debug logging
-        logger.info(f"Update employee {employee_id} called")
-        logger.info(f"Request method: {request.method}")
-        logger.info(f"Request URL: {request.url}")
+        log_route_entry('UPDATE', 'Employee', entity_id=employee_id, **request.get_json() if request.get_json() else {})
         employee = Employee.query.get_or_404(employee_id)
         data = request.get_json()
         
         if not data:
+            log_route_error('UPDATE', 'Employee', error_message='No data provided', error_code='NO_DATA', entity_id=employee_id)
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
@@ -2078,6 +2091,7 @@ def update_employee(employee_id):
         
         log_employee_action('EDIT', employee, old_values=old_values, new_values=data, user_name=user_name, user_email=user_email)
         
+        log_route_success('UPDATE', 'Employee', entity_id=employee_id)
         return jsonify({
             'message': 'Employee updated successfully',
             'employee': employee.to_dict()
@@ -2085,9 +2099,7 @@ def update_employee(employee_id):
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error updating employee {employee_id}: {str(e)}')
-        import traceback
-        logger.error(f'Traceback: {traceback.format_exc()}')
+        log_route_error('UPDATE', 'Employee', error_message=str(e), error_code='UPDATE_ERROR', entity_id=employee_id, exception=e)
         return jsonify({
             'error': 'Error updating employee',
             'code': 'UPDATE_ERROR',
@@ -2101,6 +2113,7 @@ def update_employee(employee_id):
 def delete_employee(employee_id):
     """Delete an employee"""
     try:
+        log_route_entry('DELETE', 'Employee', entity_id=employee_id)
         employee = Employee.query.get_or_404(employee_id)
         
         # Store employee info for logging
@@ -2258,6 +2271,7 @@ def delete_employee(employee_id):
         
         log_employee_action('DELETE', None, old_values=employee_data, user_name=user_name, user_email=user_email)
         
+        log_route_success('DELETE', 'Employee', entity_id=employee_id, employee_name=employee_name)
         return jsonify({
             'message': 'Employee deleted successfully',
             'deleted_employee_id': employee_id
@@ -2268,8 +2282,7 @@ def delete_employee(employee_id):
         import traceback
         error_trace = traceback.format_exc()
         error_message = str(e)
-        logger.error(f'Error deleting employee {employee_id}: {error_message}')
-        logger.error(f'Traceback: {error_trace}')
+        log_route_error('DELETE', 'Employee', error_message=error_message, error_code='DELETE_ERROR', entity_id=employee_id, exception=e)
         # Always return error details for debugging
         return jsonify({
             'error': 'Error deleting employee',

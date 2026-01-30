@@ -122,9 +122,9 @@ class Config:
     # Elastic APM settings - using ELASTIC_APM dictionary format as per official docs
     # https://www.elastic.co/docs/reference/apm/agents/python/flask-support
     ELASTIC_APM = {
-        'SERVICE_NAME': os.getenv('ELASTIC_APM_SERVICE_NAME', 'employment_Productivity'),
-        'SECRET_TOKEN': os.getenv('ELASTIC_APM_SECRET_TOKEN', 'fVT59KIPHzlQ8b8LxL'),
-        'SERVER_URL': os.getenv('ELASTIC_APM_SERVER_URL', 'https://aab1eda3739c437aba73ab33e5a25e0a.apm.us-central1.gcp.cloud.es.io:443'),
+        'SERVICE_NAME': os.getenv('ELASTIC_APM_SERVICE_NAME'),
+        'SECRET_TOKEN': os.getenv('ELASTIC_APM_SECRET_TOKEN'),
+        'SERVER_URL': os.getenv('ELASTIC_APM_SERVER_URL'),
         'ENVIRONMENT': os.getenv('ELASTIC_APM_ENVIRONMENT', 'development'),
     }
 
@@ -136,10 +136,11 @@ class DevelopmentConfig(Config):
     SHOW_DETAILED_ERRORS = True
     # Elastic APM configuration for development
     # Note: Set DEBUG=True in ELASTIC_APM to force sending data in debug mode
+    # APM logging is configured in app.py to output to console in development
     ELASTIC_APM = {
-        'SERVICE_NAME': os.getenv('ELASTIC_APM_SERVICE_NAME', 'employment_productivity'),
-        'SECRET_TOKEN': os.getenv('ELASTIC_APM_SECRET_TOKEN', 'fVT59KIPHzlQ8b8LxL'),
-        'SERVER_URL': os.getenv('ELASTIC_APM_SERVER_URL', 'https://aab1eda3739c437aba73ab33e5a25e0a.apm.us-central1.gcp.cloud.es.io:443'),
+        'SERVICE_NAME': os.getenv('ELASTIC_APM_SERVICE_NAME'),
+        'SECRET_TOKEN': os.getenv('ELASTIC_APM_SECRET_TOKEN'),
+        'SERVER_URL': os.getenv('ELASTIC_APM_SERVER_URL'),
         'ENVIRONMENT': 'development',
         'DEBUG': True,  # Force sending data even in Flask debug mode
     }
@@ -155,9 +156,9 @@ class ProductionConfig(Config):
     SESSION_COOKIE_SAMESITE = 'Strict'
     # Elastic APM configuration for production
     ELASTIC_APM = {
-        'SERVICE_NAME': os.getenv('ELASTIC_APM_SERVICE_NAME', 'employment_Productivity'),
-        'SECRET_TOKEN': os.getenv('ELASTIC_APM_SECRET_TOKEN', 'fVT59KIPHzlQ8b8LxL'),
-        'SERVER_URL': os.getenv('ELASTIC_APM_SERVER_URL', 'https://aab1eda3739c437aba73ab33e5a25e0a.apm.us-central1.gcp.cloud.es.io:443'),
+        'SERVICE_NAME': os.getenv('ELASTIC_APM_SERVICE_NAME'),
+        'SECRET_TOKEN': os.getenv('ELASTIC_APM_SECRET_TOKEN'),
+        'SERVER_URL': os.getenv('ELASTIC_APM_SERVER_URL'),
         'ENVIRONMENT': 'production',
     }
 
@@ -168,9 +169,9 @@ class TestingConfig(Config):
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=5)  # Shorter expiry for tests
     # Elastic APM configuration for testing
     ELASTIC_APM = {
-        'SERVICE_NAME': os.getenv('ELASTIC_APM_SERVICE_NAME', 'employment_Productivity'),
-        'SECRET_TOKEN': os.getenv('ELASTIC_APM_SECRET_TOKEN', 'fVT59KIPHzlQ8b8LxL'),
-        'SERVER_URL': os.getenv('ELASTIC_APM_SERVER_URL', 'https://aab1eda3739c437aba73ab33e5a25e0a.apm.us-central1.gcp.cloud.es.io:443'),
+        'SERVICE_NAME': os.getenv('ELASTIC_APM_SERVICE_NAME'),
+        'SECRET_TOKEN': os.getenv('ELASTIC_APM_SECRET_TOKEN'),
+        'SERVER_URL': os.getenv('ELASTIC_APM_SERVER_URL'),
         'ENVIRONMENT': 'testing',
     }
 

@@ -15,6 +15,7 @@ from collections import defaultdict
 from utils.audit_utils import log_audit_action
 from middlewares.permission_middleware import require_permission, get_current_user
 from utils.auth_utils import get_user_permissions_from_role
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 performance_evaluator_bp = Blueprint('performance_evaluator', __name__)
@@ -232,6 +233,7 @@ def determine_talent_segment(overall_score):
 def get_accessible_employees():
     """Get list of employees user can evaluate - returns all active employees if user has culture-performance-read permission"""
     try:
+        log_route_entry('GET', 'AccessibleEmployee', **{k: v for k, v in request.args.items()})
         # Get email from JWT claims (identity might be Google user ID)
         claims = get_jwt()
         user_email = claims.get('email') if claims else None
@@ -290,6 +292,7 @@ def get_accessible_employees():
         
         logger.info(f'User {user_email} can access {len(employees)} employees from hierarchy and project teams')
         
+        log_route_success('GET', 'AccessibleEmployee', total_count=len(employees))
         return jsonify({
             'employees': [
                 {
@@ -303,7 +306,7 @@ def get_accessible_employees():
             ]
         })
     except Exception as e:
-        logger.error(f'Error fetching accessible employees: {str(e)}', exc_info=True)
+        log_route_error('GET', 'AccessibleEmployee', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({'error': 'Error fetching accessible employees', 'details': str(e), 'employees': []}), 500
 
 
@@ -312,8 +315,10 @@ def get_accessible_employees():
 def get_employee_history(employee_id):
     """Get 12-month evaluation history for an employee"""
     try:
+        log_route_entry('GET', 'PerformanceHistory', entity_id=employee_id, **{k: v for k, v in request.args.items()})
         current_employee = get_current_user_employee()
         if not current_employee:
+            log_route_error('GET', 'PerformanceHistory', error_message='Employee record not found', error_code='EMPLOYEE_NOT_FOUND')
             return jsonify({'error': 'Employee record not found'}), 404
         
         # Check access
@@ -359,13 +364,14 @@ def get_employee_history(employee_id):
             
             history_data.append(period_data)
         
+        log_route_success('GET', 'PerformanceHistory', entity_id=employee_id, history_count=len(history_data))
         return jsonify({
             'employee_id': employee_id,
             'selected_period': {'month': period_month, 'year': period_year},
             'history': history_data
         })
     except Exception as e:
-        logger.error(f'Error fetching employee history: {str(e)}')
+        log_route_error('GET', 'PerformanceHistory', error_message=str(e), error_code='FETCH_ERROR', entity_id=employee_id, exception=e)
         return jsonify({'error': 'Error fetching history', 'details': str(e)}), 500
 
 
@@ -374,12 +380,15 @@ def get_employee_history(employee_id):
 def get_evaluation(evaluation_id):
     """Get single evaluation by ID"""
     try:
+        log_route_entry('GET', 'PerformanceEvaluation', entity_id=evaluation_id)
         current_employee = get_current_user_employee()
         if not current_employee:
+            log_route_error('GET', 'PerformanceEvaluation', error_message='Employee record not found', error_code='EMPLOYEE_NOT_FOUND')
             return jsonify({'error': 'Employee record not found'}), 404
         
         evaluation = PerformanceEvaluation.query.get(evaluation_id)
         if not evaluation:
+            log_route_error('GET', 'PerformanceEvaluation', error_message='Evaluation not found', error_code='EVALUATION_NOT_FOUND', entity_id=evaluation_id)
             return jsonify({'error': 'Evaluation not found'}), 404
         
         # Check access
@@ -391,9 +400,10 @@ def get_evaluation(evaluation_id):
         result = evaluation.to_dict()
         result['criteria'] = [c.to_dict() for c in criteria]
         
+        log_route_success('GET', 'PerformanceEvaluation', entity_id=evaluation_id)
         return jsonify(result)
     except Exception as e:
-        logger.error(f'Error fetching evaluation: {str(e)}')
+        log_route_error('GET', 'PerformanceEvaluation', error_message=str(e), error_code='FETCH_ERROR', entity_id=evaluation_id, exception=e)
         return jsonify({'error': 'Error fetching evaluation', 'details': str(e)}), 500
 
 
@@ -403,12 +413,15 @@ def get_evaluation(evaluation_id):
 def create_or_update_evaluation():
     """Create or update evaluation"""
     try:
+        log_route_entry('CREATE_OR_UPDATE', 'PerformanceEvaluation', **request.get_json() if request.get_json() else {})
         current_employee = get_current_user_employee()
         if not current_employee:
+            log_route_error('CREATE_OR_UPDATE', 'PerformanceEvaluation', error_message='Employee record not found', error_code='EMPLOYEE_NOT_FOUND')
             return jsonify({'error': 'Employee record not found'}), 404
         
         data = request.get_json()
         if not data:
+            log_route_error('CREATE_OR_UPDATE', 'PerformanceEvaluation', error_message='No data provided', error_code='NO_DATA')
             return jsonify({'error': 'No data provided'}), 400
         
         employee_id = data.get('employee_id')
@@ -418,9 +431,11 @@ def create_or_update_evaluation():
         
         # Validation
         if not all([employee_id, period_month, period_year]):
+            log_route_error('CREATE_OR_UPDATE', 'PerformanceEvaluation', error_message='employee_id, period_month, and period_year are required', error_code='MISSING_FIELDS')
             return jsonify({'error': 'employee_id, period_month, and period_year are required'}), 400
         
         if not isinstance(period_month, int) or not (1 <= period_month <= 12):
+            log_route_error('CREATE_OR_UPDATE', 'PerformanceEvaluation', error_message='period_month must be between 1 and 12', error_code='INVALID_PERIOD_MONTH')
             return jsonify({'error': 'period_month must be between 1 and 12'}), 400
         
         # Check access
@@ -432,6 +447,7 @@ def create_or_update_evaluation():
         provided_names = set(criteria_scores.keys())
         if criteria_names != provided_names:
             missing = criteria_names - provided_names
+            log_route_error('CREATE_OR_UPDATE', 'PerformanceEvaluation', error_message=f'Missing criteria: {", ".join(missing)}', error_code='MISSING_CRITERIA')
             return jsonify({
                 'error': f'Missing criteria: {", ".join(missing)}',
                 'required': list(criteria_names)
@@ -440,6 +456,7 @@ def create_or_update_evaluation():
         # Validate scores are 1-5 or None
         for crit_name, score in criteria_scores.items():
             if score is not None and (not isinstance(score, int) or not (1 <= score <= 5)):
+                log_route_error('CREATE_OR_UPDATE', 'PerformanceEvaluation', error_message=f'Invalid score for {crit_name}: must be 1-5 or null', error_code='INVALID_SCORE')
                 return jsonify({'error': f'Invalid score for {crit_name}: must be 1-5 or null'}), 400
         
         # Calculate section averages
@@ -526,10 +543,11 @@ def create_or_update_evaluation():
         result = evaluation.to_dict()
         result['criteria'] = [c.to_dict() for c in criteria]
         
+        log_route_success('CREATE_OR_UPDATE', 'PerformanceEvaluation', entity_id=evaluation.evaluation_id, employee_id=employee_id, is_update=old_values is not None)
         return jsonify(result), 201 if not old_values else 200
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error creating/updating evaluation: {str(e)}')
+        log_route_error('CREATE_OR_UPDATE', 'PerformanceEvaluation', error_message=str(e), error_code='SAVE_ERROR', exception=e)
         return jsonify({'error': 'Error saving evaluation', 'details': str(e)}), 500
 
 
@@ -539,12 +557,15 @@ def create_or_update_evaluation():
 def delete_evaluation(evaluation_id):
     """Delete a performance evaluation"""
     try:
+        log_route_entry('DELETE', 'PerformanceEvaluation', entity_id=evaluation_id)
         current_employee = get_current_user_employee()
         if not current_employee:
+            log_route_error('DELETE', 'PerformanceEvaluation', error_message='Employee record not found', error_code='EMPLOYEE_NOT_FOUND')
             return jsonify({'error': 'Employee record not found'}), 404
         
         evaluation = PerformanceEvaluation.query.get(evaluation_id)
         if not evaluation:
+            log_route_error('DELETE', 'PerformanceEvaluation', error_message='Evaluation not found', error_code='EVALUATION_NOT_FOUND', entity_id=evaluation_id)
             return jsonify({'error': 'Evaluation not found'}), 404
         
         # Check access
@@ -578,13 +599,14 @@ def delete_evaluation(evaluation_id):
         except Exception as audit_error:
             logger.error(f'Error logging audit action: {str(audit_error)}')
         
+        log_route_success('DELETE', 'PerformanceEvaluation', entity_id=evaluation_id, employee_name=employee_name)
         return jsonify({
             'message': 'Evaluation deleted successfully',
             'deleted_evaluation_id': evaluation_id
         }), 200
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error deleting evaluation: {str(e)}', exc_info=True)
+        log_route_error('DELETE', 'PerformanceEvaluation', error_message=str(e), error_code='DELETE_ERROR', entity_id=evaluation_id, exception=e)
         return jsonify({'error': 'Error deleting evaluation', 'details': str(e)}), 500
 
 
@@ -593,6 +615,7 @@ def delete_evaluation(evaluation_id):
 def get_analytics():
     """Get team analytics with filtering"""
     try:
+        log_route_entry('GET', 'PerformanceAnalytics', **{k: v for k, v in request.args.items()})
         # Get current user's employee record
         claims = get_jwt()
         user_email = claims.get('email') if claims else get_jwt_identity()
@@ -711,12 +734,23 @@ def get_analytics():
                 'evaluated': evaluated_count,
                 'stars': stars_count,
                 'high_potential': high_potential_count,
+            'completion_percentage': round(completion_percentage, 1)
+        },
+        'evaluations': evaluations_data
+        })
+        log_route_success('GET', 'PerformanceAnalytics', total_employees=total_employees, evaluated_count=evaluated_count)
+        return jsonify({
+            'statistics': {
+                'total_employees': total_employees,
+                'evaluated': evaluated_count,
+                'stars': stars_count,
+                'high_potential': high_potential_count,
                 'completion_percentage': round(completion_percentage, 1)
             },
             'evaluations': evaluations_data
         })
     except Exception as e:
-        logger.error(f'Error fetching analytics: {str(e)}')
+        log_route_error('GET', 'PerformanceAnalytics', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({'error': 'Error fetching analytics', 'details': str(e)}), 500
 
 
@@ -726,6 +760,7 @@ def get_analytics():
 def export_evaluations():
     """Export evaluations to CSV"""
     try:
+        log_route_entry('EXPORT', 'PerformanceEvaluation', **{k: v for k, v in request.args.items()})
         # Get current user's employee record
         claims = get_jwt()
         user_email = claims.get('email') if claims else get_jwt_identity()
@@ -852,12 +887,13 @@ def export_evaluations():
         filename = f'performance_evaluations_export_{datetime.now().strftime("%Y-%m-%d")}.csv'
         
         from flask import Response
+        log_route_success('EXPORT', 'PerformanceEvaluation', evaluations_count=len(evaluations))
         return Response(
             output.getvalue(),
             mimetype='text/csv',
             headers={'Content-Disposition': f'attachment; filename={filename}'}
         )
     except Exception as e:
-        logger.error(f'Error exporting evaluations: {str(e)}')
+        log_route_error('EXPORT', 'PerformanceEvaluation', error_message=str(e), error_code='EXPORT_ERROR', exception=e)
         return jsonify({'error': 'Error exporting evaluations', 'details': str(e)}), 500
 

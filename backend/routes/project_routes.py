@@ -12,6 +12,7 @@ from datetime import datetime, date
 from utils.audit_utils import log_audit_action
 from middlewares.permission_middleware import require_permission
 from utils.document_parser import parse_document
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 project_bp = Blueprint('projects', __name__)
@@ -77,6 +78,7 @@ def get_projects_minimal():
 def get_projects():
     """Get all projects with optional filtering"""
     try:
+        log_route_entry('GET', 'Project', **{k: v for k, v in request.args.items()})
         # Query parameters for filtering
         status = request.args.get('status')
         project_manager_id = request.args.get('project_manager_id')
@@ -100,12 +102,13 @@ def get_projects():
         
         projects = query.order_by(Project.created_at.desc()).all()
         
+        log_route_success('GET', 'Project', total_count=len(projects))
         return jsonify({
             'projects': [project.to_dict() for project in projects],
             'total': len(projects)
         })
     except Exception as e:
-        logger.error(f'Error fetching projects: {str(e)}')
+        log_route_error('GET', 'Project', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({
             'error': 'Error fetching projects',
             'code': 'FETCH_ERROR'
@@ -116,10 +119,12 @@ def get_projects():
 def get_project(project_id):
     """Get a specific project"""
     try:
+        log_route_entry('GET', 'Project', entity_id=project_id)
         project = Project.query.get_or_404(project_id)
+        log_route_success('GET', 'Project', entity_id=project_id)
         return jsonify({'project': project.to_dict()})
     except Exception as e:
-        logger.error(f'Error fetching project {project_id}: {str(e)}')
+        log_route_error('GET', 'Project', error_message=str(e), error_code='PROJECT_NOT_FOUND', entity_id=project_id, exception=e)
         return jsonify({
             'error': 'Project not found',
             'code': 'PROJECT_NOT_FOUND'
@@ -131,6 +136,7 @@ def get_project(project_id):
 def create_project():
     """Create a new project"""
     try:
+        log_route_entry('CREATE', 'Project', **request.get_json() if request.get_json() else {})
         # Handle file upload if present
         project_file_path = None
         parsed_contents = None
@@ -186,6 +192,7 @@ def create_project():
             data = request.get_json()
 
         if not data:
+            log_route_error('CREATE', 'Project', error_message='No data provided', error_code='NO_DATA')
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
@@ -195,6 +202,7 @@ def create_project():
         required_fields = ['name']
         for field in required_fields:
             if not data.get(field):
+                log_route_error('CREATE', 'Project', error_message=f'{field} is required', error_code='MISSING_REQUIRED_FIELD')
                 return jsonify({
                     'error': f'{field} is required',
                     'code': 'MISSING_REQUIRED_FIELD'
@@ -265,20 +273,11 @@ def create_project():
         db.session.add(project)
         db.session.commit()
 
-        logger.info(f'Project {project.id} created successfully')
-
-        
         # Log project creation
         current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for PROJECT CREATE: {current_user_identity}")
-        
-        # Get user info from JWT payload
         jwt_payload = get_jwt()
         user_name = jwt_payload.get('name', current_user_identity)
         user_email = jwt_payload.get('email', current_user_identity)
-        
-        logger.info(f"JWT payload for PROJECT CREATE: {jwt_payload}")
-        logger.info(f"Logging project creation for user: {user_name} ({user_email})")
         
         try:
             log_audit_action(
@@ -294,6 +293,7 @@ def create_project():
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('CREATE', 'Project', entity_id=project.id, project_name=project.name)
         return jsonify({
             'message': 'Project created successfully',
             'project': project.to_dict()
@@ -301,7 +301,7 @@ def create_project():
 
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error creating project: {str(e)}')
+        log_route_error('CREATE', 'Project', error_message=str(e), error_code='CREATE_ERROR', exception=e)
         return jsonify({
             'error': 'Error creating project',
             'code': 'CREATE_ERROR'

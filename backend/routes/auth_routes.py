@@ -14,6 +14,7 @@ from utils.auth_utils import (
     get_user_permissions_from_role,
     ALLOWED_DOMAIN
 )
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 auth_bp = Blueprint('auth', __name__)
@@ -22,21 +23,22 @@ auth_bp = Blueprint('auth', __name__)
 def sso_success():
     """Handle Google OAuth success"""
     try:
+        log_route_entry('POST', 'SSO', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         if not data:
+            log_route_error('POST', 'SSO', error_message='Request body is required', error_code='MISSING_BODY')
             return jsonify({'error': 'Request body is required', 'code': 'MISSING_BODY'}), 400
         
         email = data.get('email')
         auth_header = request.headers.get('Authorization')
         
-        logger.info(f'SSO login attempt: {email}')
-        
         if not email:
+            log_route_error('POST', 'SSO', error_message='Email is required', error_code='MISSING_EMAIL')
             return jsonify({'error': 'Email is required', 'code': 'MISSING_EMAIL'}), 400
         
         # Validate email domain
         if not validate_email_domain(email):
-            logger.warning(f'Unauthorized domain attempt: {email}')
+            log_route_warning('POST', 'SSO', warning_message=f'Unauthorized domain attempt: {email}', error_code='UNAUTHORIZED_DOMAIN')
             return jsonify({
                 'error': f'Unauthorized domain. Only {ALLOWED_DOMAIN} emails are allowed.',
                 'code': 'UNAUTHORIZED_DOMAIN'
@@ -56,16 +58,14 @@ def sso_success():
                 
                 # Ensure email matches
                 if google_payload.get('email') != email:
-                    logger.warning(f'Email mismatch: token={google_payload.get("email")}, request={email}')
+                    log_route_warning('POST', 'SSO', warning_message=f'Email mismatch: token={google_payload.get("email")}, request={email}', error_code='EMAIL_MISMATCH')
                     return jsonify({
                         'error': 'Email mismatch between token and request',
                         'code': 'EMAIL_MISMATCH'
                     }), 400
                 
-                logger.info(f'Google token verified successfully for: {email}')
-                
             except Exception as e:
-                logger.error(f'Google token verification failed: {str(e)}')
+                log_route_error('POST', 'SSO', error_message=f'Google token verification failed: {str(e)}', error_code='INVALID_GOOGLE_TOKEN', exception=e)
                 return jsonify({
                     'error': 'Invalid Google token',
                     'code': 'INVALID_GOOGLE_TOKEN'
@@ -74,11 +74,6 @@ def sso_success():
         # Get user role and permissions from employee table
         user_role = get_user_role_from_employee(email)
         user_permissions = get_user_permissions_from_role(email)
-        
-        # Debug logging
-        logger.info(f'Looking up permissions for email: {email}')
-        logger.info(f'Found role: {user_role}')
-        logger.info(f'Found permissions: {user_permissions}')
         
         # Create user payload
         user_payload = create_user_payload(
@@ -91,18 +86,13 @@ def sso_success():
             permissions=user_permissions
         )
         
-        # Debug logging
-        logger.info(f'JWT identity will be: {email}')
-        logger.info(f'JWT payload: {user_payload}')
-        
         # Generate JWT token
         service_token = create_access_token(
             identity=email,
             additional_claims=user_payload
         )
         
-        logger.info(f'Service token generated successfully for: {email}')
-        
+        log_route_success('POST', 'SSO', entity_id=email, login_method=user_payload['login_method'], role=user_role)
         return jsonify({
             'token': service_token,
             'message': 'Authentication successful',
@@ -115,7 +105,7 @@ def sso_success():
         })
         
     except Exception as e:
-        logger.error(f'SSO Success error: {str(e)}')
+        log_route_error('POST', 'SSO', error_message=str(e), error_code='SSO_ERROR', exception=e)
         return jsonify({
             'error': 'Internal server error during SSO processing',
             'code': 'SSO_ERROR',
@@ -126,16 +116,17 @@ def sso_success():
 def auth_login():
     """Handle email/password authentication"""
     try:
+        log_route_entry('POST', 'Login', **{'email': request.get_json().get('email') if request.get_json() else None})
         data = request.get_json()
         if not data:
+            log_route_error('POST', 'Login', error_message='Request body is required', error_code='MISSING_BODY')
             return jsonify({'error': 'Request body is required', 'code': 'MISSING_BODY'}), 400
         
         email = data.get('email')
         password = data.get('password')
         
-        logger.info(f'Email login attempt: {email}')
-        
         if not email or not password:
+            log_route_error('POST', 'Login', error_message='Email and password are required', error_code='MISSING_CREDENTIALS')
             return jsonify({
                 'error': 'Email and password are required',
                 'code': 'MISSING_CREDENTIALS'
@@ -143,6 +134,7 @@ def auth_login():
         
         # Validate email domain
         if not validate_email_domain(email):
+            log_route_warning('POST', 'Login', warning_message=f'Unauthorized domain attempt: {email}', error_code='UNAUTHORIZED_DOMAIN')
             return jsonify({
                 'error': f'Unauthorized domain. Only {ALLOWED_DOMAIN} emails are allowed.',
                 'code': 'UNAUTHORIZED_DOMAIN'
@@ -151,6 +143,7 @@ def auth_login():
         # Authenticate user
         user = authenticate_user(email, password)
         if not user:
+            log_route_warning('POST', 'Login', warning_message='Invalid credentials', error_code='INVALID_CREDENTIALS')
             return jsonify({
                 'error': 'Invalid email or password',
                 'code': 'INVALID_CREDENTIALS'
@@ -175,8 +168,7 @@ def auth_login():
             additional_claims=user_payload
         )
         
-        logger.info(f'Email login successful for: {email}')
-        
+        log_route_success('POST', 'Login', entity_id=email, login_method=user_payload['login_method'], role=user_payload.get('role'))
         return jsonify({
             'token': token,
             'user': {
@@ -190,7 +182,7 @@ def auth_login():
         })
         
     except Exception as e:
-        logger.error(f'Email login error: {str(e)}')
+        log_route_error('POST', 'Login', error_message=str(e), error_code='LOGIN_ERROR', exception=e)
         return jsonify({
             'error': 'Internal server error during login',
             'code': 'LOGIN_ERROR',
@@ -205,9 +197,11 @@ def validate_token():
     @jwt_required()
     def _validate():
         try:
+            log_route_entry('GET', 'TokenValidation')
             current_user = get_jwt_identity()
             claims = get_jwt()
             
+            log_route_success('GET', 'TokenValidation', entity_id=current_user)
             return jsonify({
                 'message': 'Token is valid',
                 'user': current_user,
@@ -216,7 +210,7 @@ def validate_token():
             })
             
         except Exception as e:
-            logger.error(f'Token validation error: {str(e)}')
+            log_route_error('GET', 'TokenValidation', error_message=str(e), error_code='VALIDATION_ERROR', exception=e)
             return jsonify({
                 'error': 'Error validating token',
                 'code': 'VALIDATION_ERROR'
@@ -232,6 +226,7 @@ def refresh_token():
     @jwt_required()
     def _refresh():
         try:
+            log_route_entry('POST', 'TokenRefresh')
             current_user = get_jwt_identity()
             claims = get_jwt()
             
@@ -244,15 +239,14 @@ def refresh_token():
                 additional_claims=new_claims
             )
             
-            logger.info(f'Token refreshed for: {current_user}')
-            
+            log_route_success('POST', 'TokenRefresh', entity_id=current_user)
             return jsonify({
                 'token': new_token,
                 'message': 'Token refreshed successfully'
             })
             
         except Exception as e:
-            logger.error(f'Token refresh error: {str(e)}')
+            log_route_error('POST', 'TokenRefresh', error_message=str(e), error_code='REFRESH_ERROR', exception=e)
             return jsonify({
                 'error': 'Error refreshing token',
                 'code': 'REFRESH_ERROR'
@@ -263,7 +257,13 @@ def refresh_token():
 @auth_bp.route('/logout', methods=['POST'])
 def auth_logout():
     """Logout endpoint"""
-    # In a real implementation, you might want to blacklist the token
-    return jsonify({'message': 'Logout successful'})
+    try:
+        log_route_entry('POST', 'Logout')
+        # In a real implementation, you might want to blacklist the token
+        log_route_success('POST', 'Logout', message='Logout successful')
+        return jsonify({'message': 'Logout successful'})
+    except Exception as e:
+        log_route_error('POST', 'Logout', error_message=str(e), exception=e)
+        return jsonify({'error': 'Logout failed'}), 500
 
 

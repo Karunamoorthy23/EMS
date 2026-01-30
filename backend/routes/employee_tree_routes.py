@@ -9,6 +9,7 @@ from collections import defaultdict
 from database.models import db, Employee, Project, ProjectAllocation
 from middlewares.permission_middleware import require_permission, require_any_permission
 from utils.audit_utils import log_employee_tree_action
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 employee_tree_bp = Blueprint('employee_tree', __name__)
@@ -20,6 +21,7 @@ employee_tree_bp = Blueprint('employee_tree', __name__)
 def get_employee_tree():
     """Get the complete employee tree hierarchy based on reporting_manager_id"""
     try:
+        log_route_entry('GET', 'EmployeeTree')
         # Get all employees - only Active status
         # Use eager loading to prevent N+1 query problem
         from sqlalchemy.orm import joinedload
@@ -115,6 +117,7 @@ def get_employee_tree():
         # Count total relationships
         total_relationships = sum(len(children) for children in hierarchy_map.values())
         
+        log_route_success('GET', 'EmployeeTree', total_employees=len(employees), total_relationships=total_relationships)
         return jsonify({
             'success': True,
             'tree': tree_nodes,
@@ -123,10 +126,7 @@ def get_employee_tree():
         }), 200
         
     except Exception as e:
-        logger.error(f'Error fetching employee tree: {str(e)}')
-        import traceback
-        error_trace = traceback.format_exc()
-        logger.error(f'Traceback: {error_trace}')
+        log_route_error('GET', 'EmployeeTree', error_message=str(e), exception=e)
         return jsonify({
             'success': False,
             'error': 'Failed to fetch employee tree',
@@ -145,6 +145,7 @@ def get_employee_subtree(employee_id):
     - Users with KRA permissions (kra-assign-view, kra-assign, kra-view) for KRA assignment purposes
     """
     try:
+        log_route_entry('GET', 'EmployeeSubtree', entity_id=employee_id)
         employee = Employee.query.get(employee_id)
         if not employee:
             return jsonify({

@@ -13,6 +13,7 @@ from database.models import db, Certificate, CertificateManagement, Employee, Em
 from utils.gcs_utils import gcs_manager
 from utils.audit_utils import log_audit_action
 from middlewares.permission_middleware import require_permission
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning, log_bulk_operation
 
 logger = logging.getLogger(__name__)
 certificate_bp = Blueprint('certificates', __name__)
@@ -34,6 +35,7 @@ def get_file_extension(filename):
 def get_certificates():
     """Get all certificates with optional filtering"""
     try:
+        log_route_entry('GET', 'Certificate', **{k: v for k, v in request.args.items()})
         # Query parameters for filtering
         emp_id = request.args.get('emp_id')
         certificate_name = request.args.get('certificate_name')
@@ -48,12 +50,13 @@ def get_certificates():
         
         certificates = query.order_by(Certificate.upload_date.desc()).all()
         
+        log_route_success('GET', 'Certificate', total_count=len(certificates))
         return jsonify({
             'certificates': [cert.to_dict() for cert in certificates],
             'total': len(certificates)
         })
     except Exception as e:
-        logger.error(f'Error fetching certificates: {str(e)}')
+        log_route_error('GET', 'Certificate', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({
             'error': 'Error fetching certificates',
             'code': 'FETCH_ERROR',
@@ -65,8 +68,10 @@ def get_certificates():
 def create_certificate():
     """Create a new certificate"""
     try:
+        log_route_entry('CREATE', 'Certificate', **{k: v for k, v in request.form.items()})
         # Check if request has file
         if 'certificate_file' not in request.files:
+            log_route_error('CREATE', 'Certificate', error_message='No file provided', error_code='NO_FILE')
             return jsonify({
                 'error': 'No file provided',
                 'code': 'NO_FILE'

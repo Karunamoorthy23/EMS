@@ -9,6 +9,7 @@ from datetime import datetime, date
 from database.models import db, Skill, EmployeeSkill, Employee
 from utils.audit_utils import log_audit_action
 from middlewares.permission_middleware import require_permission
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 skill_bp = Blueprint('skills', __name__)
@@ -19,6 +20,9 @@ def get_skills():
     """Get skills with pagination, search, and optional filtering"""
     try:
         from sqlalchemy import func, or_
+        log_route_entry('GET', 'Skill', **{k: v for k, v in request.args.items()})
+        # Query parameters for filtering
+        category = request.args.get('category')
         
         # Get pagination parameters
         limit = request.args.get('limit', type=int, default=None)
@@ -91,6 +95,7 @@ def get_skills():
             skills = query.order_by(Skill.skill_name).limit(1000).all()
             total_count = len(skills)
         
+        log_route_success('GET', 'Skill', total_count=len(skills), category=category)
         return jsonify({
             'skills': [skill.to_dict() for skill in skills],
             'total': total_count if total_count is not None else len(skills),
@@ -99,7 +104,7 @@ def get_skills():
             'has_more': has_more
         })
     except Exception as e:
-        logger.error(f'Error fetching skills: {str(e)}')
+        log_route_error('GET', 'Skill', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({
             'error': 'Error fetching skills',
             'code': 'FETCH_ERROR',
@@ -131,9 +136,11 @@ def get_skills_minimal():
 def create_skill():
     """Create a new skill"""
     try:
+        log_route_entry('CREATE', 'Skill', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         if not data:
+            log_route_error('CREATE', 'Skill', error_message='No data provided', error_code='NO_DATA')
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
@@ -177,19 +184,11 @@ def create_skill():
         db.session.add(skill)
         db.session.commit()
         
-        logger.info(f'Skill {skill.skill_name} created successfully')
-        
         # Log skill creation
         current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for SKILL CREATE: {current_user_identity}")
-        
-        # Get user info from JWT payload
         jwt_payload = get_jwt()
         user_name = jwt_payload.get('name', current_user_identity)
         user_email = jwt_payload.get('email', current_user_identity)
-        
-        logger.info(f"JWT payload for SKILL CREATE: {jwt_payload}")
-        logger.info(f"Logging skill creation for user: {user_name} ({user_email})")
         
         try:
             log_audit_action(
@@ -205,6 +204,7 @@ def create_skill():
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('CREATE', 'Skill', entity_id=skill.skill_id, skill_name=skill.skill_name)
         return jsonify({
             'message': 'Skill created successfully',
             'skill': skill.to_dict()
@@ -212,7 +212,7 @@ def create_skill():
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error creating skill: {str(e)}')
+        log_route_error('CREATE', 'Skill', error_message=str(e), error_code='CREATE_ERROR', exception=e)
         return jsonify({
             'error': 'Error creating skill',
             'code': 'CREATE_ERROR',
@@ -225,10 +225,12 @@ def create_skill():
 def update_skill(skill_id):
     """Update a skill"""
     try:
+        log_route_entry('UPDATE', 'Skill', entity_id=skill_id, **request.get_json() if request.get_json() else {})
         skill = Skill.query.get_or_404(skill_id)
         data = request.get_json()
         
         if not data:
+            log_route_error('UPDATE', 'Skill', error_message='No data provided', error_code='NO_DATA', entity_id=skill_id)
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
@@ -266,19 +268,12 @@ def update_skill(skill_id):
                 setattr(skill, field, value)
         
         db.session.commit()
-        logger.info(f'Skill {skill_id} updated successfully')
         
         # Log skill update
         current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for SKILL EDIT: {current_user_identity}")
-        
-        # Get user info from JWT payload
         jwt_payload = get_jwt()
         user_name = jwt_payload.get('name', current_user_identity)
         user_email = jwt_payload.get('email', current_user_identity)
-        
-        logger.info(f"JWT payload for SKILL EDIT: {jwt_payload}")
-        logger.info(f"Logging skill edit for user: {user_name} ({user_email})")
         
         try:
             log_audit_action(
@@ -295,6 +290,7 @@ def update_skill(skill_id):
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('UPDATE', 'Skill', entity_id=skill_id, skill_name=skill.skill_name)
         return jsonify({
             'message': 'Skill updated successfully',
             'skill': skill.to_dict()
@@ -302,7 +298,7 @@ def update_skill(skill_id):
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error updating skill {skill_id}: {str(e)}')
+        log_route_error('UPDATE', 'Skill', error_message=str(e), error_code='UPDATE_ERROR', entity_id=skill_id, exception=e)
         return jsonify({
             'error': 'Error updating skill',
             'code': 'UPDATE_ERROR',
@@ -315,6 +311,7 @@ def update_skill(skill_id):
 def delete_skill(skill_id):
     """Delete a skill"""
     try:
+        log_route_entry('DELETE', 'Skill', entity_id=skill_id)
         skill = Skill.query.get_or_404(skill_id)
         
         # Store skill info for logging
@@ -327,6 +324,7 @@ def delete_skill(skill_id):
         
         # If skill is allocated to employees, return a specific error
         if employee_skills_count > 0:
+            log_route_warning('DELETE', 'Skill', warning_message=f'Skill allocated to {employee_skills_count} employee(s)', error_code='SKILL_ALLOCATED_TO_EMPLOYEES', entity_id=skill_id)
             return jsonify({
                 'error': f'Cannot delete skill "{skill_name}" because it is allocated to {employee_skills_count} employee(s). Please remove the skill from all employees first.',
                 'code': 'SKILL_ALLOCATED_TO_EMPLOYEES',
@@ -338,19 +336,11 @@ def delete_skill(skill_id):
         db.session.delete(skill)
         db.session.commit()
         
-        logger.info(f'Skill {skill_id} ({skill_name}) deleted successfully')
-        
         # Log skill deletion
         current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for SKILL DELETE: {current_user_identity}")
-        
-        # Get user info from JWT payload
         jwt_payload = get_jwt()
         user_name = jwt_payload.get('name', current_user_identity)
         user_email = jwt_payload.get('email', current_user_identity)
-        
-        logger.info(f"JWT payload for SKILL DELETE: {jwt_payload}")
-        logger.info(f"Logging skill deletion for user: {user_name} ({user_email})")
         
         try:
             log_audit_action(
@@ -366,6 +356,7 @@ def delete_skill(skill_id):
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('DELETE', 'Skill', entity_id=skill_id, skill_name=skill_name)
         return jsonify({
             'message': 'Skill deleted successfully',
             'deleted_skill_id': skill_id
@@ -373,9 +364,7 @@ def delete_skill(skill_id):
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error deleting skill {skill_id}: {str(e)}')
-        logger.error(f'Error type: {type(e).__name__}')
-        logger.error(f'Error details: {str(e)}')
+        log_route_error('DELETE', 'Skill', error_message=str(e), error_code='DELETE_ERROR', entity_id=skill_id, exception=e)
         return jsonify({
             'error': 'Error deleting skill',
             'code': 'DELETE_ERROR',
@@ -387,15 +376,17 @@ def delete_skill(skill_id):
 def get_skill_categories():
     """Get unique skill categories"""
     try:
+        log_route_entry('GET', 'SkillCategory')
         categories = db.session.query(Skill.skill_category).distinct().all()
         category_list = [category[0] for category in categories]
         
+        log_route_success('GET', 'SkillCategory', total_count=len(category_list))
         return jsonify({
             'categories': category_list,
             'total': len(category_list)
         })
     except Exception as e:
-        logger.error(f'Error fetching skill categories: {str(e)}')
+        log_route_error('GET', 'SkillCategory', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({
             'error': 'Error fetching skill categories',
             'code': 'FETCH_ERROR',
@@ -407,6 +398,7 @@ def get_skill_categories():
 def get_parent_skill_categories():
     """Get unique parent skill categories dynamically"""
     try:
+        log_route_entry('GET', 'ParentSkillCategory')
         # Get all unique parent_skill values that are not null or empty
         parent_categories = db.session.query(Skill.parent_skill).filter(
             Skill.parent_skill.isnot(None),
@@ -427,12 +419,13 @@ def get_parent_skill_categories():
         all_categories = list(set(predefined_categories + parent_list))
         all_categories.sort()  # Sort alphabetically
         
+        log_route_success('GET', 'ParentSkillCategory', total_count=len(all_categories))
         return jsonify({
             'parent_categories': all_categories,
             'total': len(all_categories)
         })
     except Exception as e:
-        logger.error(f'Error fetching parent skill categories: {str(e)}')
+        log_route_error('GET', 'ParentSkillCategory', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({
             'error': 'Error fetching parent skill categories',
             'code': 'FETCH_ERROR',
@@ -445,11 +438,13 @@ def get_parent_skill_categories():
 def bulk_import_skills():
     """Bulk import employee skills from Excel file"""
     try:
+        log_route_entry('BULK_IMPORT', 'Skill', analyze_only=request.args.get('analyze', 'false').lower() == 'true')
         # Check if this is an analysis request
         analyze_only = request.args.get('analyze', 'false').lower() == 'true'
         
         # Check if file is present
         if 'file' not in request.files:
+            log_route_error('BULK_IMPORT', 'Skill', error_message='No file provided', error_code='NO_FILE')
             return jsonify({
                 'error': 'No file provided',
                 'code': 'NO_FILE'
@@ -901,6 +896,7 @@ def bulk_import_skills():
             
             logger.info(f'Skill bulk import completed: {skills_created} skills created, {assignments_created} assignments created')
             
+            log_bulk_operation('IMPORT', 'Skill', len(processed_data), skills_created, len(import_errors) if import_errors else 0, assignments_created=assignments_created)
             return jsonify({
                 'message': 'Bulk import completed successfully',
                 'skills_created': skills_created,
@@ -911,7 +907,7 @@ def bulk_import_skills():
             
         except Exception as e:
             db.session.rollback()
-            logger.error(f'Error committing skill import: {str(e)}')
+            log_route_error('BULK_IMPORT', 'Skill', error_message=str(e), error_code='IMPORT_ERROR', exception=e)
             return jsonify({
                 'error': 'Error importing skills',
                 'code': 'IMPORT_ERROR',
@@ -920,7 +916,7 @@ def bulk_import_skills():
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error in bulk skill import: {str(e)}')
+        log_route_error('BULK_IMPORT', 'Skill', error_message=str(e), error_code='PROCESSING_ERROR', exception=e)
         return jsonify({
             'error': 'Error processing skill import',
             'code': 'PROCESSING_ERROR',

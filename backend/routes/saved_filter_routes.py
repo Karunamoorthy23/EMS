@@ -8,6 +8,7 @@ from database.models import db, SavedFilter, SavedFilterValue
 from middlewares.permission_middleware import require_permission
 import json
 import logging
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 # Create blueprint
 saved_filter_bp = Blueprint('saved_filters', __name__)
@@ -25,11 +26,12 @@ def get_saved_filters():
       - page_context: Filter by specific page (default: 'overall_utilization')
     """
     try:
+        log_route_entry('GET', 'SavedFilter', **{k: v for k, v in request.args.items()})
         # Get current user from JWT token
         current_user_email = get_jwt_identity()
-        logger.info(f'JWT Identity: {current_user_email}')
         
         if not current_user_email:
+            log_route_error('GET', 'SavedFilter', error_message='No JWT token provided', error_code='NOT_AUTHENTICATED')
             return jsonify({'error': 'No JWT token provided'}), 401
         
         # Get page context from query params
@@ -41,13 +43,14 @@ def get_saved_filters():
             page_context=page_context
         ).order_by(SavedFilter.created_at.desc()).all()
         
+        log_route_success('GET', 'SavedFilter', total_count=len(filters), page_context=page_context)
         return jsonify({
             'filters': [f.to_dict() for f in filters],
             'count': len(filters)
         }), 200
         
     except Exception as e:
-        logger.error(f'Error fetching saved filters: {str(e)}')
+        log_route_error('GET', 'SavedFilter', error_message=str(e), exception=e)
         return jsonify({'error': 'Failed to fetch saved filters', 'details': str(e)}), 500
 
 
@@ -58,10 +61,12 @@ def get_saved_filter(filter_id):
     Get a specific saved filter by ID
     """
     try:
+        log_route_entry('GET', 'SavedFilter', entity_id=filter_id)
         # Get current user from JWT token
         current_user_email = get_jwt_identity()
         
         if not current_user_email:
+            log_route_error('GET', 'SavedFilter', error_message='No JWT token provided', error_code='NOT_AUTHENTICATED', entity_id=filter_id)
             return jsonify({'error': 'No JWT token provided'}), 401
         
         # Fetch the filter (ensure it belongs to current user)
@@ -71,12 +76,14 @@ def get_saved_filter(filter_id):
         ).first()
         
         if not saved_filter:
+            log_route_warning('GET', 'SavedFilter', warning_message='Saved filter not found or access denied', error_code='NOT_FOUND', entity_id=filter_id)
             return jsonify({'error': 'Saved filter not found or access denied'}), 404
         
+        log_route_success('GET', 'SavedFilter', entity_id=filter_id)
         return jsonify(saved_filter.to_dict()), 200
         
     except Exception as e:
-        logger.error(f'Error fetching saved filter: {str(e)}')
+        log_route_error('GET', 'SavedFilter', error_message=str(e), entity_id=filter_id, exception=e)
         return jsonify({'error': 'Failed to fetch saved filter', 'details': str(e)}), 500
 
 

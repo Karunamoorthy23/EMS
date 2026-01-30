@@ -7,6 +7,7 @@ from database.models import db, AuditLog, User
 from middlewares.permission_middleware import require_permission
 import logging
 from datetime import datetime, timedelta, timezone
+from utils.route_logging import log_route_entry, log_route_success, log_route_error
 
 logger = logging.getLogger(__name__)
 audit_bp = Blueprint('audit', __name__)
@@ -14,20 +15,27 @@ audit_bp = Blueprint('audit', __name__)
 @audit_bp.route('/audit-logs/test', methods=['GET'])
 def test_audit_route():
     """Test endpoint to verify audit routes are working"""
-    return jsonify({
-        'message': 'Audit routes are working',
-        'status': 'success'
-    })
+    try:
+        log_route_entry('GET', 'AuditTest')
+        log_route_success('GET', 'AuditTest', message='Audit routes are working')
+        return jsonify({
+            'message': 'Audit routes are working',
+            'status': 'success'
+        })
+    except Exception as e:
+        log_route_error('GET', 'AuditTest', error_message=str(e), exception=e)
+        return jsonify({'error': 'Test failed'}), 500
 
 @audit_bp.route('/audit-logs', methods=['GET'])
 @jwt_required()
 def get_audit_logs():
     """Get audit logs for the current user with filtering and pagination"""
     try:
+        log_route_entry('GET', 'AuditLog', **{k: v for k, v in request.args.items()})
         # Get current user email
         user_email = get_jwt_identity()
-        logger.info(f"Audit logs requested by user: {user_email}")
         if not user_email:
+            log_route_error('GET', 'AuditLog', error_message='User not authenticated', error_code='NOT_AUTHENTICATED')
             return jsonify({
                 'error': 'User not authenticated',
                 'code': 'NOT_AUTHENTICATED'
@@ -173,6 +181,7 @@ def get_audit_logs():
         has_next = audit_logs.has_next
         has_prev = audit_logs.has_prev
         
+        log_route_success('GET', 'AuditLog', total_count=total_count, page=page, per_page=per_page)
         return jsonify({
             'audit_logs': [log.to_dict() for log in audit_logs.items],
             'pagination': {
@@ -193,7 +202,7 @@ def get_audit_logs():
         })
         
     except Exception as e:
-        logger.error(f'Error fetching audit logs: {str(e)}')
+        log_route_error('GET', 'AuditLog', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({
             'error': 'Error fetching audit logs',
             'code': 'FETCH_ERROR',

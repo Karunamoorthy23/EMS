@@ -10,6 +10,7 @@ from database.models import db, KRAAssignment, KRA, Employee, Department
 from datetime import datetime
 from routes.overall_kra_allocation_routes import sync_employee_allocation
 from utils.audit_utils import log_audit_action
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning, log_bulk_operation
 
 logger = logging.getLogger(__name__)
 kra_assignment_bp = Blueprint('kra_assignments', __name__)
@@ -20,15 +21,18 @@ kra_assignment_bp = Blueprint('kra_assignments', __name__)
 def get_kra_assignments():
     """Get all KRA assignments"""
     try:
+        log_route_entry('GET', 'KRAAssignment')
         # Get all KRA assignments
         assignments = db.session.query(KRAAssignment).all()
         
         # Convert to dictionary format
         assignments_data = [assignment.to_dict() for assignment in assignments]
         
+        log_route_success('GET', 'KRAAssignment', total_count=len(assignments_data))
         return jsonify(assignments_data), 200
         
     except Exception as e:
+        log_route_error('GET', 'KRAAssignment', error_message=str(e), exception=e)
         logger.error(f"Error fetching KRA assignments: {e}")
         return jsonify({'error': 'Failed to fetch KRA assignments'}), 500
 
@@ -38,11 +42,9 @@ def get_kra_assignments():
 def get_employee_kra_assignments(employee_id):
     """Get KRA assignments for a specific employee - OPTIMIZED to avoid N+1 queries"""
     try:
-        # OPTIMIZATION: Use joinedload to fetch KRA data in a single query (avoids N+1)
-        # No need to fetch employee data - we already know the employee_id
-        assignments = db.session.query(KRAAssignment).options(
-            joinedload(KRAAssignment.kra)  # Eager load KRA data
-        ).filter_by(employee_id=employee_id).order_by(
+        log_route_entry('GET', 'KRAAssignment', entity_id=employee_id, employee_id=employee_id)
+        # Get assignments for the employee, ordered by display_order (nulls last) then by created_at
+        assignments = db.session.query(KRAAssignment).filter_by(employee_id=employee_id).order_by(
             KRAAssignment.display_order.asc().nullslast(),
             KRAAssignment.created_at.asc()
         ).all()
@@ -119,6 +121,7 @@ def get_employee_kra_assignments(employee_id):
                     'employee': None
                 })
         
+        log_route_success('GET', 'KRAAssignment', entity_id=employee_id, total_count=len(assignments_data))
         return jsonify({
             'success': True,
             'data': {
@@ -130,6 +133,7 @@ def get_employee_kra_assignments(employee_id):
         logger.error(f"Error fetching employee KRA assignments: {e}")
         import traceback
         logger.error(f"Traceback: {traceback.format_exc()}")
+        log_route_error('GET', 'KRAAssignment', error_message=str(e), error_code='FETCH_ERROR', entity_id=employee_id, exception=e)
         return jsonify({'success': False, 'error': f'Failed to fetch employee KRA assignments: {str(e)}'}), 500
 
 @kra_assignment_bp.route('/kra-assignments', methods=['POST'])
@@ -138,12 +142,14 @@ def get_employee_kra_assignments(employee_id):
 def create_kra_assignment():
     """Create a new KRA assignment"""
     try:
+        log_route_entry('CREATE', 'KRAAssignment', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         # Validate required fields
         required_fields = ['employee_id', 'kra_id']
         for field in required_fields:
             if field not in data or not data[field]:
+                log_route_error('CREATE', 'KRAAssignment', error_message=f'Missing required field: {field}', error_code='MISSING_FIELD')
                 return jsonify({'error': f'Missing required field: {field}'}), 400
         
         # Check if assignment already exists
@@ -153,16 +159,19 @@ def create_kra_assignment():
         ).first()
         
         if existing_assignment:
+            log_route_warning('CREATE', 'KRAAssignment', warning_message='KRA assignment already exists', error_code='DUPLICATE_ASSIGNMENT')
             return jsonify({'error': 'KRA assignment already exists'}), 400
         
         # Validate employee exists
         employee = Employee.query.get(data['employee_id'])
         if not employee:
+            log_route_error('CREATE', 'KRAAssignment', error_message='Employee not found', error_code='EMPLOYEE_NOT_FOUND')
             return jsonify({'error': 'Employee not found'}), 400
         
         # Validate KRA exists
         kra = KRA.query.get(data['kra_id'])
         if not kra:
+            log_route_error('CREATE', 'KRAAssignment', error_message='KRA not found', error_code='KRA_NOT_FOUND')
             return jsonify({'error': 'KRA not found'}), 400
         
         # Create new assignment
@@ -215,11 +224,12 @@ def create_kra_assignment():
             logger.warning(f"Failed to auto-sync allocation after KRA assignment creation: {sync_error}")
             # Don't fail the main operation if sync fails
         
+        log_route_success('CREATE', 'KRAAssignment', entity_id=new_assignment.id, employee_id=data['employee_id'], kra_id=data['kra_id'])
         return jsonify(new_assignment.to_dict()), 201
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error creating KRA assignment: {e}")
+        log_route_error('CREATE', 'KRAAssignment', error_message=str(e), error_code='CREATE_ERROR', exception=e)
         return jsonify({'error': 'Failed to create KRA assignment'}), 500
 
 @kra_assignment_bp.route('/kra-assignments/bulk', methods=['POST'])
@@ -228,14 +238,17 @@ def create_kra_assignment():
 def bulk_create_kra_assignments():
     """Create multiple KRA assignments at once - OPTIMIZED to avoid N+1 queries"""
     try:
+        log_route_entry('BULK_CREATE', 'KRAAssignment', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         # Validate required fields
         if 'assignments' not in data or not isinstance(data['assignments'], list):
+            log_route_error('BULK_CREATE', 'KRAAssignment', error_message='Missing or invalid assignments array', error_code='INVALID_DATA')
             return jsonify({'error': 'Missing or invalid assignments array'}), 400
         
         assignments = data['assignments']
         if not assignments:
+            log_route_error('BULK_CREATE', 'KRAAssignment', error_message='No assignments provided', error_code='NO_DATA')
             return jsonify({'error': 'No assignments provided'}), 400
         
         # OPTIMIZATION: Collect all unique employee IDs and KRA IDs
@@ -380,6 +393,7 @@ def bulk_create_kra_assignments():
         # Convert created assignments to dictionary format
         created_assignments_data = [assignment.to_dict() for assignment in created_assignments]
         
+        log_bulk_operation('CREATE', 'KRAAssignment', len(assignments), len(created_assignments), len(errors))
         return jsonify({
             'success': True,
             'data': {
@@ -391,7 +405,7 @@ def bulk_create_kra_assignments():
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error creating bulk KRA assignments: {e}")
+        log_route_error('BULK_CREATE', 'KRAAssignment', error_message=str(e), error_code='BULK_CREATE_ERROR', exception=e)
         return jsonify({'success': False, 'error': 'Failed to create bulk KRA assignments'}), 500
 
 @kra_assignment_bp.route('/kra-assignments/bulk-order', methods=['PUT'])
@@ -400,14 +414,17 @@ def bulk_create_kra_assignments():
 def bulk_update_assignment_order():
     """Update display order for multiple KRA assignments"""
     try:
+        log_route_entry('BULK_UPDATE_ORDER', 'KRAAssignment', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         # Validate required fields
         if 'orders' not in data or not isinstance(data['orders'], list):
+            log_route_error('BULK_UPDATE_ORDER', 'KRAAssignment', error_message='Missing or invalid "orders" field', error_code='INVALID_DATA')
             return jsonify({'error': 'Missing or invalid "orders" field. Expected a list of {assignment_id, display_order}'}), 400
         
         employee_id = data.get('employee_id')
         if not employee_id:
+            log_route_error('BULK_UPDATE_ORDER', 'KRAAssignment', error_message='Missing required field: employee_id', error_code='MISSING_FIELD')
             return jsonify({'error': 'Missing required field: employee_id'}), 400
         
         # Update each assignment's display_order
@@ -427,6 +444,7 @@ def bulk_update_assignment_order():
         
         db.session.commit()
         
+        log_route_success('BULK_UPDATE_ORDER', 'KRAAssignment', updated_count=updated_count, employee_id=employee_id)
         return jsonify({
             'success': True,
             'message': f'Updated display order for {updated_count} assignment(s)',
@@ -435,7 +453,7 @@ def bulk_update_assignment_order():
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error updating bulk assignment order: {e}")
+        log_route_error('BULK_UPDATE_ORDER', 'KRAAssignment', error_message=str(e), error_code='UPDATE_ERROR', exception=e)
         return jsonify({'error': 'Failed to update assignment order'}), 500
 
 @kra_assignment_bp.route('/kra-assignments/<int:assignment_id>', methods=['PUT'])
@@ -444,10 +462,12 @@ def bulk_update_assignment_order():
 def update_kra_assignment(assignment_id):
     """Update an existing KRA assignment"""
     try:
+        log_route_entry('UPDATE', 'KRAAssignment', entity_id=assignment_id, **request.get_json() if request.get_json() else {})
         data = request.get_json()
         # Find the assignment
         assignment = KRAAssignment.query.get(assignment_id)
         if not assignment:
+            log_route_error('UPDATE', 'KRAAssignment', error_message='KRA assignment not found', error_code='ASSIGNMENT_NOT_FOUND', entity_id=assignment_id)
             return jsonify({'error': 'KRA assignment not found'}), 404
         
         # Store old values for audit logging
@@ -458,6 +478,7 @@ def update_kra_assignment(assignment_id):
             # Validate employee exists
             employee = Employee.query.get(data['employee_id'])
             if not employee:
+                log_route_error('UPDATE', 'KRAAssignment', error_message='Employee not found', error_code='EMPLOYEE_NOT_FOUND', entity_id=assignment_id)
                 return jsonify({'error': 'Employee not found'}), 400
             assignment.employee_id = data['employee_id']
         
@@ -465,6 +486,7 @@ def update_kra_assignment(assignment_id):
             # Validate KRA exists
             kra = KRA.query.get(data['kra_id'])
             if not kra:
+                log_route_error('UPDATE', 'KRAAssignment', error_message='KRA not found', error_code='KRA_NOT_FOUND', entity_id=assignment_id)
                 return jsonify({'error': 'KRA not found'}), 400
             assignment.kra_id = data['kra_id']
         
@@ -526,11 +548,12 @@ def update_kra_assignment(assignment_id):
         except Exception as sync_error:
             logger.warning(f"Failed to auto-sync allocation after KRA assignment update: {sync_error}")
         
+        log_route_success('UPDATE', 'KRAAssignment', entity_id=assignment_id)
         return jsonify(assignment.to_dict()), 200
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error updating KRA assignment: {e}")
+        log_route_error('UPDATE', 'KRAAssignment', error_message=str(e), error_code='UPDATE_ERROR', entity_id=assignment_id, exception=e)
         return jsonify({'error': 'Failed to update KRA assignment'}), 500
 
 @kra_assignment_bp.route('/kra-assignments/<int:assignment_id>', methods=['DELETE'])
@@ -545,7 +568,11 @@ def delete_kra_assignment(assignment_id):
             joinedload(KRAAssignment.employee)
         ).filter(KRAAssignment.id == assignment_id).first()
         
+        log_route_entry('DELETE', 'KRAAssignment', entity_id=assignment_id)
+        # Find the assignment
+        assignment = KRAAssignment.query.get(assignment_id)
         if not assignment:
+            log_route_error('DELETE', 'KRAAssignment', error_message='KRA assignment not found', error_code='ASSIGNMENT_NOT_FOUND', entity_id=assignment_id)
             return jsonify({'error': 'KRA assignment not found'}), 404
         
         # Store assignment info for logging (using already-loaded relationships)
@@ -605,11 +632,12 @@ def delete_kra_assignment(assignment_id):
         except Exception as sync_error:
             logger.warning(f"Failed to auto-sync allocation after KRA assignment deletion: {sync_error}")
         
+        log_route_success('DELETE', 'KRAAssignment', entity_id=assignment_id, employee_name=employee.first_name + ' ' + employee.last_name if employee else 'Unknown', kra_name=kra.kra_title if kra else 'Unknown')
         return jsonify({'message': 'KRA assignment deleted successfully'}), 200
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error deleting KRA assignment: {e}")
+        log_route_error('DELETE', 'KRAAssignment', error_message=str(e), error_code='DELETE_ERROR', entity_id=assignment_id, exception=e)
         return jsonify({'error': 'Failed to delete KRA assignment'}), 500
 
 @kra_assignment_bp.route('/kra-assignments/available/<int:employee_id>', methods=['GET'])
@@ -618,6 +646,7 @@ def delete_kra_assignment(assignment_id):
 def get_available_kras_for_employee(employee_id):
     """Get KRAs that are not assigned to a specific employee"""
     try:
+        log_route_entry('GET', 'AvailableKRA', entity_id=employee_id, employee_id=employee_id)
         # Get employee's current assignments
         assigned_kra_ids = db.session.query(KRAAssignment.kra_id).filter_by(employee_id=employee_id).all()
         assigned_kra_ids = [kra_id[0] for kra_id in assigned_kra_ids]
@@ -628,6 +657,7 @@ def get_available_kras_for_employee(employee_id):
         # Convert to dictionary format
         kras_data = [kra.to_dict() for kra in available_kras]
         
+        log_route_success('GET', 'AvailableKRA', entity_id=employee_id, total_count=len(kras_data))
         return jsonify({
             'success': True,
             'data': {
@@ -636,5 +666,5 @@ def get_available_kras_for_employee(employee_id):
         }), 200
         
     except Exception as e:
-        logger.error(f"Error fetching available KRAs for employee: {e}")
+        log_route_error('GET', 'AvailableKRA', error_message=str(e), error_code='FETCH_ERROR', entity_id=employee_id, exception=e)
         return jsonify({'success': False, 'error': 'Failed to fetch available KRAs'}), 500

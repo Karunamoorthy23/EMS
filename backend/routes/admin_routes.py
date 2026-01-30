@@ -8,6 +8,7 @@ from utils.auth_utils import authenticate_user, invalidate_user_cache
 import logging
 import os
 from datetime import datetime
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 admin_bp = Blueprint('admin', __name__)
@@ -29,14 +30,17 @@ def is_admin():
 def admin_login():
     """Admin login endpoint"""
     try:
+        log_route_entry('POST', 'AdminLogin', **{'email': request.get_json().get('email') if request.get_json() else None})
         data = request.get_json()
         if not data:
+            log_route_error('POST', 'AdminLogin', error_message='Request body is required', error_code='MISSING_BODY')
             return jsonify({'error': 'Request body is required'}), 400
         
         email = data.get('email')
         password = data.get('password')
         
         if not email or not password:
+            log_route_error('POST', 'AdminLogin', error_message='Email and password are required', error_code='MISSING_CREDENTIALS')
             return jsonify({'error': 'Email and password are required'}), 400
         
         # Check admin credentials
@@ -56,8 +60,7 @@ def admin_login():
                 additional_claims=admin_payload
             )
             
-            logger.info(f'Admin login successful: {email}')
-            
+            log_route_success('POST', 'AdminLogin', entity_id=email, message='Admin login successful')
             return jsonify({
                 'token': token,
                 'user': {
@@ -68,10 +71,11 @@ def admin_login():
                 'message': 'Admin login successful'
             })
         else:
+            log_route_warning('POST', 'AdminLogin', warning_message='Invalid admin credentials', error_code='INVALID_CREDENTIALS')
             return jsonify({'error': 'Invalid admin credentials'}), 401
             
     except Exception as e:
-        logger.error(f'Admin login error: {str(e)}')
+        log_route_error('POST', 'AdminLogin', error_message=str(e), exception=e)
         return jsonify({'error': 'Internal server error'}), 500
 
 @admin_bp.route('/validate', methods=['GET'])
@@ -79,16 +83,20 @@ def admin_login():
 def validate_admin():
     """Validate admin token"""
     try:
+        log_route_entry('GET', 'AdminValidation')
         if not is_admin():
+            log_route_warning('GET', 'AdminValidation', warning_message='Admin access required', error_code='ACCESS_DENIED')
             return jsonify({'error': 'Admin access required'}), 403
         
+        user = get_jwt_identity()
+        log_route_success('GET', 'AdminValidation', entity_id=user)
         return jsonify({
             'message': 'Admin token is valid',
-            'user': get_jwt_identity(),
+            'user': user,
             'valid': True
         })
     except Exception as e:
-        logger.error(f'Admin validation error: {str(e)}')
+        log_route_error('GET', 'AdminValidation', error_message=str(e), exception=e)
         return jsonify({'error': 'Error validating admin token'}), 500
 
 # =============================================
@@ -100,13 +108,16 @@ def validate_admin():
 def get_permissions():
     """Get all permissions"""
     try:
+        log_route_entry('GET', 'Permission')
         if not is_admin():
+            log_route_warning('GET', 'Permission', warning_message='Admin access required', error_code='ACCESS_DENIED')
             return jsonify({'error': 'Admin access required'}), 403
         
         permissions = Permission.query.all()
+        log_route_success('GET', 'Permission', total_count=len(permissions))
         return jsonify([permission.to_dict() for permission in permissions])
     except Exception as e:
-        logger.error(f'Get permissions error: {str(e)}')
+        log_route_error('GET', 'Permission', error_message=str(e), exception=e)
         return jsonify({'error': 'Internal server error'}), 500
 
 @admin_bp.route('/permissions', methods=['POST'])
@@ -114,22 +125,27 @@ def get_permissions():
 def create_permission():
     """Create a new permission"""
     try:
+        log_route_entry('CREATE', 'Permission', **request.get_json() if request.get_json() else {})
         if not is_admin():
+            log_route_warning('CREATE', 'Permission', warning_message='Admin access required', error_code='ACCESS_DENIED')
             return jsonify({'error': 'Admin access required'}), 403
         
         data = request.get_json()
         if not data:
+            log_route_error('CREATE', 'Permission', error_message='Request body is required', error_code='MISSING_BODY')
             return jsonify({'error': 'Request body is required'}), 400
         
         permission_name = data.get('permission_name')
         permission_description = data.get('permission_description', '')
         
         if not permission_name:
+            log_route_error('CREATE', 'Permission', error_message='Permission name is required', error_code='MISSING_NAME')
             return jsonify({'error': 'Permission name is required'}), 400
         
         # Check if permission already exists
         existing_permission = Permission.query.filter_by(permission_name=permission_name).first()
         if existing_permission:
+            log_route_warning('CREATE', 'Permission', warning_message=f'Permission already exists: {permission_name}', error_code='DUPLICATE_PERMISSION')
             return jsonify({'error': 'Permission already exists'}), 400
         
         # Create new permission
@@ -141,12 +157,12 @@ def create_permission():
         db.session.add(permission)
         db.session.commit()
         
-        logger.info(f'Permission created: {permission_name}')
+        log_route_success('CREATE', 'Permission', entity_id=permission.id, permission_name=permission_name)
         return jsonify(permission.to_dict()), 201
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Create permission error: {str(e)}')
+        log_route_error('CREATE', 'Permission', error_message=str(e), exception=e)
         return jsonify({'error': 'Internal server error'}), 500
 
 @admin_bp.route('/permissions/<int:permission_id>', methods=['PUT'])

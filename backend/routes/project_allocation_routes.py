@@ -10,6 +10,7 @@ from datetime import datetime, date
 from sqlalchemy.exc import IntegrityError
 from utils.audit_utils import log_audit_action
 from middlewares.permission_middleware import require_permission
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 allocation_bp = Blueprint('allocations', __name__)
@@ -19,6 +20,7 @@ allocation_bp = Blueprint('allocations', __name__)
 def get_allocations():
     """Get all project allocations with optional filtering"""
     try:
+        log_route_entry('GET', 'ProjectAllocation', **{k: v for k, v in request.args.items()})
         # Query parameters for filtering
         employee_id = request.args.get('employee_id')
         project_id = request.args.get('project_id')
@@ -32,6 +34,7 @@ def get_allocations():
                 employee_id_int = int(employee_id)
                 query = query.filter(ProjectAllocation.employee_id == employee_id_int)
             except (ValueError, TypeError):
+                log_route_error('GET', 'ProjectAllocation', error_message='Invalid employee_id format', error_code='INVALID_EMPLOYEE_ID')
                 return jsonify({
                     'error': 'Invalid employee_id format',
                     'code': 'INVALID_EMPLOYEE_ID'
@@ -54,12 +57,13 @@ def get_allocations():
             })
             allocations_with_details.append(allocation_dict)
         
+        log_route_success('GET', 'ProjectAllocation', total_count=len(allocations))
         return jsonify({
             'allocations': allocations_with_details,
             'total': len(allocations)
         })
     except Exception as e:
-        logger.error(f'Error fetching allocations: {str(e)}')
+        log_route_error('GET', 'ProjectAllocation', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({
             'error': 'Error fetching allocations',
             'code': 'FETCH_ERROR'
@@ -70,10 +74,12 @@ def get_allocations():
 def get_allocation(allocation_id):
     """Get a specific allocation"""
     try:
+        log_route_entry('GET', 'ProjectAllocation', entity_id=allocation_id)
         allocation = ProjectAllocation.query.get_or_404(allocation_id)
+        log_route_success('GET', 'ProjectAllocation', entity_id=allocation_id)
         return jsonify({'allocation': allocation.to_dict()})
     except Exception as e:
-        logger.error(f'Error fetching allocation {allocation_id}: {str(e)}')
+        log_route_error('GET', 'ProjectAllocation', error_message=str(e), error_code='ALLOCATION_NOT_FOUND', entity_id=allocation_id, exception=e)
         return jsonify({
             'error': 'Allocation not found',
             'code': 'ALLOCATION_NOT_FOUND'
@@ -235,9 +241,11 @@ def migrate_allocation_constraint_active_only():
 def create_allocation():
     """Create a new project allocation"""
     try:
+        log_route_entry('CREATE', 'ProjectAllocation', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         if not data:
+            log_route_error('CREATE', 'ProjectAllocation', error_message='No data provided', error_code='NO_DATA')
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
@@ -345,19 +353,11 @@ def create_allocation():
             'project_name': allocation.project.name if allocation.project else "Unknown"
         })
         
-        logger.info(f'Allocation {allocation.id} created successfully')
-        
         # Log allocation creation
         current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for ALLOCATION CREATE: {current_user_identity}")
-        
-        # Get user info from JWT payload
         jwt_payload = get_jwt()
         user_name = jwt_payload.get('name', current_user_identity)
         user_email = jwt_payload.get('email', current_user_identity)
-        
-        logger.info(f"JWT payload for ALLOCATION CREATE: {jwt_payload}")
-        logger.info(f"Logging allocation creation for user: {user_name} ({user_email})")
         
         try:
             log_audit_action(
@@ -373,6 +373,7 @@ def create_allocation():
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('CREATE', 'ProjectAllocation', entity_id=allocation.id, employee_id=allocation.employee_id, project_id=allocation.project_id)
         return jsonify({
             'message': 'Allocation created successfully',
             'allocation': allocation_dict
@@ -380,7 +381,7 @@ def create_allocation():
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error creating allocation: {str(e)}')
+        log_route_error('CREATE', 'ProjectAllocation', error_message=str(e), error_code='CREATE_ERROR', exception=e)
         return jsonify({
             'error': 'Error creating allocation',
             'code': 'CREATE_ERROR'
@@ -525,6 +526,7 @@ def update_allocation(allocation_id):
 def delete_allocation(allocation_id):
     """Soft delete a project allocation by setting active = False"""
     try:
+        log_route_entry('DELETE', 'ProjectAllocation', entity_id=allocation_id)
         allocation = ProjectAllocation.query.get_or_404(allocation_id)
         
         # Store allocation info for logging
@@ -566,6 +568,7 @@ def delete_allocation(allocation_id):
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('DELETE', 'ProjectAllocation', entity_id=allocation_id, employee_name=employee_name, project_name=project_name)
         return jsonify({
             'message': 'Allocation deleted successfully',
             'deleted_allocation_id': allocation_id
@@ -573,7 +576,7 @@ def delete_allocation(allocation_id):
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error deleting allocation {allocation_id}: {str(e)}')
+        log_route_error('DELETE', 'ProjectAllocation', error_message=str(e), error_code='DELETE_ERROR', entity_id=allocation_id, exception=e)
         return jsonify({
             'error': 'Error deleting allocation',
             'code': 'DELETE_ERROR'

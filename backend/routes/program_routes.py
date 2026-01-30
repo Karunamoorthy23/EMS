@@ -10,6 +10,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from database.models import db, Program, Employee, CertificateManagement, EmployeeProgramParticipation
 from utils.audit_utils import log_audit_action
 from middlewares.permission_middleware import require_permission
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning, log_bulk_operation
 import re
 
 logger = logging.getLogger(__name__)
@@ -452,12 +453,14 @@ def create_module_entry_from_program_module(module, module_index):
 def create_program():
     """Create a new learning program"""
     try:
+        log_route_entry('CREATE', 'Program', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         # Validate required fields
         required_fields = ['program_name', 'program_type']
         for field in required_fields:
             if field not in data or not data[field]:
+                log_route_error('CREATE', 'Program', error_message=f'Missing required field: {field}', error_code='MISSING_REQUIRED_FIELD')
                 return jsonify({
                     'error': f'Missing required field: {field}',
                     'code': 'MISSING_REQUIRED_FIELD'
@@ -627,6 +630,7 @@ def create_program():
 def get_programs():
     """Get all programs with optional filtering"""
     try:
+        log_route_entry('GET', 'Program', **{k: v for k, v in request.args.items()})
         # Query parameters for filtering
         program_type = request.args.get('program_type')  # 'Training' or 'Certification'
         search = request.args.get('search')  # Search in program_name or description
@@ -650,13 +654,14 @@ def get_programs():
         # Order by created_at descending
         programs = query.order_by(Program.created_at.desc()).all()
         
+        log_route_success('GET', 'Program', total_count=len(programs), program_type=program_type)
         return jsonify({
             'programs': [program.to_dict() for program in programs],
             'total': len(programs)
         }), 200
         
     except Exception as e:
-        logger.error(f'Error fetching programs: {str(e)}')
+        log_route_error('GET', 'Program', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({
             'error': 'Error fetching programs',
             'code': 'FETCH_ERROR',
@@ -670,6 +675,7 @@ def get_programs():
 def get_program(program_id):
     """Get a specific program by ID"""
     try:
+        log_route_entry('GET', 'Program', entity_id=program_id)
         program = Program.query.get(program_id)
         
         if not program:
@@ -697,8 +703,10 @@ def get_program(program_id):
 def update_program(program_id):
     """Update an existing learning program"""
     try:
+        log_route_entry('UPDATE', 'Program', entity_id=program_id, **request.get_json() if request.get_json() else {})
         program = Program.query.get(program_id)
         if not program:
+            log_route_error('UPDATE', 'Program', error_message='Program not found', error_code='PROGRAM_NOT_FOUND', entity_id=program_id)
             return jsonify({
                 'error': 'Program not found',
                 'code': 'PROGRAM_NOT_FOUND'
@@ -811,6 +819,7 @@ def update_program(program_id):
         except Exception as audit_error:
             logger.error(f'Error logging audit action: {str(audit_error)}')
         
+        log_route_success('UPDATE', 'Program', entity_id=program_id, program_name=program.program_name)
         return jsonify({
             'message': 'Program updated successfully',
             'program': program.to_dict()
@@ -818,10 +827,7 @@ def update_program(program_id):
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error updating program {program_id}: {str(e)}')
-        logger.error(f'Error type: {type(e).__name__}', exc_info=True)
-        import traceback
-        logger.error(f'Traceback: {traceback.format_exc()}')
+        log_route_error('UPDATE', 'Program', error_message=str(e), error_code='UPDATE_ERROR', entity_id=program_id, exception=e)
         return jsonify({
             'error': 'Failed to update program',
             'code': 'UPDATE_ERROR',
@@ -835,8 +841,10 @@ def update_program(program_id):
 def delete_program(program_id):
     """Delete a learning program"""
     try:
+        log_route_entry('DELETE', 'Program', entity_id=program_id)
         program = Program.query.get(program_id)
         if not program:
+            log_route_error('DELETE', 'Program', error_message='Program not found', error_code='PROGRAM_NOT_FOUND', entity_id=program_id)
             return jsonify({
                 'error': 'Program not found',
                 'code': 'PROGRAM_NOT_FOUND'

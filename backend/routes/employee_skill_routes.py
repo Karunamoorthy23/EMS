@@ -7,6 +7,7 @@ import logging
 from database.models import db, EmployeeSkill, Employee, Skill, User
 from utils.error_utils import create_error_response, log_error_with_context, is_development_mode
 from utils.audit_utils import log_audit_action
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -16,9 +17,11 @@ employee_skill_bp = Blueprint('employee_skills', __name__)
 def test_db():
     """Test database connection without authentication"""
     try:
+        log_route_entry('GET', 'EmployeeSkillTest')
         users = User.query.all()
         employees = Employee.query.limit(5).all()
         skills = Skill.query.limit(5).all()
+        log_route_success('GET', 'EmployeeSkillTest', user_count=len(users), employee_count=len(employees), skill_count=len(skills))
         return jsonify({
             'message': 'Database test successful',
             'user_count': len(users),
@@ -27,7 +30,7 @@ def test_db():
             'sample_skills': [{'id': s.skill_id, 'name': s.skill_name, 'category': s.skill_category} for s in skills]
         })
     except Exception as e:
-        logger.error(f'DB test error: {str(e)}')
+        log_route_error('GET', 'EmployeeSkillTest', error_message=str(e), exception=e)
         return jsonify({
             'error': 'DB test failed',
             'details': str(e)
@@ -38,8 +41,10 @@ def test_db():
 def test_auth():
     """Test authentication endpoint"""
     try:
+        log_route_entry('GET', 'EmployeeSkillTestAuth')
         current_user_email = get_jwt_identity()
         current_user = User.query.filter_by(email=current_user_email).first()
+        log_route_success('GET', 'EmployeeSkillTestAuth', user_found=current_user is not None)
         return jsonify({
             'message': 'Authentication test successful',
             'user_email': current_user_email,
@@ -48,7 +53,7 @@ def test_auth():
             'user_name': current_user.name if current_user else 'None'
         })
     except Exception as e:
-        logger.error(f'Auth test error: {str(e)}')
+        log_route_error('GET', 'EmployeeSkillTestAuth', error_message=str(e), exception=e)
         return jsonify({
             'error': 'Auth test failed',
             'details': str(e)
@@ -58,6 +63,7 @@ def test_auth():
 def test_employee_skills_no_auth():
     """Test employee skills endpoint without authentication for debugging"""
     try:
+        log_route_entry('GET', 'EmployeeSkillTestNoAuth')
         # Get all employee skills with related data
         employee_skills = db.session.query(EmployeeSkill).join(Employee).join(Skill).all()
         
@@ -83,13 +89,14 @@ def test_employee_skills_no_auth():
                 }
                 skills_data.append(skill_data)
         
+        log_route_success('GET', 'EmployeeSkillTestNoAuth', total_count=len(skills_data))
         return jsonify({
             'message': 'Employee skills test successful',
             'count': len(skills_data),
             'data': skills_data[:10]  # Return first 10 for testing
         })
     except Exception as e:
-        logger.error(f'Employee skills test error: {str(e)}')
+        log_route_error('GET', 'EmployeeSkillTestNoAuth', error_message=str(e), exception=e)
         return jsonify({
             'error': 'Employee skills test failed',
             'details': str(e)
@@ -100,6 +107,7 @@ def test_employee_skills_no_auth():
 def get_employee_skills():
     """Get all employee skills with optional filtering"""
     try:
+        log_route_entry('GET', 'EmployeeSkill', **{k: v for k, v in request.args.items()})
         # Query parameters for filtering
         employee_id = request.args.get('employee_id')
         skill_id = request.args.get('skill_id')
@@ -119,6 +127,7 @@ def get_employee_skills():
                 employee_id_int = int(employee_id)
                 query = query.filter(EmployeeSkill.emp_id == employee_id_int)
             except (ValueError, TypeError):
+                log_route_error('GET', 'EmployeeSkill', error_message='Invalid employee_id format', error_code='INVALID_EMPLOYEE_ID')
                 return jsonify({
                     'error': 'Invalid employee_id format',
                     'code': 'INVALID_EMPLOYEE_ID'
@@ -145,11 +154,13 @@ def get_employee_skills():
             })
             employee_skills_with_details.append(emp_skill_dict)
         
+        log_route_success('GET', 'EmployeeSkill', total_count=len(employee_skills_with_details))
         return jsonify({
             'employee_skills': employee_skills_with_details,
             'total': len(employee_skills_with_details)
         })
     except Exception as e:
+        log_route_error('GET', 'EmployeeSkill', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         log_error_with_context(e, "fetching employee skills")
         error_response = create_error_response(
             'Unable to fetch employee skills',
@@ -164,6 +175,7 @@ def get_employee_skills():
 def get_employee_skill(employee_skill_id):
     """Get a specific employee skill"""
     try:
+        log_route_entry('GET', 'EmployeeSkill', entity_id=employee_skill_id)
         employee_skill = EmployeeSkill.query.get_or_404(employee_skill_id)
         emp_skill_dict = employee_skill.to_dict()
         emp_skill_dict.update({
@@ -173,8 +185,10 @@ def get_employee_skill(employee_skill_id):
             'skill_category': employee_skill.skill.skill_category if employee_skill.skill else "Unknown"
         })
         
+        log_route_success('GET', 'EmployeeSkill', entity_id=employee_skill_id)
         return jsonify({'employee_skill': emp_skill_dict})
     except Exception as e:
+        log_route_error('GET', 'EmployeeSkill', error_message=str(e), error_code='EMPLOYEE_SKILL_NOT_FOUND', entity_id=employee_skill_id, exception=e)
         log_error_with_context(e, f"fetching employee skill {employee_skill_id}")
         error_response = create_error_response(
             'Employee skill not found',
@@ -188,21 +202,25 @@ def get_employee_skill(employee_skill_id):
 def test_create_employee_skill():
     """Test employee skill creation without authentication"""
     try:
+        log_route_entry('CREATE', 'EmployeeSkillTest', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         logger.info(f'Test create - Received data: {data}')
         
         if not data:
+            log_route_error('CREATE', 'EmployeeSkillTest', error_message='No data provided', error_code='NO_DATA')
             return jsonify({'error': 'No data provided'}), 400
         
         # Validate required fields
         required_fields = ['emp_id', 'skill_id', 'proficiency_level']
         for field in required_fields:
             if field not in data:
+                log_route_error('CREATE', 'EmployeeSkillTest', error_message=f'Missing required field: {field}', error_code='MISSING_FIELD')
                 return jsonify({'error': f'Missing required field: {field}'}), 400
         
         # Check if employee exists
         employee = Employee.query.get(data['emp_id'])
         if not employee:
+            log_route_error('CREATE', 'EmployeeSkillTest', error_message=f'Employee with ID {data["emp_id"]} not found', error_code='EMPLOYEE_NOT_FOUND')
             return jsonify({
                 'error': f'Employee with ID {data["emp_id"]} not found',
                 'available_employees': [{'id': e.id, 'name': f'{e.first_name} {e.last_name}'} for e in Employee.query.limit(5).all()]
@@ -211,6 +229,7 @@ def test_create_employee_skill():
         # Check if skill exists
         skill = Skill.query.get(data['skill_id'])
         if not skill:
+            log_route_error('CREATE', 'EmployeeSkillTest', error_message=f'Skill with ID {data["skill_id"]} not found', error_code='SKILL_NOT_FOUND')
             return jsonify({
                 'error': f'Skill with ID {data["skill_id"]} not found',
                 'available_skills': [{'id': s.skill_id, 'name': s.skill_name} for s in Skill.query.limit(5).all()]
@@ -229,13 +248,14 @@ def test_create_employee_skill():
         db.session.add(employee_skill)
         db.session.commit()
         
+        log_route_success('CREATE', 'EmployeeSkillTest', entity_id=employee_skill.employee_skill_id, emp_id=data['emp_id'], skill_id=data['skill_id'])
         return jsonify({
             'message': 'Test employee skill created successfully',
             'employee_skill': employee_skill.to_dict()
         })
         
     except Exception as e:
-        logger.error(f'Test create error: {str(e)}')
+        log_route_error('CREATE', 'EmployeeSkillTest', error_message=str(e), error_code='CREATE_ERROR', exception=e)
         db.session.rollback()
         return jsonify({
             'error': 'Test create failed',
@@ -247,6 +267,7 @@ def test_create_employee_skill():
 def create_employee_skill():
     """Create a new employee skill"""
     try:
+        log_route_entry('CREATE', 'EmployeeSkill', **request.get_json() if request.get_json() else {})
         # Check user permissions
         current_user_email = get_jwt_identity()
         logger.info(f'JWT Identity received: {current_user_email}')
@@ -281,6 +302,7 @@ def create_employee_skill():
         # For now, allow all authenticated users to create employee skills
         # TODO: Implement proper role-based permissions
         if not current_user:
+            log_route_error('CREATE', 'EmployeeSkill', error_message='User not found', error_code='USER_NOT_FOUND')
             return jsonify({
                 'error': 'User not found',
                 'code': 'USER_NOT_FOUND',
@@ -291,6 +313,7 @@ def create_employee_skill():
         logger.info(f'Received employee skill data: {data}')
         
         if not data:
+            log_route_error('CREATE', 'EmployeeSkill', error_message='No data provided', error_code='NO_DATA')
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
@@ -300,7 +323,7 @@ def create_employee_skill():
         required_fields = ['emp_id', 'skill_id', 'proficiency_level']
         for field in required_fields:
             if not data.get(field):
-                logger.error(f'Missing required field: {field}')
+                log_route_error('CREATE', 'EmployeeSkill', error_message=f'Missing required field: {field}', error_code='MISSING_FIELD')
                 return jsonify({
                     'error': f'{field} is required',
                     'code': 'MISSING_FIELD'
@@ -309,6 +332,7 @@ def create_employee_skill():
         # Validate proficiency level
         valid_levels = ['Beginner', 'Intermediate', 'Advanced', 'Expert']
         if data['proficiency_level'] not in valid_levels:
+            log_route_error('CREATE', 'EmployeeSkill', error_message=f'Invalid proficiency level: {data["proficiency_level"]}', error_code='INVALID_PROFICIENCY_LEVEL')
             return jsonify({
                 'error': f'proficiency_level must be one of: {", ".join(valid_levels)}',
                 'code': 'INVALID_PROFICIENCY_LEVEL'
@@ -318,6 +342,7 @@ def create_employee_skill():
         employee = Employee.query.get(data['emp_id'])
         logger.info(f'Employee lookup for ID {data["emp_id"]}: {employee.first_name if employee else "Not found"}')
         if not employee:
+            log_route_error('CREATE', 'EmployeeSkill', error_message=f'Employee with ID {data["emp_id"]} not found', error_code='EMPLOYEE_NOT_FOUND')
             return jsonify({
                 'error': f'Employee with ID {data["emp_id"]} not found',
                 'code': 'EMPLOYEE_NOT_FOUND',
@@ -327,6 +352,7 @@ def create_employee_skill():
         skill = Skill.query.get(data['skill_id'])
         logger.info(f'Skill lookup for ID {data["skill_id"]}: {skill.skill_name if skill else "Not found"}')
         if not skill:
+            log_route_error('CREATE', 'EmployeeSkill', error_message=f'Skill with ID {data["skill_id"]} not found', error_code='SKILL_NOT_FOUND')
             return jsonify({
                 'error': f'Skill with ID {data["skill_id"]} not found',
                 'code': 'SKILL_NOT_FOUND',
@@ -341,6 +367,7 @@ def create_employee_skill():
         logger.info(f'Duplicate check: {existing_emp_skill.employee_skill_id if existing_emp_skill else "No duplicate found"}')
         
         if existing_emp_skill:
+            log_route_warning('CREATE', 'EmployeeSkill', warning_message='Employee already has this skill', error_code='DUPLICATE_EMPLOYEE_SKILL')
             return jsonify({
                 'error': 'Employee already has this skill',
                 'code': 'DUPLICATE_EMPLOYEE_SKILL'
@@ -445,8 +472,7 @@ def create_employee_skill():
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
-        logger.info(f'Employee skill {employee_skill.employee_skill_id} created successfully')
-        
+        log_route_success('CREATE', 'EmployeeSkill', entity_id=employee_skill.employee_skill_id, emp_id=data['emp_id'], skill_id=data['skill_id'])
         return jsonify({
             'message': 'Employee skill created successfully',
             'employee_skill': emp_skill_dict
@@ -454,7 +480,7 @@ def create_employee_skill():
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error creating employee skill: {str(e)}', exc_info=True)
+        log_route_error('CREATE', 'EmployeeSkill', error_message=str(e), error_code='CREATE_ERROR', exception=e)
         return jsonify({
             'error': 'Error creating employee skill',
             'code': 'CREATE_ERROR',
@@ -466,6 +492,7 @@ def create_employee_skill():
 def update_employee_skill(employee_skill_id):
     """Update an employee skill"""
     try:
+        log_route_entry('UPDATE', 'EmployeeSkill', entity_id=employee_skill_id, **request.get_json() if request.get_json() else {})
         # Check user permissions
         current_user_email = get_jwt_identity()
         logger.info(f'JWT Identity received: {current_user_email}')
@@ -500,6 +527,7 @@ def update_employee_skill(employee_skill_id):
         # For now, allow all authenticated users to update employee skills
         # TODO: Implement proper role-based permissions
         if not current_user:
+            log_route_error('UPDATE', 'EmployeeSkill', error_message='User not found', error_code='USER_NOT_FOUND', entity_id=employee_skill_id)
             return jsonify({
                 'error': 'User not found',
                 'code': 'USER_NOT_FOUND',
@@ -513,6 +541,7 @@ def update_employee_skill(employee_skill_id):
         old_values = employee_skill.to_dict()
         
         if not data:
+            log_route_error('UPDATE', 'EmployeeSkill', error_message='No data provided', error_code='NO_DATA', entity_id=employee_skill_id)
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
@@ -522,6 +551,7 @@ def update_employee_skill(employee_skill_id):
         if 'proficiency_level' in data:
             valid_levels = ['Beginner', 'Intermediate', 'Advanced', 'Expert']
             if data['proficiency_level'] not in valid_levels:
+                log_route_error('UPDATE', 'EmployeeSkill', error_message=f'Invalid proficiency level: {data["proficiency_level"]}', error_code='INVALID_PROFICIENCY_LEVEL', entity_id=employee_skill_id)
                 return jsonify({
                     'error': f'proficiency_level must be one of: {", ".join(valid_levels)}',
                     'code': 'INVALID_PROFICIENCY_LEVEL'
@@ -584,8 +614,7 @@ def update_employee_skill(employee_skill_id):
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
-        logger.info(f'Employee skill {employee_skill_id} updated successfully')
-        
+        log_route_success('UPDATE', 'EmployeeSkill', entity_id=employee_skill_id)
         return jsonify({
             'message': 'Employee skill updated successfully',
             'employee_skill': emp_skill_dict
@@ -593,7 +622,7 @@ def update_employee_skill(employee_skill_id):
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error updating employee skill {employee_skill_id}: {str(e)}')
+        log_route_error('UPDATE', 'EmployeeSkill', error_message=str(e), error_code='UPDATE_ERROR', entity_id=employee_skill_id, exception=e)
         return jsonify({
             'error': 'Error updating employee skill',
             'code': 'UPDATE_ERROR',
@@ -605,6 +634,7 @@ def update_employee_skill(employee_skill_id):
 def delete_employee_skill(employee_skill_id):
     """Delete an employee skill"""
     try:
+        log_route_entry('DELETE', 'EmployeeSkill', entity_id=employee_skill_id)
         # Check user permissions
         current_user_email = get_jwt_identity()
         logger.info(f'JWT Identity received: {current_user_email}')
@@ -639,6 +669,7 @@ def delete_employee_skill(employee_skill_id):
         # For now, allow all authenticated users to delete employee skills
         # TODO: Implement proper role-based permissions
         if not current_user:
+            log_route_error('DELETE', 'EmployeeSkill', error_message='User not found', error_code='USER_NOT_FOUND', entity_id=employee_skill_id)
             return jsonify({
                 'error': 'User not found',
                 'code': 'USER_NOT_FOUND',
@@ -677,6 +708,7 @@ def delete_employee_skill(employee_skill_id):
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('DELETE', 'EmployeeSkill', entity_id=employee_skill_id, employee_name=employee_name, skill_name=skill_name)
         return jsonify({
             'message': 'Employee skill deleted successfully',
             'deleted_employee_skill_id': employee_skill_id
@@ -684,6 +716,7 @@ def delete_employee_skill(employee_skill_id):
         
     except Exception as e:
         db.session.rollback()
+        log_route_error('DELETE', 'EmployeeSkill', error_message=str(e), error_code='DELETE_ERROR', entity_id=employee_skill_id, exception=e)
         log_error_with_context(e, f"deleting employee skill {employee_skill_id}")
         error_response = create_error_response(
             'Unable to delete employee skill',
@@ -698,6 +731,7 @@ def delete_employee_skill(employee_skill_id):
 def get_employee_skills_by_employee(employee_id):
     """Get all skills for a specific employee"""
     try:
+        log_route_entry('GET', 'EmployeeSkill', entity_id=employee_id, employee_id=employee_id)
         employee = Employee.query.get_or_404(employee_id)
         employee_skills = EmployeeSkill.query.filter_by(emp_id=employee_id).all()
         
@@ -711,6 +745,7 @@ def get_employee_skills_by_employee(employee_id):
             })
             skills_with_details.append(emp_skill_dict)
         
+        log_route_success('GET', 'EmployeeSkill', entity_id=employee_id, total_skills=len(employee_skills))
         return jsonify({
             'employee_id': employee_id,
             'employee_name': f"{employee.first_name} {employee.last_name}",
@@ -718,7 +753,7 @@ def get_employee_skills_by_employee(employee_id):
             'total_skills': len(employee_skills)
         })
     except Exception as e:
-        logger.error(f'Error fetching employee skills for employee {employee_id}: {str(e)}')
+        log_route_error('GET', 'EmployeeSkill', error_message=str(e), error_code='FETCH_ERROR', entity_id=employee_id, exception=e)
         return jsonify({
             'error': 'Error fetching employee skills',
             'code': 'FETCH_ERROR',
@@ -730,14 +765,16 @@ def get_employee_skills_by_employee(employee_id):
 def get_proficiency_levels():
     """Get available proficiency levels"""
     try:
+        log_route_entry('GET', 'ProficiencyLevel')
         levels = ['Beginner', 'Intermediate', 'Advanced', 'Expert']
         
+        log_route_success('GET', 'ProficiencyLevel', total_count=len(levels))
         return jsonify({
             'proficiency_levels': levels,
             'total': len(levels)
         })
     except Exception as e:
-        logger.error(f'Error fetching proficiency levels: {str(e)}')
+        log_route_error('GET', 'ProficiencyLevel', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({
             'error': 'Error fetching proficiency levels',
             'code': 'FETCH_ERROR',
@@ -749,9 +786,11 @@ def get_proficiency_levels():
 def bulk_create_employee_skills():
     """Bulk create employee skills"""
     try:
+        log_route_entry('BULK_CREATE', 'EmployeeSkill', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         if not data or 'employee_skills' not in data:
+            log_route_error('BULK_CREATE', 'EmployeeSkill', error_message='No employee skills data provided', error_code='NO_DATA')
             return jsonify({
                 'error': 'No employee skills data provided',
                 'code': 'NO_DATA'
@@ -759,6 +798,7 @@ def bulk_create_employee_skills():
         
         employee_skills_data = data['employee_skills']
         if not isinstance(employee_skills_data, list):
+            log_route_error('BULK_CREATE', 'EmployeeSkill', error_message='employee_skills must be a list', error_code='INVALID_DATA_FORMAT')
             return jsonify({
                 'error': 'employee_skills must be a list',
                 'code': 'INVALID_DATA_FORMAT'
@@ -861,6 +901,7 @@ def bulk_create_employee_skills():
         
         logger.info(f'Bulk created {len(created_skills)} employee skills')
         
+        log_bulk_operation('CREATE', 'EmployeeSkill', len(employee_skills_data), len(created_skills), len(errors))
         return jsonify({
             'message': f'Successfully created {len(created_skills)} employee skills',
             'created_skills': response_data,
@@ -870,7 +911,7 @@ def bulk_create_employee_skills():
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error bulk creating employee skills: {str(e)}')
+        log_route_error('BULK_CREATE', 'EmployeeSkill', error_message=str(e), error_code='BULK_CREATE_ERROR', exception=e)
         return jsonify({
             'error': 'Error bulk creating employee skills',
             'code': 'BULK_CREATE_ERROR',
@@ -882,6 +923,7 @@ def bulk_create_employee_skills():
 def get_skills_matrix():
     """Get Skills data for all employees and skills"""
     try:
+        log_route_entry('GET', 'EmployeeSkillMatrix')
         # Get all employees with limit to prevent timeout
         employees = Employee.query.limit(100).all()
         
@@ -921,6 +963,7 @@ def get_skills_matrix():
             
             matrix_data.append(employee_row)
         
+        log_route_success('GET', 'EmployeeSkillMatrix', total_employees=len(employees), total_skills=len(skills))
         return jsonify({
             'matrix_data': matrix_data,
             'employees': [emp.to_dict() for emp in employees],
@@ -930,7 +973,7 @@ def get_skills_matrix():
         })
         
     except Exception as e:
-        logger.error(f'Error fetching Skills: {str(e)}')
+        log_route_error('GET', 'EmployeeSkillMatrix', error_message=str(e), error_code='MATRIX_FETCH_ERROR', exception=e)
         return jsonify({
             'error': 'Error fetching Skills',
             'code': 'MATRIX_FETCH_ERROR',

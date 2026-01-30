@@ -9,6 +9,7 @@ from sqlalchemy.orm import joinedload
 from database.models import db, Customer, Project
 from datetime import datetime
 from utils.audit_utils import log_audit_action
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 customer_bp = Blueprint('customers', __name__)
@@ -24,6 +25,8 @@ def get_customers():
             Project.customer_id,
             func.count(Project.id).label('project_count')
         ).group_by(Project.customer_id).subquery()
+        log_route_entry('GET', 'Customer')
+        customers = Customer.query.all()
         
         # OPTIMIZATION: Eager load account_manager to avoid lazy loading
         # OPTIMIZATION: Left join project counts to get all customers (even with 0 projects)
@@ -44,12 +47,13 @@ def get_customers():
             customer_dict['project_count'] = project_count if project_count else 0
             customers_with_counts.append(customer_dict)
         
+        log_route_success('GET', 'Customer', total_count=len(customers_with_counts))
         return jsonify({
             'customers': customers_with_counts,
             'total': len(customers_with_counts)
         })
     except Exception as e:
-        logger.error(f'Error fetching customers: {str(e)}')
+        log_route_error('GET', 'Customer', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({
             'error': 'Error fetching customers',
             'code': 'FETCH_ERROR'
@@ -60,6 +64,7 @@ def get_customers():
 def get_customer(customer_id):
     """Get a specific customer with their projects"""
     try:
+        log_route_entry('GET', 'Customer', entity_id=customer_id)
         customer = Customer.query.get_or_404(customer_id)
         customer_dict = customer.to_dict()
         
@@ -68,11 +73,12 @@ def get_customer(customer_id):
         customer_dict['projects'] = [project.to_dict() for project in projects]
         customer_dict['project_count'] = len(projects)
         
+        log_route_success('GET', 'Customer', entity_id=customer_id, project_count=len(projects))
         return jsonify({
             'customer': customer_dict
         })
     except Exception as e:
-        logger.error(f'Error fetching customer {customer_id}: {str(e)}')
+        log_route_error('GET', 'Customer', error_message=str(e), error_code='FETCH_ERROR', entity_id=customer_id, exception=e)
         return jsonify({
             'error': 'Error fetching customer',
             'code': 'FETCH_ERROR'
@@ -83,9 +89,11 @@ def get_customer(customer_id):
 def create_customer():
     """Create a new customer"""
     try:
+        log_route_entry('CREATE', 'Customer', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         if not data:
+            log_route_error('CREATE', 'Customer', error_message='No data provided', error_code='NO_DATA')
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
@@ -95,6 +103,7 @@ def create_customer():
         required_fields = ['name', 'customer_location', 'domain_account', 'expiry_date']
         # account_manager_name or account_manager_id is required
         if not data.get('account_manager_name') and not data.get('account_manager_id'):
+            log_route_error('CREATE', 'Customer', error_message='account_manager_name or account_manager_id is required', error_code='MISSING_REQUIRED_FIELD')
             return jsonify({
                 'error': 'account_manager_name or account_manager_id is required',
                 'code': 'MISSING_REQUIRED_FIELD'
@@ -102,6 +111,7 @@ def create_customer():
         
         for field in required_fields:
             if not data.get(field):
+                log_route_error('CREATE', 'Customer', error_message=f'{field} is required', error_code='MISSING_REQUIRED_FIELD')
                 return jsonify({
                     'error': f'{field} is required',
                     'code': 'MISSING_REQUIRED_FIELD'
@@ -181,11 +191,13 @@ def create_customer():
                 data['account_manager_id'] = int(data['account_manager_id'])
                 manager = Employee.query.get(data['account_manager_id'])
                 if not manager:
+                    log_route_error('CREATE', 'Customer', error_message=f'Invalid account_manager_id: {data["account_manager_id"]}', error_code='INVALID_MANAGER_ID')
                     return jsonify({
                         'error': f'Invalid account_manager_id: {data["account_manager_id"]}',
                         'code': 'INVALID_MANAGER_ID'
                     }), 400
-            except (ValueError, TypeError):
+            except (ValueError, TypeError) as e:
+                log_route_error('CREATE', 'Customer', error_message='Invalid account_manager_id. Must be a valid integer', error_code='INVALID_MANAGER_ID', exception=e)
                 return jsonify({
                     'error': 'Invalid account_manager_id. Must be a valid integer',
                     'code': 'INVALID_MANAGER_ID'
@@ -205,6 +217,7 @@ def create_customer():
             account_manager_id=data.get('account_manager_id')
         ).first()
         if existing_customer:
+            log_route_warning('CREATE', 'Customer', warning_message='Customer with these details already exists', error_code='CUSTOMER_EXISTS')
             return jsonify({
                 'error': 'Customer with these details already exists',
                 'code': 'CUSTOMER_EXISTS'
@@ -224,19 +237,11 @@ def create_customer():
         db.session.add(customer)
         db.session.commit()
         
-        logger.info(f'Customer {customer.id} created successfully')
-        
         # Log customer creation
         current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for CUSTOMER CREATE: {current_user_identity}")
-        
-        # Get user info from JWT payload
         jwt_payload = get_jwt()
         user_name = jwt_payload.get('name', current_user_identity)
         user_email = jwt_payload.get('email', current_user_identity)
-        
-        logger.info(f"JWT payload for CUSTOMER CREATE: {jwt_payload}")
-        logger.info(f"Logging customer creation for user: {user_name} ({user_email})")
         
         try:
             log_audit_action(
@@ -252,6 +257,7 @@ def create_customer():
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('CREATE', 'Customer', entity_id=customer.id, customer_name=customer.name)
         return jsonify({
             'message': 'Customer created successfully',
             'customer': customer.to_dict()
@@ -259,7 +265,7 @@ def create_customer():
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error creating customer: {str(e)}')
+        log_route_error('CREATE', 'Customer', error_message=str(e), error_code='CREATE_ERROR', exception=e)
         return jsonify({
             'error': 'Error creating customer',
             'code': 'CREATE_ERROR'
@@ -270,16 +276,12 @@ def create_customer():
 def update_customer(customer_id):
     """Update a customer"""
     try:
-        logger.info(f'Customer edit route called - customer_id: {customer_id}')
-        logger.info(f'Request method: {request.method}')
-        logger.info(f'Request URL: {request.url}')
-        
+        log_route_entry('UPDATE', 'Customer', entity_id=customer_id, **request.get_json() if request.get_json() else {})
         customer = Customer.query.get_or_404(customer_id)
         data = request.get_json()
         
-        logger.info(f'Updating customer {customer_id} with data: {data}')
-        
         if not data:
+            log_route_error('UPDATE', 'Customer', error_message='No data provided', error_code='NO_DATA', entity_id=customer_id)
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
@@ -419,19 +421,12 @@ def update_customer(customer_id):
         
         # Log customer update
         current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for CUSTOMER EDIT: {current_user_identity}")
-        
-        # Get user info from JWT payload
         jwt_payload = get_jwt()
         user_name = jwt_payload.get('name', current_user_identity)
         user_email = jwt_payload.get('email', current_user_identity)
         
-        logger.info(f"JWT payload for CUSTOMER EDIT: {jwt_payload}")
-        logger.info(f"Logging customer edit for user: {user_name} ({user_email})")
-        
-        logger.info(f"About to call log_audit_action for customer edit")
         try:
-            result = log_audit_action(
+            log_audit_action(
                 action_page="Customer",
                 action_performed="EDIT",
                 entity_id=customer.id,
@@ -441,13 +436,11 @@ def update_customer(customer_id):
                 user_name=user_name,
                 user_email=user_email
             )
-            logger.info(f"log_audit_action result: {result}")
         except Exception as audit_error:
             logger.error(f"Error logging audit action: {str(audit_error)}")
-            import traceback
-            logger.error(f"Audit error traceback: {traceback.format_exc()}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('UPDATE', 'Customer', entity_id=customer_id, customer_name=customer.name)
         return jsonify({
             'message': 'Customer updated successfully',
             'customer': customer.to_dict()
@@ -455,7 +448,7 @@ def update_customer(customer_id):
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error updating customer {customer_id}: {str(e)}')
+        log_route_error('UPDATE', 'Customer', error_message=str(e), error_code='UPDATE_ERROR', entity_id=customer_id, exception=e)
         return jsonify({
             'error': 'Error updating customer',
             'code': 'UPDATE_ERROR'
@@ -466,6 +459,7 @@ def update_customer(customer_id):
 def delete_customer(customer_id):
     """Delete a customer and their projects"""
     try:
+        log_route_entry('DELETE', 'Customer', entity_id=customer_id)
         customer = Customer.query.get_or_404(customer_id)
         
         # Check if customer has any live projects (not completed or cancelled)
@@ -475,6 +469,7 @@ def delete_customer(customer_id):
         ).count()
         
         if live_projects > 0:
+            log_route_warning('DELETE', 'Customer', warning_message=f'Customer has {live_projects} live project(s)', error_code='HAS_LIVE_PROJECTS', entity_id=customer_id)
             return jsonify({
                 'error': f'Cannot delete customer. Customer has {live_projects} live project(s). Please complete or cancel all projects before deleting the customer.',
                 'code': 'HAS_LIVE_PROJECTS',
@@ -492,19 +487,11 @@ def delete_customer(customer_id):
         db.session.delete(customer)
         db.session.commit()
         
-        logger.info(f'Customer {customer_id} and their projects deleted successfully')
-        
         # Log customer deletion
         current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for CUSTOMER DELETE: {current_user_identity}")
-        
-        # Get user info from JWT payload
         jwt_payload = get_jwt()
         user_name = jwt_payload.get('name', current_user_identity)
         user_email = jwt_payload.get('email', current_user_identity)
-        
-        logger.info(f"JWT payload for CUSTOMER DELETE: {jwt_payload}")
-        logger.info(f"Logging customer deletion for user: {user_name} ({user_email})")
         
         try:
             log_audit_action(
@@ -520,13 +507,14 @@ def delete_customer(customer_id):
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('DELETE', 'Customer', entity_id=customer_id, customer_name=customer_name)
         return jsonify({
             'message': 'Customer and their projects deleted successfully'
         })
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error deleting customer {customer_id}: {str(e)}')
+        log_route_error('DELETE', 'Customer', error_message=str(e), error_code='DELETE_ERROR', entity_id=customer_id, exception=e)
         return jsonify({
             'error': 'Error deleting customer',
             'code': 'DELETE_ERROR'

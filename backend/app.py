@@ -97,29 +97,23 @@ def create_app(config_name=None):
     log_level = os.getenv('LOG_LEVEL', 'INFO').upper()
     handler = logging.StreamHandler()
 
-    # Get service name and environment from environment variables
-    # These match the ELASTIC_APM config values
-    service_name = os.getenv('ELASTIC_APM_SERVICE_NAME', 'employment_productivity')
-    service_environment = os.getenv('ELASTIC_APM_ENVIRONMENT', config_name or 'development')
-    
+    # Use human-readable format for development, JSON format for production
     if config_name == 'development':
-        # Use human-readable format for development
+        # Human-readable formatter for development
         formatter = logging.Formatter(
             '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
         )
     else:
+        # JSON formatter for production
         try:
             formatter = CustomJsonFormatter(
-                service_name=service_name,
-                service_environment=service_environment,
-                fmt='%(asctime)s %(levelname)s %(message)s'
+                '%(asctime)s %(name)s %(levelname)s %(message)s %(pathname)s %(lineno)d'
             )
         except ImportError:
             # Fallback to standard formatter if json logger not available
             formatter = logging.Formatter(
                 '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
             )
-   
 
     handler.setFormatter(formatter)
     logging.basicConfig(
@@ -129,6 +123,17 @@ def create_app(config_name=None):
 
     # Set logging level for all existing loggers
     logging.getLogger().setLevel(getattr(logging, log_level, logging.INFO))
+    
+    # Configure Elastic APM logger to output logs in development
+    if config_name == 'development':
+        # Enable Elastic APM logging in development
+        # Create a separate handler for APM logs to ensure they're formatted correctly
+        apm_handler = logging.StreamHandler()
+        apm_handler.setFormatter(formatter)
+        apm_logger = logging.getLogger('elasticapm')
+        apm_logger.setLevel(logging.INFO)
+        apm_logger.addHandler(apm_handler)
+        apm_logger.propagate = False  # Prevent duplicate logs
 
     # Load configuration
     app.config.from_object(config[config_name])

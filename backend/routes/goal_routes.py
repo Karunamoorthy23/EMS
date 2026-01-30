@@ -11,6 +11,7 @@ from database.models import db, Goal, Milestone, GoalComment, SelfGoalComment, E
 from routes.overall_kra_allocation_routes import sync_employee_allocation
 from utils.audit_utils import log_audit_action
 from utils.auth_utils import get_user_permissions_from_role
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 goal_bp = Blueprint('goals', __name__)
@@ -25,8 +26,10 @@ goal_bp = Blueprint('goals', __name__)
 def get_goals():
     """Get all goals for an employee - OPTIMIZED with eager loading"""
     try:
+        log_route_entry('GET', 'Goal', **{k: v for k, v in request.args.items()})
         employee_id = request.args.get('employee_id')
         if not employee_id:
+            log_route_error('GET', 'Goal', error_message='Employee ID is required', error_code='MISSING_EMPLOYEE_ID')
             return jsonify({'error': 'Employee ID is required'}), 400
         
         # Convert employee_id to integer to match database column type
@@ -95,6 +98,11 @@ def get_goals():
         logger.error(f"Error fetching goals: {e}")
         import traceback
         logger.error(f"Traceback: {traceback.format_exc()}")
+        log_route_success('GET', 'Goal', total_count=len(goals_data), employee_id=employee_id)
+        return jsonify(goals_data), 200
+        
+    except Exception as e:
+        log_route_error('GET', 'Goal', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({'error': 'Failed to fetch goals'}), 500
 
 @goal_bp.route('/goals', methods=['POST'])
@@ -103,33 +111,39 @@ def get_goals():
 def create_goal():
     """Create a new goal"""
     try:
+        log_route_entry('CREATE', 'Goal', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         # Validate required fields
         required_fields = ['employee_id', 'kra_id', 'description', 'start_date', 'target_date']
         for field in required_fields:
             if field not in data or not data[field]:
+                log_route_error('CREATE', 'Goal', error_message=f'Missing required field: {field}', error_code='MISSING_FIELD')
                 return jsonify({'error': f'Missing required field: {field}'}), 400
         
         # Validate weightage
         weightage = data.get('weightage', 0)
         if not isinstance(weightage, int) or weightage < 0 or weightage > 100:
+            log_route_error('CREATE', 'Goal', error_message='Weightage must be between 0 and 100', error_code='INVALID_WEIGHTAGE')
             return jsonify({'error': 'Weightage must be between 0 and 100'}), 400
         
         # Validate dates
         start_date = datetime.strptime(data['start_date'], '%Y-%m-%d').date()
         target_date = datetime.strptime(data['target_date'], '%Y-%m-%d').date()
         if target_date < start_date:
+            log_route_error('CREATE', 'Goal', error_message='Target date must be after start date', error_code='INVALID_DATE_RANGE')
             return jsonify({'error': 'Target date must be after start date'}), 400
         
         # Validate employee exists
         employee = Employee.query.get(data['employee_id'])
         if not employee:
+            log_route_error('CREATE', 'Goal', error_message='Employee not found', error_code='EMPLOYEE_NOT_FOUND')
             return jsonify({'error': 'Employee not found'}), 400
         
         # Validate KRA exists
         kra = KRA.query.get(data['kra_id'])
         if not kra:
+            log_route_error('CREATE', 'Goal', error_message='KRA not found', error_code='KRA_NOT_FOUND')
             return jsonify({'error': 'KRA not found'}), 400
         
         # Create new goal
@@ -218,13 +232,15 @@ def create_goal():
         goal_dict['milestones'] = []
         goal_dict['comments'] = [system_comment.to_dict()]
         
+        log_route_success('CREATE', 'Goal', entity_id=new_goal.id, employee_id=data['employee_id'], kra_id=data['kra_id'])
         return jsonify(goal_dict), 201
         
     except ValueError as e:
+        log_route_error('CREATE', 'Goal', error_message=f'Invalid date format: {str(e)}', error_code='INVALID_DATE_FORMAT', exception=e)
         return jsonify({'error': f'Invalid date format: {str(e)}'}), 400
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error creating goal: {e}")
+        log_route_error('CREATE', 'Goal', error_message=str(e), error_code='CREATE_ERROR', exception=e)
         return jsonify({'error': 'Failed to create goal'}), 500
 
 @goal_bp.route('/goals/<goal_id>', methods=['PUT'])
@@ -233,11 +249,13 @@ def create_goal():
 def update_goal(goal_id):
     """Update an existing goal"""
     try:
+        log_route_entry('UPDATE', 'Goal', entity_id=goal_id, **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         # Find the goal
         goal = Goal.query.get(goal_id)
         if not goal:
+            log_route_error('UPDATE', 'Goal', error_message='Goal not found', error_code='GOAL_NOT_FOUND', entity_id=goal_id)
             return jsonify({'error': 'Goal not found'}), 404
         
         # Store old values for audit logging
@@ -251,6 +269,7 @@ def update_goal(goal_id):
         if 'weightage' in data:
             weightage = data['weightage']
             if not isinstance(weightage, int) or weightage < 0 or weightage > 100:
+                log_route_error('UPDATE', 'Goal', error_message='Weightage must be between 0 and 100', error_code='INVALID_WEIGHTAGE', entity_id=goal_id)
                 return jsonify({'error': 'Weightage must be between 0 and 100'}), 400
             goal.weightage = weightage
         if 'start_date' in data:
@@ -267,6 +286,7 @@ def update_goal(goal_id):
         if 'rating' in data:
             rating = data['rating']
             if rating is not None and (not isinstance(rating, int) or rating < 1 or rating > 5):
+                log_route_error('UPDATE', 'Goal', error_message='Rating must be between 1 and 5', error_code='INVALID_RATING', entity_id=goal_id)
                 return jsonify({'error': 'Rating must be between 1 and 5'}), 400
             goal.rating = rating
             # If rating is set, also set who gave the rating
@@ -287,15 +307,18 @@ def update_goal(goal_id):
             # Get employee by email to check if they own this goal
             employee = Employee.query.filter_by(email=user_email).first()
             if not employee or employee.id != goal.employee_id:
+                log_route_warning('UPDATE', 'Goal', warning_message='Only the goal owner can update self rating', error_code='PERMISSION_DENIED', entity_id=goal_id)
                 return jsonify({'error': 'Only the goal owner can update self rating'}), 403
             
             self_rating = data['self_rating']
             if self_rating is not None and (not isinstance(self_rating, int) or self_rating < 1 or self_rating > 5):
+                log_route_error('UPDATE', 'Goal', error_message='Self rating must be between 1 and 5', error_code='INVALID_SELF_RATING', entity_id=goal_id)
                 return jsonify({'error': 'Self rating must be between 1 and 5'}), 400
             goal.self_rating = self_rating
         
         if 'live_or_archived' in data:
             if data['live_or_archived'] not in ['live', 'archived']:
+                log_route_error('UPDATE', 'Goal', error_message='live_or_archived must be either "live" or "archived"', error_code='INVALID_STATUS', entity_id=goal_id)
                 return jsonify({'error': 'live_or_archived must be either "live" or "archived"'}), 400
             goal.live_or_archived = data['live_or_archived']
         
@@ -354,13 +377,15 @@ def update_goal(goal_id):
         except Exception as sync_error:
             logger.warning(f"Failed to auto-sync allocation after goal update: {sync_error}")
         
+        log_route_success('UPDATE', 'Goal', entity_id=goal_id)
         return jsonify(goal.to_dict()), 200
         
     except ValueError as e:
+        log_route_error('UPDATE', 'Goal', error_message=f'Invalid date format: {str(e)}', error_code='INVALID_DATE_FORMAT', entity_id=goal_id, exception=e)
         return jsonify({'error': f'Invalid date format: {str(e)}'}), 400
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error updating goal: {e}")
+        log_route_error('UPDATE', 'Goal', error_message=str(e), error_code='UPDATE_ERROR', entity_id=goal_id, exception=e)
         return jsonify({'error': 'Failed to update goal'}), 500
 
 @goal_bp.route('/goals/<goal_id>', methods=['DELETE'])
@@ -369,9 +394,11 @@ def update_goal(goal_id):
 def delete_goal(goal_id):
     """Delete a goal"""
     try:
+        log_route_entry('DELETE', 'Goal', entity_id=goal_id)
         # Find the goal
         goal = Goal.query.get(goal_id)
         if not goal:
+            log_route_error('DELETE', 'Goal', error_message='Goal not found', error_code='GOAL_NOT_FOUND', entity_id=goal_id)
             return jsonify({'error': 'Goal not found'}), 404
         
         # Store goal info for logging
@@ -430,11 +457,12 @@ def delete_goal(goal_id):
         except Exception as sync_error:
             logger.warning(f"Failed to auto-sync allocation after goal deletion: {sync_error}")
         
+        log_route_success('DELETE', 'Goal', entity_id=goal_id)
         return jsonify({'message': 'Goal deleted successfully'}), 200
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error deleting goal: {e}")
+        log_route_error('DELETE', 'Goal', error_message=str(e), error_code='DELETE_ERROR', entity_id=goal_id, exception=e)
         return jsonify({'error': 'Failed to delete goal'}), 500
 
 # =============================================
@@ -447,8 +475,10 @@ def delete_goal(goal_id):
 def get_milestones():
     """Get all milestones for a goal"""
     try:
+        log_route_entry('GET', 'Milestone', **{k: v for k, v in request.args.items()})
         goal_id = request.args.get('goal_id')
         if not goal_id:
+            log_route_error('GET', 'Milestone', error_message='Goal ID is required', error_code='MISSING_GOAL_ID')
             return jsonify({'error': 'Goal ID is required'}), 400
         
         # Convert goal_id to integer to match database column type
@@ -467,10 +497,11 @@ def get_milestones():
             milestone_dict['comments'] = [comment.to_dict() for comment in milestone.comments]
             milestones_data.append(milestone_dict)
         
+        log_route_success('GET', 'Milestone', total_count=len(milestones_data), goal_id=goal_id)
         return jsonify(milestones_data), 200
         
     except Exception as e:
-        logger.error(f"Error fetching milestones: {e}")
+        log_route_error('GET', 'Milestone', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({'error': 'Failed to fetch milestones'}), 500
 
 @goal_bp.route('/milestones', methods=['POST'])
@@ -479,23 +510,27 @@ def get_milestones():
 def create_milestone():
     """Create a new milestone"""
     try:
+        log_route_entry('CREATE', 'Milestone', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         # Validate required fields
         required_fields = ['goal_id', 'description', 'start_date', 'target_date']
         for field in required_fields:
             if field not in data or not data[field]:
+                log_route_error('CREATE', 'Milestone', error_message=f'Missing required field: {field}', error_code='MISSING_FIELD')
                 return jsonify({'error': f'Missing required field: {field}'}), 400
         
         # Validate dates
         start_date = datetime.strptime(data['start_date'], '%Y-%m-%d').date()
         target_date = datetime.strptime(data['target_date'], '%Y-%m-%d').date()
         if target_date < start_date:
+            log_route_error('CREATE', 'Milestone', error_message='Target date must be after start date', error_code='INVALID_DATE_RANGE')
             return jsonify({'error': 'Target date must be after start date'}), 400
         
         # Validate goal exists
         goal = Goal.query.get(data['goal_id'])
         if not goal:
+            log_route_error('CREATE', 'Milestone', error_message='Goal not found', error_code='GOAL_NOT_FOUND')
             return jsonify({'error': 'Goal not found'}), 400
         
         # Create new milestone
@@ -564,13 +599,15 @@ def create_milestone():
         milestone_dict = new_milestone.to_dict()
         milestone_dict['comments'] = [system_comment.to_dict()]
         
+        log_route_success('CREATE', 'Milestone', entity_id=new_milestone.id, goal_id=data['goal_id'])
         return jsonify(milestone_dict), 201
         
     except ValueError as e:
+        log_route_error('CREATE', 'Milestone', error_message=f'Invalid date format: {str(e)}', error_code='INVALID_DATE_FORMAT', exception=e)
         return jsonify({'error': f'Invalid date format: {str(e)}'}), 400
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error creating milestone: {e}")
+        log_route_error('CREATE', 'Milestone', error_message=str(e), error_code='CREATE_ERROR', exception=e)
         return jsonify({'error': 'Failed to create milestone'}), 500
 
 @goal_bp.route('/milestones/<milestone_id>', methods=['PUT'])
@@ -579,11 +616,13 @@ def create_milestone():
 def update_milestone(milestone_id):
     """Update an existing milestone"""
     try:
+        log_route_entry('UPDATE', 'Milestone', entity_id=milestone_id, **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         # Find the milestone
         milestone = Milestone.query.get(milestone_id)
         if not milestone:
+            log_route_error('UPDATE', 'Milestone', error_message='Milestone not found', error_code='MILESTONE_NOT_FOUND', entity_id=milestone_id)
             return jsonify({'error': 'Milestone not found'}), 404
         
         # Store old values for audit logging
@@ -607,6 +646,7 @@ def update_milestone(milestone_id):
             milestone.status = data['status']
         if 'live_or_archived' in data:
             if data['live_or_archived'] not in ['live', 'archived']:
+                log_route_error('UPDATE', 'Milestone', error_message='live_or_archived must be either "live" or "archived"', error_code='INVALID_STATUS', entity_id=milestone_id)
                 return jsonify({'error': 'live_or_archived must be either "live" or "archived"'}), 400
             milestone.live_or_archived = data['live_or_archived']
         
@@ -653,13 +693,15 @@ def update_milestone(milestone_id):
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('UPDATE', 'Milestone', entity_id=milestone_id)
         return jsonify(milestone.to_dict()), 200
         
     except ValueError as e:
+        log_route_error('UPDATE', 'Milestone', error_message=f'Invalid date format: {str(e)}', error_code='INVALID_DATE_FORMAT', entity_id=milestone_id, exception=e)
         return jsonify({'error': f'Invalid date format: {str(e)}'}), 400
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error updating milestone: {e}")
+        log_route_error('UPDATE', 'Milestone', error_message=str(e), error_code='UPDATE_ERROR', entity_id=milestone_id, exception=e)
         return jsonify({'error': 'Failed to update milestone'}), 500
 
 @goal_bp.route('/milestones/<milestone_id>', methods=['DELETE'])
@@ -668,9 +710,11 @@ def update_milestone(milestone_id):
 def delete_milestone(milestone_id):
     """Delete a milestone"""
     try:
+        log_route_entry('DELETE', 'Milestone', entity_id=milestone_id)
         # Find the milestone
         milestone = Milestone.query.get(milestone_id)
         if not milestone:
+            log_route_error('DELETE', 'Milestone', error_message='Milestone not found', error_code='MILESTONE_NOT_FOUND', entity_id=milestone_id)
             return jsonify({'error': 'Milestone not found'}), 404
         
         # Store milestone info for logging
@@ -717,11 +761,12 @@ def delete_milestone(milestone_id):
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('DELETE', 'Milestone', entity_id=milestone_id)
         return jsonify({'message': 'Milestone deleted successfully'}), 200
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error deleting milestone: {e}")
+        log_route_error('DELETE', 'Milestone', error_message=str(e), error_code='DELETE_ERROR', entity_id=milestone_id, exception=e)
         return jsonify({'error': 'Failed to delete milestone'}), 500
 
 # =============================================
@@ -734,29 +779,35 @@ def delete_milestone(milestone_id):
 def add_comment():
     """Add a comment to a goal or milestone"""
     try:
+        log_route_entry('CREATE', 'GoalComment', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         # Validate required fields
         if 'comment_text' not in data or not data['comment_text']:
+            log_route_error('CREATE', 'GoalComment', error_message='Comment text is required', error_code='MISSING_COMMENT_TEXT')
             return jsonify({'error': 'Comment text is required'}), 400
         
         goal_id = data.get('goal_id')
         milestone_id = data.get('milestone_id')
         
         if not goal_id and not milestone_id:
+            log_route_error('CREATE', 'GoalComment', error_message='Either goal_id or milestone_id is required', error_code='MISSING_TARGET')
             return jsonify({'error': 'Either goal_id or milestone_id is required'}), 400
         
         if goal_id and milestone_id:
+            log_route_error('CREATE', 'GoalComment', error_message='Cannot specify both goal_id and milestone_id', error_code='INVALID_TARGET')
             return jsonify({'error': 'Cannot specify both goal_id and milestone_id'}), 400
         
         # Validate goal or milestone exists
         if goal_id:
             goal = Goal.query.get(goal_id)
             if not goal:
+                log_route_error('CREATE', 'GoalComment', error_message='Goal not found', error_code='GOAL_NOT_FOUND', entity_id=goal_id)
                 return jsonify({'error': 'Goal not found'}), 400
         else:
             milestone = Milestone.query.get(milestone_id)
             if not milestone:
+                log_route_error('CREATE', 'GoalComment', error_message='Milestone not found', error_code='MILESTONE_NOT_FOUND', entity_id=milestone_id)
                 return jsonify({'error': 'Milestone not found'}), 400
         
         # Get user name from JWT payload
@@ -826,11 +877,12 @@ def add_comment():
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('CREATE', 'GoalComment', entity_id=new_comment.id, goal_id=goal_id, milestone_id=milestone_id)
         return jsonify(new_comment.to_dict()), 201
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error adding comment: {e}")
+        log_route_error('CREATE', 'GoalComment', error_message=str(e), error_code='CREATE_ERROR', exception=e)
         return jsonify({'error': 'Failed to add comment'}), 500
 
 @goal_bp.route('/comments/<comment_id>', methods=['DELETE'])
@@ -839,9 +891,11 @@ def add_comment():
 def delete_comment(comment_id):
     """Delete a comment"""
     try:
+        log_route_entry('DELETE', 'GoalComment', entity_id=comment_id)
         # Find the comment
         comment = GoalComment.query.get(comment_id)
         if not comment:
+            log_route_error('DELETE', 'GoalComment', error_message='Comment not found', error_code='COMMENT_NOT_FOUND', entity_id=comment_id)
             return jsonify({'error': 'Comment not found'}), 404
         
         # Store comment info for logging
@@ -902,11 +956,12 @@ def delete_comment(comment_id):
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('DELETE', 'GoalComment', entity_id=comment_id)
         return jsonify({'message': 'Comment deleted successfully'}), 200
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error deleting comment: {e}")
+        log_route_error('DELETE', 'GoalComment', error_message=str(e), error_code='DELETE_ERROR', entity_id=comment_id, exception=e)
         return jsonify({'error': 'Failed to delete comment'}), 500
 
 

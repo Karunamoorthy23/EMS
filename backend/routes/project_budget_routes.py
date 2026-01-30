@@ -5,6 +5,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required
 import logging
 from database.models import db, ProjectBudgetBreakdown, Project
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 budget_bp = Blueprint('project_budgets', __name__)
@@ -14,6 +15,7 @@ budget_bp = Blueprint('project_budgets', __name__)
 def get_project_budget_breakdowns():
     """Get all project budget breakdowns with optional filtering"""
     try:
+        log_route_entry('GET', 'ProjectBudget', **{k: v for k, v in request.args.items()})
         # Query parameters for filtering
         project_id = request.args.get('project_id')
         
@@ -33,12 +35,13 @@ def get_project_budget_breakdowns():
             })
             budget_breakdowns_with_details.append(breakdown_dict)
         
+        log_route_success('GET', 'ProjectBudget', total_count=len(budget_breakdowns), project_id=project_id)
         return jsonify({
             'budget_breakdowns': budget_breakdowns_with_details,
             'total': len(budget_breakdowns)
         })
     except Exception as e:
-        logger.error(f'Error fetching project budget breakdowns: {str(e)}')
+        log_route_error('GET', 'ProjectBudget', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({
             'error': 'Error fetching project budget breakdowns',
             'code': 'FETCH_ERROR',
@@ -50,15 +53,17 @@ def get_project_budget_breakdowns():
 def get_project_budget_breakdown(breakdown_id):
     """Get a specific project budget breakdown"""
     try:
+        log_route_entry('GET', 'ProjectBudget', entity_id=breakdown_id)
         breakdown = ProjectBudgetBreakdown.query.get_or_404(breakdown_id)
         breakdown_dict = breakdown.to_dict()
         breakdown_dict.update({
             'project_name': breakdown.project.name if breakdown.project else "Unknown"
         })
         
+        log_route_success('GET', 'ProjectBudget', entity_id=breakdown_id)
         return jsonify({'budget_breakdown': breakdown_dict})
     except Exception as e:
-        logger.error(f'Error fetching project budget breakdown {breakdown_id}: {str(e)}')
+        log_route_error('GET', 'ProjectBudget', error_message=str(e), error_code='BUDGET_BREAKDOWN_NOT_FOUND', entity_id=breakdown_id, exception=e)
         return jsonify({
             'error': 'Project budget breakdown not found',
             'code': 'BUDGET_BREAKDOWN_NOT_FOUND',
@@ -70,9 +75,11 @@ def get_project_budget_breakdown(breakdown_id):
 def create_project_budget_breakdown():
     """Create a new project budget breakdown"""
     try:
+        log_route_entry('CREATE', 'ProjectBudget', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         if not data:
+            log_route_error('CREATE', 'ProjectBudget', error_message='No data provided', error_code='NO_DATA')
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
@@ -82,6 +89,7 @@ def create_project_budget_breakdown():
         required_fields = ['project_id', 'department_or_role', 'allocated_budget', 'percentage_of_total']
         for field in required_fields:
             if not data.get(field):
+                log_route_error('CREATE', 'ProjectBudget', error_message=f'{field} is required', error_code='MISSING_FIELD')
                 return jsonify({
                     'error': f'{field} is required',
                     'code': 'MISSING_FIELD'
@@ -90,6 +98,7 @@ def create_project_budget_breakdown():
         # Check if project exists
         project = Project.query.get(data['project_id'])
         if not project:
+            log_route_error('CREATE', 'ProjectBudget', error_message='Project not found', error_code='PROJECT_NOT_FOUND', project_id=data['project_id'])
             return jsonify({
                 'error': 'Project not found',
                 'code': 'PROJECT_NOT_FOUND'
@@ -149,8 +158,7 @@ def create_project_budget_breakdown():
             'project_name': breakdown.project.name if breakdown.project else "Unknown"
         })
         
-        logger.info(f'Project budget breakdown {breakdown.breakdown_id} created successfully')
-        
+        log_route_success('CREATE', 'ProjectBudget', entity_id=breakdown.breakdown_id, project_id=data['project_id'])
         return jsonify({
             'message': 'Project budget breakdown created successfully',
             'budget_breakdown': breakdown_dict
@@ -158,7 +166,7 @@ def create_project_budget_breakdown():
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error creating project budget breakdown: {str(e)}')
+        log_route_error('CREATE', 'ProjectBudget', error_message=str(e), error_code='CREATE_ERROR', exception=e)
         return jsonify({
             'error': 'Error creating project budget breakdown',
             'code': 'CREATE_ERROR',
@@ -170,10 +178,12 @@ def create_project_budget_breakdown():
 def update_project_budget_breakdown(breakdown_id):
     """Update a project budget breakdown"""
     try:
+        log_route_entry('UPDATE', 'ProjectBudget', entity_id=breakdown_id, **request.get_json() if request.get_json() else {})
         breakdown = ProjectBudgetBreakdown.query.get_or_404(breakdown_id)
         data = request.get_json()
         
         if not data:
+            log_route_error('UPDATE', 'ProjectBudget', error_message='No data provided', error_code='NO_DATA', entity_id=breakdown_id)
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
@@ -245,8 +255,7 @@ def update_project_budget_breakdown(breakdown_id):
             'project_name': breakdown.project.name if breakdown.project else "Unknown"
         })
         
-        logger.info(f'Project budget breakdown {breakdown_id} updated successfully')
-        
+        log_route_success('UPDATE', 'ProjectBudget', entity_id=breakdown_id)
         return jsonify({
             'message': 'Project budget breakdown updated successfully',
             'budget_breakdown': breakdown_dict
@@ -254,7 +263,7 @@ def update_project_budget_breakdown(breakdown_id):
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error updating project budget breakdown {breakdown_id}: {str(e)}')
+        log_route_error('UPDATE', 'ProjectBudget', error_message=str(e), error_code='UPDATE_ERROR', entity_id=breakdown_id, exception=e)
         return jsonify({
             'error': 'Error updating project budget breakdown',
             'code': 'UPDATE_ERROR',
@@ -266,6 +275,7 @@ def update_project_budget_breakdown(breakdown_id):
 def delete_project_budget_breakdown(breakdown_id):
     """Delete a project budget breakdown"""
     try:
+        log_route_entry('DELETE', 'ProjectBudget', entity_id=breakdown_id)
         breakdown = ProjectBudgetBreakdown.query.get_or_404(breakdown_id)
         
         # Store breakdown info for logging
@@ -275,8 +285,7 @@ def delete_project_budget_breakdown(breakdown_id):
         db.session.delete(breakdown)
         db.session.commit()
         
-        logger.info(f'Project budget breakdown {breakdown_id} ({project_name} - {department_or_role}) deleted successfully')
-        
+        log_route_success('DELETE', 'ProjectBudget', entity_id=breakdown_id, project_name=project_name, department_or_role=department_or_role)
         return jsonify({
             'message': 'Project budget breakdown deleted successfully',
             'deleted_breakdown_id': breakdown_id
@@ -284,7 +293,7 @@ def delete_project_budget_breakdown(breakdown_id):
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error deleting project budget breakdown {breakdown_id}: {str(e)}')
+        log_route_error('DELETE', 'ProjectBudget', error_message=str(e), error_code='DELETE_ERROR', entity_id=breakdown_id, exception=e)
         return jsonify({
             'error': 'Error deleting project budget breakdown',
             'code': 'DELETE_ERROR',
@@ -296,6 +305,7 @@ def delete_project_budget_breakdown(breakdown_id):
 def get_project_budget_breakdowns_by_project(project_id):
     """Get all budget breakdowns for a specific project"""
     try:
+        log_route_entry('GET', 'ProjectBudgetByProject', entity_id=project_id)
         project = Project.query.get_or_404(project_id)
         breakdowns = ProjectBudgetBreakdown.query.filter_by(project_id=project_id).all()
         
@@ -310,6 +320,7 @@ def get_project_budget_breakdowns_by_project(project_id):
         total_spent = sum(breakdown.spent_budget for breakdown in breakdowns)
         total_percentage = sum(breakdown.percentage_of_total for breakdown in breakdowns)
         
+        log_route_success('GET', 'ProjectBudgetByProject', entity_id=project_id, total_breakdowns=len(breakdowns))
         return jsonify({
             'project_id': project_id,
             'project_name': project.name,
@@ -323,7 +334,7 @@ def get_project_budget_breakdowns_by_project(project_id):
             }
         })
     except Exception as e:
-        logger.error(f'Error fetching project budget breakdowns for project {project_id}: {str(e)}')
+        log_route_error('GET', 'ProjectBudgetByProject', error_message=str(e), error_code='FETCH_ERROR', entity_id=project_id, exception=e)
         return jsonify({
             'error': 'Error fetching project budget breakdowns',
             'code': 'FETCH_ERROR',

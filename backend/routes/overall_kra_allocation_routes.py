@@ -12,6 +12,7 @@ from database.models import db, Employee, KRAAssignment, Goal, KRA
 from datetime import datetime
 from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy import func
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 overall_kra_bp = Blueprint('overall_kra_allocations', __name__)
@@ -465,6 +466,7 @@ def get_overall_allocations():
     Returns one entry per employee with all their KRAs (frontend will filter by year/quarter)
     """
     try:
+        log_route_entry('GET', 'OverallKRAAllocation', **{k: v for k, v in request.args.items()})
         # OPTIMIZATION: Fetch all data in bulk queries
         
         # Get all employees with KRA assignments (only show employees with active assignments)
@@ -629,10 +631,11 @@ def get_overall_allocations():
         # Sort by employee_id
         allocations_data.sort(key=lambda x: x['employee_id'])
         
+        log_route_success('GET', 'OverallKRAAllocation', total_count=len(allocations_data))
         return jsonify(allocations_data), 200
         
     except Exception as e:
-        logger.error(f"Error fetching overall KRA allocations: {e}")
+        log_route_error('GET', 'OverallKRAAllocation', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({'error': 'Failed to fetch overall KRA allocations'}), 500
 
 
@@ -645,11 +648,17 @@ def generate_allocations():
     Allocations are now queried directly from source tables (KRAAssignment, KRA, Goal).
     This endpoint is kept for backward compatibility but does nothing.
     """
-    logger.warning("generate_allocations endpoint called but is deprecated - allocations are now queried directly from source tables")
-    return jsonify({
-        'message': 'This endpoint is deprecated. Allocations are now queried directly from source tables.',
-        'note': 'No action needed - data is always up-to-date from source tables'
-    }), 200
+    try:
+        log_route_entry('GENERATE', 'OverallKRAAllocation')
+        logger.warning("generate_allocations endpoint called but is deprecated - allocations are now queried directly from source tables")
+        log_route_warning('GENERATE', 'OverallKRAAllocation', warning_message='Endpoint is deprecated', error_code='DEPRECATED')
+        return jsonify({
+            'message': 'This endpoint is deprecated. Allocations are now queried directly from source tables.',
+            'note': 'No action needed - data is always up-to-date from source tables'
+        }), 200
+    except Exception as e:
+        log_route_error('GENERATE', 'OverallKRAAllocation', error_message=str(e), exception=e)
+        return jsonify({'error': 'Error processing request'}), 500
 
 
 @overall_kra_bp.route('/overall-kra-allocations/<int:allocation_id>', methods=['PUT'])
@@ -662,11 +671,17 @@ def update_allocation(allocation_id):
     To update KRA allocations, update the source tables (KRAAssignment, Goal) directly.
     This endpoint is kept for backward compatibility but returns an error.
     """
-    logger.warning("update_allocation endpoint called but is deprecated - allocations are now queried directly from source tables")
-    return jsonify({
-        'error': 'This endpoint is deprecated. Allocations are now queried directly from source tables.',
-        'note': 'To update allocations, update KRAAssignment or Goal tables directly'
-    }), 410  # 410 Gone - resource no longer available
+    try:
+        log_route_entry('UPDATE', 'OverallKRAAllocation', entity_id=allocation_id)
+        logger.warning("update_allocation endpoint called but is deprecated - allocations are now queried directly from source tables")
+        log_route_warning('UPDATE', 'OverallKRAAllocation', warning_message='Endpoint is deprecated', error_code='DEPRECATED', entity_id=allocation_id)
+        return jsonify({
+            'error': 'This endpoint is deprecated. Allocations are now queried directly from source tables.',
+            'note': 'To update allocations, update KRAAssignment or Goal tables directly'
+        }), 410  # 410 Gone - resource no longer available
+    except Exception as e:
+        log_route_error('UPDATE', 'OverallKRAAllocation', error_message=str(e), exception=e)
+        return jsonify({'error': 'Error processing request'}), 500
 
 
 @overall_kra_bp.route('/overall-kra-allocations/<int:allocation_id>', methods=['DELETE'])
@@ -679,9 +694,15 @@ def delete_allocation(allocation_id):
     To delete KRA allocations, delete from the source tables (KRAAssignment, Goal) directly.
     This endpoint is kept for backward compatibility but returns an error.
     """
-    logger.warning("delete_allocation endpoint called but is deprecated - allocations are now queried directly from source tables")
-    return jsonify({
-        'error': 'This endpoint is deprecated. Allocations are now queried directly from source tables.',
-        'note': 'To delete allocations, delete from KRAAssignment or Goal tables directly'
-    }), 410  # 410 Gone - resource no longer available
+    try:
+        log_route_entry('DELETE', 'OverallKRAAllocation', entity_id=allocation_id)
+        logger.warning("delete_allocation endpoint called but is deprecated - allocations are now queried directly from source tables")
+        log_route_warning('DELETE', 'OverallKRAAllocation', warning_message='Endpoint is deprecated', error_code='DEPRECATED', entity_id=allocation_id)
+        return jsonify({
+            'error': 'This endpoint is deprecated. Allocations are now queried directly from source tables.',
+            'note': 'To delete allocations, delete from KRAAssignment or Goal tables directly'
+        }), 410  # 410 Gone - resource no longer available
+    except Exception as e:
+        log_route_error('DELETE', 'OverallKRAAllocation', error_message=str(e), exception=e)
+        return jsonify({'error': 'Error processing request'}), 500
 

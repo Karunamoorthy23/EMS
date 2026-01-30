@@ -10,6 +10,7 @@ from middlewares.permission_middleware import require_permission
 from database.models import db, KRA, Department, Employee, KRAAssignment, Goal
 from datetime import datetime
 from utils.audit_utils import log_audit_action
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 kra_bp = Blueprint('kras', __name__)
@@ -23,6 +24,9 @@ def get_kras():
         # Get pagination parameters
         limit = request.args.get('limit', type=int)
         offset = request.args.get('offset', 0, type=int)
+        log_route_entry('GET', 'KRA')
+        # Get all KRAs (no join needed since department_id is now an array)
+        kras = db.session.query(KRA).order_by(KRA.kra_title).all()
         
         # Get filter parameters
         search = request.args.get('search', '').strip()
@@ -150,12 +154,14 @@ def get_kras():
 def create_kra():
     """Create a new KRA"""
     try:
+        log_route_entry('CREATE', 'KRA', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         # Validate required fields
         required_fields = ['kra_title', 'role', 'impact']
         for field in required_fields:
             if field not in data or not data[field]:
+                log_route_error('CREATE', 'KRA', error_message=f'Missing required field: {field}', error_code='MISSING_FIELD')
                 return jsonify({'error': f'Missing required field: {field}'}), 400
         
         # Validate and process department_id - accept array or single value (for backward compatibility)
@@ -242,19 +248,11 @@ def create_kra():
         db.session.add(new_kra)
         db.session.commit()
         
-        logger.info(f'KRA {new_kra.kra_title} created successfully')
-        
         # Log KRA creation
         current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for KRA CREATE: {current_user_identity}")
-        
-        # Get user info from JWT payload
         jwt_payload = get_jwt()
         user_name = jwt_payload.get('name', current_user_identity)
         user_email = jwt_payload.get('email', current_user_identity)
-        
-        logger.info(f"JWT payload for KRA CREATE: {jwt_payload}")
-        logger.info(f"Logging KRA creation for user: {user_name} ({user_email})")
         
         try:
             log_audit_action(
@@ -270,11 +268,12 @@ def create_kra():
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('CREATE', 'KRA', entity_id=new_kra.id, kra_title=new_kra.kra_title)
         return jsonify(new_kra.to_dict()), 201
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error creating KRA: {e}")
+        log_route_error('CREATE', 'KRA', error_message=str(e), error_code='CREATE_ERROR', exception=e)
         return jsonify({'error': 'Failed to create KRA'}), 500
 
 @kra_bp.route('/kras/<kra_id>', methods=['PUT'])
@@ -283,11 +282,13 @@ def create_kra():
 def update_kra(kra_id):
     """Update an existing KRA"""
     try:
+        log_route_entry('UPDATE', 'KRA', entity_id=kra_id, **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         # Find the KRA
         kra = KRA.query.get(kra_id)
         if not kra:
+            log_route_error('UPDATE', 'KRA', error_message='KRA not found', error_code='KRA_NOT_FOUND', entity_id=kra_id)
             return jsonify({'error': 'KRA not found'}), 404
         
         # Store old values for audit logging
@@ -295,6 +296,7 @@ def update_kra(kra_id):
         
         # Validate impact value if provided
         if 'impact' in data and data['impact'] not in ['Low', 'Medium', 'High']:
+            log_route_error('UPDATE', 'KRA', error_message='Impact must be Low, Medium, or High', error_code='INVALID_IMPACT', entity_id=kra_id)
             return jsonify({'error': 'Impact must be Low, Medium, or High'}), 400
         
         # Handle department update - accept array or single value (for backward compatibility)
@@ -383,19 +385,12 @@ def update_kra(kra_id):
         kra.updated_by = get_jwt_identity()
         
         db.session.commit()
-        logger.info(f'KRA {kra_id} updated successfully')
         
         # Log KRA update
         current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for KRA EDIT: {current_user_identity}")
-        
-        # Get user info from JWT payload
         jwt_payload = get_jwt()
         user_name = jwt_payload.get('name', current_user_identity)
         user_email = jwt_payload.get('email', current_user_identity)
-        
-        logger.info(f"JWT payload for KRA EDIT: {jwt_payload}")
-        logger.info(f"Logging KRA edit for user: {user_name} ({user_email})")
         
         try:
             log_audit_action(
@@ -412,11 +407,12 @@ def update_kra(kra_id):
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('UPDATE', 'KRA', entity_id=kra_id, kra_title=kra.kra_title)
         return jsonify(kra.to_dict()), 200
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error updating KRA: {e}")
+        log_route_error('UPDATE', 'KRA', error_message=str(e), error_code='UPDATE_ERROR', entity_id=kra_id, exception=e)
         return jsonify({'error': 'Failed to update KRA'}), 500
 
 @kra_bp.route('/kras/<kra_id>', methods=['DELETE'])
@@ -425,15 +421,18 @@ def update_kra(kra_id):
 def delete_kra(kra_id):
     """Delete a KRA"""
     try:
+        log_route_entry('DELETE', 'KRA', entity_id=kra_id)
         # Convert kra_id to integer (comes from URL as string)
         try:
             kra_id_int = int(kra_id)
         except (ValueError, TypeError):
+            log_route_error('DELETE', 'KRA', error_message='Invalid KRA ID', error_code='INVALID_KRA_ID', entity_id=kra_id)
             return jsonify({'error': 'Invalid KRA ID'}), 400
         
         # Find the KRA
         kra = KRA.query.get(kra_id_int)
         if not kra:
+            log_route_error('DELETE', 'KRA', error_message='KRA not found', error_code='KRA_NOT_FOUND', entity_id=kra_id_int)
             return jsonify({'error': 'KRA not found'}), 404
         
         # Store KRA info for logging
@@ -457,19 +456,11 @@ def delete_kra(kra_id):
         db.session.delete(kra)
         db.session.commit()
         
-        logger.info(f'KRA {kra_id_int} ({kra_title}) deleted successfully')
-        
         # Log KRA deletion
         current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for KRA DELETE: {current_user_identity}")
-        
-        # Get user info from JWT payload
         jwt_payload = get_jwt()
         user_name = jwt_payload.get('name', current_user_identity)
         user_email = jwt_payload.get('email', current_user_identity)
-        
-        logger.info(f"JWT payload for KRA DELETE: {jwt_payload}")
-        logger.info(f"Logging KRA deletion for user: {user_name} ({user_email})")
         
         try:
             log_audit_action(
@@ -485,6 +476,7 @@ def delete_kra(kra_id):
             logger.error(f"Error logging audit action: {str(audit_error)}")
             # Don't fail the main operation if audit logging fails
         
+        log_route_success('DELETE', 'KRA', entity_id=kra_id_int, kra_title=kra_title, deleted_assignments=assignments_count, deleted_goals=goals_count)
         return jsonify({
             'message': 'KRA deleted successfully',
             'deleted_assignments': assignments_count,
@@ -493,9 +485,7 @@ def delete_kra(kra_id):
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error deleting KRA: {e}")
-        import traceback
-        logger.error(f"Traceback: {traceback.format_exc()}")
+        log_route_error('DELETE', 'KRA', error_message=str(e), error_code='DELETE_ERROR', entity_id=kra_id, exception=e)
         return jsonify({'error': f'Failed to delete KRA: {str(e)}'}), 500
 
 @kra_bp.route('/kras/import', methods=['POST'])
@@ -504,11 +494,13 @@ def delete_kra(kra_id):
 def import_kras():
     """Import KRAs from Excel file with analysis support"""
     try:
+        log_route_entry('IMPORT', 'KRA', analyze_only=request.args.get('analyze', 'false').lower() == 'true')
         # Check if this is an analysis request
         analyze_only = request.args.get('analyze', 'false').lower() == 'true'
         
         # Check if file is present
         if 'file' not in request.files:
+            log_route_error('IMPORT', 'KRA', error_message='No file provided', error_code='NO_FILE')
             return jsonify({
                 'error': 'No file provided',
                 'code': 'NO_FILE'
@@ -516,6 +508,7 @@ def import_kras():
         
         file = request.files['file']
         if file.filename == '':
+            log_route_error('IMPORT', 'KRA', error_message='No file selected', error_code='NO_FILE_SELECTED')
             return jsonify({
                 'error': 'No file selected',
                 'code': 'NO_FILE_SELECTED'
@@ -523,6 +516,7 @@ def import_kras():
         
         # Check file extension
         if not file.filename.lower().endswith(('.xlsx', '.xls')):
+            log_route_error('IMPORT', 'KRA', error_message='Only Excel files (.xlsx, .xls) are supported', error_code='INVALID_FILE_TYPE')
             return jsonify({
                 'error': 'Only Excel files (.xlsx, .xls) are supported',
                 'code': 'INVALID_FILE_TYPE'
@@ -554,6 +548,7 @@ def import_kras():
         
         if analyze_only:
             # Return analysis results
+            log_route_success('IMPORT', 'KRA', valid_count=len(processed_data), error_count=len(validation_errors), analyze_only=True)
             return jsonify({
                 'valid_count': len(processed_data),
                 'errors': validation_errors,
@@ -610,6 +605,7 @@ def import_kras():
             
             logger.info(f'KRA bulk import completed: {imported_count} KRAs imported')
             
+            log_bulk_operation('IMPORT', 'KRA', len(processed_data), imported_count, len(validation_errors))
             return jsonify({
                 'imported_count': imported_count,
                 'errors': validation_errors,
@@ -617,7 +613,7 @@ def import_kras():
             }), 200
             
     except Exception as e:
-        logger.error(f"Error importing KRAs: {e}")
+        log_route_error('IMPORT', 'KRA', error_message=str(e), error_code='IMPORT_ERROR', exception=e)
         return jsonify({'error': 'Failed to import KRAs'}), 500
 
 

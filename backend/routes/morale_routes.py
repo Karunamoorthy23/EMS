@@ -20,6 +20,7 @@ from utils.morale_utils import (
 from utils.audit_utils import log_audit_action
 from utils.auth_utils import get_user_permissions_from_role
 from middlewares.permission_middleware import require_permission, get_current_user
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 morale_bp = Blueprint('morale_entries', __name__)
@@ -31,6 +32,7 @@ peer_questions_bp = Blueprint('peer_questions', __name__)
 def get_accessible_employees():
     """Get list of employees user can record entries for - returns all active employees if user has culture-morale-read permission"""
     try:
+        log_route_entry('GET', 'AccessibleEmployee', **{k: v for k, v in request.args.items()})
         # Get email from JWT claims
         claims = get_jwt()
         user_email = claims.get('email') if claims else None
@@ -89,6 +91,7 @@ def get_accessible_employees():
         
         logger.info(f'User {user_email} can access {len(employees)} employees from hierarchy and project teams')
         
+        log_route_success('GET', 'AccessibleEmployee', total_count=len(employees))
         return jsonify({
             'employees': [
                 {
@@ -101,7 +104,7 @@ def get_accessible_employees():
             ]
         })
     except Exception as e:
-        logger.error(f'Error fetching accessible employees: {str(e)}', exc_info=True)
+        log_route_error('GET', 'AccessibleEmployee', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({'error': 'Error fetching accessible employees', 'details': str(e), 'employees': []}), 500
 
 
@@ -110,6 +113,7 @@ def get_accessible_employees():
 def get_employee_history(employee_id):
     """Get 4-month morale entry history for an employee"""
     try:
+        log_route_entry('GET', 'MoraleHistory', entity_id=employee_id, **{k: v for k, v in request.args.items()})
         # Get current user's employee record
         claims = get_jwt()
         user_email = claims.get('email') if claims else get_jwt_identity()
@@ -166,13 +170,14 @@ def get_employee_history(employee_id):
             
             history_data.append(period_data)
         
+        log_route_success('GET', 'MoraleHistory', entity_id=employee_id, history_count=len(history_data))
         return jsonify({
             'employee_id': employee_id,
             'selected_period': {'month': period_month, 'year': period_year},
             'history': history_data
         })
     except Exception as e:
-        logger.error(f'Error fetching employee history: {str(e)}', exc_info=True)
+        log_route_error('GET', 'MoraleHistory', error_message=str(e), error_code='FETCH_ERROR', entity_id=employee_id, exception=e)
         return jsonify({'error': 'Error fetching history', 'details': str(e)}), 500
 
 
@@ -181,6 +186,7 @@ def get_employee_history(employee_id):
 def get_entry(entry_id):
     """Get single morale entry by ID"""
     try:
+        log_route_entry('GET', 'MoraleEntry', entity_id=entry_id)
         # Get current user's employee record
         claims = get_jwt()
         user_email = claims.get('email') if claims else get_jwt_identity()
@@ -208,9 +214,10 @@ def get_entry(entry_id):
             'peer_response': peer_response.to_dict() if peer_response else None
         }
         
+        log_route_success('GET', 'MoraleEntry', entity_id=entry_id)
         return jsonify(result)
     except Exception as e:
-        logger.error(f'Error fetching entry: {str(e)}', exc_info=True)
+        log_route_error('GET', 'MoraleEntry', error_message=str(e), error_code='FETCH_ERROR', entity_id=entry_id, exception=e)
         return jsonify({'error': 'Error fetching entry', 'details': str(e)}), 500
 
 
@@ -220,6 +227,7 @@ def get_entry(entry_id):
 def create_or_update_entry():
     """Create or update morale entry"""
     try:
+        log_route_entry('CREATE_OR_UPDATE', 'MoraleEntry', **request.get_json() if request.get_json() else {})
         # Get current user's employee record
         claims = get_jwt()
         user_email = claims.get('email') if claims else get_jwt_identity()
@@ -233,6 +241,7 @@ def create_or_update_entry():
         
         data = request.get_json()
         if not data:
+            log_route_error('CREATE_OR_UPDATE', 'MoraleEntry', error_message='No data provided', error_code='NO_DATA')
             return jsonify({'error': 'No data provided'}), 400
         
         employee_id = data.get('employee_id')
@@ -250,18 +259,23 @@ def create_or_update_entry():
         # Validation
         if not all([employee_id, period_month, period_year, morale_score, engagement_score, 
                    enps_score is not None, assessment_notes]):
+            log_route_error('CREATE_OR_UPDATE', 'MoraleEntry', error_message='Missing required fields', error_code='MISSING_FIELDS')
             return jsonify({'error': 'Missing required fields'}), 400
         
         if not isinstance(period_month, int) or not (1 <= period_month <= 12):
+            log_route_error('CREATE_OR_UPDATE', 'MoraleEntry', error_message='period_month must be between 1 and 12', error_code='INVALID_PERIOD_MONTH')
             return jsonify({'error': 'period_month must be between 1 and 12'}), 400
         
         if not isinstance(morale_score, int) or not (1 <= morale_score <= 5):
+            log_route_error('CREATE_OR_UPDATE', 'MoraleEntry', error_message='morale_score must be between 1 and 5', error_code='INVALID_MORALE_SCORE')
             return jsonify({'error': 'morale_score must be between 1 and 5'}), 400
         
         if not isinstance(engagement_score, int) or not (1 <= engagement_score <= 5):
+            log_route_error('CREATE_OR_UPDATE', 'MoraleEntry', error_message='engagement_score must be between 1 and 5', error_code='INVALID_ENGAGEMENT_SCORE')
             return jsonify({'error': 'engagement_score must be between 1 and 5'}), 400
         
         if not isinstance(enps_score, int) or not (0 <= enps_score <= 10):
+            log_route_error('CREATE_OR_UPDATE', 'MoraleEntry', error_message='enps_score must be between 0 and 10', error_code='INVALID_ENPS_SCORE')
             return jsonify({'error': 'enps_score must be between 0 and 10'}), 400
         
         # Check access
@@ -275,6 +289,7 @@ def create_or_update_entry():
             
             # Validate exactly 3 questions
             if len(peer_responses) != 3:
+                log_route_error('CREATE_OR_UPDATE', 'MoraleEntry', error_message='peer_responses must contain exactly 3 questions', error_code='INVALID_PEER_RESPONSES')
                 return jsonify({'error': 'peer_responses must contain exactly 3 questions'}), 400
             
             # Validate question numbers exist
@@ -286,6 +301,7 @@ def create_or_update_entry():
             
             if len(existing_numbers) != 3:
                 invalid = set(question_numbers) - existing_numbers
+                log_route_error('CREATE_OR_UPDATE', 'MoraleEntry', error_message=f'Invalid question numbers: {", ".join(invalid)}', error_code='INVALID_QUESTION_NUMBERS')
                 return jsonify({'error': f'Invalid question numbers: {", ".join(invalid)}'}), 400
         
         # Find existing entry or create new
@@ -406,10 +422,11 @@ def create_or_update_entry():
             'peer_response': peer_response.to_dict() if peer_response else None
         }
         
+        log_route_success('CREATE_OR_UPDATE', 'MoraleEntry', entity_id=entry.entry_id, employee_id=employee_id, is_update=old_values is not None)
         return jsonify(result), 201 if not old_values else 200
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error creating/updating entry: {str(e)}', exc_info=True)
+        log_route_error('CREATE_OR_UPDATE', 'MoraleEntry', error_message=str(e), error_code='SAVE_ERROR', exception=e)
         return jsonify({'error': 'Error saving entry', 'details': str(e)}), 500
 
 
@@ -419,6 +436,7 @@ def create_or_update_entry():
 def delete_entry(entry_id):
     """Delete a morale entry"""
     try:
+        log_route_entry('DELETE', 'MoraleEntry', entity_id=entry_id)
         # Get current user's employee record
         claims = get_jwt()
         user_email = claims.get('email') if claims else get_jwt_identity()
@@ -468,13 +486,14 @@ def delete_entry(entry_id):
         except Exception as audit_error:
             logger.error(f'Error logging audit action: {str(audit_error)}')
         
+        log_route_success('DELETE', 'MoraleEntry', entity_id=entry_id, employee_name=employee_name)
         return jsonify({
             'message': 'Entry deleted successfully',
             'deleted_entry_id': entry_id
         }), 200
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error deleting entry: {str(e)}', exc_info=True)
+        log_route_error('DELETE', 'MoraleEntry', error_message=str(e), error_code='DELETE_ERROR', entity_id=entry_id, exception=e)
         return jsonify({'error': 'Error deleting entry', 'details': str(e)}), 500
 
 
@@ -483,6 +502,7 @@ def delete_entry(entry_id):
 def get_analytics():
     """Get morale analytics with filtering"""
     try:
+        log_route_entry('GET', 'MoraleAnalytics', **{k: v for k, v in request.args.items()})
         # Get current user's employee record
         claims = get_jwt()
         user_email = claims.get('email') if claims else get_jwt_identity()
@@ -591,12 +611,23 @@ def get_analytics():
                 'entries_count': entries_count,
                 'avg_morale': round(avg_morale, 2),
                 'avg_engagement': round(avg_engagement, 2),
+            'avg_enps': round(avg_enps, 2)
+        },
+        'entries': entries_data
+        })
+        log_route_success('GET', 'MoraleAnalytics', total_employees=total_employees, entries_count=entries_count)
+        return jsonify({
+            'statistics': {
+                'total_employees': total_employees,
+                'entries_count': entries_count,
+                'avg_morale': round(avg_morale, 2),
+                'avg_engagement': round(avg_engagement, 2),
                 'avg_enps': round(avg_enps, 2)
             },
             'entries': entries_data
         })
     except Exception as e:
-        logger.error(f'Error fetching analytics: {str(e)}', exc_info=True)
+        log_route_error('GET', 'MoraleAnalytics', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({'error': 'Error fetching analytics', 'details': str(e)}), 500
 
 
@@ -717,13 +748,14 @@ def export_entries():
         output.seek(0)
         filename = f'morale_entries_export_{datetime.now().strftime("%Y-%m-%d")}.csv'
         
+        log_route_success('EXPORT', 'MoraleEntry', entries_count=len(entries))
         return Response(
             output.getvalue(),
             mimetype='text/csv',
             headers={'Content-Disposition': f'attachment; filename={filename}'}
         )
     except Exception as e:
-        logger.error(f'Error exporting entries: {str(e)}', exc_info=True)
+        log_route_error('EXPORT', 'MoraleEntry', error_message=str(e), error_code='EXPORT_ERROR', exception=e)
         return jsonify({'error': 'Error exporting entries', 'details': str(e)}), 500
 
 

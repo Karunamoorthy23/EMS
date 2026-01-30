@@ -8,6 +8,7 @@ import os
 import json
 import re
 from gemini_integration import analyze_project_with_gemini
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 gantt_bp = Blueprint('gantt', __name__)
 logger = logging.getLogger(__name__)
@@ -22,6 +23,7 @@ logger = logging.getLogger(__name__)
 def generate_ai_gantt(project_id):
     """Generate Gantt chart data using Gemini AI analysis of project files"""
     try:
+        log_route_entry('AI_GENERATE', 'Gantt', entity_id=project_id)
         current_user = get_jwt_identity()
         logger.info(f"User {current_user} requesting AI Gantt generation for project {project_id}")
 
@@ -286,9 +288,11 @@ def generate_ai_gantt(project_id):
         gantt_data = convert_gemini_to_gantt(analysis_result, project)
         logger.info(f"Successfully generated AI Gantt chart for project {project_id}")
 
+        log_route_success('AI_GENERATE', 'Gantt', entity_id=project_id, milestone_count=len(analysis_result.get('milestones', [])))
         return jsonify({'success': True, 'data': gantt_data, 'analysis': analysis_result})
 
     except Exception as e:
+        log_route_error('AI_GENERATE', 'Gantt', error_message=str(e), error_code='GENERATION_ERROR', entity_id=project_id, exception=e)
         logger.exception(f"Error generating AI Gantt chart for project {project_id}")
         return jsonify({'success': False, 'error': f"Failed to generate AI Gantt chart: {str(e)}"}), 500
 
@@ -300,6 +304,7 @@ def generate_ai_gantt(project_id):
 def save_ai_plan(project_id):
     """Save AI-generated plan to project database"""
     try:
+        log_route_entry('SAVE_AI_PLAN', 'Gantt', entity_id=project_id)
         current_user = get_jwt_identity()
         logger.info(f"User {current_user} saving AI plan for project {project_id}")
 
@@ -307,10 +312,12 @@ def save_ai_plan(project_id):
         data = request.get_json()
 
         if not data or 'ai_plan' not in data:
+            log_route_error('SAVE_AI_PLAN', 'Gantt', error_message='AI plan data is required', error_code='NO_DATA', entity_id=project_id)
             return jsonify({'success': False, 'error': 'AI plan data is required'}), 400
 
         ai_plan = data['ai_plan']
         if not isinstance(ai_plan, dict):
+            log_route_error('SAVE_AI_PLAN', 'Gantt', error_message='AI plan must be a valid object', error_code='INVALID_DATA', entity_id=project_id)
             return jsonify({'success': False, 'error': 'AI plan must be a valid object'}), 400
 
         # Save AI plan to project
@@ -319,10 +326,12 @@ def save_ai_plan(project_id):
         db.session.commit()
 
         logger.info(f"AI plan saved successfully for project {project_id}")
+        log_route_success('SAVE_AI_PLAN', 'Gantt', entity_id=project_id)
         return jsonify({'success': True, 'message': 'AI plan saved successfully'})
 
     except Exception as e:
         db.session.rollback()
+        log_route_error('SAVE_AI_PLAN', 'Gantt', error_message=str(e), error_code='SAVE_ERROR', entity_id=project_id, exception=e)
         logger.exception(f"Error saving AI plan for project {project_id}")
         return jsonify({'success': False, 'error': f"Failed to save AI plan: {str(e)}"}), 500
 

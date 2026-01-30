@@ -6,6 +6,7 @@ from flask_jwt_extended import jwt_required
 import logging
 import time
 from database.models import db, Department
+from utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 department_bp = Blueprint('departments', __name__)
@@ -58,6 +59,16 @@ def get_departments():
         error_trace = traceback.format_exc()
         logger.error(f'Error fetching departments: {str(e)}')
         logger.error(f'Traceback: {error_trace}')
+        log_route_entry('GET', 'Department')
+        departments = Department.query.all()
+        
+        log_route_success('GET', 'Department', total_count=len(departments))
+        return jsonify({
+            'departments': [department.to_dict() for department in departments],
+            'total': len(departments)
+        })
+    except Exception as e:
+        log_route_error('GET', 'Department', error_message=str(e), error_code='FETCH_ERROR', exception=e)
         return jsonify({
             'error': 'Error fetching departments',
             'code': 'FETCH_ERROR',
@@ -69,9 +80,11 @@ def get_departments():
 def create_department():
     """Create a new department"""
     try:
+        log_route_entry('CREATE', 'Department', **request.get_json() if request.get_json() else {})
         data = request.get_json()
         
         if not data:
+            log_route_error('CREATE', 'Department', error_message='No data provided', error_code='NO_DATA')
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
@@ -79,6 +92,7 @@ def create_department():
         
         # Validate required fields
         if not data.get('department_name'):
+            log_route_error('CREATE', 'Department', error_message='department_name is required', error_code='MISSING_FIELD')
             return jsonify({
                 'error': 'department_name is required',
                 'code': 'MISSING_FIELD'
@@ -90,6 +104,7 @@ def create_department():
         ).first()
         
         if existing_department:
+            log_route_warning('CREATE', 'Department', warning_message=f'Department already exists: {data["department_name"]}', error_code='DUPLICATE_DEPARTMENT')
             return jsonify({
                 'error': 'Department with this name already exists',
                 'code': 'DUPLICATE_DEPARTMENT'
@@ -100,8 +115,7 @@ def create_department():
         db.session.add(department)
         db.session.commit()
         
-        logger.info(f'Department {department.department_name} created successfully')
-        
+        log_route_success('CREATE', 'Department', entity_id=department.department_id, department_name=department.department_name)
         return jsonify({
             'message': 'Department created successfully',
             'department': department.to_dict()
@@ -109,7 +123,7 @@ def create_department():
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error creating department: {str(e)}')
+        log_route_error('CREATE', 'Department', error_message=str(e), error_code='CREATE_ERROR', exception=e)
         return jsonify({
             'error': 'Error creating department',
             'code': 'CREATE_ERROR',
@@ -121,10 +135,12 @@ def create_department():
 def update_department(department_id):
     """Update a department"""
     try:
+        log_route_entry('UPDATE', 'Department', entity_id=department_id, **request.get_json() if request.get_json() else {})
         department = Department.query.get_or_404(department_id)
         data = request.get_json()
         
         if not data:
+            log_route_error('UPDATE', 'Department', error_message='No data provided', error_code='NO_DATA', entity_id=department_id)
             return jsonify({
                 'error': 'No data provided',
                 'code': 'NO_DATA'
@@ -139,6 +155,7 @@ def update_department(department_id):
             ).first()
             
             if existing_department:
+                log_route_warning('UPDATE', 'Department', warning_message=f'Department name already exists: {data["department_name"]}', error_code='DUPLICATE_DEPARTMENT', entity_id=department_id)
                 return jsonify({
                     'error': 'Department with this name already exists',
                     'code': 'DUPLICATE_DEPARTMENT'
@@ -147,7 +164,7 @@ def update_department(department_id):
             department.department_name = data['department_name']
         
         db.session.commit()
-        logger.info(f'Department {department_id} updated successfully')
+        log_route_success('UPDATE', 'Department', entity_id=department_id, department_name=department.department_name)
         
         return jsonify({
             'message': 'Department updated successfully',
@@ -156,7 +173,7 @@ def update_department(department_id):
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error updating department {department_id}: {str(e)}')
+        log_route_error('UPDATE', 'Department', error_message=str(e), error_code='UPDATE_ERROR', entity_id=department_id, exception=e)
         return jsonify({
             'error': 'Error updating department',
             'code': 'UPDATE_ERROR',
@@ -168,6 +185,7 @@ def update_department(department_id):
 def delete_department(department_id):
     """Delete a department"""
     try:
+        log_route_entry('DELETE', 'Department', entity_id=department_id)
         department = Department.query.get_or_404(department_id)
         
         # Store department info for logging
@@ -176,8 +194,7 @@ def delete_department(department_id):
         db.session.delete(department)
         db.session.commit()
         
-        logger.info(f'Department {department_id} ({department_name}) deleted successfully')
-        
+        log_route_success('DELETE', 'Department', entity_id=department_id, department_name=department_name)
         return jsonify({
             'message': 'Department deleted successfully',
             'deleted_department_id': department_id
@@ -185,7 +202,7 @@ def delete_department(department_id):
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error deleting department {department_id}: {str(e)}')
+        log_route_error('DELETE', 'Department', error_message=str(e), error_code='DELETE_ERROR', entity_id=department_id, exception=e)
         return jsonify({
             'error': 'Error deleting department',
             'code': 'DELETE_ERROR',

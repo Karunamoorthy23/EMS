@@ -6,6 +6,7 @@ from flask_jwt_extended import jwt_required
 import logging
 import json
 from datetime import date
+from utils.route_logging import log_route_entry, log_route_success, log_route_error
 
 today = date.today()
 logger = logging.getLogger(__name__)
@@ -16,11 +17,13 @@ ai_bp = Blueprint('ai', __name__)
 def ai_filter():
     """AI-powered data filtering using natural language queries"""
     try:
+        log_route_entry('POST', 'AIFilter', **{'tableName': request.get_json().get('tableName') if request.get_json() else None})
         from utils.ai_service import GeminiService
         from utils.ai_utils import column_mapping, context_section_prompts, query_prompts, confirmation_msg_prompts, filterable_column_mapping
         
         data = request.get_json()
         if not data or 'query' not in data:
+            log_route_error('POST', 'AIFilter', error_message='Query is required', error_code='MISSING_QUERY')
             return jsonify({'error': 'Query is required'}), 400
         
         query = data['query']
@@ -67,6 +70,7 @@ def ai_filter():
         # Generate confirmation message for actual filter requests
         confirmation_message = ai_service.generate_confirmation_message(system_prompt, result['filters'])
         
+        log_route_success('POST', 'AIFilter', table_name=table_name, filters_count=len(result['filters']) if result.get('filters') else 0)
         return jsonify({
             'filters': result['filters'],
             'message': confirmation_message,
@@ -74,7 +78,7 @@ def ai_filter():
         })
         
     except Exception as e:
-        logger.error(f'Error in AI filter: {str(e)}')
+        log_route_error('POST', 'AIFilter', error_message=str(e), exception=e)
         return jsonify({
             'error': 'Error processing AI filter request',
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None
@@ -85,11 +89,13 @@ def ai_filter():
 def ai_filter_apply():
     """Apply AI filters and return filtered data - LLM generates SQL directly"""
     try:
+        log_route_entry('POST', 'AIFilterApply', **{'tableName': request.get_json().get('tableName') if request.get_json() else None})
         from utils.ai_service import GeminiService
         from utils.ai_utils import primary_key_mapping, column_mapping, db_obj_mapping, filterable_column_mapping, join_query_tables, join_query_prompt
         
         data = request.get_json()
         if not data or 'filters' not in data:
+            log_route_error('POST', 'AIFilterApply', error_message='Filters are required', error_code='MISSING_FILTERS')
             return jsonify({'error': 'Filters are required'}), 400
         
         filters = data['filters']
@@ -119,6 +125,8 @@ def ai_filter_apply():
                 for field in additionalFields:
                     base_data[field] = data_dict.get(field, "")
                 list.append(base_data)
+        
+        log_route_success('POST', 'AIFilterApply', table_name=table_name, total_count=len(list))
         return jsonify({
             'data': list,
             'total': len(list),
@@ -126,7 +134,7 @@ def ai_filter_apply():
         })
         
     except Exception as e:
-        logger.error(f'Error applying AI filters: {str(e)}')
+        log_route_error('POST', 'AIFilterApply', error_message=str(e), exception=e)
         return jsonify({
             'error': 'Error applying filters',
             'details': str(e) if request.environ.get('FLASK_ENV') == 'development' else None

@@ -6,6 +6,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 from utils.crypto_utils import encrypt_permissions
 from utils.auth_utils import get_user_permissions_from_role, get_user_role_from_employee
+from utils.route_logging import log_route_entry, log_route_success, log_route_error
 
 logger = logging.getLogger(__name__)
 user_bp = Blueprint('user', __name__)
@@ -15,20 +16,24 @@ user_bp = Blueprint('user', __name__)
 def get_user_profile():
     """Get current user profile"""
     try:
+        log_route_entry('GET', 'UserProfile')
         current_user = get_jwt_identity()
         claims = get_jwt()
         
-        return jsonify({
+        response_data = {
             'email': current_user,
             'name': claims.get('name'),
             'picture': claims.get('picture'),
             'login_method': claims.get('login_method'),
             'domain': claims.get('domain'),
             'email_verified': claims.get('email_verified')
-        })
+        }
+        
+        log_route_success('GET', 'UserProfile', entity_id=current_user)
+        return jsonify(response_data)
         
     except Exception as e:
-        logger.error(f'Get profile error: {str(e)}')
+        log_route_error('GET', 'UserProfile', error_message=str(e), error_code='PROFILE_ERROR', exception=e)
         return jsonify({
             'error': 'Error retrieving user profile',
             'code': 'PROFILE_ERROR'
@@ -39,6 +44,7 @@ def get_user_profile():
 def get_user_info():
     """Get user information with encrypted permissions - OPTIMIZED"""
     try:
+        log_route_entry('GET', 'UserInfo')
         current_user = get_jwt_identity()
         claims = get_jwt()
         
@@ -67,11 +73,15 @@ def get_user_info():
             'permissions_count': len(user_permissions)
         })
         
+        log_route_success('GET', 'UserInfo', entity_id=user_email, permissions_count=len(user_permissions))
+        return jsonify(response_data)
+        
     except Exception as e:
         import traceback
         error_trace = traceback.format_exc()
         logger.error(f'Get user info error: {str(e)}')
         logger.error(f'Traceback: {error_trace}')
+        log_route_error('GET', 'UserInfo', error_message=str(e), error_code='USER_INFO_ERROR', exception=e)
         return jsonify({
             'error': 'Error retrieving user information',
             'code': 'USER_INFO_ERROR',
@@ -83,25 +93,22 @@ def get_user_info():
 def get_user_permissions():
     """Get user permissions (legacy endpoint for backward compatibility)"""
     try:
+        log_route_entry('GET', 'UserPermissions')
         current_user = get_jwt_identity()
         claims = get_jwt()
         
         # Get email from claims (the identity might be the Google user ID)
         user_email = claims.get('email', current_user)
         
-        logger.info(f'Legacy permissions requested for identity: {current_user}')
-        logger.info(f'Using email from claims: {user_email}')
-        
         user_permissions = get_user_permissions_from_role(user_email)
         
-        logger.info(f'Legacy permissions for {user_email}: {user_permissions}')
-        
+        log_route_success('GET', 'UserPermissions', entity_id=user_email, permissions_count=len(user_permissions))
         return jsonify({
             'permissions': user_permissions
         })
         
     except Exception as e:
-        logger.error(f'Get permissions error: {str(e)}')
+        log_route_error('GET', 'UserPermissions', error_message=str(e), error_code='PERMISSIONS_ERROR', exception=e)
         return jsonify({
             'error': 'Error retrieving permissions',
             'code': 'PERMISSIONS_ERROR'
