@@ -1,4 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
+import { ApmRoutes } from '@elastic/apm-rum-react'
 import { GoogleOAuthProvider } from '@react-oauth/google'
 import { AuthProvider } from './context/AuthContext.jsx'
 import { EmployeeProvider } from './context/EmployeeContext.jsx'
@@ -40,7 +41,7 @@ function App() {
           <PermissionProvider>
             <Router>
             <div className="min-h-screen bg-slate-100 font-sans">
-              <Routes>
+              <ApmRoutes>
                 {/* Public Routes */}
                 <Route path="/login" element={<Login />} />
                 <Route path="/admin/login" element={<AdminLogin />} />
@@ -185,7 +186,7 @@ function App() {
                 
                 {/* Catch all - redirect to workforce */}
                 <Route path="*" element={<Navigate to="/workforce" replace />} />
-              </Routes>
+              </ApmRoutes>
             </div>
             </Router>
           </PermissionProvider>

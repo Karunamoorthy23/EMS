@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect } from 'react'
 import { SSOAuthService } from '../utils/auth.js'
 import { getUserFromToken, isUserLoggedIn, formatUserDisplayName, getUserInitials } from '../utils/helpers.js'
+import * as apmRum from '../utils/apmRum.js'
 
 const AuthContext = createContext()
 
@@ -42,7 +43,14 @@ export const AuthProvider = ({ children }) => {
               initials: getUserInitials(userData),
             }
             setUser(enhancedUser)
-            
+            // Elastic RUM: restore user context and session in time for existing session
+            apmRum.setUserContext(enhancedUser)
+            if (userData.loginTime != null) {
+              apmRum.setSessionContext({
+                loginTime: userData.loginTime,
+                loginMethod: userData.loginMethod || 'unknown',
+              })
+            }
             // Validate token with backend (optional, in background)
             SSOAuthService.validateToken().catch(error => {
               console.warn('Token validation failed:', error)
@@ -85,7 +93,13 @@ export const AuthProvider = ({ children }) => {
           initials: getUserInitials(result.user),
         }
         setUser(enhancedUser)
-        
+        // Elastic RUM: user email + session in time
+        apmRum.setUserContext(enhancedUser)
+        apmRum.setSessionContext({
+          loginTime: Date.now(),
+          loginMethod: 'google_sso',
+        })
+        apmRum.addActionLabels({ action: 'login', method: 'google_sso' })
         return { success: true, user: enhancedUser }
       }
       
@@ -119,6 +133,13 @@ export const AuthProvider = ({ children }) => {
           initials: getUserInitials(result.user),
         }
         setUser(enhancedUser)
+        // Elastic RUM: user email + session in time
+        apmRum.setUserContext(enhancedUser)
+        apmRum.setSessionContext({
+          loginTime: Date.now(),
+          loginMethod: 'email_password',
+        })
+        apmRum.addActionLabels({ action: 'login', method: 'email_password' })
         return { success: true, user: enhancedUser }
       }
       
@@ -184,11 +205,16 @@ export const AuthProvider = ({ children }) => {
       }
       
       setUser(mockUser)
-      
+      // Elastic RUM: user email + session in time
+      apmRum.setUserContext(mockUser)
+      apmRum.setSessionContext({
+        loginTime: Date.now(),
+        loginMethod: 'demo',
+      })
+      apmRum.addActionLabels({ action: 'login', method: 'demo' })
       // Store demo user data
       localStorage.setItem('user_data', JSON.stringify(mockUser))
       localStorage.setItem('login_method', 'demo')
-      
       return { success: true, user: mockUser }
     } catch (error) {
       console.error('Demo login error:', error)
@@ -205,7 +231,10 @@ export const AuthProvider = ({ children }) => {
   const handleLogout = async () => {
     setLoading(true)
     setError(null)
-    
+    // Elastic RUM: session out time and clear user context
+    apmRum.setSessionContext({ logoutTime: Date.now() })
+    apmRum.addActionLabels({ action: 'logout' })
+    apmRum.clearUserContext()
     try {
       await SSOAuthService.logout()
       setUser(null)

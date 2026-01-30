@@ -63,6 +63,56 @@ npm run build
 npm run preview
 ```
 
+## 📡 Elastic APM RUM (Real User Monitoring)
+
+The app can send frontend logs to Elastic APM: **user email**, **session in/out time**, and **action parameters** (e.g. login, logout, page views).
+
+### How to set it up
+
+1. **Get your APM Server URL**
+   - **Elastic Cloud**: In your deployment, go to **Stack Management** → **APM** → **Add data** → **RUM (Real User Monitoring)** → copy the **Server URL**.
+   - **Self‑managed**: Use your APM Server URL (e.g. `https://your-apm-host:8200`). Ensure [RUM is enabled](https://www.elastic.co/docs/reference/apm/agents/rum-js/set-up-apm-real-user-monitoring-javascript-agent) and CORS is configured for your frontend origin.
+
+2. **Configure environment variables**
+   - Copy `.env.example` to `.env` (if you don’t have one).
+   - In `.env`, uncomment and set:
+     ```bash
+     VITE_ELASTIC_APM_SERVER_URL=https://your-apm-server.example.com
+     VITE_ELASTIC_APM_SERVICE_NAME=employee-management-frontend
+     VITE_ELASTIC_APM_SERVICE_VERSION=1.0.0
+     ```
+   - RUM only runs when `VITE_ELASTIC_APM_SERVER_URL` is set. The other two are optional (sensible defaults are used if omitted).
+
+3. **Restart the app**
+   - Dev: stop and run `npm run dev` again.
+   - Production: rebuild with `npm run build` and redeploy.
+
+### What gets sent
+
+| Data | Where it’s stored | Example |
+|------|-------------------|--------|
+| User email, id, username | `context.user` | `user.email`, `user.id` |
+| Session login time (in) | `context.custom` | `sessionLoginTime` (ISO) |
+| Session logout time (out) | `context.custom` | `sessionLogoutTime` (ISO) |
+| Login method | `context.custom` | `loginMethod`: `google_sso`, `email_password`, `demo` |
+| Action labels | `labels` (indexed) | `action`: `login`, `logout`; `method`: `google_sso` |
+
+### How to view the logs in Kibana
+
+1. Open **Kibana** (same Elastic deployment as your APM Server).
+2. Go to **Observability** → **APM** → **Services**.
+3. Click your service (e.g. **employee-management-frontend**).
+4. Use the **Transactions**, **Errors**, or **Dependencies** tabs to explore RUM data.
+5. Open a **transaction** or **error** → **Metadata** tab to see:
+   - **User**: `context.user` (email, id, username).
+   - **Custom**: `context.custom` (sessionLoginTime, sessionLogoutTime, loginMethod).
+   - **Labels**: e.g. `action`, `method`.
+6. To **search by user or action**: in APM, add a filter such as:
+   - `user.email: "user@example.com"`
+   - `labels.action: "login"`
+
+If no data appears, confirm the APM Server URL, CORS, and that the app has been restarted or rebuilt after changing env vars.
+
 ## 🏗 Project Structure
 
 ```
