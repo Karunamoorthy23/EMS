@@ -59,6 +59,11 @@ const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
   })
   const [filterOptionsLoading, setFilterOptionsLoading] = useState(true)
   
+  // Cascading filter data (department -> roles mapping)
+  const [cascadingData, setCascadingData] = useState({
+    department_roles: {} // Map of department -> [roles]
+  })
+  
   // Ref for infinite scroll observer
   const loadMoreTriggerRef = useRef(null)
   const isInitialMount = useRef(true)
@@ -95,7 +100,7 @@ const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
   // Data Fetching
   // ============================================================================
   
-  // Fetch filter options (departments and roles) from optimized APIs
+  // Fetch filter options from filter-cascading API (optimized - single API call)
   useEffect(() => {
     const fetchFilterOptions = async () => {
       const token = getCookie(TOKEN)
@@ -108,40 +113,41 @@ const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
         setFilterOptionsLoading(true)
         const apiBaseUrl = getApiBaseUrl()
 
-        // Fetch departments and roles in parallel
-        const [departmentsRes, rolesRes] = await Promise.all([
-          fetch(`${apiBaseUrl}/api/departments?minimal=true`, {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Content-Type': 'application/json'
-            }
-          }),
-          fetch(`${apiBaseUrl}/api/employees/roles`, {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Content-Type': 'application/json'
-            }
+        // Fetch cascading data (contains all departments and roles)
+        const cascadingRes = await fetch(`${apiBaseUrl}/api/employees/filter-cascading`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
+
+        if (cascadingRes.ok) {
+          const cascadingResponse = await cascadingRes.json()
+          const departmentRoles = cascadingResponse.department_roles || {}
+          
+          // Extract all unique departments from department_roles keys
+          const allDepartments = Object.keys(departmentRoles).sort()
+          
+          // Extract all unique roles from all department_roles values
+          const allRoles = [...new Set(Object.values(departmentRoles).flat())].sort()
+          
+          setCascadingData({
+            department_roles: departmentRoles
           })
-        ])
-
-        const filterData = {
-          departments: [],
-          roles: []
+          
+          setFilterOptions({
+            departments: allDepartments,
+            roles: allRoles
+          })
+        } else {
+          // Fallback: set empty arrays if API fails
+          setCascadingData({ department_roles: {} })
+          setFilterOptions({ departments: [], roles: [] })
         }
-
-        if (departmentsRes.ok) {
-          const departmentsData = await departmentsRes.json()
-          filterData.departments = departmentsData.departments || []
-        }
-
-        if (rolesRes.ok) {
-          const rolesData = await rolesRes.json()
-          filterData.roles = rolesData.roles || []
-        }
-
-        setFilterOptions(filterData)
       } catch (error) {
         console.error('Error fetching filter options:', error)
+        setCascadingData({ department_roles: {} })
+        setFilterOptions({ departments: [], roles: [] })
       } finally {
         setFilterOptionsLoading(false)
       }
@@ -195,10 +201,29 @@ const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
     return filterOptions.departments || []
   }, [filterOptions.departments])
 
-  // Get roles from fetched options (using optimized API)
+  // Get roles from fetched options with cascading based on selected departments
   const getFilteredRoles = useMemo(() => {
+    // If no departments selected, show all roles
+    if (filters.department.length === 0) {
+      return filterOptions.roles || []
+    }
+    
+    // If departments are selected, show only roles that belong to those departments
+    const availableRoles = new Set()
+    filters.department.forEach(dept => {
+      const rolesForDept = cascadingData.department_roles[dept] || []
+      rolesForDept.forEach(role => availableRoles.add(role))
+    })
+    
+    // If cascading data is available and we have roles, use them
+    // Otherwise fall back to all roles
+    if (availableRoles.size > 0) {
+      return Array.from(availableRoles).sort()
+    }
+    
+    // Fallback to all roles if cascading data not available yet
     return filterOptions.roles || []
-  }, [filterOptions.roles])
+  }, [filterOptions.roles, filters.department, cascadingData.department_roles])
 
   // Impact options
   const impacts = ['Low', 'Medium', 'High']
@@ -814,7 +839,26 @@ const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
                     options={getFilteredDepartments.map(dept => ({ value: dept, label: dept }))}
                     selectedValues={filters.department}
                     onSelectionChange={(values) => {
-                      setFilters({ ...filters, department: values })
+                      // When department changes, filter roles and clear invalid role selections
+                      const newFilters = { ...filters, department: values }
+                      
+                      // If roles are selected, validate them against new departments
+                      if (filters.role.length > 0 && values.length > 0) {
+                        const validRoles = new Set()
+                        values.forEach(dept => {
+                          const rolesForDept = cascadingData.department_roles[dept] || []
+                          rolesForDept.forEach(role => validRoles.add(role))
+                        })
+                        
+                        // Keep only roles that are valid for selected departments
+                        const filteredRoles = filters.role.filter(role => validRoles.has(role))
+                        newFilters.role = filteredRoles
+                      } else if (values.length === 0) {
+                        // If no departments selected, keep all roles
+                        // Don't clear roles when clearing departments
+                      }
+                      
+                      setFilters(newFilters)
                     }}
                     placeholder="All Departments"
                     searchPlaceholder="Filter departments..."
@@ -1101,6 +1145,9 @@ const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
         editingKRA={editingKRA}
         loading={formLoading}
         existingKRAs={kras}
+        filterOptions={filterOptions}
+        cascadingData={cascadingData}
+        filterOptionsLoading={filterOptionsLoading}
       />
 
       {/* KRA Import Modal */}

@@ -1743,8 +1743,25 @@ def get_filter_cascading():
         parent_dept_roles = {}
         dept_roles = {}
         
-        # Query distinct (parent_department, department_name, designation_name) from employees
-        query = db.session.query(
+        # Query 1: Get all employees for department_roles mapping (no parent_department filter)
+        all_query = db.session.query(
+            Department.department_name,
+            Designation.designation_name
+        ).select_from(Employee
+        ).outerjoin(Department, Employee.department_id == Department.department_id
+        ).outerjoin(Designation, Employee.designation_id == Designation.designation_id
+        ).distinct().all()
+        
+        # Build department -> roles mapping from all employees
+        for dept_name, role_name in all_query:
+            if dept_name:
+                if dept_name not in dept_roles:
+                    dept_roles[dept_name] = set()
+                if role_name:
+                    dept_roles[dept_name].add(role_name)
+        
+        # Query 2: Get employees with parent_department for parent_department mappings
+        parent_query = db.session.query(
             Employee.parent_department,
             Department.department_name,
             Designation.designation_name
@@ -1755,7 +1772,7 @@ def get_filter_cascading():
             Employee.parent_department != ''
         ).distinct().all()
         
-        for parent_dept, dept_name, role_name in query:
+        for parent_dept, dept_name, role_name in parent_query:
             if not parent_dept:
                 continue
             # parent_department -> departments
@@ -1768,12 +1785,6 @@ def get_filter_cascading():
                 parent_dept_roles[parent_dept] = set()
             if role_name:
                 parent_dept_roles[parent_dept].add(role_name)
-            # department -> roles
-            if dept_name:
-                if dept_name not in dept_roles:
-                    dept_roles[dept_name] = set()
-                if role_name:
-                    dept_roles[dept_name].add(role_name)
         
         # Convert sets to sorted lists
         result = {

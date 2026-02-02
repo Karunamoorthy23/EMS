@@ -13,7 +13,8 @@ const MultiSelect = ({
   selectedValues,
   onSelectionChange,
   placeholder = "Select options...",
-  searchPlaceholder = "Filter options..."
+  searchPlaceholder = "Filter options...",
+  loading = false // Loading state prop
 }) => {
   const [isOpen, setIsOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
@@ -67,6 +68,7 @@ const MultiSelect = ({
 
   // Get display text for selected values
   const getDisplayText = () => {
+    if (loading) return "Loading..."
     const currentValues = selectedValues || []
     if (currentValues.length === 0) return placeholder
     if (currentValues.length === 1) {
@@ -90,19 +92,24 @@ const MultiSelect = ({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800 bg-white text-left flex items-center justify-between"
+        disabled={loading}
+        className={`w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-green-800 bg-white text-left flex items-center justify-between ${loading ? 'opacity-60 cursor-not-allowed' : ''}`}
       >
         <span className="text-black">
           {getDisplayText()}
         </span>
-        <svg 
-          className={`w-4 h-4 text-black transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
-          fill="none" 
-          stroke="currentColor" 
-          viewBox="0 0 24 24"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
-        </svg>
+        {loading ? (
+          <div className="w-4 h-4 border-2 border-green-700 border-t-transparent rounded-full animate-spin"></div>
+        ) : (
+          <svg 
+            className={`w-4 h-4 text-black transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
+            fill="none" 
+            stroke="currentColor" 
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+          </svg>
+        )}
       </button>
 
       {/* Selected Tags */}
@@ -186,7 +193,12 @@ const MultiSelect = ({
 
           {/* Options List */}
           <div className="max-h-48 overflow-y-auto scrollbar-thin">
-            {filteredOptions.length === 0 ? (
+            {loading ? (
+              <div className="flex items-center justify-center px-3 py-4">
+                <div className="w-4 h-4 border-2 border-green-700 border-t-transparent rounded-full animate-spin"></div>
+                <span className="ml-2 text-sm text-gray-500">Loading options...</span>
+              </div>
+            ) : filteredOptions.length === 0 ? (
               <div className="px-3 py-2 text-sm text-gray-500">No options found</div>
             ) : (
               filteredOptions.map((option, index) => (
@@ -237,37 +249,111 @@ const OverallKRAAllocationsTab = () => {
   const [showGoalDetailModal, setShowGoalDetailModal] = useState(false)
   const [selectedGoal, setSelectedGoal] = useState(null)
 
-  // Get all departments from employees (dynamic filter options)
-  const getFilteredDepartments = useMemo(() => {
-    return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort()
-  }, [allEmployees])
+  // Filter options state (only locations - departments and roles derived from cascadingData)
+  const [filterOptions, setFilterOptions] = useState({
+    locations: []
+  })
+  const [filterOptionsLoading, setFilterOptionsLoading] = useState(true)
+  
+  // Cascading filter data (department -> roles mapping) - source of truth for departments and roles
+  const [cascadingData, setCascadingData] = useState({
+    department_roles: {} // Map of department -> [roles]
+  })
 
-  // Get designations/roles based on selected departments (cascading filter)
-  const getFilteredRoles = useMemo(() => {
-    if (selectedDepartments.length === 0) {
-      // If no department selected, show all designations from employees
-      return [...new Set(allEmployees
-        .map(emp => emp.designation || emp.title)
-        .filter(Boolean)
-      )].sort()
-    } else {
-      // Only show designations that belong to selected departments
-      return [...new Set(allEmployees
-        .filter(emp =>
-          emp.department &&
-          selectedDepartments.includes(emp.department) &&
-          (emp.designation || emp.title)
-        )
-        .map(emp => emp.designation || emp.title)
-        .filter(Boolean)
-      )].sort()
+  // ============================================================================
+  // Fetch Filter Options from filter-cascading API (optimized - single API call)
+  // ============================================================================
+  useEffect(() => {
+    const fetchFilterOptions = async () => {
+      const token = getCookie(TOKEN)
+      if (!token) {
+        setFilterOptionsLoading(false)
+        return
+      }
+
+      try {
+        setFilterOptionsLoading(true)
+        const apiBaseUrl = getApiBaseUrl()
+
+        // Fetch cascading data and locations in parallel
+        const [cascadingRes, locationsRes] = await Promise.all([
+          fetch(`${apiBaseUrl}/api/employees/filter-cascading`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          }),
+          fetch(`${apiBaseUrl}/api/employees/locations`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          })
+        ])
+
+        const filterData = {
+          locations: []
+        }
+
+        if (cascadingRes.ok) {
+          const cascadingResponse = await cascadingRes.json()
+          const departmentRoles = cascadingResponse.department_roles || {}
+          
+          // Store cascading data - departments and roles will be derived from this
+          setCascadingData({
+            department_roles: departmentRoles
+          })
+        } else {
+          // Fallback: set empty object if API fails
+          setCascadingData({ department_roles: {} })
+        }
+
+        if (locationsRes.ok) {
+          const locationsData = await locationsRes.json()
+          filterData.locations = locationsData.locations || []
+        }
+
+        setFilterOptions(filterData)
+      } catch (error) {
+        console.error('Error fetching filter options:', error)
+        setCascadingData({ department_roles: {} })
+        setFilterOptions({ locations: [] })
+      } finally {
+        setFilterOptionsLoading(false)
+      }
     }
-  }, [allEmployees, selectedDepartments])
 
-  // Get unique locations for filter dropdown (exactly like Skills.jsx)
+    fetchFilterOptions()
+  }, [])
+
+  // Get departments derived from cascading data (department_roles keys)
+  const getFilteredDepartments = useMemo(() => {
+    return Object.keys(cascadingData.department_roles || {}).sort()
+  }, [cascadingData.department_roles])
+
+  // Get roles derived from cascading data with cascading based on selected departments
+  const getFilteredRoles = useMemo(() => {
+    const departmentRoles = cascadingData.department_roles || {}
+    
+    // If no departments selected, show all roles from all departments
+    if (selectedDepartments.length === 0) {
+      return [...new Set(Object.values(departmentRoles).flat())].sort()
+    }
+    
+    // If departments are selected, show only roles that belong to those departments
+    const availableRoles = new Set()
+    selectedDepartments.forEach(dept => {
+      const rolesForDept = departmentRoles[dept] || []
+      rolesForDept.forEach(role => availableRoles.add(role))
+    })
+    
+    return Array.from(availableRoles).sort()
+  }, [selectedDepartments, cascadingData.department_roles])
+
+  // Get locations from fetched options (using optimized API)
   const getFilteredLocations = useMemo(() => {
-    return [...new Set(allEmployees.map(emp => emp.city || emp.location).filter(Boolean))].sort()
-  }, [allEmployees])
+    return filterOptions.locations || []
+  }, [filterOptions.locations])
 
   // Generate year options dynamically from KRA years in allocations (only show years from created KRAs)
   const getYearOptions = useMemo(() => {
@@ -1464,33 +1550,28 @@ const OverallKRAAllocationsTab = () => {
                     options={getFilteredDepartments.map(dept => ({ value: dept, label: dept }))}
                     selectedValues={selectedDepartments}
                     onSelectionChange={(values) => {
-                      // When department changes, clear role filter if selected roles are no longer valid
+                      // When department changes, filter roles and clear invalid role selections
                       setSelectedDepartments(values)
-                      if (values.length === 0 ||
-                        selectedRoles.length === 0 ||
-                        selectedRoles.some(role => {
-                          // Check if this role still exists in the new department filter
-                          const roleExists = allEmployees.some(emp =>
-                            (emp.designation === role || emp.title === role) &&
-                            (values.length === 0 || values.includes(emp.department))
-                          )
-                          return !roleExists
-                        })) {
-                        // Keep valid roles, remove invalid ones
-                        if (values.length > 0) {
-                          const validRoles = selectedRoles.filter(role => {
-                            return allEmployees.some(emp =>
-                              (emp.designation === role || emp.title === role) &&
-                              values.includes(emp.department)
-                            )
-                          })
-                          setSelectedRoles(validRoles)
-                        }
+                      
+                      // If roles are selected, validate them against new departments
+                      if (selectedRoles.length > 0 && values.length > 0) {
+                        const validRoles = new Set()
+                        values.forEach(dept => {
+                          const rolesForDept = cascadingData.department_roles[dept] || []
+                          rolesForDept.forEach(role => validRoles.add(role))
+                        })
+                        
+                        // Keep only roles that are valid for selected departments
+                        const filteredRoles = selectedRoles.filter(role => validRoles.has(role))
+                        setSelectedRoles(filteredRoles)
+                      } else if (values.length === 0) {
                         // If no departments selected, keep all roles
+                        // Don't clear roles when clearing departments
                       }
                     }}
                     placeholder="All Departments"
                     searchPlaceholder="Filter departments..."
+                    loading={filterOptionsLoading}
                   />
                 </div>
 
@@ -1501,8 +1582,9 @@ const OverallKRAAllocationsTab = () => {
                     options={getFilteredRoles.map(role => ({ value: role, label: role }))}
                     selectedValues={selectedRoles}
                     onSelectionChange={setSelectedRoles}
-                    placeholder={selectedDepartments.length > 0 ? "Filtered by Department" : "All Roles"}
+                    placeholder="All Roles"
                     searchPlaceholder="Filter roles/designations..."
+                    loading={filterOptionsLoading}
                   />
                 </div>
 
@@ -1515,6 +1597,7 @@ const OverallKRAAllocationsTab = () => {
                     onSelectionChange={setSelectedLocations}
                     placeholder="All Locations"
                     searchPlaceholder="Filter locations..."
+                    loading={filterOptionsLoading}
                   />
                 </div>
 

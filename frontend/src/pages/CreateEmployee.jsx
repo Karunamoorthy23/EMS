@@ -294,7 +294,7 @@ const CreateEmployee = () => {
     
     if (result.success) {
       // Navigate to directory with success message
-      navigate('/directory', {
+      navigate('/workforce', {
         state: { 
           message: 'Employee created successfully!',
           type: 'success'
@@ -311,7 +311,7 @@ const CreateEmployee = () => {
   }
 
   const handleCancel = () => {
-    navigate('/directory')
+    navigate('/workforce')
   }
 
   return (

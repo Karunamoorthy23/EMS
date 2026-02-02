@@ -25,7 +25,7 @@ const EmployeeDetail = () => {
             </div>
             <h1 className="text-2xl font-semibold text-slate-900 mb-4">Employee Not Found</h1>
             <p className="text-slate-600 mb-6">The employee you're looking for doesn't exist.</p>
-            <Link to="/directory" className="btn-primary">
+            <Link to="/workforce" className="btn-primary">
               Back to Directory
             </Link>
           </div>
@@ -45,7 +45,7 @@ const EmployeeDetail = () => {
       if (result.success) {
         setShowDeleteModal(false)
         setTimeout(() => {
-          navigate('/directory', {
+          navigate('/workforce', {
             state: { message: `${employee.firstName} ${employee.lastName} has been deleted successfully.` }
           })
         }, 500)
@@ -86,7 +86,7 @@ const EmployeeDetail = () => {
         {/* Breadcrumb */}
         <div className="mb-6 animate-fade-in">
           <Link 
-            to="/directory"
+            to="/workforce"
             className="text-slate-500 hover:text-slate-700 flex items-center gap-2 text-sm transition-colors font-medium"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

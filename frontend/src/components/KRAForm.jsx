@@ -9,7 +9,10 @@ const KRAForm = ({
   onSubmit, 
   editingKRA = null, 
   loading = false,
-  existingKRAs = []
+  existingKRAs = [],
+  filterOptions = null, // Departments and roles from filter-cascading API
+  cascadingData = null, // Department -> roles mapping for cascading
+  filterOptionsLoading = false // Loading state for filter options
 }) => {
   const [formData, setFormData] = useState({
     kra_title: '',
@@ -24,11 +27,11 @@ const KRAForm = ({
 
   const [errors, setErrors] = useState({})
 
-  // Get employees for dynamic department and role options
+  // Get employees for department ID resolution (still needed for backward compatibility)
   const { getAllEmployees } = useEmployees()
   const allEmployees = getAllEmployees()
 
-  // Use the departments hook
+  // Use the departments hook (still needed for department ID resolution)
   const { 
     departments, 
     loading: departmentsLoading, 
@@ -36,7 +39,7 @@ const KRAForm = ({
     fetchDepartments
   } = useDepartments()
 
-  // Fetch departments when modal opens and list is empty
+  // Fetch departments when modal opens and list is empty (for ID resolution)
   useEffect(() => {
     if (isOpen && departments.length === 0 && !departmentsLoading) {
       fetchDepartments().catch(() => {
@@ -45,8 +48,17 @@ const KRAForm = ({
     }
   }, [isOpen, departments.length, departmentsLoading, fetchDepartments])
 
-  // Get departments from departments table; fallback to employee departments if empty
+  // Get departments from filterOptions (optimized API) or fallback to departments table/employees
   const departmentOptions = useMemo(() => {
+    // Priority 1: Use filterOptions if provided (from filter-cascading API)
+    if (filterOptions && filterOptions.departments && filterOptions.departments.length > 0) {
+      return filterOptions.departments.map(dept => ({
+        value: dept,
+        label: dept
+      })).sort((a, b) => a.label.localeCompare(b.label))
+    }
+    
+    // Priority 2: Use departments table
     const deptList = (departments || [])
       .filter(dept => dept.department_name)
       .map(dept => ({
@@ -57,16 +69,39 @@ const KRAForm = ({
     if (deptList.length > 0) {
       return deptList.sort((a, b) => a.label.localeCompare(b.label))
     }
-    // fallback to employee departments (names only) if departments table empty
+    
+    // Priority 3: Fallback to employee departments (names only)
     return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))]
       .map(name => ({ value: name, label: name }))
       .sort((a, b) => a.label.localeCompare(b.label))
-  }, [departments, allEmployees])
+  }, [filterOptions, departments, allEmployees])
 
-  // Get roles filtered by selected departments (cascading)
+  // Get roles filtered by selected departments (cascading) - use cascadingData if available
   const roleOptions = useMemo(() => {
     const selectedDeptNames = formData.department_names || []
     
+    // Priority 1: Use cascadingData if provided (from filter-cascading API)
+    if (cascadingData && cascadingData.department_roles) {
+      if (selectedDeptNames.length === 0) {
+        // If no departments selected, show all roles from filterOptions
+        if (filterOptions && filterOptions.roles && filterOptions.roles.length > 0) {
+          return filterOptions.roles.map(role => ({ value: role, label: role }))
+        }
+      } else {
+        // Show only roles that belong to selected departments using cascading data
+        const availableRoles = new Set()
+        selectedDeptNames.forEach(dept => {
+          const rolesForDept = cascadingData.department_roles[dept] || []
+          rolesForDept.forEach(role => availableRoles.add(role))
+        })
+        
+        if (availableRoles.size > 0) {
+          return Array.from(availableRoles).sort().map(role => ({ value: role, label: role }))
+        }
+      }
+    }
+    
+    // Priority 2: Fallback to employee-based logic
     if (selectedDeptNames.length === 0) {
       // If no departments selected, show all roles
       return [...new Set(allEmployees
@@ -85,7 +120,7 @@ const KRAForm = ({
         .filter(Boolean)
       )].sort().map(role => ({ value: role, label: role }))
     }
-  }, [allEmployees, formData.department_id, departments])
+  }, [cascadingData, filterOptions, allEmployees, formData.department_names])
 
   // Initialize form data when editing or when modal opens
   useEffect(() => {
@@ -292,14 +327,26 @@ const KRAForm = ({
         newData.role = []
       } else {
         // Filter roles to only keep those valid for selected departments
-        const validRoles = prev.role.filter(role => {
-          return allEmployees.some(emp => {
-            const empRole = emp.designation || emp.title
-            if (empRole !== role) return false
-            return emp.department && selectedDeptNames.includes(emp.department)
+        // Use cascadingData if available, otherwise fallback to employee-based logic
+        if (cascadingData && cascadingData.department_roles) {
+          const validRolesSet = new Set()
+          selectedDeptNames.forEach(dept => {
+            const rolesForDept = cascadingData.department_roles[dept] || []
+            rolesForDept.forEach(role => validRolesSet.add(role))
           })
-        })
-        newData.role = validRoles
+          const validRoles = prev.role.filter(role => validRolesSet.has(role))
+          newData.role = validRoles
+        } else {
+          // Fallback to employee-based validation
+          const validRoles = prev.role.filter(role => {
+            return allEmployees.some(emp => {
+              const empRole = emp.designation || emp.title
+              if (empRole !== role) return false
+              return emp.department && selectedDeptNames.includes(emp.department)
+            })
+          })
+          newData.role = validRoles
+        }
       }
       return newData
     })
@@ -485,6 +532,7 @@ const KRAForm = ({
                 onSelectionChange={handleDepartmentChange}
                 placeholder="Select departments..."
                 searchPlaceholder="Filter departments..."
+                loading={filterOptionsLoading}
               />
               {errors.department && (
                 <p className="mt-1 text-sm text-red-600">{errors.department}</p>
@@ -502,6 +550,7 @@ const KRAForm = ({
                 onSelectionChange={handleRoleChange}
                 placeholder={(formData.department_names || []).length > 0 ? "Filtered by Departments" : "Select roles..."}
                 searchPlaceholder="Filter roles..."
+                loading={filterOptionsLoading}
               />
               {errors.role && (
                 <p className="mt-1 text-sm text-red-600">{errors.role}</p>
