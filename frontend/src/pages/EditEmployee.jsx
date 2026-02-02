@@ -51,6 +51,7 @@ const EditEmployee = () => {
   const [errors, setErrors] = useState({})
   const [employee, setEmployee] = useState(null)
   const [initializedEmployeeId, setInitializedEmployeeId] = useState(null)
+  const [employeeLoading, setEmployeeLoading] = useState(true)
 
   // Employees for cascading and managers: workforceEmployees from state, or minimalEmployees from API, or context
   const allEmployees = workforceEmployees.length > 0 ? workforceEmployees : (minimalEmployees.length > 0 ? minimalEmployees : getAllEmployees())
@@ -224,6 +225,8 @@ const EditEmployee = () => {
     if (initializedEmployeeId === id) return
     
     const initEmployee = async () => {
+      setEmployee(null)
+      setEmployeeLoading(true)
       // 1. Try employee from navigation state (passed when clicking from workforce list)
       let emp = location.state?.employee
       
@@ -250,7 +253,13 @@ const EditEmployee = () => {
           }
         } catch (err) {
           console.error('EditEmployee: Error fetching employee:', err)
+        } finally {
+          setEmployeeLoading(false)
         }
+      } else if (emp) {
+        setEmployeeLoading(false)
+      } else {
+        setEmployeeLoading(false)
       }
       
       if (emp) {
@@ -333,6 +342,21 @@ const EditEmployee = () => {
   
   // Show loading state while employee data is being fetched
   if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-100 font-sans">
+        <Header />
+        <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="card p-8 text-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700 mx-auto mb-4"></div>
+            <p className="text-slate-600">Loading employee data...</p>
+          </div>
+        </main>
+      </div>
+    )
+  }
+
+  // Show loader while fetching employee (e.g. from API when coming from profile page)
+  if (employeeLoading && !employee) {
     return (
       <div className="min-h-screen bg-slate-100 font-sans">
         <Header />

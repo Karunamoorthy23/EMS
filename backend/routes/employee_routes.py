@@ -1724,6 +1724,74 @@ def get_employees_brief():
             'details': str(e)
         }), 500
 
+@employee_bp.route('/filter-cascading', methods=['GET'])
+@jwt_required()
+def get_filter_cascading():
+    """Get parent_department -> department -> role cascading mapping for filter dropdowns"""
+    try:
+        from database.models import Department, Designation
+        import time
+        
+        cache_key = 'filter_cascading'
+        if cache_key in _filter_cache:
+            cached_data, cached_time = _filter_cache[cache_key]
+            if time.time() - cached_time < _cache_ttl:
+                return jsonify(cached_data)
+        
+        # Build parent_department -> [departments] from employees (parent_department + department_id -> Department.name)
+        parent_dept_departments = {}
+        parent_dept_roles = {}
+        dept_roles = {}
+        
+        # Query distinct (parent_department, department_name, designation_name) from employees
+        query = db.session.query(
+            Employee.parent_department,
+            Department.department_name,
+            Designation.designation_name
+        ).outerjoin(Department, Employee.department_id == Department.department_id
+        ).outerjoin(Designation, Employee.designation_id == Designation.designation_id
+        ).filter(
+            Employee.parent_department.isnot(None),
+            Employee.parent_department != ''
+        ).distinct().all()
+        
+        for parent_dept, dept_name, role_name in query:
+            if not parent_dept:
+                continue
+            # parent_department -> departments
+            if parent_dept not in parent_dept_departments:
+                parent_dept_departments[parent_dept] = set()
+            if dept_name:
+                parent_dept_departments[parent_dept].add(dept_name)
+            # parent_department -> roles
+            if parent_dept not in parent_dept_roles:
+                parent_dept_roles[parent_dept] = set()
+            if role_name:
+                parent_dept_roles[parent_dept].add(role_name)
+            # department -> roles
+            if dept_name:
+                if dept_name not in dept_roles:
+                    dept_roles[dept_name] = set()
+                if role_name:
+                    dept_roles[dept_name].add(role_name)
+        
+        # Convert sets to sorted lists
+        result = {
+            'parent_department_departments': {k: sorted(list(v), key=str.lower) for k, v in parent_dept_departments.items()},
+            'parent_department_roles': {k: sorted(list(v), key=str.lower) for k, v in parent_dept_roles.items()},
+            'department_roles': {k: sorted(list(v), key=str.lower) for k, v in dept_roles.items()}
+        }
+        _filter_cache[cache_key] = (result, time.time())
+        return jsonify(result)
+    except Exception as e:
+        logger.error(f'Error fetching filter cascading: {str(e)}')
+        return jsonify({
+            'error': 'Error fetching filter cascading',
+            'parent_department_departments': {},
+            'parent_department_roles': {},
+            'department_roles': {}
+        }), 500
+
 @employee_bp.route('/filter-options', methods=['GET'])
 @jwt_required()
 def get_employee_filter_options():
