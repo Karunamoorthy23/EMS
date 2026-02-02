@@ -7,7 +7,8 @@ const MultiSelect = ({
   onSelectionChange,
   placeholder = "Select options...",
   searchPlaceholder = "Filter options...",
-  getEmployeeCount = null // New prop to get employee count for each option
+  getEmployeeCount = null, // New prop to get employee count for each option
+  loading = false // Loading state prop
 }) => {
   const [isOpen, setIsOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
@@ -61,6 +62,7 @@ const MultiSelect = ({
 
   // Get display text for selected values
   const getDisplayText = () => {
+    if (loading) return "Loading..."
     const currentValues = selectedValues || []
     if (currentValues.length === 0) return placeholder
     if (currentValues.length === 1) {
@@ -90,19 +92,24 @@ const MultiSelect = ({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-2 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700 bg-white text-left flex items-center justify-between"
+        disabled={loading}
+        className={`w-full px-2 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700 bg-white text-left flex items-center justify-between ${loading ? 'opacity-60 cursor-not-allowed' : ''}`}
       >
         <span className="text-black">
           {getDisplayText()}
         </span>
-        <svg 
-          className={`w-3 h-3 text-black transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
-          fill="none" 
-          stroke="currentColor" 
-          viewBox="0 0 24 24"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
-        </svg>
+        {loading ? (
+          <div className="w-3 h-3 border-2 border-green-700 border-t-transparent rounded-full animate-spin"></div>
+        ) : (
+          <svg 
+            className={`w-3 h-3 text-black transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
+            fill="none" 
+            stroke="currentColor" 
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/>
+          </svg>
+        )}
       </button>
 
       {/* Selected Tags */}
@@ -192,7 +199,12 @@ const MultiSelect = ({
 
           {/* Options List */}
           <div className="max-h-32 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 hover:scrollbar-thumb-gray-400">
-            {filteredOptions.length === 0 ? (
+            {loading ? (
+              <div className="flex items-center justify-center px-2 py-4">
+                <div className="w-4 h-4 border-2 border-green-700 border-t-transparent rounded-full animate-spin"></div>
+                <span className="ml-2 text-sm text-gray-500">Loading options...</span>
+              </div>
+            ) : filteredOptions.length === 0 ? (
               <div className="px-2 py-1 text-sm text-gray-500">No options found</div>
             ) : (
               filteredOptions.map((option, index) => (

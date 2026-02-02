@@ -2,17 +2,16 @@ import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { useEmployees } from '../../context/EmployeeContext.jsx'
 import { useKRAs } from '../../hooks/useKRAs.js'
 import KRAForm from '../../components/KRAForm.jsx'
 import KRAImport from '../../components/KRAImport.jsx'
 import MultiSelect from '../../components/MultiSelect.jsx'
+import { getCookie } from '../../utils/helpers.js'
+import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
 
 const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
   const { hasPermission } = usePermissions()
   const { user } = useAuth()
-  const { getAllEmployees } = useEmployees()
-  const allEmployees = getAllEmployees()
   
   // Use the KRAs hook with pagination enabled
   const {
@@ -53,6 +52,13 @@ const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
   const [formLoading, setFormLoading] = useState(false)
   const [showImport, setShowImport] = useState(false)
   
+  // Filter options state (fetched from minimal endpoints)
+  const [filterOptions, setFilterOptions] = useState({
+    departments: [],
+    roles: []
+  })
+  const [filterOptionsLoading, setFilterOptionsLoading] = useState(true)
+  
   // Ref for infinite scroll observer
   const loadMoreTriggerRef = useRef(null)
   const isInitialMount = useRef(true)
@@ -88,6 +94,61 @@ const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
   // ============================================================================
   // Data Fetching
   // ============================================================================
+  
+  // Fetch filter options (departments and roles) from optimized APIs
+  useEffect(() => {
+    const fetchFilterOptions = async () => {
+      const token = getCookie(TOKEN)
+      if (!token) {
+        setFilterOptionsLoading(false)
+        return
+      }
+
+      try {
+        setFilterOptionsLoading(true)
+        const apiBaseUrl = getApiBaseUrl()
+
+        // Fetch departments and roles in parallel
+        const [departmentsRes, rolesRes] = await Promise.all([
+          fetch(`${apiBaseUrl}/api/departments?minimal=true`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          }),
+          fetch(`${apiBaseUrl}/api/employees/roles`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          })
+        ])
+
+        const filterData = {
+          departments: [],
+          roles: []
+        }
+
+        if (departmentsRes.ok) {
+          const departmentsData = await departmentsRes.json()
+          filterData.departments = departmentsData.departments || []
+        }
+
+        if (rolesRes.ok) {
+          const rolesData = await rolesRes.json()
+          filterData.roles = rolesData.roles || []
+        }
+
+        setFilterOptions(filterData)
+      } catch (error) {
+        console.error('Error fetching filter options:', error)
+      } finally {
+        setFilterOptionsLoading(false)
+      }
+    }
+
+    fetchFilterOptions()
+  }, [])
   
   // Build filter params for API
   const getFilterParams = useCallback(() => {
@@ -129,32 +190,15 @@ const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
     return () => observer.disconnect()
   }, [pagination.hasMore, loadingMore, loading, loadMoreKRAs, getFilterParams])
 
-  // Get all departments from employees (dynamic filter options)
+  // Get departments from fetched options (using optimized API)
   const getFilteredDepartments = useMemo(() => {
-    return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort()
-  }, [allEmployees])
+    return filterOptions.departments || []
+  }, [filterOptions.departments])
 
-  // Get designations/roles based on selected departments (cascading filter)
+  // Get roles from fetched options (using optimized API)
   const getFilteredRoles = useMemo(() => {
-    if (filters.department.length === 0) {
-      // If no department selected, show all designations from employees
-      return [...new Set(allEmployees
-        .map(emp => emp.designation || emp.title)
-        .filter(Boolean)
-      )].sort()
-    } else {
-      // Only show designations that belong to selected departments
-      return [...new Set(allEmployees
-        .filter(emp =>
-          emp.department &&
-          filters.department.includes(emp.department) &&
-          (emp.designation || emp.title)
-        )
-        .map(emp => emp.designation || emp.title)
-        .filter(Boolean)
-      )].sort()
-    }
-  }, [allEmployees, filters.department])
+    return filterOptions.roles || []
+  }, [filterOptions.roles])
 
   // Impact options
   const impacts = ['Low', 'Medium', 'High']
@@ -770,35 +814,11 @@ const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
                     options={getFilteredDepartments.map(dept => ({ value: dept, label: dept }))}
                     selectedValues={filters.department}
                     onSelectionChange={(values) => {
-                      // When department changes, clear role filter if selected roles are no longer valid
-                      const newFilters = { ...filters, department: values }
-                      if (values.length === 0 ||
-                        filters.role.length === 0 ||
-                        filters.role.some(role => {
-                          // Check if this role still exists in the new department filter
-                          const roleExists = allEmployees.some(emp =>
-                            (emp.designation === role || emp.title === role) &&
-                            (values.length === 0 || values.includes(emp.department))
-                          )
-                          return !roleExists
-                        })) {
-                        // Keep valid roles, remove invalid ones
-                        if (values.length > 0) {
-                          const validRoles = filters.role.filter(role => {
-                            return allEmployees.some(emp =>
-                              (emp.designation === role || emp.title === role) &&
-                              values.includes(emp.department)
-                            )
-                          })
-                          newFilters.role = validRoles
-                        } else {
-                          // If no departments selected, keep all roles
-                        }
-                      }
-                      setFilters(newFilters)
+                      setFilters({ ...filters, department: values })
                     }}
                     placeholder="All Departments"
                     searchPlaceholder="Filter departments..."
+                    loading={filterOptionsLoading}
                   />
                 </div>
 
@@ -809,8 +829,9 @@ const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
                     options={getFilteredRoles.map(role => ({ value: role, label: role }))}
                     selectedValues={filters.role}
                     onSelectionChange={(values) => setFilters({ ...filters, role: values })}
-                    placeholder={filters.department.length > 0 ? "Filtered by Department" : "All Roles"}
+                    placeholder="All Roles"
                     searchPlaceholder="Filter roles/designations..."
+                    loading={filterOptionsLoading}
                   />
                 </div>
 
