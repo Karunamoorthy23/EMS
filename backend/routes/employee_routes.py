@@ -1160,6 +1160,24 @@ def get_employees():
                         query = query.order_by(name_expr.desc())
                     else:
                         query = query.order_by(name_expr.asc())
+                elif sort_by == 'department':
+                    # Sort by department name (alphabetically), not department_id
+                    query = query.outerjoin(
+                        Department, Employee.department_id == Department.department_id
+                    )
+                    if sort_direction == 'desc':
+                        query = query.order_by(Department.department_name.desc())
+                    else:
+                        query = query.order_by(Department.department_name.asc())
+                elif sort_by == 'designation':
+                    # Sort by designation name (alphabetically)
+                    query = query.outerjoin(
+                        Designation, Employee.designation_id == Designation.designation_id
+                    )
+                    if sort_direction == 'desc':
+                        query = query.order_by(Designation.designation_name.desc())
+                    else:
+                        query = query.order_by(Designation.designation_name.asc())
                 elif sort_by == 'employee_id':
                     # Natural sort for employee_id: sort by prefix first, then numeric part
                     # This handles mixed formats like SQSHFT0179, AQSHFT0199, INTO200 correctly
