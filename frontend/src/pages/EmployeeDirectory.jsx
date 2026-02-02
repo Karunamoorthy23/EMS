@@ -413,6 +413,12 @@ const EmployeeDirectory = ({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [employeeToDelete, setEmployeeToDelete] = useState(null)
   
+  // Fixed total employee count (all statuses) - fetched on load, refreshed only on create/delete/import
+  const [fixedTotalEmployeeCount, setFixedTotalEmployeeCount] = useState(0)
+  
+  // Export loading state
+  const [exportLoading, setExportLoading] = useState(false)
+  
   // ============================================================================
   // REFS FOR INFINITE SCROLL & REQUEST HANDLING
   // ============================================================================
@@ -705,13 +711,34 @@ const EmployeeDirectory = ({
   }, [debouncedSearchTerm, debouncedFilters, pagination.limit, aiFilteredEmployees, selectedTeamType, sortConfig])
   
   // ============================================================================
+  // FETCH FIXED TOTAL EMPLOYEE COUNT (all statuses) - only on load and create/delete/import
+  // ============================================================================
+  const fetchFixedTotalEmployeeCount = useCallback(async () => {
+    const token = getCookie(TOKEN)
+    if (!token) return
+    try {
+      const apiBaseUrl = getApiBaseUrl()
+      const res = await fetch(`${apiBaseUrl}/api/employees/count`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setFixedTotalEmployeeCount(data.count ?? 0)
+      }
+    } catch (err) {
+      console.error('Error fetching fixed employee count:', err)
+    }
+  }, [])
+
+  // ============================================================================
   // INITIAL DATA LOAD
   // ============================================================================
   useEffect(() => {
     if (!permissionsLoading && hasPermission('view-workforce')) {
       fetchEmployees(0, pagination.limit, '', debouncedFilters, false, null, sortConfig.key, sortConfig.direction) // No team filter on initial load
+      fetchFixedTotalEmployeeCount()
     }
-  }, [permissionsLoading])
+  }, [permissionsLoading, fetchFixedTotalEmployeeCount])
 
   // ============================================================================
   // FETCH FILTER OPTIONS (minimal data for filter dropdowns)
@@ -728,9 +755,9 @@ const EmployeeDirectory = ({
         setFilterOptionsLoading(true)
         const apiBaseUrl = getApiBaseUrl()
 
-        // Fetch all filter options in parallel
-        const [minimalEmployeesRes, departmentsRes, rolesRes] = await Promise.all([
-          fetch(`${apiBaseUrl}/api/employees/minimal`, {
+        // Fetch all filter options in parallel (filter-options returns parent_departments, locations, statuses)
+        const [filterOptionsRes, departmentsRes, rolesRes] = await Promise.all([
+          fetch(`${apiBaseUrl}/api/employees/filter-options`, {
             headers: {
               'Authorization': `Bearer ${token}`,
               'Content-Type': 'application/json'
@@ -758,11 +785,11 @@ const EmployeeDirectory = ({
           statuses: []
         }
 
-        if (minimalEmployeesRes.ok) {
-          const minimalData = await minimalEmployeesRes.json()
-          filterData.parentDepartments = minimalData.parent_departments || []
-          filterData.locations = minimalData.locations || []
-          filterData.statuses = minimalData.statuses || []
+        if (filterOptionsRes.ok) {
+          const filterOptionsData = await filterOptionsRes.json()
+          filterData.parentDepartments = filterOptionsData.parent_departments || []
+          filterData.locations = filterOptionsData.locations || []
+          filterData.statuses = filterOptionsData.statuses || []
         }
 
         if (departmentsRes.ok) {
@@ -970,11 +997,12 @@ const EmployeeDirectory = ({
     if (location.state?.message) {
       setSuccessMessage(location.state.message)
 
-      // Refresh employee data when returning from edit page
+      // Refresh employee data when returning from edit or create page
       // Invalidate cache and reload
       invalidateEmployeeCache()
       setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
       fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
+      fetchFixedTotalEmployeeCount()
       
       if (refreshEmployees) {
         refreshEmployees()
@@ -990,7 +1018,7 @@ const EmployeeDirectory = ({
 
       return () => clearTimeout(timer)
     }
-  }, [location.state, navigate, location.pathname, refreshEmployees])
+  }, [location.state, navigate, location.pathname, refreshEmployees, fetchFixedTotalEmployeeCount])
 
   // Auto-hide success message
   useEffect(() => {
@@ -1151,16 +1179,76 @@ const EmployeeDirectory = ({
     return Array.from(projectMap.values())
   }
 
-  // Handle export functionality
-  const handleExport = () => {
+  // Fetch ALL employees matching current filters for export (separate API call - no pagination)
+  const fetchEmployeesForExport = useCallback(async () => {
+    const token = getCookie(TOKEN)
+    if (!token) {
+      throw new Error('No authentication token found')
+    }
+    const apiBaseUrl = getApiBaseUrl()
+    const params = new URLSearchParams()
+    // No limit = backend returns all matching records
+    if (debouncedSearchTerm?.trim()) {
+      params.append('search', debouncedSearchTerm.trim())
+    }
+    if (debouncedFilters.parentDepartment?.length > 0) {
+      params.append('parent_department', debouncedFilters.parentDepartment.join(','))
+    }
+    if (debouncedFilters.department?.length > 0) {
+      params.append('department', debouncedFilters.department.join(','))
+    }
+    if (debouncedFilters.location?.length > 0) {
+      params.append('location', debouncedFilters.location.join(','))
+    }
+    if (debouncedFilters.role?.length > 0) {
+      params.append('designation', debouncedFilters.role.join(','))
+    }
+    if (debouncedFilters.status?.length > 0) {
+      params.append('status', debouncedFilters.status.join(','))
+    }
+    if (debouncedFilters.experience?.length > 0) {
+      params.append('experience', debouncedFilters.experience.join(','))
+    }
+    if (debouncedFilters.project?.length > 0) {
+      params.append('project', debouncedFilters.project.join(','))
+    }
+    if (selectedTeamType) {
+      params.append('team_filter', selectedTeamType)
+    }
+    const apiUrl = `${apiBaseUrl}/api/employees?${params.toString()}`
+    const response = await fetch(apiUrl, {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      }
+    })
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    }
+    const data = await response.json()
+    return data.employees || []
+  }, [debouncedSearchTerm, debouncedFilters, selectedTeamType])
+
+  // Handle export functionality - fetches ALL matching employees via API, then exports
+  const handleExport = async () => {
     try {
-      if (filteredAndSortedEmployees.length === 0) {
+      setExportLoading(true)
+      let employeesToExport = []
+
+      if (aiFilteredEmployees && aiFilteredEmployees.length > 0) {
+        // AI filter is active - use client-side filtered list (already loaded)
+        employeesToExport = aiFilteredEmployees
+      } else {
+        // Fetch ALL employees matching current filters from API
+        employeesToExport = await fetchEmployeesForExport()
+      }
+
+      if (!employeesToExport || employeesToExport.length === 0) {
         alert('No data to export. Please adjust your filters.')
         return
       }
 
-
-      const exportData = filteredAndSortedEmployees.map(employee => {
+      const exportData = employeesToExport.map(employee => {
         // Format experience as decimal (e.g., 5.5) for import compatibility
         const totalExperience = formatExperienceForExport(employee.total_experience || employee.experience)
         const currentExperience = formatExperienceForExport(employee.current_experience)
@@ -1244,6 +1332,8 @@ const EmployeeDirectory = ({
     } catch (error) {
       console.error('Error exporting employees:', error)
       alert('Error exporting employees. Please try again.')
+    } finally {
+      setExportLoading(false)
     }
   }
 
@@ -1494,10 +1584,17 @@ const EmployeeDirectory = ({
 
   // Handle edit employee from row click
   const handleEditFromRow = (employee) => {
-    // Ensure we have the correct employee ID
-    const employeeId = employee.id || employee.employee_id || employee.employeeId
+    // Backend API expects numeric id - workforce list always includes id
+    const employeeId = employee.id ?? employee.employee_id ?? employee.employeeId
     if (employeeId) {
-      navigate(`/employee/${employeeId}/edit`)
+      // Pass employee, workforce employees, and filterOptions so EditEmployee reuses data (avoids duplicate API calls)
+      navigate(`/employee/${employeeId}/edit`, { 
+        state: { 
+          employee, 
+          workforceEmployees: employees,
+          filterOptions 
+        } 
+      })
     } else {
       console.error('No valid employee ID found:', employee)
       alert('Error: Unable to find employee ID for editing')
@@ -1598,6 +1695,7 @@ const EmployeeDirectory = ({
         invalidateEmployeeCache()
         setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
         fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
+        fetchFixedTotalEmployeeCount()
       } else {
         alert('Error deleting employee: ' + result.error)
       }
@@ -1786,7 +1884,7 @@ const EmployeeDirectory = ({
                   <div>
                     <p className="text-sm font-medium text-slate-600">Employees</p>
                     <p className="text-medium font-bold text-slate-900">
-                      {pagination.totalCount > 0 ? pagination.totalCount : (loading ? '...' : filteredAndSortedEmployees.length)}
+                      {fixedTotalEmployeeCount > 0 ? fixedTotalEmployeeCount : (loading ? '...' : '0')}
                     </p>
                   </div>
                   <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
@@ -2017,12 +2115,22 @@ const EmployeeDirectory = ({
                     {hasPermission('workforce-export') && (
                       <button
                         onClick={() => handleExport()}
-                        className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+                        disabled={exportLoading}
+                        className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                       >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                        Export
+                        {exportLoading ? (
+                          <>
+                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-green-700"></div>
+                            Exporting...
+                          </>
+                        ) : (
+                          <>
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                            Export
+                          </>
+                        )}
                       </button>
                     )}
                   </div>
@@ -2480,8 +2588,8 @@ const EmployeeDirectory = ({
                   <div className="flex items-center gap-4">
                     <div className="text-sm text-slate-600 font-medium">
                       Showing <span className="font-bold text-slate-900">{filteredAndSortedEmployees.length}</span>
-                      {pagination.totalCount > 0 && !aiFilteredEmployees && (
-                        <> of <span className="font-bold text-slate-900">{pagination.totalCount}</span></>
+                      {fixedTotalEmployeeCount > 0 && !aiFilteredEmployees && (
+                        <> of <span className="font-bold text-slate-900">{fixedTotalEmployeeCount}</span></>
                       )}
                       {aiFilteredEmployees && (
                         <> of <span className="font-bold text-slate-900">{aiFilteredEmployees.length}</span></>
@@ -2549,6 +2657,7 @@ const EmployeeDirectory = ({
             invalidateEmployeeCache()
             setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
             fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
+            fetchFixedTotalEmployeeCount()
           }}
         />
       )}

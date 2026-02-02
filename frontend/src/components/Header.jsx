@@ -4,7 +4,6 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import apiClient from '../utils/auth.js'
-import { getApiBaseUrl } from '../utils/constants.js'
 import { TOKEN } from '../utils/constants.js'
 import { getCookie } from '../utils/helpers.js'
 import TitleIcon from '../assets/title.png';
@@ -13,7 +12,7 @@ import TitleIcon from '../assets/title.png';
 const Header = () => {
   const { user, logout } = useAuth()
   const { hasPermission, loading: permissionsLoading } = usePermissions()
-  const { getAllEmployees, refreshEmployees } = useEmployees()
+  const { refreshEmployees } = useEmployees()
   const location = useLocation()
   const navigate = useNavigate()
   const [showActivityDropdown, setShowActivityDropdown] = useState(false)
@@ -25,16 +24,25 @@ const Header = () => {
   const [showConfirmModal, setShowConfirmModal] = useState(false)
   const [confirmAction, setConfirmAction] = useState(null) // { type: 'approve' | 'reject', updateId, employeeName, updateType }
   const [isProcessingAction, setIsProcessingAction] = useState(false)
+  const [employeeId, setEmployeeId] = useState(null)
   
-  // Find employee ID from user email
-  const getEmployeeId = () => {
-    if (!user?.email) return null
-    const employees = getAllEmployees()
-    const employee = employees.find(emp => emp.email === user.email)
-    return employee?.id || null
-  }
-  
-  const employeeId = getEmployeeId()
+  // Fetch current user's employee ID via /api/employees/me - lightweight, no full /employees fetch
+  useEffect(() => {
+    const fetchMyEmployeeId = async () => {
+      if (!user?.email) return
+      try {
+        const token = getCookie(TOKEN)
+        if (!token) return
+        const response = await apiClient.get('/api/employees/me')
+        if (response.data?.id) {
+          setEmployeeId(response.data.id)
+        }
+      } catch (err) {
+        console.error('Error fetching current user employee:', err)
+      }
+    }
+    fetchMyEmployeeId()
+  }, [user?.email])
   
   const handleProfileClick = () => {
     if (employeeId) {
