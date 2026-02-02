@@ -1053,10 +1053,11 @@ def get_employees():
             
             # Eager load based on whether we need full or list data
             if limit is not None:
-                # For paginated list views - minimal eager loading
+                # For paginated list views - load relationships needed for to_dict_list (Phone, DOB, Employment Type, Current Experience, reporting_manager_name)
                 query = Employee.query.options(
                     joinedload(Employee.department_rel),
-                    joinedload(Employee.designation_rel)
+                    joinedload(Employee.designation_rel),
+                    selectinload(Employee.reporting_manager)
                 )
             else:
                 # For full data (no pagination) - load all relationships for to_dict()
@@ -1223,10 +1224,11 @@ def get_employees():
         
         # Eager load based on whether we need full or list data
         if limit is not None:
-            # For paginated list views - minimal eager loading
+            # For paginated list views - load relationships needed for to_dict_list (Phone, DOB, Employment Type, Current Experience, reporting_manager_name)
             query = Employee.query.options(
                 joinedload(Employee.department_rel),
-                joinedload(Employee.designation_rel)
+                joinedload(Employee.designation_rel),
+                selectinload(Employee.reporting_manager)
             )
         else:
             # For full data (no pagination) - load all relationships for to_dict()
@@ -1516,6 +1518,35 @@ def get_employees():
             'details': str(e)
         }), 500
 
+@employee_bp.route('/count', methods=['GET'])
+@jwt_required()
+def get_employees_count():
+    """Get total employee count (all statuses) - lightweight, for workforce page fixed total"""
+    try:
+        count = Employee.query.count()
+        return jsonify({'count': count}), 200
+    except Exception as e:
+        logger.error(f'Error fetching employee count: {str(e)}')
+        return jsonify({'error': 'Error fetching count', 'count': 0}), 500
+
+@employee_bp.route('/me', methods=['GET'])
+@jwt_required()
+def get_current_user_employee():
+    """Get current user's employee ID by JWT email - lightweight, no /employees fetch needed"""
+    try:
+        jwt_payload = get_jwt()
+        user_email = jwt_payload.get('email') or get_jwt_identity()
+        if not user_email:
+            return jsonify({'id': None, 'employee_id': None}), 200
+        employee = Employee.query.filter_by(email=user_email).first()
+        if not employee:
+            return jsonify({'id': None, 'employee_id': None}), 200
+        return jsonify({'id': employee.id, 'employee_id': employee.employee_id}), 200
+    except Exception as e:
+        logger.error(f'Error fetching current user employee: {str(e)}')
+        return jsonify({'id': None, 'employee_id': None}), 200
+
+
 @employee_bp.route('/<int:employee_id>', methods=['GET'])
 @jwt_required()
 def get_employee(employee_id):
@@ -1587,26 +1618,31 @@ def get_employee_roles():
 @employee_bp.route('/minimal', methods=['GET'])
 @jwt_required()
 def get_employees_minimal():
-    """Get employees with minimal fields (id, first_name, last_name, designation) - OPTIMIZED for Skills page"""
+    """Get employees with minimal fields - for manager dropdowns and form cascading (CreateEmployee, etc.)"""
     try:
         from sqlalchemy.orm import joinedload
-        from database.models import Designation
+        from database.models import Designation, Department
         
-        # Query employees with only designation join (minimal JOIN)
+        # Query employees with designation and department joins for cascading
         employees = Employee.query.options(
-            joinedload(Employee.designation_rel)
+            joinedload(Employee.designation_rel),
+            joinedload(Employee.department_rel)
         ).filter(Employee.employee_status != 'Inactive').all()
         
-        # Return only required fields
+        # Return fields needed for manager dropdown + cascading (parent_department, department)
         employees_data = []
         for employee in employees:
             designation_name = employee.designation_rel.designation_name if employee.designation_rel else None
+            department_name = employee.department_rel.department_name if employee.department_rel else None
             employees_data.append({
                 'id': employee.id,
                 'employee_id': employee.employee_id,
+                'email': employee.email,
                 'first_name': employee.first_name,
                 'last_name': employee.last_name,
-                'designation': designation_name
+                'designation': designation_name,
+                'parent_department': employee.parent_department,
+                'department': department_name
             })
         
         return jsonify({

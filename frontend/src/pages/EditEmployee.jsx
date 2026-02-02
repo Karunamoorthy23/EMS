@@ -1,15 +1,32 @@
 import { useState, useEffect, useMemo } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import Header from '../components/Header.jsx'
 import SearchableDropdown from '../components/SearchableDropdown.jsx'
+import { getCookie } from '../utils/helpers.js'
+import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 
 const EditEmployee = () => {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { getEmployeeById, updateEmployee, loading, getAllEmployees, getAllEmployeesForManager } = useEmployees()
+  const location = useLocation()
+  const { getEmployeeById, updateEmployee, loading, getAllEmployees } = useEmployees()
+  
+  // Use data from navigation state when coming from workforce (avoids duplicate API calls)
+  const workforceEmployees = location.state?.workforceEmployees || []
+  const stateFilterOptions = location.state?.filterOptions || null
   const { hasPermission } = usePermissions()
+  
+  const [filterOptions, setFilterOptions] = useState({
+    parentDepartments: [],
+    departments: [],
+    roles: [],
+    locations: [],
+    managers: []
+  })
+  const [minimalEmployees, setMinimalEmployees] = useState([])
+  const [optionsLoading, setOptionsLoading] = useState(!stateFilterOptions)
   
   const [formData, setFormData] = useState({
     firstName: '',
@@ -35,88 +52,208 @@ const EditEmployee = () => {
   const [employee, setEmployee] = useState(null)
   const [initializedEmployeeId, setInitializedEmployeeId] = useState(null)
 
-  // Get unique values for dropdowns from existing employees - memoized to prevent infinite loops
-  const allEmployees = getAllEmployees()
+  // Employees for cascading and managers: workforceEmployees from state, or minimalEmployees from API, or context
+  const allEmployees = workforceEmployees.length > 0 ? workforceEmployees : (minimalEmployees.length > 0 ? minimalEmployees : getAllEmployees())
+  
+  // Initialize filterOptions from state when available (from workforce page)
+  useEffect(() => {
+    if (stateFilterOptions && (stateFilterOptions.parentDepartments?.length > 0 || stateFilterOptions.departments?.length > 0)) {
+      setFilterOptions({
+        parentDepartments: stateFilterOptions.parentDepartments || [],
+        departments: stateFilterOptions.departments || [],
+        roles: stateFilterOptions.roles || [],
+        locations: stateFilterOptions.locations || [],
+        managers: [] // Filled by minimal API fetch below
+      })
+      setOptionsLoading(false)
+    }
+  }, [stateFilterOptions])
+
+  // Fetch /api/employees/minimal for ALL managers when from workforce (workforceEmployees has limited count)
+  useEffect(() => {
+    if (minimalEmployees.length > 0) return // Already have from direct-URL fetch
+    const token = getCookie(TOKEN)
+    if (!token) return
+    const fetchManagers = async () => {
+      try {
+        const res = await fetch(`${getApiBaseUrl()}/api/employees/minimal`, {
+          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
+        })
+        if (res.ok) {
+          const d = await res.json()
+          const emps = d.employees || []
+          setMinimalEmployees(emps)
+          const managersList = emps
+            .map(emp => ({
+              id: emp.id,
+              name: `${emp.first_name || ''} ${emp.last_name || ''}`.trim(),
+              title: emp.designation || '',
+              department: emp.department
+            }))
+            .filter(m => m.name)
+            .sort((a, b) => a.name.localeCompare(b.name))
+          setFilterOptions(prev => ({ ...prev, managers: managersList }))
+        }
+      } catch (err) {
+        console.error('EditEmployee: Error fetching managers:', err)
+      }
+    }
+    fetchManagers()
+  }, [minimalEmployees.length])
+  
+  // Fetch filter options only when NOT from workforce (direct URL navigation)
+  useEffect(() => {
+    if (stateFilterOptions?.parentDepartments?.length > 0) return // Already have from state
+    
+    const fetchOptions = async () => {
+      const token = getCookie(TOKEN)
+      if (!token) return
+      try {
+        setOptionsLoading(true)
+        const apiBaseUrl = getApiBaseUrl()
+        const headers = { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
+        
+        const [filterRes, deptRes, rolesRes, minimalRes] = await Promise.all([
+          fetch(`${apiBaseUrl}/api/employees/filter-options`, { headers }),
+          fetch(`${apiBaseUrl}/api/departments?minimal=true`, { headers }),
+          fetch(`${apiBaseUrl}/api/employees/roles`, { headers }),
+          fetch(`${apiBaseUrl}/api/employees/minimal`, { headers })
+        ])
+        
+        const opts = { parentDepartments: [], departments: [], roles: [], locations: [], managers: [] }
+        if (filterRes.ok) {
+          const d = await filterRes.json()
+          opts.parentDepartments = (d.parent_departments || []).sort((a, b) => a.localeCompare(b))
+          opts.locations = (d.locations || []).sort((a, b) => a.localeCompare(b))
+        }
+        if (deptRes.ok) {
+          const d = await deptRes.json()
+          opts.departments = (d.departments || []).sort((a, b) => a.localeCompare(b))
+        }
+        if (rolesRes.ok) {
+          const d = await rolesRes.json()
+          opts.roles = (d.roles || []).sort((a, b) => a.localeCompare(b))
+        }
+        if (minimalRes.ok) {
+          const d = await minimalRes.json()
+          const emps = d.employees || []
+          setMinimalEmployees(emps)
+          opts.managers = emps
+            .map(emp => ({
+              id: emp.id,
+              name: `${emp.first_name || ''} ${emp.last_name || ''}`.trim(),
+              title: emp.designation || '',
+              department: emp.department
+            }))
+            .filter(m => m.name)
+            .sort((a, b) => a.name.localeCompare(b.name))
+        }
+        setFilterOptions(prev => ({ ...prev, ...opts }))
+      } catch (err) {
+        console.error('EditEmployee: Error fetching options:', err)
+      } finally {
+        setOptionsLoading(false)
+      }
+    }
+    
+    fetchOptions()
+  }, [stateFilterOptions])
+  
+  // Parent departments: from filterOptions (state or fetched)
   const parentDepartments = useMemo(() => 
-    [...new Set(allEmployees.map(emp => emp.parent_department).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-    [allEmployees]
+    filterOptions.parentDepartments.length > 0 
+      ? filterOptions.parentDepartments 
+      : [...new Set(allEmployees.map(emp => emp.parent_department).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [filterOptions.parentDepartments, allEmployees]
   )
   
-  // Get departments based on selected parent department (cascading filter)
+  // Departments: cascaded by parent when we have employee data; else use filterOptions.departments
   const getFilteredDepartments = useMemo(() => {
     if (!formData.parentDepartment) {
-      // If no parent department selected, show all departments
-      return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort((a, b) => a.localeCompare(b))
-    } else {
-      // Only show departments that belong to selected parent department
-      return [...new Set(allEmployees
-        .filter(emp => 
-          emp.parent_department && 
-          emp.parent_department === formData.parentDepartment &&
-          emp.department
-        )
-        .map(emp => emp.department)
-        .filter(Boolean)
-      )].sort((a, b) => a.localeCompare(b))
+      return filterOptions.departments.length > 0 
+        ? filterOptions.departments 
+        : [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort((a, b) => a.localeCompare(b))
     }
-  }, [allEmployees, formData.parentDepartment])
+    const cascaded = [...new Set(allEmployees
+      .filter(emp => emp.parent_department === formData.parentDepartment && emp.department)
+      .map(emp => emp.department)
+    )].sort((a, b) => a.localeCompare(b))
+    return cascaded.length > 0 ? cascaded : filterOptions.departments
+  }, [allEmployees, formData.parentDepartment, filterOptions.departments])
   
-  // Get roles/designations based on selected parent department and department (cascading filter)
+  // Roles: cascaded by parent and department
   const getFilteredRoles = useMemo(() => {
-    return [...new Set(allEmployees
+    const cascaded = [...new Set(allEmployees
       .filter(emp => {
-        // If parent department is selected, filter by parent department first
-        if (formData.parentDepartment) {
-          const matchesParentDept = emp.parent_department && 
-            emp.parent_department === formData.parentDepartment
-          
-          // If department is also selected, further filter by department
-          if (formData.department) {
-            return matchesParentDept && 
-                   emp.department && 
-                   emp.department === formData.department &&
-                   (emp.designation || emp.title)
-          } else {
-            // Only parent department selected, show roles from departments within parent department
-            return matchesParentDept && (emp.designation || emp.title)
-          }
-        } else {
-          // No parent department selected
-          // If department is selected, filter by department
-          if (formData.department) {
-            return emp.department && 
-                   emp.department === formData.department &&
-                   (emp.designation || emp.title)
-          } else {
-            // No filters, show all roles
-            return emp.designation || emp.title
-          }
-        }
+        if (formData.parentDepartment && emp.parent_department !== formData.parentDepartment) return false
+        if (formData.department && emp.department !== formData.department) return false
+        return emp.designation || emp.title
       })
       .map(emp => emp.designation || emp.title)
       .filter(Boolean)
     )].sort((a, b) => a.localeCompare(b))
-  }, [allEmployees, formData.parentDepartment, formData.department])
+    return cascaded.length > 0 ? cascaded : filterOptions.roles
+  }, [allEmployees, formData.parentDepartment, formData.department, filterOptions.roles])
   
+  // Locations: from filterOptions or derived from employees
   const locations = useMemo(() => 
-    [...new Set(allEmployees.map(emp => emp.location || emp.city).filter(Boolean))],
-    [allEmployees]
+    filterOptions.locations.length > 0 
+      ? filterOptions.locations 
+      : [...new Set(allEmployees.map(emp => emp.location || emp.city).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [filterOptions.locations, allEmployees]
   )
-  // Managers list - reactive to employees array, updates automatically when employees load
-  // Using allEmployees.length as dependency to avoid unnecessary recalculations
+  
+  // Managers: from filterOptions (when fetched) or derived from workforceEmployees/minimalEmployees
   const managers = useMemo(() => {
-    // This will automatically update when employees are loaded
-    return getAllEmployeesForManager()
-  }, [getAllEmployeesForManager, allEmployees.length])
+    if (filterOptions.managers.length > 0) return filterOptions.managers
+    if (allEmployees.length === 0) return []
+    return allEmployees
+      .filter(emp => (emp.employee_status || emp.employeeStatus || 'Active') === 'Active')
+      .map(emp => ({
+        id: emp.id,
+        name: `${emp.first_name || emp.firstName || ''} ${emp.last_name || emp.lastName || ''}`.trim(),
+        title: emp.designation || emp.title,
+        department: emp.department
+      }))
+      .filter(m => m.name)
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }, [filterOptions.managers, allEmployees])
 
   useEffect(() => {
     // Only initialize form data once per employee ID
     if (initializedEmployeeId === id) return
     
-    console.log('EditEmployee: Looking for employee with ID:', id)
-    const emp = getEmployeeById(id)
-    console.log('EditEmployee: Found employee:', emp)
-    if (emp) {
+    const initEmployee = async () => {
+      // 1. Try employee from navigation state (passed when clicking from workforce list)
+      let emp = location.state?.employee
+      
+      // 2. Try from EmployeeContext
+      if (!emp) {
+        emp = getEmployeeById(id)
+      }
+      
+      // 3. Fallback: fetch from API (handles direct URL, refresh, or when context is empty)
+      if (!emp && id) {
+        try {
+          const token = getCookie(TOKEN)
+          if (token) {
+            const response = await fetch(`${getApiBaseUrl()}/api/employees/${id}`, {
+              headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+              }
+            })
+            if (response.ok) {
+              const data = await response.json()
+              emp = data.employee
+            }
+          }
+        } catch (err) {
+          console.error('EditEmployee: Error fetching employee:', err)
+        }
+      }
+      
+      if (emp) {
       setEmployee(emp)
       
       // Helper function to normalize manager name for matching
@@ -185,13 +322,16 @@ const EditEmployee = () => {
         employeeId: emp.employee_id || emp.employeeId || emp.id || ''
       })
       setInitializedEmployeeId(id)
-    } else {
-      console.error('EditEmployee: No employee found with ID:', id)
-      console.log('EditEmployee: Available employees:', allEmployees.map(emp => ({ id: emp.id, employee_id: emp.employee_id, employeeId: emp.employeeId, name: `${emp.first_name || emp.firstName} ${emp.last_name || emp.lastName}` })))
+      } else {
+        console.error('EditEmployee: No employee found with ID:', id)
+        setEmployee(null)
+      }
     }
-  }, [id, getEmployeeById, allEmployees, managers, initializedEmployeeId])
-
-  // Show loading state while employees are being fetched
+    
+    initEmployee()
+  }, [id, getEmployeeById, allEmployees, managers, initializedEmployeeId, location.state])
+  
+  // Show loading state while employee data is being fetched
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-100 font-sans">

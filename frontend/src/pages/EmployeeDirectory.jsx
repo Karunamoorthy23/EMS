@@ -413,6 +413,9 @@ const EmployeeDirectory = ({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [employeeToDelete, setEmployeeToDelete] = useState(null)
   
+  // Fixed total employee count (all statuses) - fetched on load, refreshed only on create/delete/import
+  const [fixedTotalEmployeeCount, setFixedTotalEmployeeCount] = useState(0)
+  
   // ============================================================================
   // REFS FOR INFINITE SCROLL & REQUEST HANDLING
   // ============================================================================
@@ -705,13 +708,34 @@ const EmployeeDirectory = ({
   }, [debouncedSearchTerm, debouncedFilters, pagination.limit, aiFilteredEmployees, selectedTeamType, sortConfig])
   
   // ============================================================================
+  // FETCH FIXED TOTAL EMPLOYEE COUNT (all statuses) - only on load and create/delete/import
+  // ============================================================================
+  const fetchFixedTotalEmployeeCount = useCallback(async () => {
+    const token = getCookie(TOKEN)
+    if (!token) return
+    try {
+      const apiBaseUrl = getApiBaseUrl()
+      const res = await fetch(`${apiBaseUrl}/api/employees/count`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setFixedTotalEmployeeCount(data.count ?? 0)
+      }
+    } catch (err) {
+      console.error('Error fetching fixed employee count:', err)
+    }
+  }, [])
+
+  // ============================================================================
   // INITIAL DATA LOAD
   // ============================================================================
   useEffect(() => {
     if (!permissionsLoading && hasPermission('view-workforce')) {
       fetchEmployees(0, pagination.limit, '', debouncedFilters, false, null, sortConfig.key, sortConfig.direction) // No team filter on initial load
+      fetchFixedTotalEmployeeCount()
     }
-  }, [permissionsLoading])
+  }, [permissionsLoading, fetchFixedTotalEmployeeCount])
 
   // ============================================================================
   // FETCH FILTER OPTIONS (minimal data for filter dropdowns)
@@ -728,9 +752,9 @@ const EmployeeDirectory = ({
         setFilterOptionsLoading(true)
         const apiBaseUrl = getApiBaseUrl()
 
-        // Fetch all filter options in parallel
-        const [minimalEmployeesRes, departmentsRes, rolesRes] = await Promise.all([
-          fetch(`${apiBaseUrl}/api/employees/minimal`, {
+        // Fetch all filter options in parallel (filter-options returns parent_departments, locations, statuses)
+        const [filterOptionsRes, departmentsRes, rolesRes] = await Promise.all([
+          fetch(`${apiBaseUrl}/api/employees/filter-options`, {
             headers: {
               'Authorization': `Bearer ${token}`,
               'Content-Type': 'application/json'
@@ -758,11 +782,11 @@ const EmployeeDirectory = ({
           statuses: []
         }
 
-        if (minimalEmployeesRes.ok) {
-          const minimalData = await minimalEmployeesRes.json()
-          filterData.parentDepartments = minimalData.parent_departments || []
-          filterData.locations = minimalData.locations || []
-          filterData.statuses = minimalData.statuses || []
+        if (filterOptionsRes.ok) {
+          const filterOptionsData = await filterOptionsRes.json()
+          filterData.parentDepartments = filterOptionsData.parent_departments || []
+          filterData.locations = filterOptionsData.locations || []
+          filterData.statuses = filterOptionsData.statuses || []
         }
 
         if (departmentsRes.ok) {
@@ -970,11 +994,12 @@ const EmployeeDirectory = ({
     if (location.state?.message) {
       setSuccessMessage(location.state.message)
 
-      // Refresh employee data when returning from edit page
+      // Refresh employee data when returning from edit or create page
       // Invalidate cache and reload
       invalidateEmployeeCache()
       setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
       fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
+      fetchFixedTotalEmployeeCount()
       
       if (refreshEmployees) {
         refreshEmployees()
@@ -990,7 +1015,7 @@ const EmployeeDirectory = ({
 
       return () => clearTimeout(timer)
     }
-  }, [location.state, navigate, location.pathname, refreshEmployees])
+  }, [location.state, navigate, location.pathname, refreshEmployees, fetchFixedTotalEmployeeCount])
 
   // Auto-hide success message
   useEffect(() => {
@@ -1494,10 +1519,17 @@ const EmployeeDirectory = ({
 
   // Handle edit employee from row click
   const handleEditFromRow = (employee) => {
-    // Ensure we have the correct employee ID
-    const employeeId = employee.id || employee.employee_id || employee.employeeId
+    // Backend API expects numeric id - workforce list always includes id
+    const employeeId = employee.id ?? employee.employee_id ?? employee.employeeId
     if (employeeId) {
-      navigate(`/employee/${employeeId}/edit`)
+      // Pass employee, workforce employees, and filterOptions so EditEmployee reuses data (avoids duplicate API calls)
+      navigate(`/employee/${employeeId}/edit`, { 
+        state: { 
+          employee, 
+          workforceEmployees: employees,
+          filterOptions 
+        } 
+      })
     } else {
       console.error('No valid employee ID found:', employee)
       alert('Error: Unable to find employee ID for editing')
@@ -1598,6 +1630,7 @@ const EmployeeDirectory = ({
         invalidateEmployeeCache()
         setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
         fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
+        fetchFixedTotalEmployeeCount()
       } else {
         alert('Error deleting employee: ' + result.error)
       }
@@ -1786,7 +1819,7 @@ const EmployeeDirectory = ({
                   <div>
                     <p className="text-sm font-medium text-slate-600">Employees</p>
                     <p className="text-medium font-bold text-slate-900">
-                      {pagination.totalCount > 0 ? pagination.totalCount : (loading ? '...' : filteredAndSortedEmployees.length)}
+                      {fixedTotalEmployeeCount > 0 ? fixedTotalEmployeeCount : (loading ? '...' : '0')}
                     </p>
                   </div>
                   <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
@@ -2480,8 +2513,8 @@ const EmployeeDirectory = ({
                   <div className="flex items-center gap-4">
                     <div className="text-sm text-slate-600 font-medium">
                       Showing <span className="font-bold text-slate-900">{filteredAndSortedEmployees.length}</span>
-                      {pagination.totalCount > 0 && !aiFilteredEmployees && (
-                        <> of <span className="font-bold text-slate-900">{pagination.totalCount}</span></>
+                      {fixedTotalEmployeeCount > 0 && !aiFilteredEmployees && (
+                        <> of <span className="font-bold text-slate-900">{fixedTotalEmployeeCount}</span></>
                       )}
                       {aiFilteredEmployees && (
                         <> of <span className="font-bold text-slate-900">{aiFilteredEmployees.length}</span></>
@@ -2549,6 +2582,7 @@ const EmployeeDirectory = ({
             invalidateEmployeeCache()
             setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
             fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
+            fetchFixedTotalEmployeeCount()
           }}
         />
       )}

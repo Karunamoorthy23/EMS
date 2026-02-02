@@ -192,7 +192,7 @@ class Employee(db.Model):
         }
     
     def to_dict_list(self):
-        """Lightweight dict for list views - avoids loading unnecessary relationships"""
+        """Lightweight dict for list views - includes all fields needed for edit form"""
         # Get department name from relationship if already loaded
         department_name = None
         if self.department_id and self.department_rel:
@@ -203,12 +203,19 @@ class Employee(db.Model):
         if self.designation_id and self.designation_rel:
             designation_name = self.designation_rel.designation_name
         
+        # Get reporting manager name from relationship if already loaded
+        reporting_manager_name = None
+        if self.reporting_manager_id and self.reporting_manager:
+            reporting_manager_name = f"{self.reporting_manager.first_name} {self.reporting_manager.last_name}".strip()
+        
         return {
             'id': self.id,
             'employee_id': self.employee_id,
             'first_name': self.first_name,
             'last_name': self.last_name,
             'email': self.email,
+            'mobile_number': self.mobile_number,
+            'date_of_birth': self.date_of_birth.isoformat() if self.date_of_birth else None,
             'parent_department': self.parent_department,
             'department': department_name,
             'department_id': self.department_id,
@@ -216,10 +223,13 @@ class Employee(db.Model):
             'designation_id': self.designation_id,
             'city': self.city,
             'employee_status': self.employee_status,
+            'employment_type': self.employment_type,
             'photo': self.photo,
             'total_experience': float(self.total_experience) if self.total_experience else None,
+            'current_experience': float(self.current_experience) if self.current_experience else None,
             'date_of_joining': self.date_of_joining.isoformat() if self.date_of_joining else None,
-            'reporting_manager_id': self.reporting_manager_id,  # Needed for My Team filter
+            'reporting_manager_id': self.reporting_manager_id,
+            'reporting_manager_name': reporting_manager_name,
         }
 
 

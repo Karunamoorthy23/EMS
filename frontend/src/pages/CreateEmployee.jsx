@@ -3,10 +3,12 @@ import { useNavigate } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import Header from '../components/Header.jsx'
 import SearchableDropdown from '../components/SearchableDropdown.jsx'
+import { getCookie } from '../utils/helpers.js'
+import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 
 const CreateEmployee = () => {
   const navigate = useNavigate()
-  const { addEmployee, loading, getAllEmployees, getWorkLocations, getAllEmployeesForManager } = useEmployees()
+  const { addEmployee, loading, getAllEmployees } = useEmployees()
   
   const [formData, setFormData] = useState({
     firstName: '',
@@ -34,7 +36,14 @@ const CreateEmployee = () => {
   })
 
   const [errors, setErrors] = useState({})
-  const [locations, setLocations] = useState([])
+  const [filterOptions, setFilterOptions] = useState({
+    parentDepartments: [],
+    departments: [],
+    roles: [],
+    locations: [],
+    managers: []
+  })
+  const [optionsLoading, setOptionsLoading] = useState(true)
   
   // Skills and Certifications state
   const [newSkill, setNewSkill] = useState('')
@@ -53,86 +62,101 @@ const CreateEmployee = () => {
     'Sales', 'Customer Service', 'Finance', 'Accounting', 'HR Management'
   ]
 
-  // Load locations on component mount
+  // Load dropdown options from APIs (filter-options, departments, roles, employees/minimal for managers)
   useEffect(() => {
-    const loadData = async () => {
+    const loadOptions = async () => {
+      const token = getCookie(TOKEN)
+      if (!token) {
+        setOptionsLoading(false)
+        return
+      }
       try {
-        const locationsData = await getWorkLocations()
-        setLocations(locationsData)
+        setOptionsLoading(true)
+        const apiBaseUrl = getApiBaseUrl()
+        const headers = {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+
+        const [filterOptionsRes, departmentsRes, rolesRes, minimalEmployeesRes] = await Promise.all([
+          fetch(`${apiBaseUrl}/api/employees/filter-options`, { headers }),
+          fetch(`${apiBaseUrl}/api/departments?minimal=true`, { headers }),
+          fetch(`${apiBaseUrl}/api/employees/roles`, { headers }),
+          fetch(`${apiBaseUrl}/api/employees/minimal`, { headers })
+        ])
+
+        const options = {
+          parentDepartments: [],
+          departments: [],
+          roles: [],
+          locations: [],
+          managers: []
+        }
+
+        if (filterOptionsRes.ok) {
+          const data = await filterOptionsRes.json()
+          options.parentDepartments = (data.parent_departments || []).sort((a, b) => a.localeCompare(b))
+          options.locations = [...(data.locations || []), 'Remote'].sort((a, b) => a.localeCompare(b))
+        }
+
+        if (departmentsRes.ok) {
+          const data = await departmentsRes.json()
+          options.departments = (data.departments || []).sort((a, b) => a.localeCompare(b))
+        }
+
+        if (rolesRes.ok) {
+          const data = await rolesRes.json()
+          options.roles = (data.roles || []).sort((a, b) => a.localeCompare(b))
+        }
+
+        if (minimalEmployeesRes.ok) {
+          const data = await minimalEmployeesRes.json()
+          const employees = data.employees || []
+          setMinimalEmployees(employees)
+          options.managers = employees
+            .map(emp => ({
+              id: emp.id,
+              name: `${emp.first_name || ''} ${emp.last_name || ''}`.trim(),
+              title: emp.designation || '',
+              department: emp.department
+            }))
+            .filter(m => m.name)
+            .sort((a, b) => a.name.localeCompare(b.name))
+        }
+
+        setFilterOptions(options)
       } catch (error) {
-        console.error('Error loading dropdown data:', error)
+        console.error('Error loading dropdown options:', error)
+      } finally {
+        setOptionsLoading(false)
       }
     }
-    
-    loadData()
-  }, [getWorkLocations])
 
-  // Get unique values for dropdowns from existing employees
-  const allEmployees = getAllEmployees()
-  
-  // Managers list - reactive to employees array, updates automatically when employees load
-  // Using allEmployees.length as dependency to avoid unnecessary recalculations
-  const managers = useMemo(() => {
-    // This will automatically update when employees are loaded
-    return getAllEmployeesForManager()
-  }, [getAllEmployeesForManager, allEmployees.length])
-  const parentDepartments = [...new Set(allEmployees.map(emp => emp.parent_department).filter(Boolean))].sort((a, b) => a.localeCompare(b))
-  
-  // Get departments based on selected parent department (cascading filter)
+    loadOptions()
+  }, [])
+
+  const [minimalEmployees, setMinimalEmployees] = useState([])
+
   const getFilteredDepartments = useMemo(() => {
     if (!formData.parentDepartment) {
-      // If no parent department selected, show all departments
-      return [...new Set(allEmployees.map(emp => emp.department).filter(Boolean))].sort((a, b) => a.localeCompare(b))
-    } else {
-      // Only show departments that belong to selected parent department
-      return [...new Set(allEmployees
-        .filter(emp => 
-          emp.parent_department && 
-          emp.parent_department === formData.parentDepartment &&
-          emp.department
-        )
-        .map(emp => emp.department)
-        .filter(Boolean)
-      )].sort((a, b) => a.localeCompare(b))
+      return filterOptions.departments
     }
-  }, [allEmployees, formData.parentDepartment])
-  
-  // Get roles/designations based on selected parent department and department (cascading filter)
-  const getFilteredRoles = useMemo(() => {
-    return [...new Set(allEmployees
-      .filter(emp => {
-        // If parent department is selected, filter by parent department first
-        if (formData.parentDepartment) {
-          const matchesParentDept = emp.parent_department && 
-            emp.parent_department === formData.parentDepartment
-          
-          // If department is also selected, further filter by department
-          if (formData.department) {
-            return matchesParentDept && 
-                   emp.department && 
-                   emp.department === formData.department &&
-                   (emp.designation || emp.title)
-          } else {
-            // Only parent department selected, show roles from departments within parent department
-            return matchesParentDept && (emp.designation || emp.title)
-          }
-        } else {
-          // No parent department selected
-          // If department is selected, filter by department
-          if (formData.department) {
-            return emp.department && 
-                   emp.department === formData.department &&
-                   (emp.designation || emp.title)
-          } else {
-            // No filters, show all roles
-            return emp.designation || emp.title
-          }
-        }
-      })
-      .map(emp => emp.designation || emp.title)
-      .filter(Boolean)
+    const depts = [...new Set(minimalEmployees
+      .filter(emp => emp.parent_department === formData.parentDepartment && emp.department)
+      .map(emp => emp.department)
     )].sort((a, b) => a.localeCompare(b))
-  }, [allEmployees, formData.parentDepartment, formData.department])
+    return depts.length > 0 ? depts : filterOptions.departments
+  }, [minimalEmployees, formData.parentDepartment, filterOptions.departments])
+
+  const getFilteredRoles = useMemo(() => {
+    const filtered = minimalEmployees.filter(emp => {
+      if (formData.parentDepartment && emp.parent_department !== formData.parentDepartment) return false
+      if (formData.department && emp.department !== formData.department) return false
+      return emp.designation
+    })
+    const roles = [...new Set(filtered.map(emp => emp.designation).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+    return roles.length > 0 ? roles : filterOptions.roles
+  }, [minimalEmployees, formData.parentDepartment, formData.department, filterOptions.roles])
 
   const handleInputChange = (e) => {
     const { name, value } = e.target
@@ -244,13 +268,14 @@ const CreateEmployee = () => {
       }
     }
     
-    // Check for duplicate email
-    if (formData.email && allEmployees.some(emp => emp.email === formData.email)) {
+    // Check for duplicate email (use minimalEmployees from API, fallback to context)
+    const employeesForValidation = minimalEmployees.length > 0 ? minimalEmployees : getAllEmployees()
+    if (formData.email && employeesForValidation.some(emp => (emp.email || '').toLowerCase() === formData.email.toLowerCase())) {
       newErrors.email = 'An employee with this email already exists'
     }
 
     // Check for duplicate employee ID
-    if (formData.employeeId && allEmployees.some(emp => emp.employee_id === formData.employeeId || emp.employeeId === formData.employeeId)) {
+    if (formData.employeeId && employeesForValidation.some(emp => emp.employee_id === formData.employeeId || emp.employeeId === formData.employeeId)) {
       newErrors.employeeId = 'An employee with this ID already exists'
     }
 
@@ -413,11 +438,12 @@ const CreateEmployee = () => {
                 Parent Department <span className="text-red-500">*</span>
               </label>
               <SearchableDropdown
-                options={parentDepartments.map(dept => ({ value: dept, label: dept }))}
+                options={filterOptions.parentDepartments.map(dept => ({ value: dept, label: dept }))}
                 value={formData.parentDepartment}
                 onChange={(value) => handleInputChange({ target: { name: 'parentDepartment', value } })}
-                placeholder="Search parent department..."
+                placeholder={optionsLoading ? "Loading..." : "Search parent department..."}
                 className={`${errors.parentDepartment ? 'border-red-300' : ''}`}
+                disabled={optionsLoading}
               />
               {errors.parentDepartment && <p className="text-red-500 text-xs mt-1">{errors.parentDepartment}</p>}
             </div>
@@ -429,9 +455,9 @@ const CreateEmployee = () => {
                 options={getFilteredDepartments.map(dept => ({ value: dept, label: dept }))}
                 value={formData.department}
                 onChange={(value) => handleInputChange({ target: { name: 'department', value } })}
-                placeholder={formData.parentDepartment ? "Search department..." : "Select parent department first"}
+                placeholder={formData.parentDepartment ? (optionsLoading ? "Loading..." : "Search department...") : "Select parent department first"}
                 className={`${errors.department ? 'border-red-300' : ''}`}
-                disabled={!formData.parentDepartment}
+                disabled={!formData.parentDepartment || optionsLoading}
               />
               {errors.department && <p className="text-red-500 text-xs mt-1">{errors.department}</p>}
             </div>
@@ -443,9 +469,9 @@ const CreateEmployee = () => {
                 options={getFilteredRoles.map(role => ({ value: role, label: role }))}
                 value={formData.role}
                 onChange={(value) => handleInputChange({ target: { name: 'role', value } })}
-                placeholder={formData.parentDepartment ? (formData.department ? "Search role..." : "Select department first") : "Select parent department first"}
+                placeholder={formData.parentDepartment ? (formData.department ? (optionsLoading ? "Loading..." : "Search role...") : "Select department first") : "Select parent department first"}
                 className={`${errors.role ? 'border-red-300' : ''}`}
-                disabled={!formData.parentDepartment}
+                disabled={!formData.parentDepartment || optionsLoading}
               />
               {errors.role && <p className="text-red-500 text-xs mt-1">{errors.role}</p>}
             </div>
@@ -454,18 +480,19 @@ const CreateEmployee = () => {
                 Location <span className="text-red-500">*</span>
               </label>
               <SearchableDropdown
-                options={[...locations, 'Remote'].map(location => ({ value: location, label: location }))}
+                options={filterOptions.locations.map(location => ({ value: location, label: location }))}
                 value={formData.location}
                 onChange={(value) => handleInputChange({ target: { name: 'location', value } })}
-                placeholder="Search location..."
+                placeholder={optionsLoading ? "Loading..." : "Search location..."}
                 className={`${errors.location ? 'border-red-300' : ''}`}
+                disabled={optionsLoading}
               />
               {errors.location && <p className="text-red-500 text-xs mt-1">{errors.location}</p>}
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">Manager</label>
               <SearchableDropdown
-                options={managers.map(manager => ({ value: manager.name, label: `${manager.name} - ${manager.title}` }))}
+                options={filterOptions.managers.map(manager => ({ value: manager.name, label: `${manager.name} - ${manager.title || 'N/A'}` }))}
                 value={formData.managerName}
                 onChange={(value) => {
                   setFormData(prev => ({
@@ -474,7 +501,8 @@ const CreateEmployee = () => {
                     managerName: value
                   }))
                 }}
-                placeholder="Search manager..."
+                placeholder={optionsLoading ? "Loading managers..." : "Search manager..."}
+                disabled={optionsLoading}
               />
             </div>
             <div>
