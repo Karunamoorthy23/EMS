@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Header from '../components/Header.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
-import { useDepartments } from '../hooks/useKRAs.js'
 import KRAManagementTab from './tabs/KRAManagementTab.jsx'
 import KRAAssignmentTab from './tabs/KRAAssignmentTab.jsx'
 import KRAGoalsAndMilestones from './tabs/KRAGoalsAndMilestones.jsx'
@@ -10,14 +9,6 @@ import OverallKRAAllocationsTab from './tabs/OverallKRAAllocationsTab.jsx'
 
 const KRA = () => {
   const { hasPermission, loading: permissionsLoading } = usePermissions()
-  
-  // Fetch departments once when KRA page loads
-  const { fetchDepartments } = useDepartments()
-  
-  useEffect(() => {
-    // Fetch departments once when component mounts
-    fetchDepartments()
-  }, [fetchDepartments])
   
   const location = useLocation()
   const navigate = useNavigate()

@@ -31,22 +31,13 @@ const KRAForm = ({
   const { getAllEmployees } = useEmployees()
   const allEmployees = getAllEmployees()
 
-  // Use the departments hook (still needed for department ID resolution)
+  // Use the departments hook (still needed for department ID resolution when editing)
+  // But we don't auto-fetch - only use if already available or needed for ID resolution
   const { 
     departments, 
     loading: departmentsLoading, 
-    error: departmentsError,
-    fetchDepartments
+    error: departmentsError
   } = useDepartments()
-
-  // Fetch departments when modal opens and list is empty (for ID resolution)
-  useEffect(() => {
-    if (isOpen && departments.length === 0 && !departmentsLoading) {
-      fetchDepartments().catch(() => {
-        // allow retry on reopen
-      })
-    }
-  }, [isOpen, departments.length, departmentsLoading, fetchDepartments])
 
   // Get departments from filterOptions (optimized API) or fallback to departments table/employees
   const departmentOptions = useMemo(() => {
