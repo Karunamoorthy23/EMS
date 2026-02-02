@@ -396,6 +396,12 @@ const EmployeeDirectory = ({
     locations: [],
     statuses: []
   })
+  // Cascading map: parent_department -> [departments], parent_department -> [roles], department -> [roles]
+  const [filterCascading, setFilterCascading] = useState({
+    parent_department_departments: {},
+    parent_department_roles: {},
+    department_roles: {}
+  })
   const [filterOptionsLoading, setFilterOptionsLoading] = useState(true)
 
   // My Team filter state
@@ -755,8 +761,8 @@ const EmployeeDirectory = ({
         setFilterOptionsLoading(true)
         const apiBaseUrl = getApiBaseUrl()
 
-        // Fetch all filter options in parallel (filter-options returns parent_departments, locations, statuses)
-        const [filterOptionsRes, departmentsRes, rolesRes] = await Promise.all([
+        // Fetch all filter options in parallel (filter-options, departments, roles, cascading map)
+        const [filterOptionsRes, departmentsRes, rolesRes, cascadingRes] = await Promise.all([
           fetch(`${apiBaseUrl}/api/employees/filter-options`, {
             headers: {
               'Authorization': `Bearer ${token}`,
@@ -770,6 +776,12 @@ const EmployeeDirectory = ({
             }
           }),
           fetch(`${apiBaseUrl}/api/employees/roles`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          }),
+          fetch(`${apiBaseUrl}/api/employees/filter-cascading`, {
             headers: {
               'Authorization': `Bearer ${token}`,
               'Content-Type': 'application/json'
@@ -800,6 +812,15 @@ const EmployeeDirectory = ({
         if (rolesRes.ok) {
           const rolesData = await rolesRes.json()
           filterData.roles = rolesData.roles || []
+        }
+
+        if (cascadingRes.ok) {
+          const cascadingData = await cascadingRes.json()
+          setFilterCascading({
+            parent_department_departments: cascadingData.parent_department_departments || {},
+            parent_department_roles: cascadingData.parent_department_roles || {},
+            department_roles: cascadingData.department_roles || {}
+          })
         }
 
         setFilterOptions(filterData)
@@ -1044,16 +1065,39 @@ const EmployeeDirectory = ({
   const uniqueLocations = filterOptions.locations || []
   const uniqueStatuses = filterOptions.statuses || ['Active', 'Inactive', 'Resigned', 'Terminated']
   
-  // Get departments from fetched options (cascading filter will be handled by backend if needed)
-  // For now, show all departments - cascading can be added later if needed
+  // Cascading: departments filtered by selected parent department(s)
   const getFilteredDepartments = useMemo(() => {
-    return filterOptions.departments || []
-  }, [filterOptions.departments])
+    const allDepts = filterOptions.departments || []
+    if (!filters.parentDepartment?.length) return allDepts
+    const allowed = new Set()
+    filters.parentDepartment.forEach(pd => {
+      const depts = filterCascading.parent_department_departments?.[pd] || []
+      depts.forEach(d => allowed.add(d))
+    })
+    return allowed.size > 0 ? allDepts.filter(d => allowed.has(d)) : []
+  }, [filterOptions.departments, filters.parentDepartment, filterCascading.parent_department_departments])
   
-  // Get roles from fetched options
+  // Cascading: roles filtered by selected parent department(s) and/or department(s)
   const getFilteredRoles = useMemo(() => {
-    return filterOptions.roles || []
-  }, [filterOptions.roles])
+    const allRoles = filterOptions.roles || []
+    if (filters.department?.length > 0) {
+      const allowed = new Set()
+      filters.department.forEach(dept => {
+        const roles = filterCascading.department_roles?.[dept] || []
+        roles.forEach(r => allowed.add(r))
+      })
+      return allowed.size > 0 ? allRoles.filter(r => allowed.has(r)) : []
+    }
+    if (filters.parentDepartment?.length > 0) {
+      const allowed = new Set()
+      filters.parentDepartment.forEach(pd => {
+        const roles = filterCascading.parent_department_roles?.[pd] || []
+        roles.forEach(r => allowed.add(r))
+      })
+      return allowed.size > 0 ? allRoles.filter(r => allowed.has(r)) : []
+    }
+    return allRoles
+  }, [filterOptions.roles, filters.department, filters.parentDepartment, filterCascading.department_roles, filterCascading.parent_department_roles])
 
   // Count active filters (excluding status when it's set to default 'Active')
   const activeFiltersCount = Object.entries(filters).filter(([key, value]) => {
@@ -2158,36 +2202,60 @@ const EmployeeDirectory = ({
                         options={filterOptionsLoading ? [] : uniqueParentDepartments.map(dept => ({ value: dept, label: dept }))}
                         selectedValues={filters.parentDepartment}
                         onSelectionChange={(values) => {
-                          // Update parent department filter
-                          // Note: Cascading filter logic (filtering departments/roles by parent department) 
-                          // can be handled by backend if needed
-                          setFilters({ ...filters, parentDepartment: values })
+                          if (!values?.length) {
+                            setFilters({ ...filters, parentDepartment: values })
+                            return
+                          }
+                          const allowedDepts = new Set()
+                          values.forEach(pd => {
+                            (filterCascading.parent_department_departments?.[pd] || []).forEach(d => allowedDepts.add(d))
+                          })
+                          const validDepts = allowedDepts.size > 0
+                            ? filters.department.filter(d => allowedDepts.has(d))
+                            : []
+                          const allowedRoles = new Set()
+                          values.forEach(pd => {
+                            (filterCascading.parent_department_roles?.[pd] || []).forEach(r => allowedRoles.add(r))
+                          })
+                          const validRoles = allowedRoles.size > 0
+                            ? filters.role.filter(r => allowedRoles.has(r))
+                            : []
+                          setFilters({ ...filters, parentDepartment: values, department: validDepts, role: validRoles })
                         }}
                         placeholder={filterOptionsLoading ? "Loading parent departments..." : "All Parent Departments"}
                         searchPlaceholder="Filter parent departments..."
                       />
 
-                      {/* Department Filter */}
+                      {/* Department Filter (cascading: filtered by parent department) */}
                       <MultiSelect
                         label="Department"
                         options={filterOptionsLoading ? [] : getFilteredDepartments.map(dept => ({ value: dept, label: dept }))}
                         selectedValues={filters.department}
                         onSelectionChange={(values) => {
-                          // Update department filter
-                          // Note: Cascading filter logic (filtering roles by department) can be handled by backend if needed
-                          setFilters({ ...filters, department: values })
+                          if (!values?.length) {
+                            setFilters({ ...filters, department: values })
+                            return
+                          }
+                          const allowedRoles = new Set()
+                          values.forEach(dept => {
+                            (filterCascading.department_roles?.[dept] || []).forEach(r => allowedRoles.add(r))
+                          })
+                          const validRoles = allowedRoles.size > 0
+                            ? filters.role.filter(r => allowedRoles.has(r))
+                            : []
+                          setFilters({ ...filters, department: values, role: validRoles })
                         }}
                         placeholder={filterOptionsLoading ? "Loading departments..." : "All Departments"}
                         searchPlaceholder="Filter departments..."
                       />
 
-                      {/* Role Filter (Designations) */}
+                      {/* Role Filter (cascading: filtered by parent department or department) */}
                       <MultiSelect
                         label="Role"
                         options={filterOptionsLoading ? [] : getFilteredRoles.map(role => ({ value: role, label: role }))}
                         selectedValues={filters.role}
                         onSelectionChange={(values) => setFilters({ ...filters, role: values })}
-                        placeholder={filterOptionsLoading ? "Loading roles..." : (filters.department.length > 0 ? "All Roles" : "All Roles")}
+                        placeholder={filterOptionsLoading ? "Loading roles..." : "All Roles"}
                         searchPlaceholder="Filter roles/designations..."
                       />
 
