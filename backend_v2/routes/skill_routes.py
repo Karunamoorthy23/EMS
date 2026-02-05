@@ -6,7 +6,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 import pandas as pd
 from datetime import datetime, date
-from sqlalchemy import or_
+from sqlalchemy import or_, func
 from backend_v2.database.models import db, Skill, EmployeeSkill, Employee
 from backend_v2.utils.audit_utils import log_audit_action
 from backend_v2.middlewares.permission_middleware import require_permission
@@ -68,7 +68,20 @@ def get_skills():
     parent_category = request.args.get('parent_category')
     skill_category = request.args.get('skill_category')
     
-    query = Skill.query
+    # Subquery to count employees per skill
+    employee_counts = db.session.query(
+        EmployeeSkill.skill_id,
+        func.count(func.distinct(EmployeeSkill.emp_id)).label('employee_count')
+    ).group_by(EmployeeSkill.skill_id).subquery()
+    
+    # Main query with LEFT JOIN for employee counts
+    query = db.session.query(
+        Skill,
+        func.coalesce(employee_counts.c.employee_count, 0).label('employee_count')
+    ).outerjoin(
+        employee_counts,
+        Skill.skill_id == employee_counts.c.skill_id
+    )
     
     # Apply search filter
     if search:
@@ -99,17 +112,28 @@ def get_skills():
     
     # Apply pagination
     if limit is not None:
-        result = paginate_query(query, limit, offset)
-        skills = result['items']
-        total_count = result['total_count']
-        has_more = result['has_more']
+        # Get total count before pagination
+        total_count = query.count()
+        # Apply pagination
+        results = query.offset(offset).limit(limit + 1).all()
+        # Check if there are more records
+        has_more = len(results) > limit
+        if has_more:
+            results = results[:limit]  # Remove the extra record
     else:
-        skills = query.limit(1000).all()
-        total_count = len(skills)
+        # No pagination - return all (with safety limit for backward compatibility)
+        results = query.limit(1000).all()
+        total_count = len(results)
         has_more = False
     
+    # Build response with employee counts
+    skills_data = [
+        {**skill.to_dict(), 'employee_count': count}
+        for skill, count in results
+    ]
+    
     return jsonify({
-        'skills': [skill.to_dict() for skill in skills],
+        'skills': skills_data,
         'total': total_count,
         'offset': offset,
         'limit': limit,

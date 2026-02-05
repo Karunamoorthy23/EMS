@@ -243,7 +243,20 @@ def get_certificate_management():
         parent_category = request.args.get('parent_category')  # Multiple values, comma-separated
         difficulty_levels = request.args.get('difficulty_levels')  # Multiple values, comma-separated
         
-        query = CertificateManagement.query
+        # Subquery to count employees per certificate
+        employee_counts = db.session.query(
+            EmployeeCertificate.certificate_id,
+            func.count(func.distinct(EmployeeCertificate.emp_id)).label('employee_count')
+        ).group_by(EmployeeCertificate.certificate_id).subquery()
+        
+        # Main query with LEFT JOIN for employee counts
+        query = db.session.query(
+            CertificateManagement,
+            func.coalesce(employee_counts.c.employee_count, 0).label('employee_count')
+        ).outerjoin(
+            employee_counts,
+            CertificateManagement.certificate_id == employee_counts.c.certificate_id
+        )
         
         # Apply search filter (searches in certificate_name and issued_by)
         if search:
@@ -295,19 +308,25 @@ def get_certificate_management():
         if limit is not None:
             total_count = query.count()
             # Apply pagination
-            certificates = query.order_by(CertificateManagement.created_at.desc()).offset(offset).limit(limit + 1).all()
+            results = query.order_by(CertificateManagement.created_at.desc()).offset(offset).limit(limit + 1).all()
             # Check if there are more records
-            has_more = len(certificates) > limit
+            has_more = len(results) > limit
             if has_more:
-                certificates = certificates[:limit]  # Remove the extra record
+                results = results[:limit]  # Remove the extra record
         else:
             # No pagination - return all (with safety limit for backward compatibility)
-            certificates = query.order_by(CertificateManagement.created_at.desc()).limit(1000).all()
-            total_count = len(certificates)
+            results = query.order_by(CertificateManagement.created_at.desc()).limit(1000).all()
+            total_count = len(results)
+        
+        # Build response with employee counts
+        certificates_data = [
+            {**cert.to_dict(), 'employee_count': count}
+            for cert, count in results
+        ]
         
         return jsonify({
-            'certificates': [cert.to_dict() for cert in certificates],
-            'total': total_count if total_count is not None else len(certificates),
+            'certificates': certificates_data,
+            'total': total_count if total_count is not None else len(certificates_data),
             'offset': offset,
             'limit': limit,
             'has_more': has_more
