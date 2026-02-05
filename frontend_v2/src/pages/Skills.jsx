@@ -3213,7 +3213,7 @@ const Skills = () => {
   }
 
   // Filter employees based on search, department, certificate, and skill level
-  const filteredEmployees = employees.filter(employee => {
+  const filteredEmployees = useMemo(() => employees.filter(employee => {
     // Add null checks before calling toLowerCase()
     const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim().toLowerCase()
     const designation = (employee.designation || '').toLowerCase()
@@ -3304,7 +3304,7 @@ const Skills = () => {
     }
 
     return matchesSearch && matchesDepartment && matchesSkillLevel && matchesSelectedSkill && matchesSelectedCertificate && matchesCertificateStatus && matchesSkillsParentCategory && matchesCertificateParentCategory
-  })
+  }), [employees, searchTerm, departmentFilter, skillsFilter, skills, employeeSkills, certificatesFilter, certificates, employeeCertificateAssignments, certificateStatusFilter, skillLevelFilter, skillsParentCategoryFilter, certificateParentCategoryFilter])
 
   // Get filtered skills based on selected parent categories (cascading filter)
   const getFilteredSkillsForMatrix = useMemo(() => {
@@ -3343,7 +3343,7 @@ const Skills = () => {
   }, [certificates, certificateMatrixCertificateParentCategoryFilter])
 
   // Filter employees for Skills Matrix tab
-  const filteredEmployeesForSkillsMatrix = employees.filter(employee => {
+  const filteredEmployeesForSkillsMatrix = useMemo(() => employees.filter(employee => {
     // Add null checks before calling toLowerCase()
     const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim().toLowerCase()
     const designation = (employee.designation || '').toLowerCase()
@@ -3469,10 +3469,10 @@ const Skills = () => {
     }
 
     return matchesSearch && matchesDepartment && matchesLocation && matchesSkillLevel && matchesSelectedSkill && matchesSkillsParentCategory && matchesCertified && matchesStatus && matchesAssignStatus
-  })
+  }), [employees, skillsMatrixSearchTerm, skillsMatrixDepartmentFilter, skillsMatrixLocationFilter, skillsMatrixSkillsFilter, skills, employeeSkills, skillsMatrixSkillLevelFilter, skillsMatrixSkillsParentCategoryFilter, skillsMatrixCertifiedFilter, skillsMatrixAssignStatusFilter])
 
   // Filter employees for Certificate Matrix tab
-  const filteredEmployeesForCertificateMatrix = employees.filter(employee => {
+  const filteredEmployeesForCertificateMatrix = useMemo(() => employees.filter(employee => {
     // Add null checks before calling toLowerCase()
     const fullName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim().toLowerCase()
     const designation = (employee.designation || '').toLowerCase()
@@ -3560,10 +3560,10 @@ const Skills = () => {
     }
 
     return matchesSearch && matchesDepartment && matchesLocation && matchesSelectedCertificate && matchesCertificateStatus && matchesCertificateParentCategory && matchesStatus && matchesAssignStatus
-  })
+  }), [employees, certificateMatrixSearchTerm, certificateMatrixDepartmentFilter, certificateMatrixLocationFilter, certificateMatrixCertificatesFilter, certificates, employeeCertificateAssignments, certificateMatrixCertificateStatusFilter, certificateMatrixCertificateParentCategoryFilter, certificateMatrixAssignStatusFilter])
 
   // Filter skills based on category and skill level
-  const filteredSkills = skills.filter(skill => {
+  const filteredSkills = useMemo(() => skills.filter(skill => {
     const matchesCategory = categoryFilter.length === 0 || categoryFilter.includes(skill.skill_category)
 
     // If skill level filter is active, only show skills that have employees at that level
@@ -3576,27 +3576,27 @@ const Skills = () => {
     }
 
     return matchesCategory && matchesSkillLevel
-  })
+  }), [skills, categoryFilter, skillLevelFilter, employeeSkills])
 
   // Filter skills for Skills Matrix tab (includes search term filtering)
-  const filteredSkillsForMatrix = filteredSkills.filter(skill => {
+  const filteredSkillsForMatrix = useMemo(() => filteredSkills.filter(skill => {
     // Apply skills search term filter
     if (skillsMatrixSkillsSearchTerm.trim()) {
       return (skill.skill_name || '').toLowerCase().includes(skillsMatrixSkillsSearchTerm.toLowerCase())
     }
     return true
-  })
+  }), [filteredSkills, skillsMatrixSkillsSearchTerm])
 
   // Filter certificates for Certificate Matrix tab (includes search term filtering)
-  const filteredCertificatesForMatrix = certificates.filter(certificate => {
+  const filteredCertificatesForMatrix = useMemo(() => certificates.filter(certificate => {
     // Apply certificates search term filter
     if (certificateMatrixCertificatesSearchTerm.trim()) {
       return (certificate.certificate_name || '').toLowerCase().includes(certificateMatrixCertificatesSearchTerm.toLowerCase())
     }
     return true
-  })
+  }), [certificates, certificateMatrixCertificatesSearchTerm])
 
-  const handleAIFilterApply = async (aiFilters) => {
+  const handleAIFilterApply = useCallback(async (aiFilters) => {
     if (!aiFilters || aiFilters.length === 0) {
       setAiData([])
       return
@@ -3631,7 +3631,7 @@ const Skills = () => {
     } finally {
       setAIDataFetched(true);
     }
-  }
+  }, [activeTab])
 
 
 
@@ -3682,41 +3682,59 @@ const Skills = () => {
 
   const filteredCertificatesForManagement = getFilteredCertificatesForManagement()
 
-  // Get unique departments for filter dropdown
-  const departments = ['All Departments', ...new Set(employees.map(emp => emp.department))]
+  // Get unique departments for filter dropdown - memoized
+  const departments = useMemo(() => 
+    ['All Departments', ...new Set(employees.map(emp => emp.department))],
+    [employees]
+  )
 
-  // Get unique locations for filter dropdown
-  const uniqueLocations = [...new Set(employees.map(emp => emp.city || emp.location).filter(Boolean))]
+  // Get unique locations for filter dropdown - memoized
+  const uniqueLocations = useMemo(() => 
+    [...new Set(employees.map(emp => emp.city || emp.location).filter(Boolean))],
+    [employees]
+  )
 
-  // Calculate summary statistics
-  const totalEmployees = employees.length
-  const totalSkills = skills.length
-  const hardSkillsCount = skills.filter(s => s.skill_category === 'Technical Skill').length
-  const softSkillsCount = skills.filter(s => s.skill_category === 'Non-Technical Skill').length
+  // Calculate summary statistics - memoized
+  const summaryStats = useMemo(() => {
+    const totalEmployees = employees.length
+    const totalSkills = skills.length
+    const hardSkillsCount = skills.filter(s => s.skill_category === 'Technical Skill').length
+    const softSkillsCount = skills.filter(s => s.skill_category === 'Non-Technical Skill').length
+    const totalPossibleSkills = totalEmployees * totalSkills
+    const assignedSkills = employeeSkills.length
+    const skillsCoverage = totalPossibleSkills > 0 ? Math.round((assignedSkills / totalPossibleSkills) * 100) : 0
+    
+    const javaExperts = employeeSkills.filter(es => {
+      const skill = skills.find(s => s.skill_id === es.skill_id)
+      return skill && skill.skill_name === 'Java' && es.proficiency_level === 'Expert'
+    }).length
 
-  // Calculate skill coverage statistics
-  const totalPossibleSkills = totalEmployees * totalSkills
-  const assignedSkills = employeeSkills.length
-  const skillsCoverage = totalPossibleSkills > 0 ? Math.round((assignedSkills / totalPossibleSkills) * 100) : 0
+    const teamLeads = employeeSkills.filter(es => {
+      const skill = skills.find(s => s.skill_id === es.skill_id)
+      return skill && skill.skill_name === 'Team Lead' && es.proficiency_level === 'Expert'
+    }).length
 
-  // Count experts by skill
-  const javaExperts = employeeSkills.filter(es => {
-    const skill = skills.find(s => s.skill_id === es.skill_id)
-    return skill && skill.skill_name === 'Java' && es.proficiency_level === 'Expert'
-  }).length
+    const validCerts = employeeSkills.filter(es =>
+      es.certified && (!es.expiry_date || new Date(es.expiry_date) > new Date())
+    ).length
 
-  const teamLeads = employeeSkills.filter(es => {
-    const skill = skills.find(s => s.skill_id === es.skill_id)
-    return skill && skill.skill_name === 'Team Lead' && es.proficiency_level === 'Expert'
-  }).length
+    return {
+      totalEmployees,
+      totalSkills,
+      hardSkillsCount,
+      softSkillsCount,
+      totalPossibleSkills,
+      assignedSkills,
+      skillsCoverage,
+      javaExperts,
+      teamLeads,
+      validCerts,
+      skillsGaps: 0
+    }
+  }, [employees, skills, employeeSkills])
 
-  // Count valid certifications
-  const validCerts = employeeSkills.filter(es =>
-    es.certified && (!es.expiry_date || new Date(es.expiry_date) > new Date())
-  ).length
-
-  // Count skills gaps (employees with no skills in a category)
-  const skillsGaps = 0 // This would need more complex logic to calculate actual gaps
+  // Destructure for backward compatibility
+  const { totalEmployees, totalSkills, hardSkillsCount, softSkillsCount, skillsCoverage, javaExperts, teamLeads, validCerts, skillsGaps } = summaryStats
 
   // Show loader while permissions are being fetched
   if (permissionsLoading) {

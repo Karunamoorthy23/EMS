@@ -9,6 +9,7 @@ import { usePermissions } from '../context/PermissionContext.jsx'
 import { useProjectsDataCache } from '../context/ProjectsDataCacheContext.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+import { getWeekNumber, getCurrentWeekRange, isAllocationInCurrentWeek } from '../utils/calculationUtils.js'
 
 // Import tab components directly to prevent flickering
 import ProjectsTab from './tabs/ProjectsTab.jsx'
@@ -132,7 +133,41 @@ const animationStyles = `
 // Removed inline UtilizationPercentageFilter - now using extracted component
 // Removed inline WeekFilter - now using extracted component
 
-// PLACEHOLDER_FOR_PROJECTS_COMPONENT
+// Extracted PartialLoadingWarning component to prevent recreation on every render
+const PartialLoadingWarning = React.memo(({ forecastError, onRetry }) => {
+  if (!forecastError) return null
+  
+  return (
+    <div className="mb-4 bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+      <div className="flex items-start">
+        <div className="flex-shrink-0">
+          <svg className="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
+            <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+          </svg>
+        </div>
+        <div className="ml-3">
+          <h3 className="text-sm font-medium text-yellow-800">
+            Some features may be limited
+          </h3>
+          <div className="mt-2 text-sm text-yellow-700">
+            <p>{forecastError}</p>
+            <p className="mt-1">The Projects tab will work normally, but allocation features may be unavailable.</p>
+          </div>
+          <div className="mt-3">
+            <button
+              onClick={onRetry}
+              className="text-sm bg-yellow-100 text-yellow-800 px-3 py-1 rounded-md hover:bg-yellow-200 transition-colors"
+            >
+              Try Again
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+})
+
+PartialLoadingWarning.displayName = 'PartialLoadingWarning'
 
 const Projects = () => {
   const location = useLocation()
@@ -210,22 +245,7 @@ const Projects = () => {
     // Week-based filter for utilization view (multi-select)
     selected_weeks: (() => {
       // Default to current week instead of all weeks
-      const today = new Date()
-      const currentWeekStart = new Date(today)
-      currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
-      const currentWeekEnd = new Date(currentWeekStart)
-      currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
-      
-      // Get week number using the same logic as WeekFilter
-      const getWeekNumber = (date) => {
-        const d = new Date(date)
-        const dayOfWeek = d.getDay() || 7
-        d.setDate(d.getDate() + 4 - dayOfWeek)
-        const yearStart = new Date(d.getFullYear(), 0, 1)
-        const weekNumber = Math.ceil((((d - yearStart) / 86400000) + 1) / 7)
-        return weekNumber
-      }
-      
+      const { start: currentWeekStart, end: currentWeekEnd } = getCurrentWeekRange()
       const weekNumber = getWeekNumber(currentWeekStart)
       
       return [{
@@ -294,8 +314,8 @@ const Projects = () => {
     setCustomers(newData)
   }, [dataCache])
 
-  // Helper function to check if allocation overlaps with selected weeks
-  const isAllocationInSelectedWeeks = (allocation, selectedWeeks) => {
+  // Helper function to check if allocation overlaps with selected weeks - memoized with useCallback
+  const isAllocationInSelectedWeeks = useCallback((allocation, selectedWeeks) => {
     if (!selectedWeeks || selectedWeeks.length === 0) {
       return true // No weeks selected means "ALL weeks" (fallback case)
     }
@@ -314,10 +334,10 @@ const Projects = () => {
       
       return allocationStart <= weekEnd && allocationEnd >= weekStart
     })
-  }
+  }, [])
 
-  // Helper function to calculate employee count for each project
-  const getProjectEmployeeCount = (projectId) => {
+  // Helper function to calculate employee count for each project - memoized with useCallback
+  const getProjectEmployeeCount = useCallback((projectId) => {
     if (!employees.length || !weeklyAllocations.length) return 0
     
     // Get selected weeks from filters
@@ -335,10 +355,10 @@ const Projects = () => {
     })
     
     return employeeIds.size
-  }
+  }, [employees.length, weeklyAllocations, filters.selected_weeks, isAllocationInSelectedWeeks])
 
-  // Helper function to calculate utilization count for each project
-  const getProjectUtilizationCount = (projectId) => {
+  // Helper function to calculate utilization count for each project - memoized with useCallback
+  const getProjectUtilizationCount = useCallback((projectId) => {
     if (!employees.length || !weeklyAllocations.length) return 0
     
     // Get selected weeks from filters
@@ -380,10 +400,10 @@ const Projects = () => {
     const utilizationCount = Math.round((totalUtilizationPercentage / 100) * 100) / 100 // Round to 2 decimal places
     
     return utilizationCount
-  }
+  }, [employees.length, weeklyAllocations, filters.selected_weeks, isAllocationInSelectedWeeks])
 
-  // Helper function to get projects filtered by selected customers
-  const getFilteredProjectsByCustomer = () => {
+  // Helper function to get projects filtered by selected customers - memoized
+  const getFilteredProjectsByCustomer = useMemo(() => {
     // If no customers are selected, show all projects
     if (!filters.selected_customers || filters.selected_customers.length === 0) {
       return projects
@@ -393,7 +413,7 @@ const Projects = () => {
     return projects.filter(project => 
       filters.selected_customers.includes(project.customer_id)
     )
-  }
+  }, [projects, filters.selected_customers])
   // Overall loading state (true if any data type is loading)
   const loading = useMemo(() => {
     return Object.values(loadingStates).some(state => state === true)
@@ -617,7 +637,8 @@ const Projects = () => {
     }
 
     try {
-      setLoading(true)
+      // Set all loading states to true
+      setLoadingStates({ customers: true, projects: true, employees: true, allocations: true })
       setError(null)
       setForecastError(null)
       setAiData([])
@@ -641,7 +662,8 @@ const Projects = () => {
       console.error('Error fetching all data:', err)
       setError(`Unexpected error: ${err.message}`)
     } finally {
-      setLoading(false)
+      // Clear all loading states
+      setLoadingStates({ customers: false, projects: false, employees: false, allocations: false })
     }
   }, [isAuthenticated, dataCache])
 
@@ -653,13 +675,13 @@ const Projects = () => {
     }
 
     try {
-      setLoading(true)
+      setLoadingStates(prev => ({ ...prev, projects: true }))
       const projects = await dataCache.getProjects({ forceRefresh: true })
       setProjects(projects)
     } catch (err) {
       setError(err.message)
     } finally {
-      setLoading(false)
+      setLoadingStates(prev => ({ ...prev, projects: false }))
     }
   }, [isAuthenticated, dataCache])
 
@@ -703,6 +725,120 @@ const Projects = () => {
     return { totalBudget, totalSpent }
   }, [projects])
 
+  // Memoize active allocations count for forecast view
+  const activeAllocationsCount = useMemo(() => {
+    const employeesWithAllocations = new Set()
+    weeklyAllocations.forEach(allocation => {
+      if (allocation.status === 'Active') {
+        employeesWithAllocations.add(allocation.employee_id)
+      }
+    })
+    return employeesWithAllocations.size
+  }, [weeklyAllocations])
+
+  // Memoize over-allocated count for matrix view - uses imported utilities
+  const overAllocatedCount = useMemo(() => {
+    const { start: weekStart, end: weekEnd } = getCurrentWeekRange()
+    
+    // Filter to current week allocations only
+    const currentWeekAllocations = weeklyAllocations.filter(allocation => 
+      allocation.status === 'Active' && isAllocationInCurrentWeek(allocation, weekStart, weekEnd)
+    )
+
+    // Group allocations by employee
+    const employeeAllocations = {}
+    currentWeekAllocations.forEach(allocation => {
+      if (!employeeAllocations[allocation.employee_id]) {
+        employeeAllocations[allocation.employee_id] = []
+      }
+      employeeAllocations[allocation.employee_id].push(allocation)
+    })
+
+    let count = 0
+    employees.forEach(employee => {
+      const allocations = employeeAllocations[employee.id] || []
+      
+      if (allocations.length > 0) {
+        // Consolidate allocations by project - keep only the latest one for each project
+        const consolidatedAllocations = allocations.reduce((acc, allocation) => {
+          const existingAllocation = acc.find(accAlloc => accAlloc.project_id === allocation.project_id)
+          
+          if (!existingAllocation) {
+            acc.push(allocation)
+          } else {
+            const existingDate = new Date(existingAllocation.start_date)
+            const currentDate = new Date(allocation.start_date)
+            
+            if (currentDate > existingDate) {
+              const index = acc.findIndex(accAlloc => accAlloc.project_id === allocation.project_id)
+              acc[index] = allocation
+            }
+          }
+          
+          return acc
+        }, [])
+        
+        // Calculate total allocation for this employee
+        const totalAllocation = consolidatedAllocations.reduce((sum, alloc) => {
+          return sum + (alloc.allocation_percentage || 0)
+        }, 0)
+
+        if (totalAllocation > 100) {
+          count++
+        }
+      }
+    })
+    
+    return count
+  }, [weeklyAllocations, employees])
+
+  // Memoize total projects count for customer-projects view
+  const totalProjectsCount = useMemo(() => {
+    return customers.reduce((sum, customer) => {
+      return sum + (customer.project_count || 0)
+    }, 0)
+  }, [customers])
+
+  // Memoize filter options to avoid recalculating on every render
+  const filterOptions = useMemo(() => ({
+    // Project manager options
+    projectManagers: Array.from(new Set(employees
+      .filter(emp => projects.some(project => project.project_manager_id === emp.id))
+      .map(emp => emp.id)))
+      .map(empId => {
+        const emp = employees.find(e => e.id === empId)
+        return emp ? { value: emp.id, label: `${emp.first_name} ${emp.last_name}` } : null
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.label.localeCompare(b.label)),
+    
+    // Project options
+    projects: projects.map(project => ({ value: project.id, label: project.name })),
+    
+    // Project type options
+    projectTypes: Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
+      .sort()
+      .map(type => ({ value: type, label: type })),
+    
+    // Practice options
+    practices: Array.from(new Set(projects.map(project => project.practice).filter(Boolean)))
+      .sort()
+      .map(practice => ({ value: practice, label: practice })),
+    
+    // Parent department options
+    parentDepartments: Array.from(new Set(employees.map(emp => emp.parent_department).filter(Boolean)))
+      .sort()
+      .map(dept => ({ value: dept, label: dept })),
+    
+    // Location options
+    locations: Array.from(new Set(employees.map(emp => emp.city || emp.work_location_state).filter(Boolean)))
+      .sort()
+      .map(location => ({ value: location, label: location })),
+    
+    // Customer options
+    customers: customers.map(customer => ({ value: customer.id, label: customer.name }))
+  }), [employees, projects, customers])
+
   // Memoize format currency function
   const formatCurrency = useCallback((amount) => {
     if (!amount) return '$0'
@@ -729,24 +865,9 @@ const Projects = () => {
     setSavedFiltersRefreshTrigger(prev => prev + 1)
   }, [])
 
-  // Helper function to get default current week
+  // Helper function to get default current week - uses imported utilities
   const getDefaultCurrentWeek = useCallback(() => {
-    const today = new Date()
-    const currentWeekStart = new Date(today)
-    currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
-    const currentWeekEnd = new Date(currentWeekStart)
-    currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
-    
-    // Get week number using the same logic as WeekFilter
-    const getWeekNumber = (date) => {
-      const d = new Date(date)
-      const dayOfWeek = d.getDay() || 7
-      d.setDate(d.getDate() + 4 - dayOfWeek)
-      const yearStart = new Date(d.getFullYear(), 0, 1)
-      const weekNumber = Math.ceil((((d - yearStart) / 86400000) + 1) / 7)
-      return weekNumber
-    }
-    
+    const { start: currentWeekStart, end: currentWeekEnd } = getCurrentWeekRange()
     const weekNumber = getWeekNumber(currentWeekStart)
     
     return [{
@@ -756,58 +877,59 @@ const Projects = () => {
     }]
   }, [])
 
-    const handleAIFilterApply = async (aiFilters) => {
-      console.log('Applying AI filters:', aiFilters)
-  
-      // If no filters, clear AI filtered results
-      if (!aiFilters || aiFilters.length === 0) {
-        setAiData([])
-        setAIDataFetched(false)
-        return
-      }
-  
-      try {
-        // Fetch filtered employees from backend
-        const token = getCookie(TOKEN)
-        if (!token) {
-          console.error('No authentication token found')
-          setAiFilterLoading(false)
-          return
-        }
-  
-        const response = await fetch(`${getApiBaseUrl()}/api/ai/filter-apply`, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ 
-            filters: aiFilters, 
-            tableName: TABLE_VIEW_MAPPING[currentView] ,
-            additionalFields: ADDITIONAL_FIELDS_MAPPING[currentView] || []
-          })
-        })
-  
-        if (response.ok) {
-          const data = await response.json()
-          setAiData(data.data)
-          console.log('Filtered data received:', data)
-        } else {
-          console.error('Error applying filters:', response.statusText)
-          throw new Error('Failed to apply filters')
-        }
-      } catch (error) {
-        console.error('Error fetching filtered employees:', error)
-        throw error // Re-throw to let AIFilterChatbot handle the error message
-      } finally {
-        setAIDataFetched(true)
-      }
+  // Handler for AI filter apply - memoized with useCallback
+  const handleAIFilterApply = useCallback(async (aiFilters) => {
+    console.log('Applying AI filters:', aiFilters)
+
+    // If no filters, clear AI filtered results
+    if (!aiFilters || aiFilters.length === 0) {
+      setAiData([])
+      setAIDataFetched(false)
+      return
     }
 
-  const onChatbotClose = () => {
-    setShowAIFilter(false);
-    setAIDataFetched(false);
-  }
+    try {
+      // Fetch filtered employees from backend
+      const token = getCookie(TOKEN)
+      if (!token) {
+        console.error('No authentication token found')
+        return
+      }
+
+      const response = await fetch(`${getApiBaseUrl()}/api/ai/filter-apply`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ 
+          filters: aiFilters, 
+          tableName: TABLE_VIEW_MAPPING[currentView],
+          additionalFields: ADDITIONAL_FIELDS_MAPPING[currentView] || []
+        })
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        setAiData(data.data)
+        console.log('Filtered data received:', data)
+      } else {
+        console.error('Error applying filters:', response.statusText)
+        throw new Error('Failed to apply filters')
+      }
+    } catch (error) {
+      console.error('Error fetching filtered employees:', error)
+      throw error // Re-throw to let AIFilterChatbot handle the error message
+    } finally {
+      setAIDataFetched(true)
+    }
+  }, [currentView])
+
+  // Handler for chatbot close - memoized with useCallback
+  const onChatbotClose = useCallback(() => {
+    setShowAIFilter(false)
+    setAIDataFetched(false)
+  }, [])
 
   const showAIData = useMemo(() => {
     return showAIFilter && isAIDataFetched
@@ -1013,42 +1135,11 @@ const Projects = () => {
     )
   }
 
-  // Component for showing partial loading warnings
-  const PartialLoadingWarning = () => {
-    if (!forecastError) return null
-    
-    return (
-      <div className="mb-4 bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-        <div className="flex items-start">
-          <div className="flex-shrink-0">
-            <svg className="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
-              <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-            </svg>
-          </div>
-          <div className="ml-3">
-            <h3 className="text-sm font-medium text-yellow-800">
-              Some features may be limited
-            </h3>
-            <div className="mt-2 text-sm text-yellow-700">
-              <p>{forecastError}</p>
-              <p className="mt-1">The Projects tab will work normally, but allocation features may be unavailable.</p>
-            </div>
-            <div className="mt-3">
-              <button
-                onClick={() => {
-                  setForecastError(null)
-                  fetchAllData()
-                }}
-                className="text-sm bg-yellow-100 text-yellow-800 px-3 py-1 rounded-md hover:bg-yellow-200 transition-colors"
-              >
-                Try Again
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    )
-  }
+  // Handler for retry in PartialLoadingWarning - memoized with useCallback
+  const handlePartialLoadingRetry = useCallback(() => {
+    setForecastError(null)
+    fetchAllData()
+  }, [fetchAllData])
 
   return (
     <div className="min-h-screen bg-slate-100">
@@ -1057,7 +1148,7 @@ const Projects = () => {
       
       <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-4">
         {/* Partial Loading Warning */}
-        <PartialLoadingWarning />
+        <PartialLoadingWarning forecastError={forecastError} onRetry={handlePartialLoadingRetry} />
         {/* Header Section */}
         <div className="mb-4">    
           <h1 className="text-xl font-bold text-slate-900 mb-2">Projects & Allocations</h1>
@@ -1318,18 +1409,7 @@ const Projects = () => {
                     </div>
                     <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
                       <div className="text-sm font-medium text-green-700">Active Allocations</div>
-                      <div className="text-lg font-bold text-green-900">
-                        {(() => {
-                          // Count employees with at least one active allocation
-                          const employeesWithAllocations = new Set()
-                          weeklyAllocations.forEach(allocation => {
-                            if (allocation.status === 'Active') {
-                              employeesWithAllocations.add(allocation.employee_id)
-                            }
-                          })
-                          return employeesWithAllocations.size
-                        })()}
-                      </div>
+                      <div className="text-lg font-bold text-green-900">{activeAllocationsCount}</div>
                     </div>
                   </>
                 )}
@@ -1337,88 +1417,7 @@ const Projects = () => {
                   <>
                     <div className="bg-red-50 rounded-lg px-4 py-2 border border-red-200">
                       <div className="text-sm font-medium text-red-600">Over Allocated Count</div>
-                      <div className="text-lg font-bold text-red-900">
-                        {(() => {
-                          // Use ResourceAllocationMatrix current week filtering logic for consistency
-                          const getCurrentWeekRange = () => {
-                            const today = new Date()
-                            const currentWeekStart = new Date(today)
-                            currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
-                            const currentWeekEnd = new Date(currentWeekStart)
-                            currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
-                            
-                            return {
-                              start: currentWeekStart,
-                              end: currentWeekEnd
-                            }
-                          }
-
-                          const isAllocationInCurrentWeek = (allocation) => {
-                            if (!allocation.start_date || !allocation.end_date) return false
-                            
-                            const weekRange = getCurrentWeekRange()
-                            const allocationStart = new Date(allocation.start_date)
-                            const allocationEnd = new Date(allocation.end_date)
-                            
-                            return allocationStart <= weekRange.end && allocationEnd >= weekRange.start
-                          }
-
-                          // Filter to current week allocations only (matching ResourceAllocationMatrix)
-                          const currentWeekAllocations = weeklyAllocations.filter(allocation => 
-                            allocation.status === 'Active' && isAllocationInCurrentWeek(allocation)
-                          )
-
-                          // Group allocations by employee
-                          const employeeAllocations = {}
-                          currentWeekAllocations.forEach(allocation => {
-                            if (!employeeAllocations[allocation.employee_id]) {
-                              employeeAllocations[allocation.employee_id] = []
-                            }
-                            employeeAllocations[allocation.employee_id].push(allocation)
-                          })
-
-                          let overAllocatedCount = 0
-                          employees.forEach(employee => {
-                            const allocations = employeeAllocations[employee.id] || []
-                            
-                            if (allocations.length > 0) {
-                              // Consolidate allocations by project - keep only the latest one for each project
-                              const consolidatedAllocations = allocations.reduce((acc, allocation) => {
-                                const existingAllocation = acc.find(accAlloc => accAlloc.project_id === allocation.project_id)
-                                
-                                if (!existingAllocation) {
-                                  // First allocation for this project
-                                  acc.push(allocation)
-                                } else {
-                                  // Compare start dates to keep the latest allocation
-                                  const existingDate = new Date(existingAllocation.start_date)
-                                  const currentDate = new Date(allocation.start_date)
-                                  
-                                  if (currentDate > existingDate) {
-                                    // Replace with newer allocation
-                                    const index = acc.findIndex(accAlloc => accAlloc.project_id === allocation.project_id)
-                                    acc[index] = allocation
-                                  }
-                                }
-                                
-                                return acc
-                              }, [])
-                              
-                              // Calculate total allocation for this employee using consolidated allocations
-                              const totalAllocation = consolidatedAllocations.reduce((sum, alloc) => {
-                                return sum + (alloc.allocation_percentage || 0)
-                              }, 0)
-
-                              // Check for over-allocation
-                              if (totalAllocation > 100) {
-                                overAllocatedCount++
-                              }
-                            }
-                          })
-                          
-                          return overAllocatedCount
-                        })()}
-                      </div>
+                      <div className="text-lg font-bold text-red-900">{overAllocatedCount}</div>
                     </div>
                   </>
                 )}
@@ -1442,13 +1441,7 @@ const Projects = () => {
                     </div>
                     <div className="bg-green-50 rounded-lg px-4 py-2 border border-green-200">
                       <div className="text-sm font-medium text-green-700">Total Projects</div>
-                      <div className="text-lg font-bold text-green-900">
-                        {(() => {
-                          return customers.reduce((sum, customer) => {
-                            return sum + (customer.project_count || 0)
-                          }, 0)
-                        })()}
-                      </div>
+                      <div className="text-lg font-bold text-green-900">{totalProjectsCount}</div>
                     </div>
                   </>
                 )}
@@ -1495,15 +1488,7 @@ const Projects = () => {
                     {/* Project Manager Multi-Select Filter */}
                     <MultiSelect
                       label="Project Manager"
-                      options={Array.from(new Set(employees
-                        .filter(emp => projects.some(project => project.project_manager_id === emp.id))
-                        .map(emp => emp.id)))
-                        .map(empId => {
-                          const emp = employees.find(e => e.id === empId)
-                          return emp ? { value: emp.id, label: `${emp.first_name} ${emp.last_name}` } : null
-                        })
-                        .filter(Boolean)
-                        .sort((a, b) => a.label.localeCompare(b.label))}
+                      options={filterOptions.projectManagers}
                       selectedValues={filters.selected_project_managers_projects || []}
                       onSelectionChange={(values) => setFilters({...filters, selected_project_managers_projects: values})}
                       placeholder="All Managers"
@@ -1513,7 +1498,7 @@ const Projects = () => {
                     {/* Project Multi-Select Filter */}
                     <MultiSelect
                       label="Project"
-                      options={projects.map(project => ({ value: project.id, label: project.name }))}
+                      options={filterOptions.projects}
                       selectedValues={filters.selected_projects_projects || []}
                       onSelectionChange={(values) => setFilters({...filters, selected_projects_projects: values})}
                       placeholder="All Projects"
@@ -1523,9 +1508,7 @@ const Projects = () => {
                     {/* Project Type Multi-Select Filter */}
                     <MultiSelect
                       label="Project Type"
-                      options={Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
-                        .sort()
-                        .map(type => ({ value: type, label: type }))}
+                      options={filterOptions.projectTypes}
                       selectedValues={filters.selected_project_types_projects}
                       onSelectionChange={(values) => setFilters({...filters, selected_project_types_projects: values})}
                       placeholder="All Types"
@@ -1535,9 +1518,7 @@ const Projects = () => {
                     {/* Practice Multi-Select Filter */}
                     <MultiSelect
                       label="Practice"
-                      options={Array.from(new Set(projects.map(project => project.practice).filter(Boolean)))
-                        .sort()
-                        .map(practice => ({ value: practice, label: practice }))}
+                      options={filterOptions.practices}
                       selectedValues={filters.selected_practices_projects}
                       onSelectionChange={(values) => setFilters({...filters, selected_practices_projects: values})}
                       placeholder="All Practices"
@@ -1567,9 +1548,7 @@ const Projects = () => {
                     {/* Parent Department Multi-Select Filter */}
                     <MultiSelect
                       label="Parent Department"
-                      options={Array.from(new Set(employees.map(emp => emp.parent_department).filter(Boolean)))
-                        .sort()
-                        .map(dept => ({ value: dept, label: dept }))}
+                      options={filterOptions.parentDepartments}
                       selectedValues={filters.selected_parent_departments_forecast}
                       onSelectionChange={(values) => {
                         // When parent department changes, filter departments and clear invalid selections
@@ -1754,9 +1733,7 @@ const Projects = () => {
                     {/* Project Type Multi-Select Filter */}
                     <MultiSelect
                       label="Project Type"
-                      options={Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
-                        .sort()
-                        .map(type => ({ value: type, label: type }))}
+                      options={filterOptions.projectTypes}
                       selectedValues={filters.selected_project_types_forecast}
                       onSelectionChange={(values) => setFilters({...filters, selected_project_types_forecast: values})}
                       placeholder="All Types"
@@ -1766,9 +1743,7 @@ const Projects = () => {
                     {/* Practice Multi-Select Filter */}
                     <MultiSelect
                       label="Practice"
-                      options={Array.from(new Set(projects.map(project => project.practice).filter(Boolean)))
-                        .sort()
-                        .map(practice => ({ value: practice, label: practice }))}
+                      options={filterOptions.practices}
                       selectedValues={filters.selected_practices_forecast}
                       onSelectionChange={(values) => setFilters({...filters, selected_practices_forecast: values})}
                       placeholder="All Practices"
@@ -1812,7 +1787,7 @@ const Projects = () => {
                     {/* Project Multi-Select Filter */}
                     <MultiSelect
                       label="Project"
-                      options={projects.map(project => ({ value: project.id, label: project.name }))}
+                      options={filterOptions.projects}
                       selectedValues={filters.selected_projects_matrix}
                       onSelectionChange={(values) => setFilters({...filters, selected_projects_matrix: values})}
                       placeholder="All Projects"
@@ -1822,9 +1797,7 @@ const Projects = () => {
                     {/* Project Type Multi-Select Filter */}
                     <MultiSelect
                       label="Project Type"
-                      options={Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
-                        .sort()
-                        .map(type => ({ value: type, label: type }))}
+                      options={filterOptions.projectTypes}
                       selectedValues={filters.selected_project_types_matrix}
                       onSelectionChange={(values) => setFilters({...filters, selected_project_types_matrix: values})}
                       placeholder="All Types"
@@ -1834,9 +1807,7 @@ const Projects = () => {
                     {/* Practice Multi-Select Filter */}
                     <MultiSelect
                       label="Practice"
-                      options={Array.from(new Set(projects.map(project => project.practice).filter(Boolean)))
-                        .sort()
-                        .map(practice => ({ value: practice, label: practice }))}
+                      options={filterOptions.practices}
                       selectedValues={filters.selected_practices_matrix}
                       onSelectionChange={(values) => setFilters({...filters, selected_practices_matrix: values})}
                       placeholder="All Practices"
@@ -1858,9 +1829,7 @@ const Projects = () => {
                     {/* Parent Department Multi-Select Filter */}
                     <MultiSelect
                       label="Parent Department"
-                      options={Array.from(new Set(employees.map(emp => emp.parent_department).filter(Boolean)))
-                        .sort()
-                        .map(dept => ({ value: dept, label: dept }))}
+                      options={filterOptions.parentDepartments}
                       selectedValues={filters.selected_parent_departments}
                       onSelectionChange={(values) => {
                         // When parent department changes, filter departments and clear invalid selections
@@ -2054,9 +2023,7 @@ const Projects = () => {
                     {/* Project Type Multi-Select Filter */}
                     <MultiSelect
                       label="Project Type"
-                      options={Array.from(new Set(projects.map(project => project.project_type).filter(Boolean)))
-                        .sort()
-                        .map(type => ({ value: type, label: type }))}
+                      options={filterOptions.projectTypes}
                       selectedValues={filters.selected_project_types}
                       onSelectionChange={(values) => setFilters({...filters, selected_project_types: values})}
                       placeholder="All Types"
@@ -2066,9 +2033,7 @@ const Projects = () => {
                     {/* Practice Multi-Select Filter */}
                     <MultiSelect
                       label="Practice"
-                      options={Array.from(new Set(projects.map(project => project.practice).filter(Boolean)))
-                        .sort()
-                        .map(practice => ({ value: practice, label: practice }))}
+                      options={filterOptions.practices}
                       selectedValues={filters.selected_practices_utilization}
                       onSelectionChange={(values) => setFilters({...filters, selected_practices_utilization: values})}
                       placeholder="All Practices"
@@ -2078,9 +2043,7 @@ const Projects = () => {
                     {/* Location Multi-Select Filter */}
                     <MultiSelect
                       label="Location"
-                      options={Array.from(new Set(employees.map(emp => emp.city || emp.work_location_state).filter(Boolean)))
-                        .sort()
-                        .map(location => ({ value: location, label: location }))}
+                      options={filterOptions.locations}
                       selectedValues={filters.selected_locations}
                       onSelectionChange={(values) => setFilters({...filters, selected_locations: values})}
                       placeholder="All Locations"
@@ -2090,7 +2053,7 @@ const Projects = () => {
                     {/* Customer Multi-Select Filter */}
                     <MultiSelect
                       label="Customer"
-                      options={customers.map(customer => ({ value: customer.id, label: customer.name }))}
+                      options={filterOptions.customers}
                       selectedValues={filters.selected_customers}
                       onSelectionChange={(values) => {
                         // Clear project selections when customer selection changes
@@ -2106,7 +2069,7 @@ const Projects = () => {
                     {/* Project Multi-Select Filter */}
                     <MultiSelect
                         label="Project"
-                        options={getFilteredProjectsByCustomer().map(project => ({ value: project.id, label: project.name }))}
+                        options={getFilteredProjectsByCustomer.map(project => ({ value: project.id, label: project.name }))}
                         selectedValues={filters.selected_projects}
                         onSelectionChange={(values) => setFilters({...filters, selected_projects: values})}
                         placeholder="All Projects"
@@ -2208,7 +2171,7 @@ const Projects = () => {
                     {/* Customer Name Multi-Select Filter */}
                     <MultiSelect
                       label="Customer Name"
-                      options={customers.map(customer => ({ value: customer.id, label: customer.name }))}
+                      options={filterOptions.customers}
                       selectedValues={filters.selected_customers}
                       onSelectionChange={(values) => setFilters({...filters, selected_customers: values})}
                       placeholder="All Customers"

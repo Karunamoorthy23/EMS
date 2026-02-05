@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Header from '../components/Header.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
@@ -13,20 +13,35 @@ const KRA = () => {
   const location = useLocation()
   const navigate = useNavigate()
   
-  // Determine active tab based on current route
-  const getActiveTab = () => {
+  // Determine active tab based on current route - memoized
+  const getActiveTab = useCallback(() => {
     if (location.pathname === '/kra/assignment') return 'assignment'
     if (location.pathname === '/kra/goals') return 'goals'
     if (location.pathname === '/kra/overall') return 'overall'
     return 'management'
-  }
+  }, [location.pathname])
   
   const [activeTab, setActiveTab] = useState(getActiveTab())
   
   // Update active tab when route changes
   useEffect(() => {
     setActiveTab(getActiveTab())
-  }, [location.pathname])
+  }, [getActiveTab])
+
+  // Memoized navigation handlers to prevent inline function recreation
+  const navigateToManagement = useCallback(() => navigate('/kra'), [navigate])
+  const navigateToAssignment = useCallback(() => navigate('/kra/assignment'), [navigate])
+  const navigateToGoals = useCallback(() => navigate('/kra/goals'), [navigate])
+  const navigateToOverall = useCallback(() => navigate('/kra/overall'), [navigate])
+
+  // Memoize tab button class names
+  const getTabClassName = useCallback((tabName) => {
+    return `py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
+      activeTab === tabName
+        ? 'border-green-800 text-green-800'
+        : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+    }`
+  }, [activeTab])
 
   // Show loader while permissions are being fetched
   if (permissionsLoading) {
@@ -75,12 +90,8 @@ const KRA = () => {
           <div className="border-b border-slate-200">
             <nav className="-mb-px flex space-x-8">
               <button
-                onClick={() => navigate('/kra')}
-                className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
-                  activeTab === 'management'
-                    ? 'border-green-800 text-green-800'
-                    : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-                }`}
+                onClick={navigateToManagement}
+                className={getTabClassName('management')}
               >
                 <div className="flex items-center gap-2 text-medium">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -91,12 +102,8 @@ const KRA = () => {
               </button>
               {hasPermission('kra-assign-view') && (
                 <button
-                  onClick={() => navigate('/kra/assignment')}
-                  className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
-                    activeTab === 'assignment'
-                      ? 'border-green-800 text-green-800'
-                      : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-                  }`}
+                  onClick={navigateToAssignment}
+                  className={getTabClassName('assignment')}
                 >
                   <div className="flex items-center gap-2 text-medium">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -108,12 +115,8 @@ const KRA = () => {
               )}
               {hasPermission('kra-goals-view') && (
                 <button
-                  onClick={() => navigate('/kra/goals')}
-                  className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
-                    activeTab === 'goals'
-                      ? 'border-green-800 text-green-800'
-                      : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-                  }`}
+                  onClick={navigateToGoals}
+                  className={getTabClassName('goals')}
                 >
                   <div className="flex items-center gap-2 text-medium">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -125,12 +128,8 @@ const KRA = () => {
               )}
               {hasPermission('kra-view') && (
                 <button
-                  onClick={() => navigate('/kra/overall')}
-                  className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
-                    activeTab === 'overall'
-                      ? 'border-green-800 text-green-800'
-                      : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-                  }`}
+                  onClick={navigateToOverall}
+                  className={getTabClassName('overall')}
                 >
                   <div className="flex items-center gap-2 text-medium">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

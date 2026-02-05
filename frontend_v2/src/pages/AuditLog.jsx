@@ -1,10 +1,9 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import Header from '../components/Header.jsx'
 import { getCookie } from '../utils/helpers.js'
-import { TOKEN } from '../utils/constants.js'
-import { getApiBaseUrl } from '../utils/constants.js'
+import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 
 const AuditLog = () => {
   const { user } = useAuth()
@@ -35,8 +34,8 @@ const AuditLog = () => {
   const [loadingPage, setLoadingPage] = useState(null) // Track which page button is loading
   const [isInitialMount, setIsInitialMount] = useState(true) // Track initial mount to prevent double loading on search
 
-  // Fetch audit logs with pagination and filters from backend
-  const fetchAuditLogs = async (page = 1, filterValues = filters, search = debouncedSearchTerm, showPageLoading = false, showFullLoading = true) => {
+  // Fetch audit logs with pagination and filters from backend - memoized
+  const fetchAuditLogs = useCallback(async (page = 1, filterValues = filters, search = debouncedSearchTerm, showPageLoading = false, showFullLoading = true) => {
     try {
       if (showFullLoading) {
         setLoading(true)
@@ -128,10 +127,10 @@ const AuditLog = () => {
       }
       setLoadingPage(null)
     }
-  }
+  }, [])
 
-  // Fetch available pages
-  const fetchAvailablePages = async () => {
+  // Fetch available pages - memoized
+  const fetchAvailablePages = useCallback(async () => {
     try {
       const token = getCookie(TOKEN)
       if (!token) {
@@ -155,10 +154,10 @@ const AuditLog = () => {
     } catch (err) {
       console.error('Error fetching available pages:', err)
     }
-  }
+  }, [])
 
-  // Fetch available action types
-  const fetchAvailableActionTypes = async () => {
+  // Fetch available action types - memoized
+  const fetchAvailableActionTypes = useCallback(async () => {
     try {
       const token = getCookie(TOKEN)
       if (!token) {
@@ -182,10 +181,10 @@ const AuditLog = () => {
     } catch (err) {
       console.error('Error fetching available action types:', err)
     }
-  }
+  }, [])
 
-  // Fetch audit statistics
-  const fetchStats = async () => {
+  // Fetch audit statistics - memoized
+  const fetchStats = useCallback(async () => {
     try {
       const token = getCookie(TOKEN)
       console.log('Fetching stats with token:', token ? 'Token exists' : 'No token')
@@ -230,7 +229,7 @@ const AuditLog = () => {
       console.error('Error fetching stats:', err)
       setError('Failed to connect to audit log service. Please check if the backend is running.')
     }
-  }
+  }, [])
 
   // Convert datetime-local format to ISO format for backend
   // datetime-local gives local time, but database stores UTC, so we need to convert
@@ -276,27 +275,30 @@ const AuditLog = () => {
     return utcDateTime
   }
 
-  // Handle filter changes - trigger API call
-  const handleFilterChange = (key, value) => {
-    const newFilters = {
-      ...filters,
-      [key]: value
-    }
-    setFilters(newFilters)
-    
-    // Convert date values to ISO format for backend
-    const filtersForAPI = {
-      ...newFilters,
-      start_date: newFilters.start_date ? convertDateTimeToISO(newFilters.start_date) : '',
-      end_date: newFilters.end_date ? convertDateTimeToISO(newFilters.end_date) : ''
-    }
-    
-    // Reset to page 1 when filters change - without showing full page loading
-    fetchAuditLogs(1, filtersForAPI, debouncedSearchTerm, false, false)
-  }
+  // Handle filter changes - trigger API call - memoized
+  const handleFilterChange = useCallback((key, value) => {
+    setFilters(prevFilters => {
+      const newFilters = {
+        ...prevFilters,
+        [key]: value
+      }
+      
+      // Convert date values to ISO format for backend
+      const filtersForAPI = {
+        ...newFilters,
+        start_date: newFilters.start_date ? convertDateTimeToISO(newFilters.start_date) : '',
+        end_date: newFilters.end_date ? convertDateTimeToISO(newFilters.end_date) : ''
+      }
+      
+      // Reset to page 1 when filters change - without showing full page loading
+      fetchAuditLogs(1, filtersForAPI, debouncedSearchTerm, false, false)
+      
+      return newFilters
+    })
+  }, [fetchAuditLogs, debouncedSearchTerm])
 
-  // Clear filters
-  const clearFilters = () => {
+  // Clear filters - memoized
+  const clearFilters = useCallback(() => {
     const clearedFilters = {
       action_type: '',
       page_name: '',
@@ -309,12 +311,12 @@ const AuditLog = () => {
     setDebouncedSearchTerm('')
     // Fetch data without showing full page loading - just update the data smoothly
     fetchAuditLogs(1, clearedFilters, '', false, false)
-  }
+  }, [fetchAuditLogs])
 
-  // Handle pagination - fetch new page from backend
-  const handlePageChange = (newPage) => {
+  // Handle pagination - fetch new page from backend - memoized
+  const handlePageChange = useCallback((newPage) => {
     fetchAuditLogs(newPage, filters, debouncedSearchTerm, true)
-  }
+  }, [fetchAuditLogs, filters, debouncedSearchTerm])
 
   // Debounce search term
   useEffect(() => {
@@ -338,13 +340,13 @@ const AuditLog = () => {
   }, [debouncedSearchTerm])
 
 
-  // Format timestamp
-  const formatTimestamp = (timestamp) => {
+  // Format timestamp - memoized
+  const formatTimestamp = useCallback((timestamp) => {
     return new Date(timestamp).toLocaleString()
-  }
+  }, [])
 
-  // Format action type for display
-  const formatActionType = (action) => {
+  // Format action type for display - memoized
+  const formatActionType = useCallback((action) => {
     switch (action) {
       case 'CREATE':
         return 'Create'
@@ -361,10 +363,10 @@ const AuditLog = () => {
       default:
         return action
     }
-  }
+  }, [])
 
-  // Get action color
-  const getActionColor = (action) => {
+  // Get action color - memoized
+  const getActionColor = useCallback((action) => {
     switch (action) {
       case 'CREATE':
         return 'text-green-700 bg-green-100'
@@ -381,7 +383,7 @@ const AuditLog = () => {
       default:
         return 'text-gray-600 bg-gray-100'
     }
-  }
+  }, [])
 
   useEffect(() => {
     // Only fetch data if user has permission and permissions are loaded

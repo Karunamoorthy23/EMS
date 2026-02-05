@@ -331,8 +331,8 @@ const EmployeeTree = () => {
     }
   }, [canView, fetchTree, fetchAllEmployees])
 
-  // Toggle node collapse
-  const toggleNode = (nodeId) => {
+  // Toggle node collapse - memoized
+  const toggleNode = useCallback((nodeId) => {
     setCollapsedNodes(prev => {
       const newSet = new Set(prev)
       if (newSet.has(nodeId)) {
@@ -342,7 +342,7 @@ const EmployeeTree = () => {
       }
       return newSet
     })
-  }
+  }, [])
 
   // Build column structure (left to right)
   const buildColumns = (node, columnIndex = 0) => {
@@ -516,8 +516,8 @@ const EmployeeTree = () => {
     }
   }
 
-  // Handle column scroll
-  const handleColumnScroll = (columnIndex, direction) => {
+  // Handle column scroll - memoized
+  const handleColumnScroll = useCallback((columnIndex, direction) => {
     const columnElement = columnRefs.current[columnIndex]
     if (!columnElement) return
     
@@ -536,7 +536,7 @@ const EmployeeTree = () => {
       ...prev,
       [columnIndex]: newScroll
     }))
-  }
+  }, [])
 
   // Organize nodes into columns
   const displayNode = rootEmployee
@@ -599,17 +599,17 @@ const EmployeeTree = () => {
     }
   }, [columns.length])
 
-  // Handle assign button click
-  const handleAddClick = (node) => {
+  // Handle assign button click - memoized
+  const handleAddClick = useCallback((node) => {
     if (!canEdit) return
     setAssigningManager(node)
     setShowAssignModal(true)
     setSelectedEmployees([])
     setSearchTerm('')
-  }
+  }, [canEdit])
 
-  // Handle employee selection
-  const handleEmployeeToggle = (employeeId) => {
+  // Handle employee selection - memoized
+  const handleEmployeeToggle = useCallback((employeeId) => {
     setSelectedEmployees(prev => {
       if (prev.includes(employeeId)) {
         return prev.filter(id => id !== employeeId)
@@ -617,7 +617,7 @@ const EmployeeTree = () => {
         return [...prev, employeeId]
       }
     })
-  }
+  }, [])
 
   // Handle select all
   const handleSelectAll = () => {
@@ -776,8 +776,8 @@ const EmployeeTree = () => {
     }))
   }, [allEmployees, assigningManager, searchTerm, rootEmployee, treeData, columns])
 
-  // Handle employee toggle for unassign modal
-  const handleUnassignEmployeeToggle = (employeeId) => {
+  // Handle employee toggle for unassign modal - memoized
+  const handleUnassignEmployeeToggle = useCallback((employeeId) => {
     setSelectedEmployeesToUnassign(prev => {
       if (prev.includes(employeeId)) {
         return prev.filter(id => id !== employeeId)
@@ -785,24 +785,10 @@ const EmployeeTree = () => {
         return [...prev, employeeId]
       }
     })
-  }
+  }, [])
 
-  // Handle select all for unassign modal
-  const handleUnassignSelectAll = () => {
-    if (!unassigningManager || !unassigningManager.children) return
-    
-    const filteredChildren = getFilteredAssignedEmployees()
-    const allSelected = filteredChildren.every(emp => selectedEmployeesToUnassign.includes(emp.id)) && filteredChildren.length > 0
-    
-    if (allSelected) {
-      setSelectedEmployeesToUnassign([])
-    } else {
-      setSelectedEmployeesToUnassign(filteredChildren.map(emp => emp.id))
-    }
-  }
-
-  // Get filtered assigned employees for unassign modal
-  const getFilteredAssignedEmployees = () => {
+  // Get filtered assigned employees for unassign modal - memoized
+  const getFilteredAssignedEmployees = useCallback(() => {
     if (!unassigningManager || !unassigningManager.children) return []
     
     return unassigningManager.children.filter(child => {
@@ -815,15 +801,29 @@ const EmployeeTree = () => {
         child.title?.toLowerCase().includes(search)
       )
     })
-  }
+  }, [unassigningManager, unassignSearchTerm])
 
-  // Get count of employees to be unassigned
-  const getEmployeesToUnassignCount = () => {
+  // Handle select all for unassign modal - memoized
+  const handleUnassignSelectAll = useCallback(() => {
+    if (!unassigningManager || !unassigningManager.children) return
+    
+    const filteredChildren = getFilteredAssignedEmployees()
+    const allSelected = filteredChildren.every(emp => selectedEmployeesToUnassign.includes(emp.id)) && filteredChildren.length > 0
+    
+    if (allSelected) {
+      setSelectedEmployeesToUnassign([])
+    } else {
+      setSelectedEmployeesToUnassign(filteredChildren.map(emp => emp.id))
+    }
+  }, [unassigningManager, getFilteredAssignedEmployees, selectedEmployeesToUnassign])
+
+  // Get count of employees to be unassigned - memoized
+  const getEmployeesToUnassignCount = useCallback(() => {
     if (!unassigningManager || !unassigningManager.children) return 0
     const allChildrenIds = unassigningManager.children.map(child => child.id)
     const employeesToKeep = selectedEmployeesToUnassign.filter(id => allChildrenIds.includes(id))
     return allChildrenIds.filter(id => !employeesToKeep.includes(id)).length
-  }
+  }, [unassigningManager, selectedEmployeesToUnassign])
 
   // Update tree node by removing children (for unassign)
   const updateTreeNodeByRemovingChildren = (tree, managerId, employeeIdsToRemove) => {
@@ -1219,8 +1219,8 @@ const EmployeeTree = () => {
     }
   }
 
-  // Handle team size badge click - show assigned employees in new column
-  const handleTeamSizeClick = (node, e) => {
+  // Handle team size badge click - show assigned employees in new column - memoized
+  const handleTeamSizeClick = useCallback((node, e) => {
     e.stopPropagation()
     if (node.children && node.children.length > 0) {
       // Expand the node if collapsed
@@ -1239,7 +1239,7 @@ const EmployeeTree = () => {
         }
       }, 100)
     }
-  }
+  }, [collapsedNodes, toggleNode])
 
   // Find path from root to selected employee
   const findPathToNode = (rootNode, targetId, path = []) => {
@@ -1261,10 +1261,12 @@ const EmployeeTree = () => {
     return null
   }
 
-  // Get path from root to selected node
-  const selectedPath = selectedNode && rootEmployee 
-    ? findPathToNode(rootEmployee, selectedNode.id) 
-    : null
+  // Get path from root to selected node - memoized
+  const selectedPath = useMemo(() => {
+    return selectedNode && rootEmployee 
+      ? findPathToNode(rootEmployee, selectedNode.id) 
+      : null
+  }, [selectedNode, rootEmployee])
 
   // Show loader while permissions are being fetched
   if (permissionsLoading) {
