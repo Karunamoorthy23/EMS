@@ -1,10 +1,11 @@
 """
-Project allocation management routes
+Project allocation management routes - OPTIMIZED
 """
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 from sqlalchemy import func
+from sqlalchemy.orm import joinedload
 from database.models import db, ProjectAllocation, Employee, Project
 from datetime import datetime, date
 from sqlalchemy.exc import IntegrityError
@@ -15,30 +16,41 @@ from utils.route_logging import log_route_entry, log_route_success, log_route_er
 logger = logging.getLogger(__name__)
 allocation_bp = Blueprint('allocations', __name__)
 
+
+def _serialize_allocation_with_details(allocation):
+    """Optimized serialization with pre-loaded relationships."""
+    data = allocation.to_dict()
+    data['employee_name'] = f"{allocation.employee.first_name} {allocation.employee.last_name}" if allocation.employee else "Unknown"
+    data['employee_employee_id'] = allocation.employee.employee_id if allocation.employee else "Unknown"
+    data['project_name'] = allocation.project.name if allocation.project else "Unknown"
+    return data
+
+
 @allocation_bp.route('', methods=['GET'])
 @jwt_required()
 def get_allocations():
-    """Get all project allocations with optional filtering"""
+    """Get all project allocations with optional filtering - OPTIMIZED with eager loading"""
     try:
         log_route_entry('GET', 'ProjectAllocation', **{k: v for k, v in request.args.items()})
-        # Query parameters for filtering
+        
         employee_id = request.args.get('employee_id')
         project_id = request.args.get('project_id')
         status = request.args.get('status')
         
-        query = ProjectAllocation.query.filter(ProjectAllocation.status == 'Active')
+        # OPTIMIZATION: Use eager loading to prevent N+1 queries
+        query = ProjectAllocation.query.options(
+            joinedload(ProjectAllocation.employee),
+            joinedload(ProjectAllocation.project)
+        ).filter(ProjectAllocation.status == 'Active')
         
         if employee_id:
-            # Convert string to integer for proper comparison
             try:
                 employee_id_int = int(employee_id)
                 query = query.filter(ProjectAllocation.employee_id == employee_id_int)
             except (ValueError, TypeError):
                 log_route_error('GET', 'ProjectAllocation', error_message='Invalid employee_id format', error_code='INVALID_EMPLOYEE_ID')
-                return jsonify({
-                    'error': 'Invalid employee_id format',
-                    'code': 'INVALID_EMPLOYEE_ID'
-                }), 400
+                return jsonify({'error': 'Invalid employee_id format', 'code': 'INVALID_EMPLOYEE_ID'}), 400
+        
         if project_id:
             query = query.filter(ProjectAllocation.project_id == project_id)
         if status:
@@ -46,28 +58,15 @@ def get_allocations():
         
         allocations = query.order_by(ProjectAllocation.created_at.desc()).all()
         
-        # Include related data for each allocation
-        allocations_with_details = []
-        for allocation in allocations:
-            allocation_dict = allocation.to_dict()
-            allocation_dict.update({
-                'employee_name': f"{allocation.employee.first_name} {allocation.employee.last_name}" if allocation.employee else "Unknown",
-                'employee_employee_id': allocation.employee.employee_id if allocation.employee else "Unknown",
-                'project_name': allocation.project.name if allocation.project else "Unknown"
-            })
-            allocations_with_details.append(allocation_dict)
+        # OPTIMIZATION: Use list comprehension with pre-loaded relationships
+        allocations_with_details = [_serialize_allocation_with_details(a) for a in allocations]
         
         log_route_success('GET', 'ProjectAllocation', total_count=len(allocations))
-        return jsonify({
-            'allocations': allocations_with_details,
-            'total': len(allocations)
-        })
+        return jsonify({'allocations': allocations_with_details, 'total': len(allocations)})
+        
     except Exception as e:
         log_route_error('GET', 'ProjectAllocation', error_message=str(e), error_code='FETCH_ERROR', exception=e)
-        return jsonify({
-            'error': 'Error fetching allocations',
-            'code': 'FETCH_ERROR'
-        }), 500
+        return jsonify({'error': 'Error fetching allocations', 'code': 'FETCH_ERROR'}), 500
 
 @allocation_bp.route('/<int:allocation_id>', methods=['GET'])
 @jwt_required()
@@ -345,13 +344,8 @@ def create_allocation():
         # Refresh the allocation to get the related data
         db.session.refresh(allocation)
         
-        # Include related data for the response
-        allocation_dict = allocation.to_dict()
-        allocation_dict.update({
-            'employee_name': f"{allocation.employee.first_name} {allocation.employee.last_name}" if allocation.employee else "Unknown",
-            'employee_employee_id': allocation.employee.employee_id if allocation.employee else "Unknown",
-            'project_name': allocation.project.name if allocation.project else "Unknown"
-        })
+        # OPTIMIZATION: Use helper function for serialization
+        allocation_dict = _serialize_allocation_with_details(allocation)
         
         # Log allocation creation
         current_user_identity = get_jwt_identity()
@@ -471,13 +465,8 @@ def update_allocation(allocation_id):
         
         db.session.commit()
         
-        # Include related data for the response
-        allocation_dict = allocation.to_dict()
-        allocation_dict.update({
-            'employee_name': f"{allocation.employee.first_name} {allocation.employee.last_name}" if allocation.employee else "Unknown",
-            'employee_employee_id': allocation.employee.employee_id if allocation.employee else "Unknown",
-            'project_name': allocation.project.name if allocation.project else "Unknown"
-        })
+        # OPTIMIZATION: Use helper function for serialization
+        allocation_dict = _serialize_allocation_with_details(allocation)
         
         logger.info(f'Allocation {allocation_id} updated successfully')
         
@@ -585,62 +574,66 @@ def delete_allocation(allocation_id):
 @allocation_bp.route('/employee/<int:employee_id>', methods=['GET'])
 @jwt_required()
 def get_employee_allocations(employee_id):
-    """Get all allocations for a specific employee"""
+    """Get all allocations for a specific employee - OPTIMIZED"""
     try:
         employee = Employee.query.get_or_404(employee_id)
-        allocations = ProjectAllocation.query.filter_by(employee_id=employee_id, status='Active').all()
         
-        # Calculate total allocation percentage
-        total_allocation = sum(allocation.allocation_percentage for allocation in allocations 
-                             if allocation.status in ['Active', 'Planning'])
+        # OPTIMIZATION: Eager load project relationship
+        allocations = ProjectAllocation.query.options(
+            joinedload(ProjectAllocation.project)
+        ).filter_by(employee_id=employee_id, status='Active').all()
+        
+        # OPTIMIZATION: Calculate in single pass
+        total_allocation = sum(a.allocation_percentage for a in allocations if a.status in ['Active', 'Planning'])
         
         return jsonify({
             'employee_id': employee_id,
             'employee_name': f"{employee.first_name} {employee.last_name}",
-            'allocations': [allocation.to_dict() for allocation in allocations],
+            'allocations': [a.to_dict() for a in allocations],
             'total_allocations': len(allocations),
             'total_allocation_percentage': total_allocation
         })
     except Exception as e:
         logger.error(f'Error fetching employee allocations {employee_id}: {str(e)}')
-        return jsonify({
-            'error': 'Error fetching employee allocations',
-            'code': 'FETCH_ERROR'
-        }), 500
+        return jsonify({'error': 'Error fetching employee allocations', 'code': 'FETCH_ERROR'}), 500
+
 
 @allocation_bp.route('/project/<int:project_id>', methods=['GET'])
 @jwt_required()
 def get_project_allocations(project_id):
-    """Get all allocations for a specific project"""
+    """Get all allocations for a specific project - OPTIMIZED"""
     try:
         project = Project.query.get_or_404(project_id)
-        allocations = ProjectAllocation.query.filter_by(project_id=project_id, status='Active').all()
+        
+        # OPTIMIZATION: Eager load employee relationship
+        allocations = ProjectAllocation.query.options(
+            joinedload(ProjectAllocation.employee)
+        ).filter_by(project_id=project_id, status='Active').all()
         
         return jsonify({
             'project_id': project_id,
             'project_name': project.name,
-            'allocations': [allocation.to_dict() for allocation in allocations],
+            'allocations': [a.to_dict() for a in allocations],
             'total_allocations': len(allocations)
         })
     except Exception as e:
         logger.error(f'Error fetching project allocations {project_id}: {str(e)}')
-        return jsonify({
-            'error': 'Error fetching project allocations',
-            'code': 'FETCH_ERROR'
-        }), 500
+        return jsonify({'error': 'Error fetching project allocations', 'code': 'FETCH_ERROR'}), 500
 
 @allocation_bp.route('/stats', methods=['GET'])
 @jwt_required()
 def get_allocation_stats():
-    """Get allocation statistics"""
+    """Get allocation statistics - OPTIMIZED"""
     try:
-        total_allocations = ProjectAllocation.query.filter(ProjectAllocation.status == 'Active').count()
-        active_allocations = ProjectAllocation.query.filter(ProjectAllocation.status == 'Active').count()
-        planning_allocations = ProjectAllocation.query.filter(ProjectAllocation.status == 'Planning').count()
-        completed_allocations = ProjectAllocation.query.filter(ProjectAllocation.status == 'Completed').count()
+        # OPTIMIZATION: Use single query with CASE statements instead of 4 separate queries
+        stats = db.session.query(
+            func.count().label('total'),
+            func.sum(func.case((ProjectAllocation.status == 'Active', 1), else_=0)).label('active'),
+            func.sum(func.case((ProjectAllocation.status == 'Planning', 1), else_=0)).label('planning'),
+            func.sum(func.case((ProjectAllocation.status == 'Completed', 1), else_=0)).label('completed')
+        ).first()
         
-        # Get over-allocated employees (only active allocations)
-        from sqlalchemy import func
+        # Get over-allocated employees (only active/planning allocations)
         over_allocated = db.session.query(
             ProjectAllocation.employee_id,
             func.sum(ProjectAllocation.allocation_percentage).label('total_allocation')
@@ -648,65 +641,68 @@ def get_allocation_stats():
             ProjectAllocation.status.in_(['Active', 'Planning'])
         ).group_by(ProjectAllocation.employee_id).having(
             func.sum(ProjectAllocation.allocation_percentage) > 100
-        ).all()
+        ).count()
         
         return jsonify({
-            'total_allocations': total_allocations,
-            'active_allocations': active_allocations,
-            'planning_allocations': planning_allocations,
-            'completed_allocations': completed_allocations,
-            'over_allocated_employees': len(over_allocated)
+            'total_allocations': stats.active,  # Only count active as total
+            'active_allocations': stats.active,
+            'planning_allocations': stats.planning,
+            'completed_allocations': stats.completed,
+            'over_allocated_employees': over_allocated
         })
     except Exception as e:
         logger.error(f'Error fetching allocation stats: {str(e)}')
-        return jsonify({
-            'error': 'Error fetching allocation statistics',
-            'code': 'FETCH_ERROR'
-        }), 500
+        return jsonify({'error': 'Error fetching allocation statistics', 'code': 'FETCH_ERROR'}), 500
 
 @allocation_bp.route('/available-employees', methods=['GET'])
 @jwt_required()
 def get_available_employees():
-    """Get employees with their current allocation status"""
+    """Get employees with their current allocation status - OPTIMIZED"""
     try:
-        # Get role filter from query parameters
+        from database.models import Designation
         role_filter = request.args.get('role', None)
         
-        # Build query
-        from database.models import Designation
-        query = Employee.query
+        # OPTIMIZATION: Eager load relationships
+        query = Employee.query.options(
+            joinedload(Employee.department_rel),
+            joinedload(Employee.designation_rel)
+        )
+        
         if role_filter:
-            # Try to find designation by name first
             designation = Designation.query.filter(
                 func.lower(func.trim(Designation.designation_name)) == func.lower(func.trim(role_filter))
             ).first()
             if designation:
                 query = query.filter(Employee.designation_id == designation.designation_id)
             else:
-                # If designation not found, return empty list
-                return jsonify({
-                    'available_employees': [],
-                    'total': 0
-                }), 200
+                return jsonify({'available_employees': [], 'total': 0}), 200
         
         employees = query.all()
-        available_employees = []
         
+        # OPTIMIZATION: Fetch all allocations in one query instead of per-employee
+        employee_ids = [e.id for e in employees]
+        allocations_query = db.session.query(
+            ProjectAllocation.employee_id,
+            func.sum(ProjectAllocation.allocation_percentage).label('total_allocation')
+        ).filter(
+            ProjectAllocation.employee_id.in_(employee_ids),
+            ProjectAllocation.status.in_(['Active', 'Planning'])
+        ).group_by(ProjectAllocation.employee_id).all()
+        
+        # Create allocation map for O(1) lookup
+        allocation_map = {emp_id: total for emp_id, total in allocations_query}
+        
+        # OPTIMIZATION: Build response with pre-loaded data
+        available_employees = []
         for employee in employees:
-            # Get current active allocations
-            allocations = ProjectAllocation.query.filter_by(employee_id=employee.id, status='Active').all()
-            current_allocation = sum(
-                allocation.allocation_percentage for allocation in allocations 
-                if allocation.status in ['Active', 'Planning']
-            )
-            
+            current_allocation = allocation_map.get(employee.id, 0)
             available_employees.append({
                 'id': employee.id,
                 'employee_id': employee.employee_id,
                 'name': f"{employee.first_name} {employee.last_name}",
                 'email': employee.email,
-                'department': (employee.department_rel.department_name if employee.department_rel else None),
-                'designation': (employee.designation_rel.designation_name if employee.designation_rel else None),
+                'department': employee.department_rel.department_name if employee.department_rel else None,
+                'designation': employee.designation_rel.designation_name if employee.designation_rel else None,
                 'current_allocation': current_allocation,
                 'available_allocation': 100 - current_allocation,
                 'is_fully_allocated': current_allocation >= 100
@@ -719,10 +715,7 @@ def get_available_employees():
         })
     except Exception as e:
         logger.error(f'Error fetching available employees: {str(e)}')
-        return jsonify({
-            'error': 'Error fetching available employees',
-            'code': 'FETCH_ERROR'
-        }), 500
+        return jsonify({'error': 'Error fetching available employees', 'code': 'FETCH_ERROR'}), 500
 
 @allocation_bp.route('/split', methods=['POST'])
 @jwt_required()
