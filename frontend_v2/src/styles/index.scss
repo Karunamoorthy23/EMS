@@ -99,6 +99,23 @@ code {
   // Tab Styles
   .tab-button {
     @apply flex items-center px-4 py-3 border-none bg-none text-slate-500 font-medium text-sm cursor-pointer border-b-2 border-transparent transition-all duration-300 relative;
+    position: relative;
+    display: flex;
+    cursor: pointer;
+    align-items: center;
+    border-bottom-width: 2px;
+    border-style: none;
+    border-color: transparent;
+    background-image: none;
+    padding: .75rem 1rem;
+    font-size: .875rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+    --tw-text-opacity: 1;
+    color: rgb(100 116 139 / var(--tw-text-opacity, 1));
+    transition-property: all;
+    transition-timing-function: cubic-bezier(.4, 0, .2, 1);
+    transition-duration: .3s;
     
     &:hover {
       @apply text-green-700 bg-slate-50;
