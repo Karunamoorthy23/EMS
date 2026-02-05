@@ -4,6 +4,7 @@ import { lazy, Suspense } from 'react';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { EmployeeProvider } from './context/EmployeeContext.jsx';
 import { PermissionProvider } from './context/PermissionContext.jsx';
+import { ProjectsDataCacheProvider } from './context/ProjectsDataCacheContext.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import LoadingSpinner from './components/LoadingSpinner.jsx';
 
@@ -57,9 +58,10 @@ const App = () => {
       <AuthProvider>
         <EmployeeProvider>
           <PermissionProvider>
-            <Router>
-              <div className="min-h-screen bg-slate-100 font-sans">
-                <Routes>
+            <ProjectsDataCacheProvider>
+              <Router>
+                <div className="min-h-screen bg-slate-100 font-sans">
+                  <Routes>
                   {/* Public Routes - No lazy loading for login pages */}
                   <Route path="/login" element={<Login />} />
                   <Route path="/admin/login" element={
@@ -113,13 +115,21 @@ const App = () => {
                     </ProtectedRouteWithSuspense>
                   } />
                   
-                  {/* Project Routes - Lazy loaded */}
+                  {/* Project Routes - Normalized RESTful pattern */}
                   <Route path="/projects" element={
                     <ProtectedRouteWithSuspense>
                       <Projects />
                     </ProtectedRouteWithSuspense>
                   } />
                   
+                  {/* RESTful: /projects/:id for project details */}
+                  <Route path="/projects/:id" element={
+                    <ProtectedRouteWithSuspense>
+                      <ProjectDetails />
+                    </ProtectedRouteWithSuspense>
+                  } />
+                  
+                  {/* Legacy route support - redirect to new pattern */}
                   <Route path="/project/:id" element={
                     <ProtectedRouteWithSuspense>
                       <ProjectDetails />
@@ -133,26 +143,8 @@ const App = () => {
                     </ProtectedRouteWithSuspense>
                   } />
                   
-                  {/* KRA Routes - Lazy loaded, reuse same component */}
-                  <Route path="/kra" element={
-                    <ProtectedRouteWithSuspense>
-                      <KRA />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  <Route path="/kra/assignment" element={
-                    <ProtectedRouteWithSuspense>
-                      <KRA />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  <Route path="/kra/goals" element={
-                    <ProtectedRouteWithSuspense>
-                      <KRA />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  <Route path="/kra/overall" element={
+                  {/* KRA Routes - Normalized with wildcard to handle all sub-routes */}
+                  <Route path="/kra/*" element={
                     <ProtectedRouteWithSuspense>
                       <KRA />
                     </ProtectedRouteWithSuspense>
@@ -172,20 +164,8 @@ const App = () => {
                     </ProtectedRouteWithSuspense>
                   } />
                   
-                  {/* Culture Routes - Lazy loaded, reuse same component */}
-                  <Route path="/culture" element={
-                    <ProtectedRouteWithSuspense>
-                      <Culture />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  <Route path="/culture/performance" element={
-                    <ProtectedRouteWithSuspense>
-                      <Culture />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  <Route path="/culture/morale" element={
+                  {/* Culture Routes - Normalized with wildcard to handle all sub-routes */}
+                  <Route path="/culture/*" element={
                     <ProtectedRouteWithSuspense>
                       <Culture />
                     </ProtectedRouteWithSuspense>
@@ -220,9 +200,10 @@ const App = () => {
                   
                   {/* Catch all - redirect to workforce */}
                   <Route path="*" element={<Navigate to="/workforce" replace />} />
-                </Routes>
-              </div>
-            </Router>
+                  </Routes>
+                </div>
+              </Router>
+            </ProjectsDataCacheProvider>
           </PermissionProvider>
         </EmployeeProvider>
       </AuthProvider>

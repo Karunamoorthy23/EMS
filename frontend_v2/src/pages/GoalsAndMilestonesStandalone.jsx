@@ -1,24 +1,58 @@
-import Header from '../components/Header.jsx';
+import React from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { usePermissions } from '../context/PermissionContext.jsx'
+import KRAGoalsAndMilestones from './tabs/KRAGoalsAndMilestones.jsx'
 
 const GoalsAndMilestonesStandalone = () => {
-  return (
-    <div className="min-h-screen bg-slate-100">
-      <Header />
-      <main className="max-w-7xl mx-auto px-4 py-8">
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold text-slate-900">Goals & Milestones</h1>
-          <p className="text-slate-600 mt-2">Track organizational goals and milestones</p>
-        </div>
+  const { hasPermission, loading: permissionsLoading } = usePermissions()
+  const [searchParams] = useSearchParams()
+  const employeeId = searchParams.get('employee_id')
 
-        <div className="card p-6">
-          <div className="text-center py-12 text-slate-600">
-            <p className="text-lg">Goals and Milestones Management</p>
-            <p className="text-sm mt-2">Create and track organizational objectives</p>
+  // Show loader while permissions are being fetched
+  if (permissionsLoading) {
+    return (
+      <div className="min-h-screen bg-slate-100">
+        <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="flex items-center justify-center py-12">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-800 mx-auto mb-4"></div>
+              <p className="text-slate-600">Loading Goals & Milestones...</p>
+            </div>
           </div>
         </div>
-      </main>
-    </div>
-  );
-};
+      </div>
+    )
+  }
 
-export default GoalsAndMilestonesStandalone;
+  // Check permission
+  if (!hasPermission('kra-goals-view')) {
+    return (
+      <div className="min-h-screen bg-slate-100">
+        <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
+            <h2 className="text-xl font-bold text-slate-900 mb-2">Access Denied</h2>
+            <p className="text-slate-600">You don't have permission to view Goals & Milestones.</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-100">
+      <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-4 py-4">
+        {/* Page Header */}
+        <div className="mb-2 animate-fade-in flex justify-center
+        ">
+          <h1 className="text-xl font-bold text-slate-900">Goals & Milestones</h1>
+        </div>
+
+        {/* Goals and Milestones Component */}
+        <KRAGoalsAndMilestones initialEmployeeId={employeeId} />
+      </div>
+    </div>
+  )
+}
+
+export default GoalsAndMilestonesStandalone
+

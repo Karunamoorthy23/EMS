@@ -1,205 +1,2865 @@
-import { useState, useMemo } from 'react'
-import { Link } from 'react-router-dom'
-import { useEmployees, useEmployeeLocations, useEmployeeDepartments } from '@api/employees'
-import { Header } from '@components/layout/Header'
-import { Button, Input, MultiSelect, LoadingSpinner } from '@components/common'
-import { useDebounce, useFilters, usePagination } from '@hooks'
-import { getInitials } from '@utils/helpers'
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { useEmployees } from '../context/EmployeeContext.jsx'
+import { usePermissions } from '../context/PermissionContext.jsx'
+import { useAuth } from '../context/AuthContext.jsx'
+import Header from '../components/Header.jsx'
+import BulkImport from '../components/BulkImport.jsx'
+import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
+import { getCookie } from '../utils/helpers.js'
+import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+import * as XLSX from 'xlsx'
 
-const EmployeeDirectory = () => {
-  const [searchTerm, setSearchTerm] = useState('')
-  const debouncedSearch = useDebounce(searchTerm, 300)
+// Import cache utilities
+import {
+  employeeCache,
+  generateEmployeeCacheKey,
+  generateBaseCacheKey,
+  getAccumulatedCache,
+  setAccumulatedCache,
+  invalidateEmployeeCache,
+  invalidateEmployeeCacheByFilters
+} from '../utils/cacheUtils.js'
+
+// Import MultiSelect component
+import MultiSelect from '../components/MultiSelect.jsx'
+
+// Custom scrollbar styles for MultiSelect dropdowns
+const scrollbarStyles = `
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
   
-  const { filters, updateFilter, resetFilters } = useFilters({
-    department: [],
-    location: [],
-    status: [],
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: #f1f5f9;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 3px;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+  }
+`
+
+const EmployeeDirectory = ({
+  embedded = false,
+  projects = [],
+  weeklyAllocations = [],
+  allocationLoading = false,
+  allocationError = null
+}) => {
+  const { searchEmployees, loading: contextLoading, deleteEmployee, updateEmployee, refreshEmployees } = useEmployees()
+  const { hasPermission, loading: permissionsLoading } = usePermissions()
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
+  
+  // ============================================================================
+  // PAGINATION & DATA LOADING STATE
+  // ============================================================================
+  const [employees, setEmployees] = useState([]) // Paginated employee list
+  const [loading, setLoading] = useState(true) // Initial loading state
+  const [loadingMore, setLoadingMore] = useState(false) // Loading more records
+  const [initialLoadComplete, setInitialLoadComplete] = useState(false) // Track if first load is done
+  const [fetchError, setFetchError] = useState(null) // Track API errors
+  const [pagination, setPagination] = useState({
+    offset: 0,
+    limit: 50, // Increased from 20 - better balance of speed and UX
+    hasMore: true,
+    totalCount: 0
   })
   
-  const { page, limit, offset, nextPage, prevPage } = usePagination(0, 50)
+  // ============================================================================
+  // SEARCH & FILTER STATE WITH DEBOUNCING
+  // ============================================================================
+  const [searchTerm, setSearchTerm] = useState('')
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('')
+  const [filters, setFilters] = useState({
+    parentDepartment: [],
+    department: [],
+    location: [],
+    role: [],
+    project: [],
+    status: ['Active'],
+    experience: [],
+    skills: [],
+    rates: []
+  })
+  const [debouncedFilters, setDebouncedFilters] = useState({
+    parentDepartment: [],
+    department: [],
+    location: [],
+    role: [],
+    project: [],
+    status: ['Active'],
+    experience: [],
+    skills: [],
+    rates: []
+  })
+  const [isInitialMount, setIsInitialMount] = useState(true)
+  
+  // ============================================================================
+  // UI STATE
+  // ============================================================================
+  const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
+  const [showFilters, setShowFilters] = useState(false)
+  const [showAIFilter, setShowAIFilter] = useState(false)
+  const [aiFilteredEmployees, setAiFilteredEmployees] = useState(null)
+  const [aiFilterLoading, setAiFilterLoading] = useState(false)
+  
+  // Filter options state (fetched from minimal endpoints)
+  const [filterOptions, setFilterOptions] = useState({
+    parentDepartments: [],
+    departments: [],
+    roles: [],
+    locations: [],
+    statuses: []
+  })
+  // Cascading map: parent_department -> [departments], parent_department -> [roles], department -> [roles]
+  const [filterCascading, setFilterCascading] = useState({
+    parent_department_departments: {},
+    parent_department_roles: {},
+    department_roles: {}
+  })
+  const [filterOptionsLoading, setFilterOptionsLoading] = useState(true)
 
-  const queryFilters = useMemo(() => ({
-    search: debouncedSearch,
-    offset,
-    limit,
-    ...filters,
-  }), [debouncedSearch, offset, limit, filters])
+  // My Team filter state
+  const [selectedTeamType, setSelectedTeamType] = useState(null) // null | 'direct-reports' | 'project-teams'
+  const [showMyTeamDropdown, setShowMyTeamDropdown] = useState(false)
+  const myTeamDropdownRef = useRef(null)
+  const [showBulkImportModal, setShowBulkImportModal] = useState(false)
+  const [selectedEmployee, setSelectedEmployee] = useState(null)
+  const [showEmployeeModal, setShowEmployeeModal] = useState(false)
+  const [deletingEmployee, setDeletingEmployee] = useState(null)
+  const [isEditing, setIsEditing] = useState(false)
+  const [editFormData, setEditFormData] = useState({})
+  const [successMessage, setSuccessMessage] = useState('')
+  const [expandedRows, setExpandedRows] = useState(new Set())
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  const [employeeToDelete, setEmployeeToDelete] = useState(null)
+  
+  // Fixed total employee count (all statuses) - fetched on load, refreshed only on create/delete/import
+  const [fixedTotalEmployeeCount, setFixedTotalEmployeeCount] = useState(0)
+  
+  // Export loading state
+  const [exportLoading, setExportLoading] = useState(false)
+  
+  // ============================================================================
+  // REFS FOR INFINITE SCROLL & REQUEST HANDLING
+  // ============================================================================
+  const scrollContainerRef = useRef(null)
+  const loadMoreTriggerRef = useRef(null)
+  const abortControllerRef = useRef(null)
 
-  const { data, isLoading } = useEmployees(queryFilters)
-  const { data: locations = [] } = useEmployeeLocations()
-  const { data: departments = [] } = useEmployeeDepartments()
+  // Context menu state
+  const [showContextMenu, setShowContextMenu] = useState(false)
+  const [contextMenuPosition, setContextMenuPosition] = useState({ x: 0, y: 0 })
+  const [contextMenuEmployee, setContextMenuEmployee] = useState(null)
 
-  const locationOptions = locations.map(loc => ({ value: loc, label: loc }))
-  const departmentOptions = departments.map(dept => ({ value: dept, label: dept }))
-  const statusOptions = [
-    { value: 'Active', label: 'Active' },
-    { value: 'Inactive', label: 'Inactive' },
-    { value: 'On Leave', label: 'On Leave' },
-  ]
+  // Note: Removed getAllEmployees() call - filter options now come from minimal endpoints
+  // EmployeeDirectory uses paginated employees for display
+  
+  // ============================================================================
+  // FETCH EMPLOYEES WITH PAGINATION, SEARCH, AND FILTERS
+  // ============================================================================
+  const fetchEmployees = useCallback(async (
+    offset = 0, 
+    limit = 100, 
+    search = '', 
+    filterValues = debouncedFilters,
+    append = false,
+    teamFilter = null, // 'direct-reports' or 'project-teams'
+    sortKey = null, // Sort column key
+    sortDirection = 'asc' // Sort direction
+  ) => {
+    // Cancel any in-flight requests
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort()
+    }
+    abortControllerRef.current = new AbortController()
+    
+    // Generate cache key (include teamFilter)
+    const cacheKey = generateEmployeeCacheKey(offset, limit, search, filterValues) + (teamFilter ? `_team:${teamFilter}` : '')
+    const baseCacheKey = generateBaseCacheKey(search, filterValues, teamFilter)
+    
+    // If loading from offset=0, check for accumulated cache first (all previously loaded pages)
+    if (!append && offset === 0) {
+      const accumulatedCache = getAccumulatedCache(baseCacheKey)
+      if (accumulatedCache) {
+        setEmployees(accumulatedCache.employees)
+        setPagination({
+          offset: accumulatedCache.offset,
+          limit,
+          hasMore: accumulatedCache.hasMore,
+          totalCount: accumulatedCache.totalCount
+        })
+        setLoading(false)
+        setLoadingMore(false)
+        setInitialLoadComplete(true)
+        return {
+          employees: accumulatedCache.employees,
+          hasMore: accumulatedCache.hasMore,
+          totalCount: accumulatedCache.totalCount
+        }
+      }
+    }
+    
+    // Check cache for specific page
+    const cachedData = employeeCache.get(cacheKey)
+    if (cachedData) {
+      if (append) {
+        setEmployees(prev => [...prev, ...cachedData.employees])
+      } else {
+        setEmployees(cachedData.employees)
+      }
+      setPagination({
+        offset: offset + cachedData.employees.length,
+        limit,
+        hasMore: cachedData.hasMore,
+        totalCount: cachedData.totalCount
+      })
+      // Set loading to false when using cached data
+      setLoading(false)
+      setLoadingMore(false)
+      setInitialLoadComplete(true)
+      return cachedData
+    }
+    
+    // Set loading states BEFORE async operations
+    if (append) {
+      setLoadingMore(true)
+    } else {
+      setLoading(true)
+    }
+    
+    // Clear any previous errors
+    setFetchError(null)
+    
+    try {
+      const token = getCookie(TOKEN)
+      if (!token) {
+        console.error('No authentication token found')
+        // Don't set loading to false here - keep showing loader until we can fetch
+        // The user needs to login, so we shouldn't show "No employees"
+        return null
+      }
+      
+      const apiBaseUrl = getApiBaseUrl()
 
-  const hasActiveFilters = filters.department.length > 0 || filters.location.length > 0 || filters.status.length > 0 || searchTerm
+      // Build query parameters
+      const params = new URLSearchParams({
+        limit: limit.toString(),
+        offset: offset.toString()
+      })
+      
+      // OPTIMIZATION: Skip total_count on "load more" requests (offset > 0)
+      // This significantly speeds up pagination since COUNT queries are expensive
+      if (append && offset > 0) {
+        params.append('skip_count', 'true')
+      }
+      
+      // Add search parameter
+      if (search && search.trim()) {
+        params.append('search', search.trim())
+      }
+
+      // Add filter parameters
+      if (filterValues.parentDepartment && filterValues.parentDepartment.length > 0) {
+        params.append('parent_department', filterValues.parentDepartment.join(','))
+      }
+      if (filterValues.department && filterValues.department.length > 0) {
+        params.append('department', filterValues.department.join(','))
+      }
+      if (filterValues.location && filterValues.location.length > 0) {
+        params.append('location', filterValues.location.join(','))
+      }
+      if (filterValues.role && filterValues.role.length > 0) {
+        params.append('designation', filterValues.role.join(','))
+      }
+      if (filterValues.status && filterValues.status.length > 0) {
+        params.append('status', filterValues.status.join(','))
+      }
+      if (filterValues.experience && filterValues.experience.length > 0) {
+        params.append('experience', filterValues.experience.join(','))
+      }
+      if (filterValues.project && filterValues.project.length > 0) {
+        params.append('project', filterValues.project.join(','))
+      }
+
+      // Add My Team filter parameter (handled by backend)
+      if (teamFilter) {
+        params.append('team_filter', teamFilter)
+      }
+      
+      // Add sorting parameters
+      if (sortKey) {
+        params.append('sort_by', sortKey)
+        params.append('sort_direction', sortDirection)
+      }
+      
+      const apiUrl = `${apiBaseUrl}/api/employees?${params.toString()}`
+      
+      const response = await fetch(apiUrl, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        signal: abortControllerRef.current.signal
+      })
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+      }
+
+      const data = await response.json()
+      const fetchedEmployees = data.employees || []
+      // Use has_more from backend (more accurate) or fallback to length check
+      const hasMore = data.has_more !== undefined ? data.has_more : fetchedEmployees.length === limit
+      // Only update totalCount if provided (first page), otherwise keep existing
+      const totalCount = data.total_count || data.totalCount || (append ? pagination.totalCount : fetchedEmployees.length)
+
+      // Create response data object
+      const responseData = {
+        employees: fetchedEmployees,
+        hasMore,
+        totalCount
+      }
+      
+      // Cache the response (per-page cache)
+      employeeCache.set(cacheKey, responseData)
+      
+      // Update state and calculate accumulated list
+      let allEmployeesList
+      const newOffset = offset + fetchedEmployees.length
+      const finalTotalCount = append ? pagination.totalCount : totalCount
+      
+      if (append) {
+        // Use functional update to get current state and calculate accumulated list
+        setEmployees(prev => {
+          allEmployeesList = [...prev, ...fetchedEmployees]
+          // Update accumulated cache with all loaded employees
+          setAccumulatedCache(baseCacheKey, allEmployeesList, hasMore, finalTotalCount, newOffset)
+          return allEmployeesList
+        })
+      } else {
+        allEmployeesList = fetchedEmployees
+        setEmployees(fetchedEmployees)
+        // Update accumulated cache with all loaded employees
+        setAccumulatedCache(baseCacheKey, allEmployeesList, hasMore, finalTotalCount, newOffset)
+      }
+      
+      setPagination({
+        offset: newOffset,
+        limit,
+        hasMore,
+        totalCount: finalTotalCount
+      })
+      
+      // Mark loading complete AFTER setting employees
+      setLoading(false)
+      setLoadingMore(false)
+      setInitialLoadComplete(true)
+      
+      return responseData
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        // Request was cancelled, don't update loading states as new request will handle it
+        return null
+      }
+      console.error('Error fetching employees:', error)
+      setFetchError(error.message || 'Failed to load employees. Please try again.')
+      // On error, still mark as complete but loading false
+      setLoading(false)
+      setLoadingMore(false)
+      setInitialLoadComplete(true)
+      return null
+    }
+  }, [debouncedFilters])
+  
+  // ============================================================================
+  // LOAD MORE EMPLOYEES (Infinite Scroll)
+  // ============================================================================
+  const loadMoreEmployees = useCallback(() => {
+    if (loadingMore || !pagination.hasMore || aiFilteredEmployees) return
+    
+    fetchEmployees(
+      pagination.offset,
+      pagination.limit,
+      debouncedSearchTerm,
+      debouncedFilters,
+      true, // append mode
+      selectedTeamType, // team filter
+      sortConfig.key, // sort key
+      sortConfig.direction // sort direction
+    )
+  }, [loadingMore, pagination, debouncedSearchTerm, debouncedFilters, fetchEmployees, aiFilteredEmployees, selectedTeamType, sortConfig])
+  
+  // ============================================================================
+  // DEBOUNCE SEARCH TERM (500ms delay)
+  // ============================================================================
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm)
+    }, 500)
+
+    return () => clearTimeout(timer)
+  }, [searchTerm])
+
+  // ============================================================================
+  // DEBOUNCE FILTERS (300ms delay)
+  // ============================================================================
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedFilters(filters)
+    }, 300)
+    
+    return () => clearTimeout(timer)
+  }, [filters])
+
+  // ============================================================================
+  // FETCH ON SEARCH/FILTER/TEAM CHANGE
+  // ============================================================================
+  useEffect(() => {
+    // Skip initial mount - let the main useEffect handle initial load
+    if (isInitialMount) {
+      setIsInitialMount(false)
+      return
+    }
+    
+    // Skip if AI filter is active
+    if (aiFilteredEmployees) return
+    
+    // Reset pagination and fetch fresh data when search/filters/team/sort change
+    setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+    fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearchTerm, debouncedFilters, pagination.limit, aiFilteredEmployees, selectedTeamType, sortConfig])
+  
+  // ============================================================================
+  // FETCH FIXED TOTAL EMPLOYEE COUNT (all statuses) - only on load and create/delete/import
+  // ============================================================================
+  const fetchFixedTotalEmployeeCount = useCallback(async () => {
+    const token = getCookie(TOKEN)
+    if (!token) return
+    try {
+      const apiBaseUrl = getApiBaseUrl()
+      const res = await fetch(`${apiBaseUrl}/api/employees/count`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setFixedTotalEmployeeCount(data.count ?? 0)
+      }
+    } catch (err) {
+      console.error('Error fetching fixed employee count:', err)
+    }
+  }, [])
+
+  // ============================================================================
+  // INITIAL DATA LOAD
+  // ============================================================================
+  useEffect(() => {
+    if (!permissionsLoading && hasPermission('view-workforce')) {
+      fetchEmployees(0, pagination.limit, '', debouncedFilters, false, null, sortConfig.key, sortConfig.direction) // No team filter on initial load
+      fetchFixedTotalEmployeeCount()
+    }
+  }, [permissionsLoading, fetchFixedTotalEmployeeCount])
+
+  // ============================================================================
+  // FETCH FILTER OPTIONS (minimal data for filter dropdowns)
+  // ============================================================================
+  useEffect(() => {
+    const fetchFilterOptions = async () => {
+      const token = getCookie(TOKEN)
+      if (!token) {
+        setFilterOptionsLoading(false)
+        return
+      }
+
+      try {
+        setFilterOptionsLoading(true)
+        const apiBaseUrl = getApiBaseUrl()
+
+        // Fetch all filter options in parallel (filter-options, departments, roles, cascading map)
+        const [filterOptionsRes, departmentsRes, rolesRes, cascadingRes] = await Promise.all([
+          fetch(`${apiBaseUrl}/api/employees/filter-options`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          }),
+          fetch(`${apiBaseUrl}/api/departments?minimal=true`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          }),
+          fetch(`${apiBaseUrl}/api/employees/roles`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          }),
+          fetch(`${apiBaseUrl}/api/employees/filter-cascading`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          })
+        ])
+
+        const filterData = {
+          parentDepartments: [],
+          departments: [],
+          roles: [],
+          locations: [],
+          statuses: []
+        }
+
+        if (filterOptionsRes.ok) {
+          const filterOptionsData = await filterOptionsRes.json()
+          filterData.parentDepartments = filterOptionsData.parent_departments || []
+          filterData.locations = filterOptionsData.locations || []
+          filterData.statuses = filterOptionsData.statuses || []
+        }
+
+        if (departmentsRes.ok) {
+          const departmentsData = await departmentsRes.json()
+          filterData.departments = departmentsData.departments || []
+        }
+
+        if (rolesRes.ok) {
+          const rolesData = await rolesRes.json()
+          filterData.roles = rolesData.roles || []
+        }
+
+        if (cascadingRes.ok) {
+          const cascadingData = await cascadingRes.json()
+          setFilterCascading({
+            parent_department_departments: cascadingData.parent_department_departments || {},
+            parent_department_roles: cascadingData.parent_department_roles || {},
+            department_roles: cascadingData.department_roles || {}
+          })
+        }
+
+        setFilterOptions(filterData)
+      } catch (error) {
+        console.error('Error fetching filter options:', error)
+      } finally {
+        setFilterOptionsLoading(false)
+      }
+    }
+
+    if (!permissionsLoading && hasPermission('view-workforce')) {
+      fetchFilterOptions()
+    }
+  }, [permissionsLoading, hasPermission])
+  
+  // ============================================================================
+  // INTERSECTION OBSERVER FOR INFINITE SCROLL
+  // ============================================================================
+  useEffect(() => {
+    if (!loadMoreTriggerRef.current || aiFilteredEmployees) return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+      const [entry] = entries
+        if (entry.isIntersecting && pagination.hasMore && !loadingMore && !loading) {
+          loadMoreEmployees()
+      }
+      },
+      {
+        root: null,
+        rootMargin: '200px', // Trigger 200px before reaching the end
+        threshold: 0.1
+      }
+    )
+    
+    observer.observe(loadMoreTriggerRef.current)
+
+    return () => {
+      if (loadMoreTriggerRef.current) {
+        observer.unobserve(loadMoreTriggerRef.current)
+      }
+    }
+  }, [loadMoreEmployees, pagination.hasMore, loadingMore, loading, aiFilteredEmployees])
+  
+  // ============================================================================
+  // REFRESH DATA (with cache invalidation)
+  // ============================================================================
+  const refreshData = useCallback(() => {
+    invalidateEmployeeCache()
+    setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+    fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
+    // Also refresh context for other components
+    if (refreshEmployees) {
+      refreshEmployees()
+    }
+  }, [debouncedSearchTerm, debouncedFilters, pagination.limit, fetchEmployees, refreshEmployees, selectedTeamType, sortConfig])
+
+
+  // Close My Team dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (myTeamDropdownRef.current && !myTeamDropdownRef.current.contains(event.target)) {
+        setShowMyTeamDropdown(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  // Get current week date range
+  const getCurrentWeekRange = () => {
+    const today = new Date()
+    const currentWeekStart = new Date(today)
+    currentWeekStart.setDate(today.getDate() - today.getDay()) // Start of current week (Sunday)
+    const currentWeekEnd = new Date(currentWeekStart)
+    currentWeekEnd.setDate(currentWeekStart.getDate() + 6)
+
+    return {
+      start: currentWeekStart,
+      end: currentWeekEnd
+    }
+  }
+
+  // Calculate average utilization using loaded employees (optimized - uses paginated data)
+  const calculateAverageUtilization = () => {
+    // Use loaded employees instead of allEmployees for better performance
+    const employeesToCalculate = employees.length > 0 ? employees : filteredAndSortedEmployees
+    if (!employeesToCalculate || employeesToCalculate.length === 0 || !weeklyAllocations || weeklyAllocations.length === 0) {
+      return 0
+    }
+
+    const weekRange = getCurrentWeekRange()
+
+    // Check if allocation overlaps with current week
+    const isAllocationInCurrentWeek = (allocation) => {
+      if (!allocation.start_date || !allocation.end_date) return false
+
+      const allocationStart = new Date(allocation.start_date)
+      const allocationEnd = new Date(allocation.end_date)
+
+      return allocationStart <= weekRange.end && allocationEnd >= weekRange.start
+    }
+
+    // Group allocations by employee (matching AllocationAnalysis approach)
+    const employeeAllocations = {}
+    weeklyAllocations.forEach(allocation => {
+      if (allocation.status === 'Active' && isAllocationInCurrentWeek(allocation)) {
+        if (!employeeAllocations[allocation.employee_id]) {
+          employeeAllocations[allocation.employee_id] = []
+        }
+        employeeAllocations[allocation.employee_id].push(allocation)
+      }
+    })
+
+    let totalAllocationPercentage = 0
+    let employeesWithAllocations = 0
+
+    // Process each employee (matching AllocationAnalysis approach)
+    employeesToCalculate.forEach(employee => {
+      const empId = employee.id || employee.employee_id || employee.employeeId
+      const allocations = employeeAllocations[empId] || []
+
+      if (allocations.length > 0) {
+        employeesWithAllocations++
+
+        // Calculate total allocation for this employee
+        const totalAllocation = allocations.reduce((sum, alloc) => {
+          return sum + (alloc.allocation_percentage || 0)
+        }, 0)
+
+        totalAllocationPercentage += totalAllocation
+      }
+    })
+
+    // Overall Utilization = Sum of all employee allocation percentages ÷ Total employees
+    return employeesToCalculate.length > 0 ? (totalAllocationPercentage / employeesToCalculate.length) : 0
+  }
+
+  // Check if allocation overlaps with current week
+  const isAllocationInCurrentWeek = (allocation) => {
+    if (!allocation.start_date || !allocation.end_date) return false
+
+    const weekRange = getCurrentWeekRange()
+    const allocationStart = new Date(allocation.start_date)
+    const allocationEnd = new Date(allocation.end_date)
+
+    return allocationStart <= weekRange.end && allocationEnd >= weekRange.start
+  }
+
+  // Get current week projects for an employee
+  const getEmployeeCurrentProjects = (employeeId) => {
+    if (!weeklyAllocations || !Array.isArray(weeklyAllocations)) return []
+
+    const employeeAllocations = weeklyAllocations.filter(
+      alloc => alloc.employee_id === employeeId &&
+        alloc.status === 'Active' &&
+        isAllocationInCurrentWeek(alloc)
+    )
+
+    // Get unique projects with their allocation percentages
+    // Use allocation data directly (includes project_name) instead of looking up in projects array
+    const projectMap = new Map()
+    employeeAllocations.forEach(allocation => {
+      const projectId = allocation.project_id
+      const projectName = allocation.project_name || 'Unknown Project'
+      
+      if (projectId) {
+        if (projectMap.has(projectId)) {
+          // Add to existing allocation percentage
+          const existing = projectMap.get(projectId)
+          existing.allocation_percentage += allocation.allocation_percentage || 0
+        } else {
+          // Create project object from allocation data
+          projectMap.set(projectId, {
+            id: projectId,
+            name: projectName,
+            allocation_percentage: allocation.allocation_percentage || 0,
+            // Note: status, client, start_date, end_date not available from allocations
+            // These would need to be fetched on-demand if needed
+            status: 'Active', // Default since we filter for Active allocations
+            client: null,
+            start_date: allocation.start_date || null,
+            end_date: allocation.end_date || null
+          })
+        }
+      }
+    })
+
+    return Array.from(projectMap.values())
+  }
+
+  // Handle navigation state messages
+  useEffect(() => {
+    if (location.state?.message) {
+      setSuccessMessage(location.state.message)
+
+      // Refresh employee data when returning from edit or create page
+      // Invalidate cache and reload
+      invalidateEmployeeCache()
+      setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+      fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
+      fetchFixedTotalEmployeeCount()
+      
+      if (refreshEmployees) {
+        refreshEmployees()
+      }
+
+      // Clear the message after 5 seconds
+      const timer = setTimeout(() => {
+        setSuccessMessage('')
+      }, 5000)
+
+      // Clear the location state to prevent message from showing again on refresh
+      navigate(location.pathname, { replace: true, state: {} })
+
+      return () => clearTimeout(timer)
+    }
+  }, [location.state, navigate, location.pathname, refreshEmployees, fetchFixedTotalEmployeeCount])
+
+  // Auto-hide success message
+  useEffect(() => {
+    if (successMessage) {
+      const timer = setTimeout(() => {
+        setSuccessMessage('')
+      }, 5000)
+
+      return () => clearTimeout(timer)
+    }
+  }, [successMessage])
+
+  // Add click outside listener for context menu
+  useEffect(() => {
+    if (showContextMenu) {
+      document.addEventListener('click', handleClickOutside)
+      return () => document.removeEventListener('click', handleClickOutside)
+    }
+  }, [showContextMenu])
+
+  // Use fetched filter options (from minimal endpoints)
+  const uniqueParentDepartments = filterOptions.parentDepartments || []
+  const uniqueLocations = filterOptions.locations || []
+  const uniqueStatuses = filterOptions.statuses || ['Active', 'Inactive', 'Resigned', 'Terminated']
+  
+  // Cascading: departments filtered by selected parent department(s)
+  const getFilteredDepartments = useMemo(() => {
+    const allDepts = filterOptions.departments || []
+    if (!filters.parentDepartment?.length) return allDepts
+    const allowed = new Set()
+    filters.parentDepartment.forEach(pd => {
+      const depts = filterCascading.parent_department_departments?.[pd] || []
+      depts.forEach(d => allowed.add(d))
+    })
+    return allowed.size > 0 ? allDepts.filter(d => allowed.has(d)) : []
+  }, [filterOptions.departments, filters.parentDepartment, filterCascading.parent_department_departments])
+  
+  // Cascading: roles filtered by selected parent department(s) and/or department(s)
+  const getFilteredRoles = useMemo(() => {
+    const allRoles = filterOptions.roles || []
+    if (filters.department?.length > 0) {
+      const allowed = new Set()
+      filters.department.forEach(dept => {
+        const roles = filterCascading.department_roles?.[dept] || []
+        roles.forEach(r => allowed.add(r))
+      })
+      return allowed.size > 0 ? allRoles.filter(r => allowed.has(r)) : []
+    }
+    if (filters.parentDepartment?.length > 0) {
+      const allowed = new Set()
+      filters.parentDepartment.forEach(pd => {
+        const roles = filterCascading.parent_department_roles?.[pd] || []
+        roles.forEach(r => allowed.add(r))
+      })
+      return allowed.size > 0 ? allRoles.filter(r => allowed.has(r)) : []
+    }
+    return allRoles
+  }, [filterOptions.roles, filters.department, filters.parentDepartment, filterCascading.department_roles, filterCascading.parent_department_roles])
+
+  // Count active filters (excluding status when it's set to default 'Active')
+  const activeFiltersCount = Object.entries(filters).filter(([key, value]) => {
+    if (key === 'status') return Array.isArray(value) && value.length > 0 && !(value.length === 1 && value.includes('Active'))
+    return Array.isArray(value) ? value.length > 0 : value !== ''
+  }).length + (selectedTeamType ? 1 : 0) // Include My Team filter in count
+
+  // ============================================================================
+  // FILTER AND SORT EMPLOYEES
+  // ============================================================================
+  // Note: Backend now handles most filtering via API parameters
+  // This useMemo handles: AI filters, My Team filter, project filter (from allocations), and sorting
+  const filteredAndSortedEmployees = useMemo(() => {
+    try {
+      // If AI filter is loading, return empty array to show loader
+      if (aiFilterLoading) {
+        return []
+      }
+
+      // Use AI filtered employees if available, otherwise use paginated employees from backend
+      let filtered = aiFilteredEmployees || employees || []
+
+      // Apply search term to AI filtered employees if search term exists
+      if (aiFilteredEmployees && searchTerm && searchTerm.trim()) {
+        const searchLower = searchTerm.toLowerCase().trim()
+        filtered = filtered.filter(emp => {
+          try {
+            // Handle both mock data field names and backend field names
+            const firstName = (emp.first_name || emp.firstName || '').toString()
+            const lastName = (emp.last_name || emp.lastName || '').toString()
+            const email = (emp.email || '').toString()
+            const employeeId = (emp.employee_id || emp.employeeId || emp.id || '').toString()
+            const parentDepartment = (emp.parent_department || '').toString()
+            const department = (emp.department || '').toString()
+            const designation = (emp.designation || emp.title || '').toString()
+            const location = (emp.city || emp.location || '').toString()
+            
+            const matches = 
+              firstName.toLowerCase().includes(searchLower) ||
+              lastName.toLowerCase().includes(searchLower) ||
+              email.toLowerCase().includes(searchLower) ||
+              employeeId.toLowerCase().includes(searchLower) ||
+              parentDepartment.toLowerCase().includes(searchLower) ||
+              department.toLowerCase().includes(searchLower) ||
+              designation.toLowerCase().includes(searchLower) ||
+              location.toLowerCase().includes(searchLower) ||
+              // Search in full name
+              `${firstName} ${lastName}`.toLowerCase().includes(searchLower)
+            
+            return matches
+          } catch (error) {
+            console.warn('Error filtering employee:', emp, error)
+            return false
+          }
+        })
+      }
+
+      // Note: Project filter is now handled by backend via project parameter
+      // Note: My Team filter (direct-reports, project-teams) is now handled by backend via team_filter parameter
+      // Note: Sorting is now handled by backend via sort_by and sort_direction parameters
+
+      return filtered
+    } catch (error) {
+      console.error('Error in filteredAndSortedEmployees:', error)
+      return []
+    }
+  }, [employees, searchTerm, filters, sortConfig, projects, weeklyAllocations, aiFilteredEmployees, aiFilterLoading, selectedTeamType])
+
+  // Debug filter state
+  useEffect(() => {
+  }, [filters, activeFiltersCount])
+
+  const handleSort = (key) => {
+    let direction = 'asc'
+    if (sortConfig.key === key && sortConfig.direction === 'asc') {
+      direction = 'desc'
+    }
+    const newSortConfig = { key, direction }
+    setSortConfig(newSortConfig)
+    
+    // Reset pagination and fetch with new sort parameters
+    invalidateEmployeeCache()
+    setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+    fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, key, direction)
+  }
+
+  // Get all active projects for an employee (for export purposes)
+  const getEmployeeAllActiveProjects = (employeeId) => {
+    if (!weeklyAllocations || !Array.isArray(weeklyAllocations)) return []
+
+    const employeeAllocations = weeklyAllocations.filter(
+      alloc => alloc.employee_id === employeeId &&
+        alloc.status === 'Active'
+    )
+
+    // Get unique projects with their allocation percentages
+    // Use allocation data directly (includes project_name) instead of looking up in projects array
+    const projectMap = new Map()
+    employeeAllocations.forEach(allocation => {
+      const projectId = allocation.project_id
+      const projectName = allocation.project_name || 'Unknown Project'
+      
+      if (projectId) {
+        if (projectMap.has(projectId)) {
+          // Add to existing allocation percentage
+          const existing = projectMap.get(projectId)
+          existing.allocation_percentage += allocation.allocation_percentage || 0
+        } else {
+          // Create project object from allocation data
+          projectMap.set(projectId, {
+            id: projectId,
+            name: projectName,
+            allocation_percentage: allocation.allocation_percentage || 0,
+            status: 'Active',
+            client: null,
+            start_date: allocation.start_date || null,
+            end_date: allocation.end_date || null
+          })
+        }
+      }
+    })
+
+    return Array.from(projectMap.values())
+  }
+
+  // Fetch ALL employees matching current filters for export (separate API call - no pagination)
+  const fetchEmployeesForExport = useCallback(async () => {
+    const token = getCookie(TOKEN)
+    if (!token) {
+      throw new Error('No authentication token found')
+    }
+    const apiBaseUrl = getApiBaseUrl()
+    const params = new URLSearchParams()
+    // No limit = backend returns all matching records
+    if (debouncedSearchTerm?.trim()) {
+      params.append('search', debouncedSearchTerm.trim())
+    }
+    if (debouncedFilters.parentDepartment?.length > 0) {
+      params.append('parent_department', debouncedFilters.parentDepartment.join(','))
+    }
+    if (debouncedFilters.department?.length > 0) {
+      params.append('department', debouncedFilters.department.join(','))
+    }
+    if (debouncedFilters.location?.length > 0) {
+      params.append('location', debouncedFilters.location.join(','))
+    }
+    if (debouncedFilters.role?.length > 0) {
+      params.append('designation', debouncedFilters.role.join(','))
+    }
+    if (debouncedFilters.status?.length > 0) {
+      params.append('status', debouncedFilters.status.join(','))
+    }
+    if (debouncedFilters.experience?.length > 0) {
+      params.append('experience', debouncedFilters.experience.join(','))
+    }
+    if (debouncedFilters.project?.length > 0) {
+      params.append('project', debouncedFilters.project.join(','))
+    }
+    if (selectedTeamType) {
+      params.append('team_filter', selectedTeamType)
+    }
+    const apiUrl = `${apiBaseUrl}/api/employees?${params.toString()}`
+    const response = await fetch(apiUrl, {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      }
+    })
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    }
+    const data = await response.json()
+    return data.employees || []
+  }, [debouncedSearchTerm, debouncedFilters, selectedTeamType])
+
+  // Handle export functionality - fetches ALL matching employees via API, then exports
+  const handleExport = async () => {
+    try {
+      setExportLoading(true)
+      let employeesToExport = []
+
+      if (aiFilteredEmployees && aiFilteredEmployees.length > 0) {
+        // AI filter is active - use client-side filtered list (already loaded)
+        employeesToExport = aiFilteredEmployees
+      } else {
+        // Fetch ALL employees matching current filters from API
+        employeesToExport = await fetchEmployeesForExport()
+      }
+
+      if (!employeesToExport || employeesToExport.length === 0) {
+        alert('No data to export. Please adjust your filters.')
+        return
+      }
+
+      const exportData = employeesToExport.map(employee => {
+        // Format experience as decimal (e.g., 5.5) for import compatibility
+        const totalExperience = formatExperienceForExport(employee.total_experience || employee.experience)
+        const currentExperience = formatExperienceForExport(employee.current_experience)
+        
+        // Format age as decimal (e.g., 26.5) for import compatibility
+        const age = employee.age !== null && employee.age !== undefined 
+          ? (typeof employee.age === 'string' 
+              ? parseFloat(employee.age.replace(/[^\d.]/g, '')) || null
+              : parseFloat(employee.age))
+          : null
+        
+        return {
+          // Required fields
+          'Employee ID': employee.employee_id || employee.employeeId || employee.id || '',
+          'First Name': employee.first_name || employee.firstName || '',
+          'Last Name': employee.last_name || employee.lastName || '',
+          'Email address': employee.email || '',
+          
+          // Optional fields
+          'Mobile Number': employee.mobile_number || employee.phone || '',
+          'Date of Birth': formatDateForExport(employee.date_of_birth || employee.dateOfBirth) || '',
+          'Parent Department': employee.parent_department || '',
+          'Department': employee.department || '',
+          'Designation': employee.designation || employee.title || '',
+          'City': employee.city || employee.location || '',
+          'State': employee.state || '',
+          'Country': employee.country || '',
+          'Employee Status': employee.employee_status || 'Active',
+          'Employment Type': employee.employment_type || employee.employmentType || '',
+          'Date of Joining': formatDateForExport(employee.date_of_joining || employee.hireDate || employee.dateOfJoining) || '',
+          'Current Experience': currentExperience !== null && currentExperience !== undefined ? currentExperience : '',
+          'Total Experience': totalExperience !== null && totalExperience !== undefined ? totalExperience : '',
+          'Age': age !== null && age !== undefined && !isNaN(age) ? age : '',
+          'Reporting Manager Name': employee.reporting_manager_name || employee.manager || ''
+        }
+      })
+
+      if (exportData.length === 0) {
+        alert('No data to export. Please adjust your filters.')
+        return
+      }
+
+      // Create worksheet from JSON data
+      const worksheet = XLSX.utils.json_to_sheet(exportData)
+
+      // Set column widths for better readability
+      const columnWidths = [
+        { wch: 12 }, // Employee ID
+        { wch: 15 }, // First Name
+        { wch: 15 }, // Last Name
+        { wch: 30 }, // Email address
+        { wch: 15 }, // Mobile Number
+        { wch: 15 }, // Date of Birth
+        { wch: 18 }, // Parent Department
+        { wch: 20 }, // Department
+        { wch: 20 }, // Designation
+        { wch: 15 }, // City
+        { wch: 15 }, // State
+        { wch: 15 }, // Country
+        { wch: 15 }, // Employee Status
+        { wch: 15 }, // Employment Type
+        { wch: 15 }, // Date of Joining
+        { wch: 15 }, // Current Experience
+        { wch: 15 }, // Total Experience
+        { wch: 10 }, // Age
+        { wch: 25 }  // Reporting Manager Name
+      ]
+      worksheet['!cols'] = columnWidths
+
+      // Create workbook and add worksheet
+      const workbook = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Employees')
+
+      // Generate filename with current date
+      const dateStr = new Date().toISOString().split('T')[0]
+      const filename = `employees_export_${dateStr}.xlsx`
+
+      // Write file and trigger download
+      XLSX.writeFile(workbook, filename)
+
+    } catch (error) {
+      console.error('Error exporting employees:', error)
+      alert('Error exporting employees. Please try again.')
+    } finally {
+      setExportLoading(false)
+    }
+  }
+
+  // Helper function to convert months to years for display
+  const formatExperience = (experience) => {
+    if (!experience || experience === 0) return 'N/A'
+
+    // Handle string format like "5 years"
+    if (typeof experience === 'string') {
+      return experience
+    }
+
+    // Handle numeric format
+    const value = Number(experience)
+    if (isNaN(value)) return 'N/A'
+
+    // If value is less than 1.0, treat as months (multiply by 100)
+    if (value < 1.0) {
+      const months = Math.round(value * 100)
+      return `${months} month${months !== 1 ? 's' : ''}`
+    } else {
+      // If value is 1.0 or above, treat as years
+      const formatted = value.toFixed(2)
+
+      // Handle specific formatting rules
+      if (formatted.endsWith('.00')) {
+        // 2.00 → 2 years
+        return `${Math.floor(value)} years`
+      } else if (formatted.endsWith('.10')) {
+        // 2.10 → 2.10 years (keep .10 format)
+        return `${formatted} years`
+      } else if (formatted.endsWith('.01')) {
+        // 2.01 → 2.1 years (convert .01 to .1)
+        return `${(Math.floor(value) + 0.1).toFixed(1)} years`
+      } else if (formatted.endsWith('0') && !formatted.endsWith('.10')) {
+        // 2.90 → 2.9 years (remove trailing zero but not .10)
+        return `${parseFloat(formatted)} years`
+      } else {
+        // 2.11 → 2.11 years (keep as is)
+        return `${formatted} years`
+      }
+    }
+  }
+
+  // Helper function to format experience as decimal for export (for import compatibility)
+  const formatExperienceForExport = (experience) => {
+    if (!experience || experience === 0) return null
+
+    // Handle string format like "5 years" or "5.5 years"
+    if (typeof experience === 'string') {
+      // Extract number from string like "5 years" or "5.5 years"
+      const match = experience.match(/(\d+(?:\.\d+)?)/)
+      if (match) {
+        return parseFloat(match[1])
+      }
+      return null
+    }
+
+    // Handle numeric format
+    const value = Number(experience)
+    if (isNaN(value)) return null
+
+    // If value is less than 1.0, treat as months (multiply by 100)
+    if (value < 1.0) {
+      const months = Math.round(value * 100)
+      // Convert months to years (e.g., 6 months = 0.5 years)
+      return parseFloat((months / 12).toFixed(2))
+    } else {
+      // Return as decimal (e.g., 5.5)
+      return parseFloat(value.toFixed(2))
+    }
+  }
+
+  // Helper function to format date for export (YYYY-MM-DD format)
+  const formatDateForExport = (dateValue) => {
+    if (!dateValue) return null
+    
+    try {
+      // If it's already a string in YYYY-MM-DD format
+      if (typeof dateValue === 'string' && dateValue.match(/^\d{4}-\d{2}-\d{2}$/)) {
+        return dateValue
+      }
+      
+      // Try to parse as Date
+      const date = new Date(dateValue)
+      if (isNaN(date.getTime())) return null
+      
+      // Format as YYYY-MM-DD
+      const year = date.getFullYear()
+      const month = String(date.getMonth() + 1).padStart(2, '0')
+      const day = String(date.getDate()).padStart(2, '0')
+      return `${year}-${month}-${day}`
+    } catch (error) {
+      return null
+    }
+  }
+
+  const clearFilters = useCallback(() => {
+    setSearchTerm('')
+    setDebouncedSearchTerm('')
+    const defaultFilters = {
+      parentDepartment: [],
+      department: [],
+      location: [],
+      role: [],
+      project: [],
+      status: ['Active'],
+      experience: [],
+      skills: [],
+      rates: []
+    }
+    setFilters(defaultFilters)
+    setDebouncedFilters(defaultFilters)
+    setSortConfig({ key: null, direction: 'asc' })
+    setShowAIFilter(false)
+    setShowFilters(false)
+    setAiFilteredEmployees(null) // Clear AI filtered results
+    setAiFilterLoading(false) // Clear AI filter loading state
+    setSelectedTeamType(null) // Clear My Team filter
+    
+    // Reset pagination and fetch fresh data with default filters (no team filter)
+    setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+    fetchEmployees(0, pagination.limit, '', defaultFilters, false, null, sortConfig.key, sortConfig.direction)
+  }, [fetchEmployees, pagination.limit, sortConfig])
+
+  // Handle AI filter application - fetch filtered employees from server
+  const handleAIFilterApply = async (aiFilters) => {
+
+    // If no filters, clear AI filtered results
+    if (!aiFilters || aiFilters.length === 0) {
+      setAiFilteredEmployees(null)
+      setShowFilters(false)
+      setAiFilterLoading(false)
+      setSelectedTeamType(null) // Clear My Team filter when AI filter is cleared
+      return
+    }
+
+    // Set loading state
+    setAiFilterLoading(true)
+    setAiFilteredEmployees(null) // Clear previous results
+    setSelectedTeamType(null) // Clear My Team filter when AI filter is applied
+
+    try {
+      // Fetch filtered employees from backend
+      const token = getCookie(TOKEN)
+      if (!token) {
+        console.error('No authentication token found')
+        setAiFilterLoading(false)
+        return
+      }
+
+      const response = await fetch(`${getApiBaseUrl()}/api/ai/filter-apply`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ filters: aiFilters, tableName: "employees" })
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+
+        // Update the filtered employees state with server results
+        setAiFilteredEmployees(data.data || [])
+        setShowFilters(false) // Hide regular filters when AI filter is applied
+      } else {
+        console.error('Error applying filters:', response.statusText)
+        throw new Error('Failed to apply filters')
+      }
+    } catch (error) {
+      console.error('Error fetching filtered employees:', error)
+      throw error // Re-throw to let AIFilterChatbot handle the error message
+    } finally {
+      setAiFilterLoading(false)
+    }
+  }
+
+  // Handle chatbot close - clear AI filter state
+  const onChatbotClose = () => {
+    setShowAIFilter(false)
+    setAiFilteredEmployees(null)
+    setAiFilterLoading(false)
+    setSelectedTeamType(null) // Clear My Team filter when AI filter is closed
+  }
+
+
+  const removeFilter = (filterKey) => {
+    setFilters(prev => ({ 
+      ...prev, 
+      [filterKey]: filterKey === 'status' ? ['Active'] : [] 
+    }))
+  }
+
+  // Handle row click to open employee modal
+  const handleRowClick = (employee) => {
+    setSelectedEmployee(employee)
+    setShowEmployeeModal(true)
+    setIsEditing(false)
+    
+    // Normalize manager name for matching
+    const normalizeManagerName = (name) => {
+      if (!name) return ''
+      return name.trim().replace(/\s+/g, ' ')
+    }
+    
+    // Get stored manager name
+    const storedManagerName = normalizeManagerName(employee.manager || employee.reporting_manager_name || '')
+    
+    // Format date for date input (YYYY-MM-DD)
+    const formatDateForInput = (dateValue) => {
+      if (!dateValue) return ''
+      if (typeof dateValue === 'string') {
+        if (dateValue.includes('T')) {
+          return dateValue.split('T')[0]
+        }
+        // Try to parse DD-MM-YYYY or DD/MM/YYYY formats
+        const dateMatch = dateValue.match(/(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/)
+        if (dateMatch) {
+          const [, day, month, year] = dateMatch
+          return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+        }
+        if (dateValue.match(/^\d{4}-\d{2}-\d{2}$/)) {
+          return dateValue
+        }
+      }
+      return ''
+    }
+    
+    // Initialize edit form data
+    setEditFormData({
+      firstName: employee.firstName || employee.first_name || '',
+      lastName: employee.lastName || employee.last_name || '',
+      email: employee.email || '',
+      phone: employee.phone || employee.mobile_number || '',
+      dateOfBirth: formatDateForInput(employee.dateOfBirth || employee.date_of_birth || ''),
+      title: employee.title || employee.designation || '',
+      parentDepartment: employee.parent_department || '',
+      department: employee.department || '',
+      location: employee.location || employee.city || '',
+      manager: storedManagerName, // Use normalized manager name
+      employmentType: employee.employmentType || employee.employment_type || '',
+      hireDate: formatDateForInput(employee.hireDate || employee.date_of_joining || ''),
+      salary: employee.salary || '',
+      employeeStatus: employee.employee_status || 'Active'
+    })
+  }
+
+  // Handle edit employee from row click
+  const handleEditFromRow = (employee) => {
+    // Backend API expects numeric id - workforce list always includes id
+    const employeeId = employee.id ?? employee.employee_id ?? employee.employeeId
+    if (employeeId) {
+      // Pass employee, workforce employees, and filterOptions so EditEmployee reuses data (avoids duplicate API calls)
+      navigate(`/employee/${employeeId}/edit`, { 
+        state: { 
+          employee, 
+          workforceEmployees: employees,
+          filterOptions 
+        } 
+      })
+    } else {
+      console.error('No valid employee ID found:', employee)
+      alert('Error: Unable to find employee ID for editing')
+    }
+  }
+
+  // Handle edit employee - now inline editing
+  const handleEditEmployee = () => {
+    setIsEditing(true)
+  }
+
+  // Handle form input changes
+  const handleEditInputChange = (field, value) => {
+    setEditFormData(prev => ({
+      ...prev,
+      [field]: value
+    }))
+  }
+
+  // Handle save changes
+  const handleSaveChanges = async () => {
+    if (!selectedEmployee) return
+
+    // Map form data to backend field names
+    const backendData = {
+      first_name: editFormData.firstName,
+      last_name: editFormData.lastName,
+      email: editFormData.email,
+      mobile_number: editFormData.phone,
+      date_of_birth: editFormData.dateOfBirth,
+      designation: editFormData.title,
+      parent_department: editFormData.parentDepartment,
+      department: editFormData.department,
+      city: editFormData.location,
+      employment_type: editFormData.employmentType,
+      date_of_joining: editFormData.hireDate,
+      employee_status: editFormData.employeeStatus
+    }
+
+    const result = await updateEmployee(selectedEmployee.id, backendData)
+
+    if (result.success) {
+      setIsEditing(false)
+      // Update the selected employee with new data
+      setSelectedEmployee(prev => ({ ...prev, ...result.employee }))
+    } else {
+      alert('Error updating employee: ' + result.error)
+    }
+  }
+
+  // Handle cancel edit
+  const handleCancelEdit = () => {
+    setIsEditing(false)
+    // Reset form data to original values
+    if (selectedEmployee) {
+      setEditFormData({
+        firstName: selectedEmployee.firstName || selectedEmployee.first_name || '',
+        lastName: selectedEmployee.lastName || selectedEmployee.last_name || '',
+        email: selectedEmployee.email || '',
+        phone: selectedEmployee.phone || selectedEmployee.mobile_number || '',
+        dateOfBirth: selectedEmployee.dateOfBirth || selectedEmployee.date_of_birth || '',
+        title: selectedEmployee.title || selectedEmployee.designation || '',
+        parentDepartment: selectedEmployee.parent_department || '',
+        department: selectedEmployee.department || '',
+        location: selectedEmployee.location || selectedEmployee.city || '',
+        manager: selectedEmployee.manager || '',
+        employmentType: selectedEmployee.employmentType || selectedEmployee.employment_type || 'Full-time',
+        hireDate: selectedEmployee.hireDate || selectedEmployee.date_of_joining || '',
+        salary: selectedEmployee.salary || '',
+        employeeStatus: selectedEmployee.employee_status || 'Active'
+      })
+    }
+  }
+
+  // Handle delete employee - show confirmation modal
+  const handleDeleteEmployee = (employeeId, employeeName) => {
+    setEmployeeToDelete({ id: employeeId, name: employeeName })
+    setShowDeleteConfirm(true)
+  }
+
+  // Confirm and perform deletion
+  const confirmDeleteEmployee = async () => {
+    if (!employeeToDelete) return
+
+    setShowDeleteConfirm(false)
+    setDeletingEmployee(employeeToDelete.id)
+    
+    try {
+      // Ensure we have the correct employee ID format
+      const idToDelete = employeeToDelete.id || selectedEmployee?.id || selectedEmployee?.employee_id || selectedEmployee?.employeeId
+
+      const result = await deleteEmployee(idToDelete)
+      if (result.success) {
+        setShowEmployeeModal(false)
+        setSelectedEmployee(null)
+        
+        // Invalidate cache and refresh data
+        invalidateEmployeeCache()
+        setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+        fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
+        fetchFixedTotalEmployeeCount()
+      } else {
+        alert('Error deleting employee: ' + result.error)
+      }
+    } catch (error) {
+      console.error('Error in handleDeleteEmployee:', error)
+      alert('Error deleting employee: ' + error.message)
+    } finally {
+      setDeletingEmployee(null)
+      setEmployeeToDelete(null)
+    }
+  }
+
+  // Cancel deletion
+  const cancelDeleteEmployee = () => {
+    setShowDeleteConfirm(false)
+    setEmployeeToDelete(null)
+  }
+
+  // Close modal
+  const closeEmployeeModal = () => {
+    setShowEmployeeModal(false)
+    setSelectedEmployee(null)
+  }
+
+
+  // Context menu handlers
+  const handleRightClick = (e, employee) => {
+    e.preventDefault()
+    e.stopPropagation()
+
+    setContextMenuPosition({ x: e.clientX, y: e.clientY })
+    setContextMenuEmployee(employee)
+    setShowContextMenu(true)
+  }
+
+  const handleViewProfile = () => {
+    if (contextMenuEmployee) {
+      const employeeId = contextMenuEmployee.id || contextMenuEmployee.employee_id || contextMenuEmployee.employeeId
+      navigate(`/employee-profile/${employeeId}`)
+    }
+    setShowContextMenu(false)
+    setContextMenuEmployee(null)
+  }
+
+  const handleClickOutside = (e) => {
+    if (showContextMenu && !e.target.closest('.context-menu')) {
+      setShowContextMenu(false)
+      setContextMenuEmployee(null)
+    }
+  }
+
+
+  const SortIcon = ({ column }) => (
+    <svg
+      className={`w-4 h-4 transition-transform duration-200 ${sortConfig.key === column && sortConfig.direction === 'desc' ? 'rotate-180' : ''
+        } ${sortConfig.key === column ? 'text-green-700' : 'text-slate-400'}`}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16V4m0 0L3 8m4-4l4 4" />
+    </svg>
+  )
+
+  // Loading Spinner Component
+  const LoadingSpinner = () => (
+    <div className="flex items-center justify-center py-12">
+      <div className="flex flex-col items-center gap-4">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700"></div>
+        <p className="text-slate-600 font-medium">Loading employees...</p>
+      </div>
+    </div>
+  )
+
+  // Empty State Component
+  const EmptyState = () => (
+    <div className="flex items-center justify-center py-12">
+      <div className="text-center">
+        <svg className="mx-auto h-12 w-12 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+        </svg>
+        <h3 className="mt-2 text-sm font-medium text-slate-900">No employees found</h3>
+        <p className="mt-1 text-sm text-slate-500">
+          {searchTerm || Object.values(filters).some(f => f !== '')
+            ? 'Try adjusting your search or filters.'
+            : 'Get started by adding your first employee.'
+          }
+        </p>
+        {!searchTerm && !Object.values(filters).some(f => f !== '') && (
+          <div className="mt-6">
+            <Link
+              to="/employee/create"
+              className="btn-primary"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              </svg>
+              Add Employee
+            </Link>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+
+  // Error State Component
+  const ErrorState = ({ errorMessage, onRetry }) => (
+    <div className="flex items-center justify-center py-12">
+      <div className="text-center">
+        <svg className="mx-auto h-12 w-12 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+        <h3 className="mt-2 text-sm font-medium text-red-900">Error Loading Employees</h3>
+        <p className="mt-1 text-sm text-red-600">{errorMessage}</p>
+        <div className="mt-6">
+          <button
+            onClick={onRetry}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-green-700 text-white rounded-lg hover:bg-green-800 transition-colors"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            Try Again
+          </button>
+        </div>
+      </div>
+    </div>
+  )
 
   return (
-    <div className="min-h-screen bg-slate-100">
-      <Header />
-      
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="flex justify-between items-center mb-8">
-          <div>
-            <h1 className="text-3xl font-bold text-slate-900">Employee Directory</h1>
-            <p className="text-slate-600 mt-2">
-              {data?.total || 0} employees found
-            </p>
+    <div className={embedded ? "" : "min-h-screen bg-slate-100 font-sans"}>
+      {/* Inject scrollbar styles */}
+      <style>{scrollbarStyles}</style>
+      {!embedded && <Header />}
+
+      {/* Show loader while permissions are being fetched */}
+      {permissionsLoading && (
+        <div className="flex items-center justify-center py-12">
+          <div className="text-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700 mx-auto mb-4"></div>
+            <p className="text-slate-600">Loading Employee Directory...</p>
           </div>
-          <Link to="/employee/create">
-            <Button>Add Employee</Button>
-          </Link>
         </div>
-
-        <div className="bg-white rounded-lg shadow-sm p-6 mb-6 border border-slate-200">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
-            <Input
-              placeholder="Search employees..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="md:col-span-1"
-            />
-            
-            <MultiSelect
-              label=""
-              options={departmentOptions}
-              selectedValues={filters.department}
-              onSelectionChange={(values) => updateFilter('department', values)}
-              placeholder="Filter by department"
-            />
-            
-            <MultiSelect
-              label=""
-              options={locationOptions}
-              selectedValues={filters.location}
-              onSelectionChange={(values) => updateFilter('location', values)}
-              placeholder="Filter by location"
-            />
-            
-            <MultiSelect
-              label=""
-              options={statusOptions}
-              selectedValues={filters.status}
-              onSelectionChange={(values) => updateFilter('status', values)}
-              placeholder="Filter by status"
-            />
+      )}
+      <main className={embedded ? "" : "max-w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8"}>
+        {!embedded && (
+          <div className="mb-8 animate-fade-in">
+            <h1 className="page-title text-xl">Employee Directory</h1>
+            <p className="page-subtitle">Manage and search your organization's workforce</p>
           </div>
+        )}
 
-          {hasActiveFilters && (
-            <div className="flex justify-end">
-              <Button variant="ghost" size="sm" onClick={resetFilters}>
-                Clear Filters
-              </Button>
-            </div>
-          )}
-        </div>
-
-        {isLoading ? (
-          <div className="flex items-center justify-center h-96">
-            <LoadingSpinner size="lg" />
-          </div>
-        ) : (
+        {/* Show content only when permissions are loaded and user has permission */}
+        {!permissionsLoading && hasPermission('view-workforce') && (
           <>
-            <div className="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
-              <table className="min-w-full divide-y divide-slate-200">
-                <thead className="bg-slate-50">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                      Employee
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                      Department
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                      Location
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                      Status
-                    </th>
-                    <th className="px-6 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wider">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white divide-y divide-slate-200">
-                  {data?.employees?.map((employee) => (
-                    <tr key={employee.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center">
-                          <div className="h-10 w-10 flex-shrink-0">
-                            <div className="h-10 w-10 rounded-full bg-primary-600 flex items-center justify-center text-white font-semibold">
-                              {getInitials(employee.firstName, employee.lastName)}
-                            </div>
-                          </div>
-                          <div className="ml-4">
-                            <div className="text-sm font-medium text-slate-900">
-                              {employee.firstName} {employee.lastName}
-                            </div>
-                            <div className="text-sm text-slate-500">{employee.email}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm text-slate-900">{employee.department || '-'}</div>
-                        <div className="text-sm text-slate-500">{employee.designation || '-'}</div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">
-                        {employee.location || '-'}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                          employee.status === 'Active' 
-                            ? 'bg-green-100 text-green-800' 
-                            : 'bg-red-100 text-red-800'
-                        }`}>
-                          {employee.status}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                        <Link
-                          to={`/employee/${employee.id}`}
-                          className="text-primary-800 hover:text-primary-900"
-                        >
-                          View
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            {/* Success Message */}
+            {successMessage && (
+              <div className="mb-6 animate-slide-in">
+                <div className="bg-green-50 border border-green-200 rounded-lg p-4 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">
+                      <svg className="w-3 h-3 text-green-700" fill="currentColor" viewBox="0 0 24 24">
+                        <path fillRule="evenodd" d="M19.916 4.626a.75.75 0 01.208 1.04l-9 13.5a.75.75 0 01-1.154.114l-6-6a.75.75 0 011.06-1.06l5.353 5.353 8.493-12.739a.75.75 0 011.04-.208z" clipRule="evenodd" />
+                      </svg>
+                    </div>
+                    <p className="text-green-800 font-medium">{successMessage}</p>
+                  </div>
+                  <button
+                    onClick={() => setSuccessMessage('')}
+                    className="text-green-700 hover:text-green-800 transition-colors"
+                    title="Close message"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Summary Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-4">
+              {/* Employees Card */}
+              <div className="card p-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-slate-600">Employees</p>
+                    <p className="text-medium font-bold text-slate-900">
+                      {fixedTotalEmployeeCount > 0 ? fixedTotalEmployeeCount : (loading ? '...' : '0')}
+                    </p>
+                  </div>
+                  <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
+                    <svg className="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+
+              {/* Avg Bill Rate Card */}
+              <div className="card p-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-slate-600">Avg Bill Rate</p>
+                    <p className="text-medium font-bold text-slate-900">$0/hr</p>
+                  </div>
+                  <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
+                    <svg className="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+
+              {/* Utilization Card */}
+              <div className="card p-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-slate-600">Utilization</p>
+                    <p className="text-medium font-bold text-slate-900">
+                      {allocationLoading ? (
+                        <span className="text-sm text-slate-400">Loading...</span>
+                      ) : allocationError ? (
+                        <span className="text-sm text-red-400">Error</span>
+                      ) : (
+                        `${calculateAverageUtilization().toFixed(1)}%`
+                      )}
+                    </p>
+                  </div>
+                  <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
+                    <svg className="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div className="mt-6 flex items-center justify-between">
-              <div className="text-sm text-slate-600">
-                Showing {offset + 1} to {Math.min(offset + limit, data?.total || 0)} of {data?.total || 0} employees
+            <div className="card p-6 animate-slide-in">
+              {/* Enhanced Search Bar */}
+              <div className="mb-6">
+                <div className="flex justify-between items-center mb-6">
+                  {/* Search Bar */}
+                  <div className="relative max-w-md">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                      <svg className="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                      </svg>
+                    </div>
+                    <input
+                      type="text"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      placeholder="Search employees, dept, role, location..."
+                      className="input-field pl-10 text-sm py-2 shadow-sm w-96"
+                    />
+                    {searchTerm && (
+                      <button
+                        onClick={() => setSearchTerm('')}
+                        className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition-colors"
+                      >
+                        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Action Buttons - Aligned to the right */}
+                  <div className="flex gap-2">
+                    {/* My Team Button - Always visible for all users */}
+                    {!showFilters && !showAIFilter && !aiFilteredEmployees ? (
+                      <div className="relative" ref={myTeamDropdownRef}>
+                        <button
+                          onClick={() => setShowMyTeamDropdown(!showMyTeamDropdown)}
+                          className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border w-34 justify-between ${
+                            selectedTeamType
+                              ? 'bg-green-800 text-white border-green-800'
+                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                            </svg>
+                            <span>My Team</span>
+                          </div>
+                          <svg 
+                            className={`w-4 h-4 transition-transform duration-200 ${showMyTeamDropdown ? 'rotate-180' : ''}`} 
+                            fill="none" 
+                            stroke="currentColor" 
+                            viewBox="0 0 24 24"
+                          >
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </button>
+
+                        {/* Dropdown Menu */}
+                        {showMyTeamDropdown && (
+                          <div className="absolute z-50 mt-1 w-36 bg-white border border-slate-300 rounded-lg shadow-lg">
+                            <div className="py-1">
+                                <button
+                                  onClick={() => {
+                                    setSelectedTeamType(selectedTeamType === 'direct-reports' ? null : 'direct-reports')
+                                    setShowMyTeamDropdown(false)
+                                  }}
+                                  className={`w-full text-left px-4 py-2 text-xs hover:bg-slate-50 transition-colors ${
+                                    selectedTeamType === 'direct-reports' ? 'bg-green-50 text-green-800 font-medium' : 'text-slate-700'
+                                  }`}
+                                >
+                                  Direct Reportings
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setSelectedTeamType(selectedTeamType === 'project-teams' ? null : 'project-teams')
+                                    setShowMyTeamDropdown(false)
+                                  }}
+                                  className={`w-full text-left px-4 py-2 text-xs hover:bg-slate-50 transition-colors ${
+                                    selectedTeamType === 'project-teams' ? 'bg-green-50 text-green-800 font-medium' : 'text-slate-700'
+                                  }`}
+                                >
+                                  Project Teams
+                                </button>
+                              {selectedTeamType && (
+                                <button
+                                  onClick={() => {
+                                    setSelectedTeamType(null)
+                                    setShowMyTeamDropdown(false)
+                                  }}
+                                  className="w-full text-left px-4 py-2 text-xs text-slate-500 hover:bg-slate-50 transition-colors border-t border-slate-200"
+                                >
+                                  Clear Filter
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+
+                    {/* AI Filter Button - Only show when regular filters are not active */}
+                    {!showFilters && activeFiltersCount === 0 ? (
+                      <button
+                        onClick={() => {
+                          setShowAIFilter(!showAIFilter)
+                          if (showAIFilter) {
+                            setShowFilters(false) // Hide regular filters when AI filter is shown
+                          }
+                          // Clear My Team filter when AI filter is activated
+                          if (!showAIFilter) {
+                            setSelectedTeamType(null)
+                          }
+                        }}
+                        className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${showAIFilter
+                          ? 'bg-green-800 text-white border-green-800'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                          }`}
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                        </svg>
+                        AI Filter
+                      </button>
+                    ) : null}
+
+                    {/* Regular Filters Button - Only show when AI filter is not active */}
+                    {!showAIFilter && !aiFilteredEmployees ? (
+                      <button
+                        onClick={() => {
+                          setShowFilters(!showFilters)
+                          if (showFilters) {
+                            setShowAIFilter(false) // Hide AI filter when regular filters are shown
+                          }
+                          // Clear My Team filter when regular filters are activated
+                          if (!showFilters) {
+                            setSelectedTeamType(null)
+                          }
+                        }}
+                        className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 border ${
+                          showFilters || activeFiltersCount > 0
+                            ? 'bg-green-700 text-white border-green-700'
+                            : 'bg-green-700 text-white border-green-700 hover:bg-green-800'
+                        }`}
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                        </svg>
+                        Filters
+                        <svg className={`w-4 h-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </button>
+                    ) : null}
+
+                    {hasPermission('workforce-employees-add') && (
+                      <Link
+                        to="/employee/create"
+                        className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-white bg-green-700 rounded-lg hover:bg-green-800 transition-colors"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                        </svg>
+                         Employee
+                      </Link>
+                    )}
+                    {hasPermission('workforce-import') && (
+                      <button
+                        onClick={() => setShowBulkImportModal(true)}
+                        className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6" />
+                        </svg>
+                        Import
+                      </button>
+                    )}
+                    {hasPermission('workforce-export') && (
+                      <button
+                        onClick={() => handleExport()}
+                        disabled={exportLoading}
+                        className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                      >
+                        {exportLoading ? (
+                          <>
+                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-green-700"></div>
+                            Exporting...
+                          </>
+                        ) : (
+                          <>
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                            Export
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Expandable Filters Panel */}
+                {showFilters && (
+                  <div className="mb-6 p-4 bg-slate-50 border border-slate-200 rounded-lg animate-fade-in">
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-sm font-semibold text-slate-900">Filter Options</h3>
+                      <button
+                        onClick={() => setShowFilters(false)}
+                        className="text-slate-400 hover:text-slate-600 transition-colors"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                      {/* Parent Department Filter */}
+                      <MultiSelect
+                        label="Parent Department"
+                        options={filterOptionsLoading ? [] : uniqueParentDepartments.map(dept => ({ value: dept, label: dept }))}
+                        selectedValues={filters.parentDepartment}
+                        onSelectionChange={(values) => {
+                          if (!values?.length) {
+                            setFilters({ ...filters, parentDepartment: values })
+                            return
+                          }
+                          const allowedDepts = new Set()
+                          values.forEach(pd => {
+                            (filterCascading.parent_department_departments?.[pd] || []).forEach(d => allowedDepts.add(d))
+                          })
+                          const validDepts = allowedDepts.size > 0
+                            ? filters.department.filter(d => allowedDepts.has(d))
+                            : []
+                          const allowedRoles = new Set()
+                          values.forEach(pd => {
+                            (filterCascading.parent_department_roles?.[pd] || []).forEach(r => allowedRoles.add(r))
+                          })
+                          const validRoles = allowedRoles.size > 0
+                            ? filters.role.filter(r => allowedRoles.has(r))
+                            : []
+                          setFilters({ ...filters, parentDepartment: values, department: validDepts, role: validRoles })
+                        }}
+                        placeholder={filterOptionsLoading ? "Loading parent departments..." : "All Parent Departments"}
+                        searchPlaceholder="Filter parent departments..."
+                      />
+
+                      {/* Department Filter (cascading: filtered by parent department) */}
+                      <MultiSelect
+                        label="Department"
+                        options={filterOptionsLoading ? [] : getFilteredDepartments.map(dept => ({ value: dept, label: dept }))}
+                        selectedValues={filters.department}
+                        onSelectionChange={(values) => {
+                          if (!values?.length) {
+                            setFilters({ ...filters, department: values })
+                            return
+                          }
+                          const allowedRoles = new Set()
+                          values.forEach(dept => {
+                            (filterCascading.department_roles?.[dept] || []).forEach(r => allowedRoles.add(r))
+                          })
+                          const validRoles = allowedRoles.size > 0
+                            ? filters.role.filter(r => allowedRoles.has(r))
+                            : []
+                          setFilters({ ...filters, department: values, role: validRoles })
+                        }}
+                        placeholder={filterOptionsLoading ? "Loading departments..." : "All Departments"}
+                        searchPlaceholder="Filter departments..."
+                      />
+
+                      {/* Role Filter (cascading: filtered by parent department or department) */}
+                      <MultiSelect
+                        label="Role"
+                        options={filterOptionsLoading ? [] : getFilteredRoles.map(role => ({ value: role, label: role }))}
+                        selectedValues={filters.role}
+                        onSelectionChange={(values) => setFilters({ ...filters, role: values })}
+                        placeholder={filterOptionsLoading ? "Loading roles..." : "All Roles"}
+                        searchPlaceholder="Filter roles/designations..."
+                      />
+
+                      {/* Location Filter */}
+                      <MultiSelect
+                        label="Location"
+                        options={filterOptionsLoading ? [] : uniqueLocations.map(location => ({ value: location, label: location }))}
+                        selectedValues={filters.location}
+                        onSelectionChange={(values) => setFilters({ ...filters, location: values })}
+                        placeholder={filterOptionsLoading ? "Loading locations..." : "All Locations"}
+                        searchPlaceholder="Filter locations..."
+                      />
+
+                      {/* Status Filter */}
+                      <MultiSelect
+                        label="Status"
+                        options={uniqueStatuses.length > 0 
+                          ? uniqueStatuses.map(status => ({ value: status, label: status }))
+                          : [
+                              { value: 'Active', label: 'Active' },
+                              { value: 'Inactive', label: 'Inactive' },
+                              { value: 'Resigned', label: 'Resigned' },
+                              { value: 'Terminated', label: 'Terminated' }
+                            ]
+                        }
+                        selectedValues={filters.status}
+                        onSelectionChange={(values) => setFilters({ ...filters, status: values })}
+                        placeholder={filterOptionsLoading ? "Loading statuses..." : "All Status"}
+                        searchPlaceholder="Filter status..."
+                      />
+
+                      {/* Experience Filter */}
+                      <MultiSelect
+                        label="Experience"
+                        options={[
+                          { value: '0-1', label: '0-1 years' },
+                          { value: '1-3', label: '1-3 years' },
+                          { value: '3-5', label: '3-5 years' },
+                          { value: '5-8', label: '5-8 years' },
+                          { value: '8-10', label: '8-10 years' },
+                          { value: '10+', label: '10+ years' }
+                        ]}
+                        selectedValues={filters.experience}
+                        onSelectionChange={(values) => setFilters({ ...filters, experience: values })}
+                        placeholder="All Experience"
+                        searchPlaceholder="Filter experience..."
+                      />
+
+                      {/* All Skills Filter */}
+                      <MultiSelect
+                        label="All Skills"
+                        options={[]} // Will be populated when skills data is available
+                        selectedValues={filters.skills}
+                        onSelectionChange={(values) => setFilters({ ...filters, skills: values })}
+                        placeholder="All Skills"
+                        searchPlaceholder="Filter skills..."
+                      />
+
+                      {/* All Projects Filter */}
+                      <MultiSelect
+                        label="All Projects"
+                        options={Array.isArray(projects) ? projects.map(project => ({ 
+                          value: project.name || project || 'Unnamed Project', 
+                          label: project.name || project || 'Unnamed Project' 
+                        })) : []}
+                        selectedValues={filters.project}
+                        onSelectionChange={(values) => setFilters({ ...filters, project: values })}
+                        placeholder={allocationLoading ? "Loading projects..." : "All Projects"}
+                        searchPlaceholder="Filter projects..."
+                      />
+
+                      {/* All Rates Filter */}
+                      <MultiSelect
+                        label="All Rates"
+                        options={[]} // Will be populated when rates data is available
+                        selectedValues={filters.rates}
+                        onSelectionChange={(values) => setFilters({ ...filters, rates: values })}
+                        placeholder="All Rates"
+                        searchPlaceholder="Filter rates..."
+                      />
+                    </div>
+
+                    {/* Filter Actions */}
+                    <div className="flex justify-end gap-2 mt-4 pt-4 border-t border-slate-200">
+                      <button
+                        onClick={clearFilters}
+                        className="px-3 py-2 text-sm text-slate-600 hover:text-slate-800 font-medium transition-colors"
+                      >
+                        Clear all filters
+                      </button>
+                      <button
+                        onClick={() => setShowFilters(false)}
+                        className="px-3 py-2 bg-green-700 text-white text-sm font-medium rounded-lg hover:bg-green-800 transition-colors"
+                      >
+                        Apply Filters
+                      </button>
+                    </div>
+                  </div>
+                )}
+
               </div>
-              <div className="flex space-x-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={prevPage}
-                  disabled={page === 0}
-                >
-                  Previous
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={nextPage}
-                  disabled={!data?.hasMore}
-                >
-                  Next
-                </Button>
+
+              {/* Enhanced Table */}
+              <div className="overflow-x-auto rounded-xl border-2 border-slate-200 shadow-sm">
+                {loading || aiFilterLoading || !initialLoadComplete ? (
+                  <LoadingSpinner />
+                ) : fetchError ? (
+                  <ErrorState 
+                    errorMessage={fetchError} 
+                    onRetry={() => {
+                      invalidateEmployeeCache()
+                      setFetchError(null)
+                      setLoading(true)
+                      setInitialLoadComplete(false)
+                      fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
+                    }} 
+                  />
+                ) : filteredAndSortedEmployees.length === 0 ? (
+                  <EmptyState />
+                ) : (
+                  <table className="w-full text-sm">
+                    <thead className="bg-gradient-to-r from-slate-50 to-slate-100">
+                      <tr>
+                        <th className="text-left py-3 px-4 font-semibold text-slate-700 w-8"></th>
+                        <th
+                          className="text-left py-3 px-4 font-semibold text-slate-700 cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                          onClick={() => handleSort('employee_id')}
+                        >
+                          <div className="flex items-center gap-2">
+                            Employee ID
+                            <SortIcon column="employee_id" />
+                          </div>
+                        </th>
+                        <th
+                          className="text-left py-3 px-4 font-semibold text-slate-700 cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                          onClick={() => handleSort('name')}
+                        >
+                          <div className="flex items-center gap-2">
+                            Name
+                            <SortIcon column="name" />
+                          </div>
+                        </th>
+                        <th className="text-left py-3 px-4 font-semibold text-slate-700">Email</th>
+                        <th
+                          className="text-left py-3 px-4 font-semibold text-slate-700 cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                          onClick={() => handleSort('parent_department')}
+                        >
+                          <div className="flex items-center gap-2">
+                            Parent Department
+                            <SortIcon column="parent_department" />
+                          </div>
+                        </th>
+                        <th
+                          className="text-left py-3 px-4 font-semibold text-slate-700 cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                          onClick={() => handleSort('department')}
+                        >
+                          <div className="flex items-center gap-2">
+                            Department
+                            <SortIcon column="department" />
+                          </div>
+                        </th>
+                        <th
+                          className="text-left py-3 px-4 font-semibold text-slate-700 cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                          onClick={() => handleSort('designation')}
+                        >
+                          <div className="flex items-center gap-2">
+                            Role
+                            <SortIcon column="designation" />
+                          </div>
+                        </th>
+                        <th className="text-left py-3 px-4 font-semibold text-slate-700">Manager</th>
+                        <th
+                          className="text-left py-3 px-4 font-semibold text-slate-700 cursor-pointer hover:bg-slate-200 transition-all duration-200 group"
+                          onClick={() => handleSort('total_experience')}
+                        >
+                          <div className="flex items-center gap-2">
+                            Experience
+                            <SortIcon column="total_experience" />
+                          </div>
+                        </th>
+                        <th className="text-left py-3 px-4 font-semibold text-slate-700">Billing Rate</th>
+                        <th className="text-left py-3 px-4 font-semibold text-slate-700">Projects</th>
+                        <th className="text-left py-3 px-4 font-semibold text-slate-700">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white divide-y divide-slate-200">
+                      {filteredAndSortedEmployees.map((employee) => {
+                        const isExpanded = expandedRows.has(employee.id)
+                        return (
+                          <React.Fragment key={employee.id}>
+                            <tr
+                              className={`hover:bg-green-50 transition-all duration-200 group ${
+                                hasPermission('workforce-table-click') ? 'cursor-pointer' : 'cursor-default'
+                              }`}
+                              onClick={hasPermission('workforce-table-click') ? () => handleRowClick(employee) : undefined}
+                              onContextMenu={hasPermission('workforce-table-click') ? (e) => handleRightClick(e, employee) : undefined}
+                            >
+                              <td className="py-3 px-4">
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    const newExpandedRows = new Set(expandedRows)
+                                    if (isExpanded) {
+                                      newExpandedRows.delete(employee.id)
+                                    } else {
+                                      newExpandedRows.add(employee.id)
+                                    }
+                                    setExpandedRows(newExpandedRows)
+                                  }}
+                                  className="text-slate-400 hover:text-slate-600 transition-colors"
+                                >
+                                  <svg
+                                    className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}`}
+                                    fill="none"
+                                    stroke="currentColor"
+                                    viewBox="0 0 24 24"
+                                  >
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
+                                  </svg>
+                                </button>
+                              </td>
+                              <td className="py-3 px-4">
+                                <span className="font-mono text-xs bg-slate-100 px-2 py-1 rounded text-slate-700">
+                                  {employee.employee_id || employee.employeeId || employee.id}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4">
+                                <span className="text-green-700 hover:text-green-800 font-semibold transition-all duration-200">
+                                  {employee.first_name || employee.firstName} {employee.last_name || employee.lastName}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-slate-600">
+                                <div className="truncate" title={employee.email || 'N/A'}>
+                                  {employee.email || 'N/A'}
+                                </div>
+                              </td>
+                              <td className="py-3 px-4">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-medium text-green-800">
+                                  {employee.parent_department || 'N/A'}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-medium bg-green-100 text-green-800">
+                                  {employee.department || 'N/A'}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-slate-700">{employee.designation || employee.title || 'N/A'}</td>
+                              <td className="py-3 px-4 text-slate-600">
+                                {employee.reporting_manager_name || employee.manager || 'N/A'}
+                              </td>
+                              <td className="py-3 px-4 text-slate-600">
+                                {formatExperience(employee.total_experience)}
+                              </td>
+                              <td className="py-3 px-4 text-slate-600">$0/hr</td>
+                              <td className="py-3 px-4">
+                                {(() => {
+                                  const currentProjects = getEmployeeCurrentProjects(employee.id)
+                                  if (allocationLoading) {
+                                    return <span className="text-xs text-slate-400">Loading...</span>
+                                  }
+                                  if (allocationError) {
+                                    return <span className="text-xs text-red-400">Error</span>
+                                  }
+                                  if (currentProjects.length === 0) {
+                                    return <span className="text-xs text-slate-400">No projects</span>
+                                  }
+                                  return (
+                                    <div className="space-y-1">
+                                      {currentProjects.slice(0, 3).map((project, index) => (
+                                        <div key={project.id} className="text-xs">
+                                          <div className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-medium bg-green-100 text-green-800" title={project.name}>
+                                            {project.name}
+                                          </div>
+                                        </div>
+                                      ))}
+                                      {currentProjects.length > 3 && (
+                                        <div className="text-xs text-slate-400">
+                                          +{currentProjects.length - 3} more
+                                        </div>
+                                      )}
+                                    </div>
+                                  )
+                                })()}
+                              </td>
+                              <td className="py-3 px-4">
+                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${(employee.employee_status || 'Active') === 'Active'
+                                  ? 'bg-green-100 text-green-800'
+                                  : (employee.employee_status || 'Active') === 'Inactive'
+                                    ? 'bg-red-100 text-red-800'
+                                    : (employee.employee_status || 'Active') === 'On Leave'
+                                      ? 'bg-yellow-100 text-yellow-800'
+                                      : 'bg-gray-100 text-gray-800'
+                                  }`}>
+                                  {employee.employee_status || 'Active'}
+                                </span>
+                              </td>
+                            </tr>
+                            {isExpanded && (
+                              <tr>
+                                <td colSpan="11" className="px-4 py-4 bg-slate-50">
+                                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                                    {/* Skills Summary */}
+                                    <div className="card p-4">
+                                      <h4 className="font-semibold text-slate-900 mb-2">Skills Summary</h4>
+                                      <div className="text-sm text-slate-600">
+                                        <p>No skills data available</p>
+                                      </div>
+                                    </div>
+
+                                    {/* Current Projects */}
+                                    <div className="card p-4">
+                                      <h4 className="font-semibold text-slate-900 mb-2">Current Projects</h4>
+                                      <div className="text-sm text-slate-600">
+                                        {(() => {
+                                          const currentProjects = getEmployeeCurrentProjects(employee.id)
+                                          if (allocationLoading) {
+                                            return <p>Loading project assignments...</p>
+                                          }
+                                          if (allocationError) {
+                                            return <p className="text-red-500">Error loading projects</p>
+                                          }
+                                          if (currentProjects.length === 0) {
+                                            return <p>No project assignments</p>
+                                          }
+                                          return (
+                                            <div className="space-y-2">
+                                              {currentProjects.map((project) => (
+                                                <div key={project.id} className="flex justify-between items-center p-2 bg-slate-50 rounded">
+                                                  <div>
+                                                    <div className="font-medium text-slate-700">{project.name}</div>
+                                                    <div className="text-xs text-slate-500">
+                                                      {project.status || 'Active'} {project.client ? `• ${project.client}` : ''}
+                                                    </div>
+                                                  </div>
+                                                  <div className="text-right">
+                                                    <div className="font-semibold text-green-700">
+                                                      {project.allocation_percentage}%
+                                                    </div>
+                                                    {project.start_date && project.end_date && (
+                                                      <div className="text-xs text-slate-500">
+                                                        {new Date(project.start_date).toLocaleDateString()} - {new Date(project.end_date).toLocaleDateString()}
+                                                      </div>
+                                                    )}
+                                                  </div>
+                                                </div>
+                                              ))}
+                                            </div>
+                                          )
+                                        })()}
+                                      </div>
+                                    </div>
+
+                                    {/* Rate History */}
+                                    <div className="card p-4">
+                                      <h4 className="font-semibold text-slate-900 mb-2">Rate History</h4>
+                                      <div className="text-sm text-slate-600">
+                                        <p>No rate history available</p>
+                                      </div>
+                                    </div>
+
+                                    {/* Documents */}
+                                    <div className="card p-4">
+                                      <h4 className="font-semibold text-slate-900 mb-2">Documents</h4>
+                                      <div className="text-sm text-slate-600">
+                                        <p>No documents uploaded</p>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </td>
+                                      </tr>
+                            )}
+                          </React.Fragment>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                )}
+                
+                {/* Infinite Scroll Trigger Element */}
+                {!aiFilteredEmployees && pagination.hasMore && filteredAndSortedEmployees.length > 0 && (
+                  <div 
+                    ref={loadMoreTriggerRef}
+                    className="flex items-center justify-center py-8"
+                  >
+                    {loadingMore && (
+                      <div className="flex items-center gap-3">
+                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-green-700"></div>
+                        <span className="text-slate-600 text-sm">Loading more employees...</span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
+
+              {/* Enhanced Results Footer */}
+              {!loading && filteredAndSortedEmployees.length > 0 && (
+                <div className="flex items-center justify-between mt-6 pt-6 border-t-2 border-slate-200">
+                  <div className="flex items-center gap-4">
+                    <div className="text-sm text-slate-600 font-medium">
+                      Showing <span className="font-bold text-slate-900">{filteredAndSortedEmployees.length}</span>
+                      {fixedTotalEmployeeCount > 0 && !aiFilteredEmployees && (
+                        <> of <span className="font-bold text-slate-900">{fixedTotalEmployeeCount}</span></>
+                      )}
+                      {aiFilteredEmployees && (
+                        <> of <span className="font-bold text-slate-900">{aiFilteredEmployees.length}</span></>
+                      )}
+                      {' '}employees
+                    </div>
+                    {aiFilteredEmployees ? (
+                      <div className="text-xs text-green-700 bg-green-50 px-2 py-1 rounded-full font-medium">
+                        AI Filtered
+                      </div>
+                    ) : null}
+                    {debouncedSearchTerm && (
+                      <div className="text-xs text-green-700 bg-green-50 px-2 py-1 rounded-full font-medium">
+                        Search: "{debouncedSearchTerm}"
+                      </div>
+                    )}
+                    {!aiFilteredEmployees && activeFiltersCount > 0 && (
+                      <div className="text-xs text-green-800 bg-green-50 px-2 py-1 rounded-full font-medium">
+                        {activeFiltersCount} filter{activeFiltersCount > 1 ? 's' : ''} applied
+                      </div>
+                    )}
+                    {pagination.hasMore && !aiFilteredEmployees && (
+                      <div className="text-xs text-blue-700 bg-blue-50 px-2 py-1 rounded-full font-medium">
+                        Scroll for more
+                      </div>
+                    )}
+                  </div>
+                  {(activeFiltersCount > 0 || searchTerm || aiFilteredEmployees || selectedTeamType) && (
+                    <button
+                      onClick={clearFilters}
+                      className="text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg font-semibold transition-all duration-200 flex items-center gap-2"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                      </svg>
+                      Reset All Filters
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </>
         )}
+        {/* No permissions message - only show when not loading */}
+        {!permissionsLoading && !hasPermission('view-workforce') && (<div className="text-center py-12">
+          <div className="mx-auto w-24 h-24 bg-slate-100 rounded-full flex items-center justify-center mb-4">
+            <svg className="w-12 h-12 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+          </div>
+          <h3 className="text-lg font-medium text-slate-900 mb-2">Access Restricted</h3>
+          <p className="text-slate-500">You don't have permission to access the Employee Directory.</p>
+          <p className="text-sm text-slate-400 mt-2">Please contact your administrator for access.</p>
+        </div>
+        )}
       </main>
+
+      {/* Bulk Import Modal */}
+      {showBulkImportModal && (
+        <BulkImport
+          onClose={() => setShowBulkImportModal(false)}
+          onImportComplete={(result) => {
+            setShowBulkImportModal(false)
+            // Invalidate cache and refresh data after import
+            invalidateEmployeeCache()
+            setPagination(prev => ({ ...prev, offset: 0, hasMore: true }))
+            fetchEmployees(0, pagination.limit, debouncedSearchTerm, debouncedFilters, false, selectedTeamType, sortConfig.key, sortConfig.direction)
+            fetchFixedTotalEmployeeCount()
+          }}
+        />
+      )}
+
+      {/* Employee Details Modal */}
+      {showEmployeeModal && selectedEmployee && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between p-6 border-b border-slate-200">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 bg-green-700 rounded-xl flex items-center justify-center">
+                  <span className="text-white font-bold text-lg">
+                    {(selectedEmployee.first_name || selectedEmployee.firstName || '').charAt(0)}
+                    {(selectedEmployee.last_name || selectedEmployee.lastName || '').charAt(0)}
+                  </span>
+                </div>
+                <div>
+                  <h2 className="text-xl font-semibold text-slate-900">
+                    {selectedEmployee.first_name || selectedEmployee.firstName} {selectedEmployee.last_name || selectedEmployee.lastName}
+                  </h2>
+                  <p className="text-slate-600 font-medium">
+                    {selectedEmployee.designation || selectedEmployee.title || 'N/A'}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={closeEmployeeModal}
+                className="text-slate-400 hover:text-slate-600 transition-colors"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Modal Content */}
+            <div className="p-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Personal Information */}
+                <div className="space-y-4">
+                  <h3 className="text-lg font-semibold text-slate-900 border-b border-slate-200 pb-2">Personal Information</h3>
+
+                  {/* Employee ID - Read Only */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600">Employee ID</label>
+                    <p className="text-slate-900 font-mono bg-slate-100 px-3 py-2 rounded-lg">
+                      {selectedEmployee.employee_id || selectedEmployee.employeeId || selectedEmployee.id}
+                    </p>
+                  </div>
+
+                  {/* First Name */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600">First Name</label>
+                    {isEditing ? (
+                      <input
+                        type="text"
+                        value={editFormData.firstName}
+                        onChange={(e) => handleEditInputChange('firstName', e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
+                      />
+                    ) : (
+                      <p className="text-slate-900">{selectedEmployee.first_name || selectedEmployee.firstName || 'N/A'}</p>
+                    )}
+                  </div>
+
+                  {/* Last Name */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600">Last Name</label>
+                    {isEditing ? (
+                      <input
+                        type="text"
+                        value={editFormData.lastName}
+                        onChange={(e) => handleEditInputChange('lastName', e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
+                      />
+                    ) : (
+                      <p className="text-slate-900">{selectedEmployee.last_name || selectedEmployee.lastName || 'N/A'}</p>
+                    )}
+                  </div>
+
+                  {/* Email */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600">Email</label>
+                    {isEditing ? (
+                      <input
+                        type="email"
+                        value={editFormData.email}
+                        onChange={(e) => handleEditInputChange('email', e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
+                      />
+                    ) : (
+                      <p className="text-slate-900">{selectedEmployee.email || 'N/A'}</p>
+                    )}
+                  </div>
+
+                  {/* Phone */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600">Phone</label>
+                    {isEditing ? (
+                      <input
+                        type="tel"
+                        value={editFormData.phone}
+                        onChange={(e) => handleEditInputChange('phone', e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
+                      />
+                    ) : (
+                      <p className="text-slate-900">{selectedEmployee.phone || selectedEmployee.mobile_number || 'N/A'}</p>
+                    )}
+                  </div>
+
+                  {/* Date of Birth */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600">Date of Birth</label>
+                    {isEditing ? (
+                      <input
+                        type="date"
+                        value={editFormData.dateOfBirth}
+                        onChange={(e) => handleEditInputChange('dateOfBirth', e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
+                      />
+                    ) : (
+                      <p className="text-slate-900">{selectedEmployee.dateOfBirth || selectedEmployee.date_of_birth || 'N/A'}</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Job Information */}
+                <div className="space-y-4">
+                  <h3 className="text-lg font-semibold text-slate-900 border-b border-slate-200 pb-2">Job Information</h3>
+
+                  {/* Title/Designation */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600">Role</label>
+                    {isEditing ? (
+                      <input
+                        type="text"
+                        value={editFormData.title}
+                        onChange={(e) => handleEditInputChange('title', e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
+                      />
+                    ) : (
+                      <p className="text-slate-900">{selectedEmployee.title || selectedEmployee.designation || 'N/A'}</p>
+                    )}
+                  </div>
+
+                  {/* Department */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600">Department</label>
+                    {isEditing ? (
+                      <select
+                        value={editFormData.department}
+                        onChange={(e) => handleEditInputChange('department', e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
+                      >
+                        <option value="">Select Department</option>
+                        {uniqueDepartments.map(dept => (
+                          <option key={dept} value={dept}>{dept}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <p className="text-slate-900">{selectedEmployee.department || 'N/A'}</p>
+                    )}
+                  </div>
+
+                  {/* Location */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600">Location</label>
+                    {isEditing ? (
+                      <select
+                        value={editFormData.location}
+                        onChange={(e) => handleEditInputChange('location', e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
+                      >
+                        <option value="">Select Location</option>
+                        {uniqueLocations.map(location => (
+                          <option key={location} value={location}>{location}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <p className="text-slate-900">{selectedEmployee.city || selectedEmployee.location || 'N/A'}</p>
+                    )}
+                  </div>
+
+                  {/* Employment Type */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600">Employment Type</label>
+                    {isEditing ? (
+                      <select
+                        value={editFormData.employmentType || ''}
+                        onChange={(e) => handleEditInputChange('employmentType', e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
+                      >
+                        <option value="">Select employment type</option>
+                        <option value="Full-time">Full-time</option>
+                        <option value="Part-time">Part-time</option>
+                        <option value="Contract">Contract</option>
+                        <option value="Permanent">Permanent</option>
+                        <option value="Intern">Intern</option>
+                      </select>
+                    ) : (
+                      <p className="text-slate-900">{selectedEmployee.employmentType || selectedEmployee.employment_type || 'N/A'}</p>
+                    )}
+                  </div>
+
+                  {/* Hire Date */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600">Hire Date</label>
+                    {isEditing ? (
+                      <input
+                        type="date"
+                        value={editFormData.hireDate}
+                        onChange={(e) => handleEditInputChange('hireDate', e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
+                      />
+                    ) : (
+                      <p className="text-slate-900">{selectedEmployee.hireDate || selectedEmployee.date_of_joining || 'N/A'}</p>
+                    )}
+                  </div>
+
+                  {/* Status */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600">Status</label>
+                    {isEditing ? (
+                      <select
+                        value={editFormData.employeeStatus || 'Active'}
+                        onChange={(e) => handleEditInputChange('employeeStatus', e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800"
+                      >
+                        <option value="Active">Active</option>
+                        <option value="Inactive">Inactive</option>
+                        <option value="Resigned">Resigned</option>
+                        <option value="Terminated">Terminated</option>
+                      </select>
+                    ) : (
+                      <p className="text-slate-900">{selectedEmployee.employee_status || 'Active'}</p>
+                    )}
+                  </div>
+
+                  {/* Experience - Read Only */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600">Experience</label>
+                    <p className="text-slate-900">{formatExperience(selectedEmployee.total_experience || selectedEmployee.experience)}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex items-center justify-between gap-4 p-6 border-t border-slate-200 bg-slate-50 rounded-b-xl">
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={closeEmployeeModal}
+                  className="px-4 py-2 text-slate-600 hover:text-slate-800 font-medium transition-colors"
+                >
+                  Close
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {hasPermission('workforce-employees-edit') && (
+                  <button
+                    onClick={() => handleEditFromRow(selectedEmployee)}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-green-700 text-white font-medium rounded-lg hover:bg-green-700 transition-colors"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                    Edit Employee
+                  </button>
+                )}
+                {hasPermission('workforce-employees-delete') && (
+                  <button
+                    onClick={() => handleDeleteEmployee(selectedEmployee.id, `${selectedEmployee.first_name || selectedEmployee.firstName} ${selectedEmployee.last_name || selectedEmployee.lastName}`)}
+                    disabled={deletingEmployee === selectedEmployee.id}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-red-600 text-white font-medium rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {deletingEmployee === selectedEmployee.id ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                        Deleting...
+                      </>
+                    ) : (
+                      <>
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                        Delete Employee
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* AI Filter Chatbot */}
+      {showAIFilter ? (
+        <AIFilterChatbot
+          onClose={onChatbotClose}
+          onApplyFilters={handleAIFilterApply}
+          tableName="employees"
+          defaultMessage={ "Hello! How can I help you filter the employee list today?"}
+        />
+      ) : null}
+
+      {/* Context Menu */}
+      {showContextMenu && contextMenuEmployee && (
+        <div
+          className="context-menu fixed bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-50 min-w-[160px]"
+          style={{
+            left: contextMenuPosition.x,
+            top: contextMenuPosition.y,
+          }}
+        >
+          <button
+            onClick={handleViewProfile}
+            className="w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 flex items-center gap-2"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+            </svg>
+            View Profile
+          </button>
+        </div>
+      )}
+
+      {/* Custom Delete Confirmation Modal */}
+      {showDeleteConfirm && employeeToDelete && (
+        <div 
+          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+          onClick={cancelDeleteEmployee}
+        >
+          <div 
+            className="bg-white rounded-xl shadow-2xl max-w-md w-full"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="p-6 border-b border-slate-200">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
+                  <svg className="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                  </svg>
+                </div>
+                <div className="flex-1">
+                  <h3 className="text-lg font-semibold text-slate-900">Delete Employee</h3>
+                  <p className="text-sm text-slate-600 mt-1">This action cannot be undone</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6">
+              <div className="mb-4">
+                <p className="text-slate-900 font-medium mb-2">
+                  Are you sure you want to delete <span className="text-red-600 font-semibold">{employeeToDelete.name}</span>?
+                </p>
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 mt-4">
+                  <div className="flex items-start gap-3">
+                    <svg className="w-5 h-5 text-amber-600 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <div className="flex-1">
+                      <p className="text-sm font-semibold text-amber-900 mb-2">The following will be deleted:</p>
+                      <ul className="text-sm text-amber-800 space-y-1 list-disc list-inside">
+                        <li>All project allocations</li>
+                        <li>All KRA assignments and allocations</li>
+                        <li>All goals and milestones</li>
+                        <li>All employee skills</li>
+                        <li>All certificates</li>
+                        <li>Hierarchy relationships</li>
+                      </ul>
+                      <p className="text-sm font-semibold text-amber-900 mt-3">Subordinates will have their reporting manager set to None.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex items-center justify-end gap-3 p-6 border-t border-slate-200 bg-slate-50 rounded-b-xl">
+              <button
+                onClick={cancelDeleteEmployee}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmDeleteEmployee}
+                disabled={deletingEmployee === employeeToDelete.id}
+                className="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              >
+                {deletingEmployee === employeeToDelete.id ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    Deleting...
+                  </>
+                ) : (
+                  'Delete Employee'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   )
 }
