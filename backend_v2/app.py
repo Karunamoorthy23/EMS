@@ -139,7 +139,7 @@ def create_app(config_name=None):
     db.init_app(app)
     jwt = JWTManager(app)
     CORS(app,
-         origins=app.config.get('FRONTEND_ORIGINS', ['http://localhost:3000', 'http://localhost:5173','https://employee-app-475124303668.us-central1.run.app','https://iapps.squareshift.co','https://t-iapps.squareshift.co']),
+         origins=app.config.get('FRONTEND_ORIGINS'),
          supports_credentials=True,
          allow_headers=['Authorization', 'Content-Type', 'Accept'],
          methods=['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']

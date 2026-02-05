@@ -1,30 +1,35 @@
 """
 Admin routes for RBAC management
+Optimized version with improved performance, consistency, and maintainability
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from flask_jwt_extended import jwt_required, get_jwt_identity, create_access_token
 from backend_v2.database.models import db, Permission, Role, RolePermission, Employee
-from backend_v2.utils.auth_utils import authenticate_user, invalidate_user_cache
+from backend_v2.utils.auth_utils import invalidate_user_cache
+from backend_v2.utils.admin_utils import (
+    admin_required,
+    validate_request_body,
+    validate_name,
+    validate_permission_ids,
+    format_permission_response,
+    format_permission_for_role,
+    format_role_response,
+    is_admin,
+    ADMIN_EMAIL,
+    ADMIN_PASSWORD
+)
 import logging
-import os
 from datetime import datetime
+from sqlalchemy.orm import joinedload
+from sqlalchemy import and_
 from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 admin_bp = Blueprint('admin', __name__)
 
-# Admin credentials from environment
-ADMIN_EMAIL = os.getenv('ADMIN_EMAIL', 'admin@squareshift.co')
-ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD', 'i@pps_@dmin')
-
-def is_admin():
-    """Check if current user is admin"""
-    try:
-        current_user = get_jwt_identity()
-        claims = get_jwt()
-        return current_user == ADMIN_EMAIL and claims.get('role') == 'admin'
-    except:
-        return False
+# =============================================
+# ADMIN AUTHENTICATION
+# =============================================
 
 @admin_bp.route('/login', methods=['POST'])
 def admin_login():
@@ -45,8 +50,6 @@ def admin_login():
         
         # Check admin credentials
         if email == ADMIN_EMAIL and password == ADMIN_PASSWORD:
-            from flask_jwt_extended import create_access_token
-            
             # Create admin token
             admin_payload = {
                 'email': email,
@@ -104,36 +107,28 @@ def validate_admin():
 # =============================================
 
 @admin_bp.route('/permissions', methods=['GET'])
-@jwt_required()
+@admin_required
 def get_permissions():
     """Get all permissions"""
     try:
         log_route_entry('GET', 'Permission')
-        if not is_admin():
-            log_route_warning('GET', 'Permission', warning_message='Admin access required', error_code='ACCESS_DENIED')
-            return jsonify({'error': 'Admin access required'}), 403
-        
         permissions = Permission.query.all()
         log_route_success('GET', 'Permission', total_count=len(permissions))
-        return jsonify([permission.to_dict() for permission in permissions])
+        return jsonify([format_permission_response(permission) for permission in permissions])
     except Exception as e:
         log_route_error('GET', 'Permission', error_message=str(e), exception=e)
         return jsonify({'error': 'Internal server error'}), 500
 
 @admin_bp.route('/permissions', methods=['POST'])
-@jwt_required()
+@admin_required
 def create_permission():
     """Create a new permission"""
     try:
         log_route_entry('CREATE', 'Permission', **request.get_json() if request.get_json() else {})
-        if not is_admin():
-            log_route_warning('CREATE', 'Permission', warning_message='Admin access required', error_code='ACCESS_DENIED')
-            return jsonify({'error': 'Admin access required'}), 403
         
-        data = request.get_json()
-        if not data:
-            log_route_error('CREATE', 'Permission', error_message='Request body is required', error_code='MISSING_BODY')
-            return jsonify({'error': 'Request body is required'}), 400
+        data, error_response, status_code = validate_request_body()
+        if error_response:
+            return error_response, status_code
         
         permission_name = data.get('permission_name')
         permission_description = data.get('permission_description', '')
@@ -142,23 +137,29 @@ def create_permission():
             log_route_error('CREATE', 'Permission', error_message='Permission name is required', error_code='MISSING_NAME')
             return jsonify({'error': 'Permission name is required'}), 400
         
+        # Validate permission name format
+        is_valid, error_msg = validate_name(permission_name, 'Permission name')
+        if not is_valid:
+            log_route_error('CREATE', 'Permission', error_message=error_msg, error_code='INVALID_NAME')
+            return jsonify({'error': error_msg}), 400
+        
         # Check if permission already exists
-        existing_permission = Permission.query.filter_by(permission_name=permission_name).first()
+        existing_permission = Permission.query.filter_by(permission_name=permission_name.strip()).first()
         if existing_permission:
             log_route_warning('CREATE', 'Permission', warning_message=f'Permission already exists: {permission_name}', error_code='DUPLICATE_PERMISSION')
             return jsonify({'error': 'Permission already exists'}), 400
         
         # Create new permission
         permission = Permission(
-            permission_name=permission_name,
-            permission_description=permission_description
+            permission_name=permission_name.strip(),
+            permission_description=permission_description.strip() if permission_description else ''
         )
         
         db.session.add(permission)
         db.session.commit()
         
         log_route_success('CREATE', 'Permission', entity_id=permission.id, permission_name=permission_name)
-        return jsonify(permission.to_dict()), 201
+        return jsonify(format_permission_response(permission)), 201
         
     except Exception as e:
         db.session.rollback()
@@ -166,16 +167,15 @@ def create_permission():
         return jsonify({'error': 'Internal server error'}), 500
 
 @admin_bp.route('/permissions/<int:permission_id>', methods=['PUT'])
-@jwt_required()
+@admin_required
 def update_permission(permission_id):
     """Update a permission"""
     try:
-        if not is_admin():
-            return jsonify({'error': 'Admin access required'}), 403
+        log_route_entry('PUT', 'Permission', entity_id=permission_id)
         
-        data = request.get_json()
-        if not data:
-            return jsonify({'error': 'Request body is required'}), 400
+        data, error_response, status_code = validate_request_body()
+        if error_response:
+            return error_response, status_code
         
         permission = Permission.query.get_or_404(permission_id)
         
@@ -183,53 +183,60 @@ def update_permission(permission_id):
         permission_description = data.get('permission_description')
         
         if permission_name:
+            # Validate permission name format
+            is_valid, error_msg = validate_name(permission_name, 'Permission name')
+            if not is_valid:
+                log_route_error('PUT', 'Permission', error_message=error_msg, error_code='INVALID_NAME', entity_id=permission_id)
+                return jsonify({'error': error_msg}), 400
+            
             # Check if new name conflicts with existing permission
             existing = Permission.query.filter(
-                Permission.permission_name == permission_name,
+                Permission.permission_name == permission_name.strip(),
                 Permission.id != permission_id
             ).first()
             if existing:
+                log_route_warning('PUT', 'Permission', warning_message='Permission name already exists', error_code='DUPLICATE_PERMISSION', entity_id=permission_id)
                 return jsonify({'error': 'Permission name already exists'}), 400
-            permission.permission_name = permission_name
+            permission.permission_name = permission_name.strip()
         
         if permission_description is not None:
-            permission.permission_description = permission_description
+            permission.permission_description = permission_description.strip() if permission_description else ''
         
         permission.updated_at = datetime.utcnow()
         db.session.commit()
         
-        logger.info(f'Permission updated: {permission_id}')
-        return jsonify(permission.to_dict())
+        log_route_success('PUT', 'Permission', entity_id=permission_id)
+        return jsonify(format_permission_response(permission))
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Update permission error: {str(e)}')
+        log_route_error('PUT', 'Permission', error_message=str(e), exception=e, entity_id=permission_id)
         return jsonify({'error': 'Internal server error'}), 500
 
 @admin_bp.route('/permissions/<int:permission_id>', methods=['DELETE'])
-@jwt_required()
+@admin_required
 def delete_permission(permission_id):
     """Delete a permission"""
     try:
-        if not is_admin():
-            return jsonify({'error': 'Admin access required'}), 403
+        log_route_entry('DELETE', 'Permission', entity_id=permission_id)
         
         permission = Permission.query.get_or_404(permission_id)
         
         # Check if permission is assigned to any roles
         role_permissions = RolePermission.query.filter_by(permission_id=permission_id).count()
         if role_permissions > 0:
+            log_route_warning('DELETE', 'Permission', warning_message='Cannot delete permission assigned to roles', error_code='IN_USE', entity_id=permission_id)
             return jsonify({'error': 'Cannot delete permission that is assigned to roles'}), 400
         
         db.session.delete(permission)
         db.session.commit()
         
-        logger.info(f'Permission deleted: {permission_id}')
+        log_route_success('DELETE', 'Permission', entity_id=permission_id)
         return jsonify({'message': 'Permission deleted successfully'})
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Delete permission error: {str(e)}')
+        log_route_error('DELETE', 'Permission', error_message=str(e), exception=e, entity_id=permission_id)
         return jsonify({'error': 'Internal server error'}), 500
 
 # =============================================
@@ -237,94 +244,108 @@ def delete_permission(permission_id):
 # =============================================
 
 @admin_bp.route('/roles', methods=['GET'])
-@jwt_required()
+@admin_required
 def get_roles():
-    """Get all roles with their permissions"""
+    """Get all roles with their permissions - OPTIMIZED with eager loading"""
     try:
-        if not is_admin():
-            return jsonify({'error': 'Admin access required'}), 403
+        log_route_entry('GET', 'Role')
         
-        roles = Role.query.all()
+        # OPTIMIZATION: Use eager loading to prevent N+1 query problem
+        # Load all roles with their permissions in a single query
+        roles = db.session.query(Role).options(
+            joinedload(Role.role_permissions).joinedload(RolePermission.permission)
+        ).all()
+        
         result = []
-        
         for role in roles:
-            role_dict = role.to_dict()
-            # Get permissions for this role
-            permissions = db.session.query(Permission).join(RolePermission).filter(
-                RolePermission.role_id == role.id
-            ).all()
-            role_dict['permissions'] = [p.to_dict() for p in permissions]
+            role_dict = format_role_response(role)
+            # Permissions are already loaded via eager loading - format without created_at
+            role_dict['permissions'] = [
+                format_permission_for_role(rp.permission) 
+                for rp in role.role_permissions
+            ]
             result.append(role_dict)
         
+        log_route_success('GET', 'Role', total_count=len(roles))
         return jsonify(result)
     except Exception as e:
-        logger.error(f'Get roles error: {str(e)}')
+        log_route_error('GET', 'Role', error_message=str(e), exception=e)
         return jsonify({'error': 'Internal server error'}), 500
 
 @admin_bp.route('/roles', methods=['POST'])
-@jwt_required()
+@admin_required
 def create_role():
-    """Create a new role"""
+    """Create a new role - OPTIMIZED with batch permission validation"""
     try:
-        if not is_admin():
-            return jsonify({'error': 'Admin access required'}), 403
+        log_route_entry('CREATE', 'Role', **request.get_json() if request.get_json() else {})
         
-        data = request.get_json()
-        if not data:
-            return jsonify({'error': 'Request body is required'}), 400
+        data, error_response, status_code = validate_request_body()
+        if error_response:
+            return error_response, status_code
         
         role_name = data.get('role_name')
         role_description = data.get('role_description', '')
         permission_ids = data.get('permission_ids', [])
         
         if not role_name:
+            log_route_error('CREATE', 'Role', error_message='Role name is required', error_code='MISSING_NAME')
             return jsonify({'error': 'Role name is required'}), 400
         
+        # Validate role name format
+        is_valid, error_msg = validate_name(role_name, 'Role name')
+        if not is_valid:
+            log_route_error('CREATE', 'Role', error_message=error_msg, error_code='INVALID_NAME')
+            return jsonify({'error': error_msg}), 400
+        
         # Check if role already exists
-        existing_role = Role.query.filter_by(role_name=role_name).first()
+        existing_role = Role.query.filter_by(role_name=role_name.strip()).first()
         if existing_role:
+            log_route_warning('CREATE', 'Role', warning_message=f'Role already exists: {role_name}', error_code='DUPLICATE_ROLE')
             return jsonify({'error': 'Role already exists'}), 400
+        
+        # OPTIMIZATION: Batch validate all permission IDs at once
+        is_valid, permissions, error_response = validate_permission_ids(permission_ids)
+        if not is_valid:
+            log_route_error('CREATE', 'Role', error_message='Invalid permission IDs', error_code='INVALID_PERMISSIONS')
+            return error_response
         
         # Create new role
         role = Role(
-            role_name=role_name,
-            role_description=role_description
+            role_name=role_name.strip(),
+            role_description=role_description.strip() if role_description else ''
         )
         
         db.session.add(role)
         db.session.flush()  # Get the role ID
         
-        # Assign permissions to role
-        for permission_id in permission_ids:
-            permission = Permission.query.get(permission_id)
-            if permission:
-                role_permission = RolePermission(
-                    role_id=role.id,
-                    permission_id=permission_id
-                )
-                db.session.add(role_permission)
+        # OPTIMIZATION: Bulk insert role permissions
+        if permission_ids:
+            role_permissions = [
+                RolePermission(role_id=role.id, permission_id=pid)
+                for pid in permission_ids
+            ]
+            db.session.bulk_save_objects(role_permissions)
         
         db.session.commit()
         
-        logger.info(f'Role created: {role_name}')
-        return jsonify(role.to_dict()), 201
+        log_route_success('CREATE', 'Role', entity_id=role.id, role_name=role_name)
+        return jsonify(format_role_response(role)), 201
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Create role error: {str(e)}')
+        log_route_error('CREATE', 'Role', error_message=str(e), exception=e)
         return jsonify({'error': 'Internal server error'}), 500
 
 @admin_bp.route('/roles/<int:role_id>', methods=['PUT'])
-@jwt_required()
+@admin_required
 def update_role(role_id):
-    """Update a role"""
+    """Update a role - OPTIMIZED with bulk permission updates"""
     try:
-        if not is_admin():
-            return jsonify({'error': 'Admin access required'}), 403
+        log_route_entry('PUT', 'Role', entity_id=role_id)
         
-        data = request.get_json()
-        if not data:
-            return jsonify({'error': 'Request body is required'}), 400
+        data, error_response, status_code = validate_request_body()
+        if error_response:
+            return error_response, status_code
         
         role = Role.query.get_or_404(role_id)
         
@@ -333,117 +354,180 @@ def update_role(role_id):
         permission_ids = data.get('permission_ids')
         
         if role_name:
+            # Validate role name format
+            is_valid, error_msg = validate_name(role_name, 'Role name')
+            if not is_valid:
+                log_route_error('PUT', 'Role', error_message=error_msg, error_code='INVALID_NAME', entity_id=role_id)
+                return jsonify({'error': error_msg}), 400
+            
             # Check if new name conflicts with existing role
             existing = Role.query.filter(
-                Role.role_name == role_name,
+                Role.role_name == role_name.strip(),
                 Role.id != role_id
             ).first()
             if existing:
+                log_route_warning('PUT', 'Role', warning_message='Role name already exists', error_code='DUPLICATE_ROLE', entity_id=role_id)
                 return jsonify({'error': 'Role name already exists'}), 400
-            role.role_name = role_name
+            role.role_name = role_name.strip()
         
         if role_description is not None:
-            role.role_description = role_description
+            role.role_description = role_description.strip() if role_description else ''
         
-        # Update permissions if provided
+        # OPTIMIZATION: Only update permissions if provided, use set operations for efficiency
         if permission_ids is not None:
-            # Remove existing permissions
-            RolePermission.query.filter_by(role_id=role_id).delete()
+            # Batch validate all permission IDs
+            is_valid, permissions, error_response = validate_permission_ids(permission_ids)
+            if not is_valid:
+                log_route_error('PUT', 'Role', error_message='Invalid permission IDs', error_code='INVALID_PERMISSIONS', entity_id=role_id)
+                return error_response
             
-            # Add new permissions
-            for permission_id in permission_ids:
-                permission = Permission.query.get(permission_id)
-                if permission:
-                    role_permission = RolePermission(
-                        role_id=role_id,
-                        permission_id=permission_id
+            # Get existing permission IDs
+            existing_permission_ids = {rp.permission_id for rp in role.role_permissions}
+            new_permission_ids = set(permission_ids)
+            
+            # Calculate what to add and remove
+            to_add = new_permission_ids - existing_permission_ids
+            to_remove = existing_permission_ids - new_permission_ids
+            
+            # Bulk delete only what needs to be removed
+            if to_remove:
+                RolePermission.query.filter(
+                    and_(
+                        RolePermission.role_id == role_id,
+                        RolePermission.permission_id.in_(to_remove)
                     )
-                    db.session.add(role_permission)
+                ).delete(synchronize_session=False)
+            
+            # Bulk insert only what needs to be added
+            if to_add:
+                role_permissions = [
+                    RolePermission(role_id=role_id, permission_id=pid)
+                    for pid in to_add
+                ]
+                db.session.bulk_save_objects(role_permissions)
         
         role.updated_at = datetime.utcnow()
         db.session.commit()
         
-        logger.info(f'Role updated: {role_id}')
-        return jsonify(role.to_dict())
+        log_route_success('PUT', 'Role', entity_id=role_id)
+        return jsonify(format_role_response(role))
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Update role error: {str(e)}')
+        log_route_error('PUT', 'Role', error_message=str(e), exception=e, entity_id=role_id)
         return jsonify({'error': 'Internal server error'}), 500
 
 @admin_bp.route('/roles/<int:role_id>', methods=['DELETE'])
-@jwt_required()
+@admin_required
 def delete_role(role_id):
     """Delete a role"""
     try:
-        if not is_admin():
-            return jsonify({'error': 'Admin access required'}), 403
+        log_route_entry('DELETE', 'Role', entity_id=role_id)
         
         role = Role.query.get_or_404(role_id)
         
         # Check if role is assigned to any employees using the new user_role column
         employees_with_role = Employee.query.filter_by(user_role=role_id).count()
         if employees_with_role > 0:
+            log_route_warning('DELETE', 'Role', warning_message='Cannot delete role assigned to employees', error_code='IN_USE', entity_id=role_id)
             return jsonify({'error': 'Cannot delete role that is assigned to employees'}), 400
         
         db.session.delete(role)
         db.session.commit()
         
-        logger.info(f'Role deleted: {role_id}')
+        log_route_success('DELETE', 'Role', entity_id=role_id)
         return jsonify({'message': 'Role deleted successfully'})
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Delete role error: {str(e)}')
+        log_route_error('DELETE', 'Role', error_message=str(e), exception=e, entity_id=role_id)
         return jsonify({'error': 'Internal server error'}), 500
 
 # =============================================
 # EMPLOYEE ROLE MANAGEMENT
 # =============================================
 
-@admin_bp.route('/employees', methods=['GET'])
-@jwt_required()
-def get_employees_with_roles():
-    """Get all employees with their roles"""
+@admin_bp.route('/employees/role-management', methods=['GET'])
+@admin_required
+def get_employees_for_role_management():
+    """Get minimal employee data for admin role management page with pagination - OPTIMIZED"""
     try:
-        if not is_admin():
-            return jsonify({'error': 'Admin access required'}), 403
+        log_route_entry('GET', 'EmployeeRoleManagement')
         
-        # Get employees with their role information in a single query
-        # Use eager loading to prevent N+1 query problem
-        from sqlalchemy.orm import joinedload, selectinload
-        employees = db.session.query(Employee).options(
-            joinedload(Employee.department_rel),
-            joinedload(Employee.designation_rel),
-            selectinload(Employee.reporting_manager),
-            joinedload(Employee.role)
-        ).all()
+        # Get pagination parameters
+        limit = request.args.get('limit', type=int, default=20)
+        offset = request.args.get('offset', type=int, default=0)
+        
+        # Validate pagination parameters
+        if limit < 1 or limit > 500:
+            limit = 20
+        if offset < 0:
+            offset = 0
+        
+        # OPTIMIZATION: Only load role relationship, use load_only for minimal columns
+        from sqlalchemy.orm import load_only
+        query = db.session.query(Employee).options(
+            load_only(
+                Employee.id,
+                Employee.employee_id,
+                Employee.first_name,
+                Employee.last_name,
+                Employee.email,
+                Employee.user_role
+            ),
+            joinedload(Employee.role).load_only(Role.id, Role.role_name)
+        )
+        
+        # Get total count before pagination
+        total_count = query.count()
+        
+        # Apply pagination and ordering
+        employees = query.order_by(Employee.id).offset(offset).limit(limit).all()
         
         result = []
         for employee in employees:
-            employee_dict = employee.to_dict()
-            # The role information is now included in the employee_dict via to_dict()
-            result.append(employee_dict)
+            result.append({
+                'id': employee.id,
+                'employee_id': employee.employee_id,
+                'first_name': employee.first_name,
+                'last_name': employee.last_name,
+                'email': employee.email,
+                'role': {
+                    'id': employee.role.id,
+                    'role_name': employee.role.role_name
+                } if employee.role else None
+            })
         
-        return jsonify({'employees': result})
+        has_more = (offset + limit) < total_count
+        
+        log_route_success('GET', 'EmployeeRoleManagement', total_count=total_count, returned=len(result))
+        return jsonify({
+            'employees': result,
+            'pagination': {
+                'offset': offset,
+                'limit': limit,
+                'total_count': total_count,
+                'has_more': has_more
+            }
+        })
     except Exception as e:
-        logger.error(f'Get employees error: {str(e)}')
+        log_route_error('GET', 'EmployeeRoleManagement', error_message=str(e), exception=e)
         return jsonify({'error': 'Internal server error'}), 500
 
 @admin_bp.route('/employees/<int:employee_id>/roles', methods=['POST'])
-@jwt_required()
+@admin_required
 def assign_role_to_employee(employee_id):
     """Assign a role to an employee"""
     try:
-        if not is_admin():
-            return jsonify({'error': 'Admin access required'}), 403
+        log_route_entry('POST', 'EmployeeRole', entity_id=employee_id)
         
-        data = request.get_json()
-        if not data:
-            return jsonify({'error': 'Request body is required'}), 400
+        data, error_response, status_code = validate_request_body()
+        if error_response:
+            return error_response, status_code
         
         role_id = data.get('role_id')
         if not role_id:
+            log_route_error('POST', 'EmployeeRole', error_message='Role ID is required', error_code='MISSING_ROLE_ID', entity_id=employee_id)
             return jsonify({'error': 'Role ID is required'}), 400
         
         # Check if employee exists
@@ -459,27 +543,27 @@ def assign_role_to_employee(employee_id):
         # Invalidate user cache for this employee
         invalidate_user_cache(employee.email)
         
-        logger.info(f'Role {role_id} assigned to employee {employee_id}')
+        log_route_success('POST', 'EmployeeRole', entity_id=employee_id, role_id=role_id)
         return jsonify({'message': 'Role assigned successfully', 'employee': employee.to_dict()}), 200
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Assign role error: {str(e)}')
+        log_route_error('POST', 'EmployeeRole', error_message=str(e), exception=e, entity_id=employee_id)
         return jsonify({'error': 'Internal server error'}), 500
 
 @admin_bp.route('/employees/<int:employee_id>/roles/<int:role_id>', methods=['DELETE'])
-@jwt_required()
+@admin_required
 def remove_role_from_employee(employee_id, role_id):
     """Remove a role from an employee"""
     try:
-        if not is_admin():
-            return jsonify({'error': 'Admin access required'}), 403
+        log_route_entry('DELETE', 'EmployeeRole', entity_id=employee_id)
         
         # Get the employee
         employee = Employee.query.get_or_404(employee_id)
         
         # Check if the employee has this role
         if employee.user_role != role_id:
+            log_route_warning('DELETE', 'EmployeeRole', warning_message='Employee does not have this role', error_code='ROLE_MISMATCH', entity_id=employee_id)
             return jsonify({'error': 'Employee does not have this role'}), 404
         
         # Remove the role by setting user_role to NULL
@@ -489,25 +573,24 @@ def remove_role_from_employee(employee_id, role_id):
         # Invalidate user cache for this employee
         invalidate_user_cache(employee.email)
         
-        logger.info(f'Role {role_id} removed from employee {employee_id}')
+        log_route_success('DELETE', 'EmployeeRole', entity_id=employee_id, role_id=role_id)
         return jsonify({'message': 'Role removed successfully'})
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Remove role error: {str(e)}')
+        log_route_error('DELETE', 'EmployeeRole', error_message=str(e), exception=e, entity_id=employee_id)
         return jsonify({'error': 'Internal server error'}), 500
 
 @admin_bp.route('/employees/<int:employee_id>/roles', methods=['PUT'])
-@jwt_required()
+@admin_required
 def update_employee_roles(employee_id):
     """Update employee role (single role assignment)"""
     try:
-        if not is_admin():
-            return jsonify({'error': 'Admin access required'}), 403
+        log_route_entry('PUT', 'EmployeeRole', entity_id=employee_id)
         
-        data = request.get_json()
-        if not data:
-            return jsonify({'error': 'Request body is required'}), 400
+        data, error_response, status_code = validate_request_body()
+        if error_response:
+            return error_response, status_code
         
         role_ids = data.get('role_ids', [])
         
@@ -521,6 +604,7 @@ def update_employee_roles(employee_id):
             if role:
                 employee.user_role = role_id
             else:
+                log_route_error('PUT', 'EmployeeRole', error_message='Invalid role ID', error_code='INVALID_ROLE_ID', entity_id=employee_id)
                 return jsonify({'error': 'Invalid role ID'}), 400
         else:
             # If no roles provided, remove the role
@@ -531,10 +615,10 @@ def update_employee_roles(employee_id):
         # Invalidate user cache for this employee
         invalidate_user_cache(employee.email)
         
-        logger.info(f'Employee {employee_id} role updated to {employee.user_role}')
+        log_route_success('PUT', 'EmployeeRole', entity_id=employee_id, role_id=employee.user_role)
         return jsonify({'message': 'Employee role updated successfully', 'employee': employee.to_dict()})
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Update employee roles error: {str(e)}')
+        log_route_error('PUT', 'EmployeeRole', error_message=str(e), exception=e, entity_id=employee_id)
         return jsonify({'error': 'Internal server error'}), 500

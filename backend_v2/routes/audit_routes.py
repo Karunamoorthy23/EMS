@@ -12,6 +12,17 @@ from backend_v2.utils.route_logging import log_route_entry, log_route_success, l
 logger = logging.getLogger(__name__)
 audit_bp = Blueprint('audit', __name__)
 
+def format_audit_log_response(log):
+    """Format audit log response with only necessary fields for frontend"""
+    return {
+        'id': log.id,
+        'user_name': log.user_name,
+        'user_email': log.user_email,
+        'action_page': log.action_page,
+        'action_performed': log.action_performed,
+        'timestamp': log.timestamp.isoformat() if log.timestamp else None
+    }
+
 @audit_bp.route('/audit-logs/test', methods=['GET'])
 def test_audit_route():
     """Test endpoint to verify audit routes are working"""
@@ -183,7 +194,7 @@ def get_audit_logs():
         
         log_route_success('GET', 'AuditLog', total_count=total_count, page=page, per_page=per_page)
         return jsonify({
-            'audit_logs': [log.to_dict() for log in audit_logs.items],
+            'audit_logs': [format_audit_log_response(log) for log in audit_logs.items],
             'pagination': {
                 'current_page': page,
                 'per_page': per_page,
@@ -262,18 +273,11 @@ def get_audit_stats():
             AuditLog.timestamp >= start_date
         ).group_by(AuditLog.action_page).all()
         
-        # Recent activity (last 7 days)
-        recent_start = datetime.utcnow() - timedelta(days=7)
-        recent_actions = AuditLog.query.filter(
-            AuditLog.timestamp >= recent_start
-        ).order_by(AuditLog.timestamp.desc()).limit(10).all()
-        
         return jsonify({
             'total_actions': total_actions,
             'date_range_days': days,
             'actions_by_type': dict(actions_by_type),
-            'actions_by_page': dict(actions_by_page),
-            'recent_activity': [log.to_dict() for log in recent_actions]
+            'actions_by_page': dict(actions_by_page)
         })
         
     except Exception as e:
@@ -410,10 +414,10 @@ def export_audit_logs():
         audit_logs = query.order_by(AuditLog.timestamp.desc()).all()
         
         # Generate CSV content
-        csv_content = "Timestamp,User Name,User Email,Action Page,Action Performed,Entity ID,Entity Name,IP Address\n"
+        csv_content = "Timestamp,User Name,User Email,Action Page,Action Performed\n"
         
         for log in audit_logs:
-            csv_content += f'"{log.timestamp}","{log.user_name}","{log.user_email}","{log.action_page}","{log.action_performed}","{log.entity_id or ""}","{log.entity_name or ""}","{log.ip_address or ""}"\n'
+            csv_content += f'"{log.timestamp}","{log.user_name}","{log.user_email}","{log.action_page}","{log.action_performed}"\n'
         
         return jsonify({
             'csv_content': csv_content,
@@ -421,7 +425,7 @@ def export_audit_logs():
             'filename': f'audit_logs_{datetime.now().strftime("%Y%m%d_%H%M%S")}.csv'
         })
         
-    except Exception as e:
+    except Exception as e: 
         logger.error(f'Error exporting audit logs: {str(e)}')
         return jsonify({
             'error': 'Error exporting audit logs',

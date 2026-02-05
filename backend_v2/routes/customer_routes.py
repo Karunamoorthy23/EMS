@@ -16,6 +16,7 @@ from datetime import datetime
 
 from backend_v2.database.models import db, Customer, Project, Employee
 from backend_v2.utils.audit_utils import log_audit_action
+from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 customer_bp = Blueprint('customers_v2', __name__)
@@ -73,6 +74,26 @@ def _find_employee_by_name(name: str) -> Employee:
     return None
 
 
+def format_customer_response(customer):
+    """Format customer response excluding created_at and updated_at fields"""
+    # Get account manager name from relationship if account_manager_id exists
+    account_manager_name = None
+    if customer.account_manager_id and customer.account_manager:
+        account_manager_name = customer.account_manager.first_name
+    
+    return {
+        'id': customer.id,
+        'name': customer.name,
+        'customer_location': customer.customer_location,
+        'domain_account': customer.domain_account,
+        'account_manager_name': account_manager_name,
+        'account_manager_id': customer.account_manager_id,
+        'account_status': customer.account_status,
+        'expiry_date': customer.expiry_date.isoformat() if customer.expiry_date else None,
+        'description': customer.description
+    }
+
+
 @customer_bp.route('', methods=['GET'])
 @jwt_required()
 def get_customers():
@@ -83,6 +104,8 @@ def get_customers():
     eliminating N+1 query problem. Previously: 1 + N queries, now: 1 query.
     """
     try:
+        log_route_entry('GET', 'Customer')
+        
         # Subquery to count projects per customer
         project_counts = db.session.query(
             Project.customer_id,
@@ -102,17 +125,18 @@ def get_customers():
         
         # Build response - uses list comprehension for speed
         customers_data = [
-            {**customer.to_dict(), 'project_count': count}
+            {**format_customer_response(customer), 'project_count': count}
             for customer, count in results
         ]
         
+        log_route_success('GET', 'Customer', total_count=len(customers_data))
         return jsonify({
             'customers': customers_data,
             'total': len(customers_data)
         })
         
     except Exception as e:
-        logger.error(f'Error fetching customers: {str(e)}', exc_info=True)
+        log_route_error('GET', 'Customer', error_message=str(e), exception=e)
         return jsonify({
             'error': 'Error fetching customers',
             'code': 'FETCH_ERROR'
@@ -128,6 +152,8 @@ def get_customer(customer_id: int):
     OPTIMIZATION: Eager loads account_manager and uses single query for projects.
     """
     try:
+        log_route_entry('GET', 'Customer', entity_id=customer_id)
+        
         customer = Customer.query.options(
             joinedload(Customer.account_manager)
         ).get_or_404(customer_id)
@@ -139,10 +165,11 @@ def get_customer(customer_id: int):
         customer_dict['projects'] = [p.to_dict() for p in projects]
         customer_dict['project_count'] = len(projects)
         
+        log_route_success('GET', 'Customer', entity_id=customer_id, project_count=len(projects))
         return jsonify({'customer': customer_dict})
         
     except Exception as e:
-        logger.error(f'Error fetching customer {customer_id}: {str(e)}', exc_info=True)
+        log_route_error('GET', 'Customer', error_message=str(e), exception=e, entity_id=customer_id)
         return jsonify({
             'error': 'Error fetching customer',
             'code': 'FETCH_ERROR'
@@ -158,16 +185,20 @@ def create_customer():
     OPTIMIZATION: Uses guard clauses for validation, reducing nesting.
     """
     try:
+        log_route_entry('POST', 'Customer', **request.get_json() if request.get_json() else {})
+        
         data = request.get_json()
         
         # Guard clause: No data
         if not data:
+            log_route_error('POST', 'Customer', error_message='No data provided', error_code='NO_DATA')
             return jsonify({'error': 'No data provided', 'code': 'NO_DATA'}), 400
         
         # Guard clause: Required fields
         required_fields = ['name', 'customer_location', 'domain_account', 'expiry_date']
         for field in required_fields:
             if not data.get(field):
+                log_route_error('POST', 'Customer', error_message=f'{field} is required', error_code='MISSING_REQUIRED_FIELD')
                 return jsonify({
                     'error': f'{field} is required',
                     'code': 'MISSING_REQUIRED_FIELD'
@@ -175,6 +206,7 @@ def create_customer():
         
         # Guard clause: Account manager required
         if not data.get('account_manager_name') and not data.get('account_manager_id'):
+            log_route_error('POST', 'Customer', error_message='account_manager_name or account_manager_id is required', error_code='MISSING_REQUIRED_FIELD')
             return jsonify({
                 'error': 'account_manager_name or account_manager_id is required',
                 'code': 'MISSING_REQUIRED_FIELD'
@@ -185,6 +217,7 @@ def create_customer():
         if data.get('account_manager_name') and not account_manager_id:
             manager = _find_employee_by_name(data['account_manager_name'])
             if not manager:
+                log_route_warning('POST', 'Customer', warning_message=f'Account manager "{data["account_manager_name"]}" not found', error_code='MANAGER_NOT_FOUND')
                 return jsonify({
                     'error': f'Account manager "{data["account_manager_name"]}" not found',
                     'code': 'MANAGER_NOT_FOUND'
@@ -195,11 +228,13 @@ def create_customer():
             try:
                 account_manager_id = int(account_manager_id)
                 if not Employee.query.get(account_manager_id):
+                    log_route_warning('POST', 'Customer', warning_message=f'Invalid account_manager_id: {account_manager_id}', error_code='INVALID_MANAGER_ID')
                     return jsonify({
                         'error': f'Invalid account_manager_id: {account_manager_id}',
                         'code': 'INVALID_MANAGER_ID'
                     }), 400
             except (ValueError, TypeError):
+                log_route_error('POST', 'Customer', error_message='Invalid account_manager_id. Must be a valid integer', error_code='INVALID_MANAGER_ID')
                 return jsonify({
                     'error': 'Invalid account_manager_id. Must be a valid integer',
                     'code': 'INVALID_MANAGER_ID'
@@ -214,6 +249,7 @@ def create_customer():
         ).first()
         
         if existing:
+            log_route_warning('POST', 'Customer', warning_message='Customer with these details already exists', error_code='CUSTOMER_EXISTS')
             return jsonify({
                 'error': 'Customer with these details already exists',
                 'code': 'CUSTOMER_EXISTS'
@@ -251,6 +287,7 @@ def create_customer():
         except Exception as audit_error:
             logger.error(f"Audit logging failed: {audit_error}")
         
+        log_route_success('POST', 'Customer', entity_id=customer.id, customer_name=customer.name)
         return jsonify({
             'message': 'Customer created successfully',
             'customer': customer.to_dict()
@@ -258,7 +295,7 @@ def create_customer():
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error creating customer: {str(e)}', exc_info=True)
+        log_route_error('POST', 'Customer', error_message=str(e), exception=e)
         return jsonify({
             'error': 'Error creating customer',
             'code': 'CREATE_ERROR'
@@ -274,10 +311,13 @@ def update_customer(customer_id: int):
     OPTIMIZATION: Uses guard clauses and early validation.
     """
     try:
+        log_route_entry('PUT', 'Customer', entity_id=customer_id, **request.get_json() if request.get_json() else {})
+        
         customer = Customer.query.get_or_404(customer_id)
         data = request.get_json()
         
         if not data:
+            log_route_error('PUT', 'Customer', error_message='No data provided', error_code='NO_DATA', entity_id=customer_id)
             return jsonify({'error': 'No data provided', 'code': 'NO_DATA'}), 400
         
         # Capture old values for audit
@@ -291,6 +331,7 @@ def update_customer(customer_id: int):
             ).count()
             
             if incomplete_projects > 0:
+                log_route_warning('PUT', 'Customer', warning_message=f'Cannot set status to Completed. {incomplete_projects} project(s) not completed.', error_code='INCOMPLETE_CHILD_PROJECTS', entity_id=customer_id)
                 return jsonify({
                     'error': f'Cannot set status to Completed. {incomplete_projects} project(s) not completed.',
                     'code': 'INCOMPLETE_CHILD_PROJECTS'
@@ -300,6 +341,7 @@ def update_customer(customer_id: int):
         if 'account_manager_name' in data and data.get('account_manager_name') and not data.get('account_manager_id'):
             manager = _find_employee_by_name(data['account_manager_name'])
             if not manager:
+                log_route_warning('PUT', 'Customer', warning_message=f'Account manager "{data["account_manager_name"]}" not found', error_code='MANAGER_NOT_FOUND', entity_id=customer_id)
                 return jsonify({
                     'error': f'Account manager "{data["account_manager_name"]}" not found',
                     'code': 'MANAGER_NOT_FOUND'
@@ -309,11 +351,13 @@ def update_customer(customer_id: int):
             try:
                 data['account_manager_id'] = int(data['account_manager_id'])
                 if not Employee.query.get(data['account_manager_id']):
+                    log_route_warning('PUT', 'Customer', warning_message='Invalid account_manager_id', error_code='INVALID_MANAGER_ID', entity_id=customer_id)
                     return jsonify({
                         'error': f'Invalid account_manager_id',
                         'code': 'INVALID_MANAGER_ID'
                     }), 400
             except (ValueError, TypeError):
+                log_route_error('PUT', 'Customer', error_message='Invalid account_manager_id', error_code='INVALID_MANAGER_ID', entity_id=customer_id)
                 return jsonify({
                     'error': 'Invalid account_manager_id',
                     'code': 'INVALID_MANAGER_ID'
@@ -349,6 +393,7 @@ def update_customer(customer_id: int):
         except Exception as audit_error:
             logger.error(f"Audit logging failed: {audit_error}")
         
+        log_route_success('PUT', 'Customer', entity_id=customer_id)
         return jsonify({
             'message': 'Customer updated successfully',
             'customer': customer.to_dict()
@@ -356,7 +401,7 @@ def update_customer(customer_id: int):
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error updating customer {customer_id}: {str(e)}', exc_info=True)
+        log_route_error('PUT', 'Customer', error_message=str(e), exception=e, entity_id=customer_id)
         return jsonify({
             'error': 'Error updating customer',
             'code': 'UPDATE_ERROR'
@@ -372,6 +417,8 @@ def delete_customer(customer_id: int):
     OPTIMIZATION: Uses COUNT query instead of fetching all projects.
     """
     try:
+        log_route_entry('DELETE', 'Customer', entity_id=customer_id)
+        
         customer = Customer.query.get_or_404(customer_id)
         
         # Check for live projects using COUNT (faster than fetching all)
@@ -381,6 +428,7 @@ def delete_customer(customer_id: int):
         ).count()
         
         if live_projects_count > 0:
+            log_route_warning('DELETE', 'Customer', warning_message=f'Cannot delete. Customer has {live_projects_count} live project(s).', error_code='HAS_LIVE_PROJECTS', entity_id=customer_id, live_projects_count=live_projects_count)
             return jsonify({
                 'error': f'Cannot delete. Customer has {live_projects_count} live project(s).',
                 'code': 'HAS_LIVE_PROJECTS',
@@ -413,11 +461,12 @@ def delete_customer(customer_id: int):
         except Exception as audit_error:
             logger.error(f"Audit logging failed: {audit_error}")
         
+        log_route_success('DELETE', 'Customer', entity_id=customer_id)
         return jsonify({'message': 'Customer deleted successfully'})
         
     except Exception as e:
         db.session.rollback()
-        logger.error(f'Error deleting customer {customer_id}: {str(e)}', exc_info=True)
+        log_route_error('DELETE', 'Customer', error_message=str(e), exception=e, entity_id=customer_id)
         return jsonify({
             'error': 'Error deleting customer',
             'code': 'DELETE_ERROR'
