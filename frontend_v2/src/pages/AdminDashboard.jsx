@@ -2,9 +2,9 @@ import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getApiBaseUrl } from '../utils/constants.js'
 import TitleIcon from '../assets/title.png'
-import PermissionsTab from '../components/admin/PermissionsTab'
-import RolesTab from '../components/admin/RolesTab'
-import EmployeesTab from '../components/admin/EmployeesTab'
+import PermissionsTab from '../components/PermissionsTab'
+import RolesTab from '../components/RolesTab'
+import EmployeesTab from '../components/EmployeesTab'
 
 const AdminDashboard = () => {
   const [activeTab, setActiveTab] = useState('permissions')

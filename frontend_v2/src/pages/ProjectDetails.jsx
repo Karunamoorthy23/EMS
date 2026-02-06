@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react'
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import Header from '../components/Header.jsx'
 import ProjectGantt from '../components/ProjectGantt.jsx'
@@ -29,8 +29,13 @@ const ProjectDetails = () => {
   const [savingDocumentation, setSavingDocumentation] = useState(false)
   const [expandedSections, setExpandedSections] = useState({})
 
-  // Fetch project details
-  const fetchProject = async () => {
+  // Add refs to track if static data has been loaded
+  const employeesLoadedRef = useRef(false)
+  const customersLoadedRef = useRef(false)
+  const practicesLoadedRef = useRef(false)
+
+  // Memoize fetchProject with useCallback
+  const fetchProject = useCallback(async () => {
     const token = getCookie(TOKEN)
     if (!token) {
       setError('Authentication required')
@@ -55,10 +60,10 @@ const ProjectDetails = () => {
       console.error('Error fetching project:', err)
       setError('Failed to load project details')
     }
-  }
+  }, [id]) // Include id in dependencies
 
-  // Fetch project team members
-  const fetchTeamMembers = async () => {
+  // Memoize fetchTeamMembers with useCallback
+  const fetchTeamMembers = useCallback(async () => {
     const token = getCookie(TOKEN)
     if (!token) return
 
@@ -77,7 +82,7 @@ const ProjectDetails = () => {
     } catch (err) {
       console.error('Error fetching team members:', err)
     }
-  }
+  }, [id]) // Include id in dependencies
 
   // Get current week date range
   const getCurrentWeekRange = () => {
@@ -172,8 +177,11 @@ const ProjectDetails = () => {
     return Array.from(employeeMap.values())
   }
 
-  // Fetch employees for project manager dropdown
-  const fetchEmployees = async () => {
+  // Memoize fetchEmployees - only fetch once
+  const fetchEmployees = useCallback(async () => {
+    // Skip if already loaded
+    if (employeesLoadedRef.current) return
+    
     const token = getCookie(TOKEN)
     if (!token) return
 
@@ -188,14 +196,18 @@ const ProjectDetails = () => {
       if (response.ok) {
         const data = await response.json()
         setEmployees(data.employees || [])
+        employeesLoadedRef.current = true // Mark as loaded
       }
     } catch (error) {
       console.error('Error fetching employees:', error)
     }
-  }
+  }, []) // No dependencies - only fetch once
 
-  // Fetch customers for customer dropdown
-  const fetchCustomers = async () => {
+  // Memoize fetchCustomers - only fetch once
+  const fetchCustomers = useCallback(async () => {
+    // Skip if already loaded
+    if (customersLoadedRef.current) return
+    
     const token = getCookie(TOKEN)
     if (!token) return
 
@@ -210,14 +222,18 @@ const ProjectDetails = () => {
       if (response.ok) {
         const data = await response.json()
         setCustomers(data.customers || [])
+        customersLoadedRef.current = true // Mark as loaded
       }
     } catch (error) {
       console.error('Error fetching customers:', error)
     }
-  }
+  }, []) // No dependencies - only fetch once
 
-  // Fetch available practices from backend
-  const fetchAvailablePractices = async () => {
+  // Memoize fetchAvailablePractices - only fetch once
+  const fetchAvailablePractices = useCallback(async () => {
+    // Skip if already loaded
+    if (practicesLoadedRef.current) return
+    
     const token = getCookie(TOKEN)
     if (!token) return
 
@@ -233,14 +249,15 @@ const ProjectDetails = () => {
         const data = await response.json()
         const practiceNames = data.practices.map(practice => practice.name)
         setAvailablePractices(practiceNames)
+        practicesLoadedRef.current = true // Mark as loaded
       }
     } catch (error) {
       console.error('Error fetching practices:', error)
     }
-  }
+  }, []) // No dependencies - only fetch once
 
-  // Fetch project documentation
-  const fetchDocumentation = async () => {
+  // Memoize fetchDocumentation
+  const fetchDocumentation = useCallback(async () => {
     const token = getCookie(TOKEN)
     if (!token) return
 
@@ -259,7 +276,7 @@ const ProjectDetails = () => {
     } catch (error) {
       console.error('Error fetching documentation:', error)
     }
-  }
+  }, [id]) // Include id in dependencies
 
   // Add custom practice to backend
   const addCustomPractice = async (practiceName) => {
@@ -290,23 +307,55 @@ const ProjectDetails = () => {
     }
   }
 
+  // Main data loading effect - only runs when id changes
   useEffect(() => {
+    if (!id) return
+
+    let isMounted = true // Track if component is still mounted
+
     const loadData = async () => {
       setLoading(true)
-      await Promise.all([fetchProject(), fetchTeamMembers(), fetchEmployees(), fetchCustomers(), fetchAvailablePractices()])
-      setLoading(false)
+      setError(null) // Clear previous errors
+      
+      try {
+        // Only fetch project-specific data in parallel
+        // Static data (employees, customers, practices) will be fetched separately
+        await Promise.all([
+          fetchProject(),
+          fetchTeamMembers()
+        ])
+        
+        // Fetch static data only if not already loaded
+        await Promise.all([
+          fetchEmployees(),
+          fetchCustomers(),
+          fetchAvailablePractices()
+        ])
+      } catch (err) {
+        if (isMounted) {
+          setError('Failed to load project data')
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false)
+        }
+      }
     }
 
-    if (id) {
-      loadData()
-    }
-  }, [id])
+    loadData()
 
+    // Cleanup function
+    return () => {
+      isMounted = false
+    }
+  }, [id, fetchProject, fetchTeamMembers, fetchEmployees, fetchCustomers, fetchAvailablePractices])
+
+  // Documentation loading effect - only when documents tab is active
   useEffect(() => {
     if (id && activeTab === 'documents') {
       fetchDocumentation()
     }
-  }, [id, activeTab])
+  }, [id, activeTab, fetchDocumentation])
 
   const getStatusColor = (status) => {
     switch (status) {

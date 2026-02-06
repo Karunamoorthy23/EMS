@@ -1,4 +1,4 @@
-import React, { useState, useEffect, memo, useRef, useMemo } from 'react'
+import React, { useState, useEffect, memo, useRef, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getCookie } from '../../utils/helpers.js'
@@ -302,7 +302,10 @@ const ProjectsTab = memo(({
   setProjectTeamMembers, 
   isAuthenticated,
   fetchProjects,
-  updateProjects
+  updateProjects,
+  loadMoreProjects,
+  getProjectsPagination,
+  getProjects
 }) => {
   const navigate = useNavigate()
   const { hasPermission } = usePermissions()
@@ -317,6 +320,24 @@ const ProjectsTab = memo(({
   
   // State for managing active/archived tabs
   const [activeTab, setActiveTab] = useState('active') // 'active' or 'archive'
+  
+  // State for tab counts (fetched from stats API)
+  const [tabCounts, setTabCounts] = useState({ active: 0, archived: 0 })
+  const [loadingTabCounts, setLoadingTabCounts] = useState(false)
+  
+  // State for loading more projects (infinite scroll)
+  const [loadingMoreProjects, setLoadingMoreProjects] = useState(false)
+  const loadMoreTriggerRef = useRef(null)
+  
+  // Track if this is the first render to avoid duplicate API call on mount
+  const isFirstRender = useRef(true)
+  
+  // Cache for team data - tracks which projects have been fetched
+  const teamDataCache = useRef(new Map()) // Map<projectId, { data: [], timestamp: number }>
+  const teamLoadingStates = useRef(new Set()) // Track which projects are currently loading
+  
+  // Cache TTL: 5 minutes (300000ms)
+  const CACHE_TTL = 5 * 60 * 1000
   
   // State for confirmation modal
   const [showConfirmModal, setShowConfirmModal] = useState(false)
@@ -367,6 +388,38 @@ const ProjectsTab = memo(({
       console.error('Error fetching practices:', error)
     }
   }
+
+  // Fetch tab counts (active and archived projects) from stats API
+  const fetchTabCounts = useCallback(async () => {
+    const token = getCookie(TOKEN)
+    if (!token) return
+
+    setLoadingTabCounts(true)
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/projects/stats`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        setTabCounts({
+          active: data.active_tab_projects || 0,
+          archived: data.archived_tab_projects || 0
+        })
+      } else {
+        console.error('Error fetching tab counts:', response.statusText)
+        // Keep default values (0, 0) on error
+      }
+    } catch (error) {
+      console.error('Error fetching tab counts:', error)
+      // Keep default values (0, 0) on error
+    } finally {
+      setLoadingTabCounts(false)
+    }
+  }, [])
 
   // Add custom practice to backend
   const addCustomPractice = async (practiceName) => {
@@ -502,12 +555,31 @@ const ProjectsTab = memo(({
 
   // Note: employees data is now received as a prop from the parent component
 
-  // Fetch project team members with comprehensive validation and error handling
-  const fetchProjectTeam = async (projectId) => {
+  // Fetch project team members with comprehensive validation, error handling, and caching
+  const fetchProjectTeam = useCallback(async (projectId) => {
     // Validate project ID
     if (!projectId || typeof projectId !== 'number') {
       console.warn(`⚠️ Invalid project ID provided: ${projectId}`)
       return []
+    }
+
+    // Check cache first
+    const cached = teamDataCache.current.get(projectId)
+    if (cached) {
+      const age = Date.now() - cached.timestamp
+      if (age < CACHE_TTL) {
+        // Cache is still valid
+        return cached.data
+      } else {
+        // Cache expired, remove it
+        teamDataCache.current.delete(projectId)
+      }
+    }
+
+    // Check if already loading
+    if (teamLoadingStates.current.has(projectId)) {
+      // Already fetching, return existing data if available
+      return projectTeamMembers[projectId] || []
     }
 
     const token = getCookie(TOKEN)
@@ -516,15 +588,16 @@ const ProjectsTab = memo(({
       return []
     }
 
+    // Mark as loading
+    teamLoadingStates.current.add(projectId)
+
     try {
-      
       const response = await fetch(`${getApiBaseUrl()}/api/projects/${projectId}/team`, {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         }
       })
-      
       
       if (!response.ok) {
         // Handle different error types more specifically
@@ -560,13 +633,29 @@ const ProjectsTab = memo(({
       
       const data = await response.json()
       const teamMembers = data.team_members || []
+      
+      // Cache the result
+      teamDataCache.current.set(projectId, {
+        data: teamMembers,
+        timestamp: Date.now()
+      })
+      
+      // Update state
+      setProjectTeamMembers(prev => ({
+        ...prev,
+        [projectId]: teamMembers
+      }))
+      
       return teamMembers
       
     } catch (err) {
       console.error(`💥 Network error fetching team for project ${projectId}:`, err.message)
       return []
+    } finally {
+      // Remove from loading set
+      teamLoadingStates.current.delete(projectId)
     }
-  }
+  }, [projectTeamMembers, setProjectTeamMembers])
 
   // Validate if a project actually exists by checking its basic properties
   const isValidExistingProject = (project) => {
@@ -630,105 +719,94 @@ const ProjectsTab = memo(({
     }
   }, [isAuthenticated])
 
-  // Fetch team members for all projects when projects are loaded
+  // Fetch tab counts (active and archived) on component mount
   useEffect(() => {
-    if (projects.length > 0 && isAuthenticated()) {
-      const fetchAllProjectTeams = async () => {
-        
-        // Step 1: Filter out obviously invalid projects
-        const basicValidProjects = projects.filter(project => {
-          const isValid = isValidExistingProject(project)
-          if (!isValid) {
-            console.warn(`⚠️ Filtering out invalid project:`, { id: project?.id, name: project?.name, status: project?.status })
-          }
-          return isValid
-        })
-        
-        
-        // Step 2: Validate existence on backend for remaining projects
-        const existenceChecks = await Promise.all(
-          basicValidProjects.map(async (project) => {
-            const exists = await validateProjectExists(project.id)
-            return { project, exists }
-          })
-        )
-        
-        // Step 3: Filter to only projects that actually exist
-        const existingProjects = existenceChecks
-          .filter(({ exists }) => exists)
-          .map(({ project }) => project)
-        
-        const skippedProjects = existenceChecks
-          .filter(({ exists }) => !exists)
-          .map(({ project }) => project)
-        
-        if (skippedProjects.length > 0) {
-          console.warn(`⚠️ Skipping ${skippedProjects.length} non-existent projects:`, 
-            skippedProjects.map(p => ({ id: p.id, name: p.name })))
-        }
-        
-        
-        // Initialize with empty teams to prevent flickering
-        const teamData = {}
-        existingProjects.forEach(project => {
-          teamData[project.id] = []
-        })
-        setProjectTeamMembers(teamData)
-        
-        // Only fetch team data for projects that actually exist
-        if (existingProjects.length === 0) {
-          return
-        }
-        
-        // Fetch team data for existing projects only
-        const teamFetchPromises = existingProjects.map(async (project) => {
-          try {
-            const teamMembers = await fetchProjectTeam(project.id)
-            return { projectId: project.id, teamMembers, success: true }
-          } catch (error) {
-            console.warn(`Failed to fetch team for project ${project.id}:`, error)
-            return { projectId: project.id, teamMembers: [], success: false, error: error.message }
-          }
-        })
-        
-        // Wait for all team fetches to complete
-        const results = await Promise.allSettled(teamFetchPromises)
-        
-        // Process results and update state
-        const finalTeamData = { ...teamData }
-        let successCount = 0
-        let errorCount = 0
-        
-        results.forEach((result, index) => {
-          if (result.status === 'fulfilled') {
-            const { projectId, teamMembers, success } = result.value
-            finalTeamData[projectId] = teamMembers
-            if (success) {
-              successCount++
-            } else {
-              errorCount++
-            }
-          } else {
-            console.error(`Team fetch promise rejected for project ${existingProjects[index]?.id}:`, result.reason)
-            errorCount++
-          }
-        })
-        
-        // Update state with all team data at once to prevent multiple re-renders
-        setProjectTeamMembers(finalTeamData)
-        
-        
-        if (skippedProjects.length > 0) {
-          console.log(`🚫 Skipped ${skippedProjects.length} non-existent projects: ${skippedProjects.map(p => p.id).join(', ')}`)
-        }
-      }
-      
-      fetchAllProjectTeams()
-    } else if (projects.length === 0) {
+    if (isAuthenticated()) {
+      fetchTabCounts()
+    }
+  }, [isAuthenticated, fetchTabCounts])
+
+  // Clear team data when projects list becomes empty
+  // NOTE: We no longer fetch teams for all projects on mount.
+  // Teams are now fetched only when a specific project accordion is opened.
+  useEffect(() => {
+    if (projects.length === 0) {
       // Clear team data if no projects
       setProjectTeamMembers({})
     }
-  }, [projects, isAuthenticated])
+  }, [projects.length])
+
+  // Get pagination info
+  const projectsPagination = useMemo(() => {
+    if (!getProjectsPagination) return null
+    return getProjectsPagination()
+  }, [getProjectsPagination])
+
+  // Infinite scroll for loading more projects
+  useEffect(() => {
+    if (!loadMoreTriggerRef.current || !loadMoreProjects || !projectsPagination) return
+    
+    if (!projectsPagination.hasMore || loadingMoreProjects || loading) return
+    
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && projectsPagination.hasMore && !loadingMoreProjects && !loading) {
+          setLoadingMoreProjects(true)
+          loadMoreProjects(20, activeTab)
+            .then((newProjects) => {
+              // Update projects state with the new projects (they're already appended in cache)
+              // newProjects contains all projects (old + new) since cache appends them
+              if (updateProjects && newProjects && Array.isArray(newProjects)) {
+                updateProjects(() => newProjects)
+              }
+            })
+            .catch((err) => {
+              console.error('Error loading more projects:', err)
+            })
+            .finally(() => {
+              setLoadingMoreProjects(false)
+            })
+        }
+      },
+      { threshold: 0.1, rootMargin: '100px' }
+    )
+    
+    observer.observe(loadMoreTriggerRef.current)
+    return () => observer.disconnect()
+  }, [loadMoreProjects, projectsPagination, loadingMoreProjects, loading, updateProjects])
+
+  // Handle tab switching - fetch projects with appropriate project_tab
+  useEffect(() => {
+    if (!isAuthenticated() || !getProjects) return
+    
+    // Skip on first render - parent component handles initial load
+    if (isFirstRender.current) {
+      isFirstRender.current = false
+      return
+    }
+
+    // Fetch projects for the current active tab when tab changes
+    const fetchProjectsForTab = async () => {
+      try {
+        // Fetch projects with project_tab parameter and reset pagination
+        const fetchedProjects = await getProjects({ 
+          project_tab: activeTab, 
+          limit: 20, 
+          offset: 0,
+          forceRefresh: true // Force refresh to clear cache when switching tabs
+        })
+        
+        // Update projects state with fetched data
+        if (updateProjects && fetchedProjects && Array.isArray(fetchedProjects)) {
+          updateProjects(() => fetchedProjects)
+        }
+      } catch (error) {
+        console.error(`Error fetching ${activeTab} projects:`, error)
+      }
+    }
+
+    fetchProjectsForTab()
+  }, [activeTab, isAuthenticated, getProjects, updateProjects])
 
   const getStatusColor = (status) => {
     switch (status) {
@@ -1263,36 +1341,12 @@ const ProjectsTab = memo(({
     
     setSelectedProject(project)
     
-    // Check if we already have team data for this project
-    if (projectTeamMembers[project.id] !== undefined) {
-      return
-    }
-    
-    // Validate project exists on backend before fetching team
-    const exists = await validateProjectExists(project.id)
-    if (!exists) {
-      console.warn(`⚠️ Clicked project ${project.id} does not exist on backend - skipping team fetch`)
-      setProjectTeamMembers(prev => ({
-        ...prev,
-        [project.id]: []
-      }))
-      return
-    }
-    
-    // Fetch team members for this specific project
+    // Use the cached fetchProjectTeam function which handles caching automatically
+    // This will check cache first and only fetch if needed
     try {
-      const teamMembers = await fetchProjectTeam(project.id)
-      setProjectTeamMembers(prev => ({
-        ...prev,
-        [project.id]: teamMembers
-      }))
+      await fetchProjectTeam(project.id)
     } catch (error) {
       console.error(`Failed to fetch team for clicked project ${project.id}:`, error)
-      // Set empty array as fallback
-      setProjectTeamMembers(prev => ({
-        ...prev,
-        [project.id]: []
-      }))
     }
   }
 
@@ -1656,16 +1710,32 @@ const ProjectsTab = memo(({
     return sum + (project.spent_budget || 0)
   }, 0)
 
-  // Toggle project accordion
-  const toggleProjectAccordion = (projectId) => {
+  // Toggle project accordion with lazy loading of team data
+  const toggleProjectAccordion = useCallback(async (projectId) => {
     const newExpanded = new Set(expandedProjects)
-    if (newExpanded.has(projectId)) {
-      newExpanded.delete(projectId)
-    } else {
+    const isExpanding = !newExpanded.has(projectId)
+    
+    if (isExpanding) {
+      // Opening accordion - fetch team data if not cached
       newExpanded.add(projectId)
+      setExpandedProjects(newExpanded)
+      
+      // Check if we already have team data (from cache or state)
+      const hasCachedData = teamDataCache.current.has(projectId) || 
+                           (projectTeamMembers[projectId] && projectTeamMembers[projectId].length > 0)
+      
+      if (!hasCachedData) {
+        // Fetch team data asynchronously (don't block UI)
+        fetchProjectTeam(projectId).catch(err => {
+          console.error(`Failed to fetch team for project ${projectId}:`, err)
+        })
+      }
+    } else {
+      // Closing accordion - just update state
+      newExpanded.delete(projectId)
+      setExpandedProjects(newExpanded)
     }
-    setExpandedProjects(newExpanded)
-  }
+  }, [expandedProjects, projectTeamMembers, fetchProjectTeam, setExpandedProjects])
 
   // Format currency
   const formatCurrency = (amount) => {
@@ -1693,7 +1763,10 @@ const ProjectsTab = memo(({
         <div className="flex justify-between items-center">
           <div className="flex items-center gap-6">
             <h2 className="text-xl font-semibold text-slate-900">
-              {activeTab === 'active' ? 'All' : 'Archived'} Projects ({filteredProjects.length} {filteredProjects.length === 1 ? 'project' : 'projects'})
+              {activeTab === 'active' ? 'All' : 'Archived'} Projects ({(() => {
+                const count = projectsPagination?.total ?? tabCounts[activeTab] ?? filteredProjects.length
+                return `${count} ${count === 1 ? 'project' : 'projects'}`
+              })()})
             </h2>
             
             {/* Tab Navigation */}
@@ -1706,7 +1779,7 @@ const ProjectsTab = memo(({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                All ({activeTabProjects})
+                All ({tabCounts.active})
               </button>
               <button
                 onClick={() => setActiveTab('archive')}
@@ -1716,7 +1789,7 @@ const ProjectsTab = memo(({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Archived ({archivedTabProjects})
+                Archived ({tabCounts.archived})
               </button>
             </div>
           </div>
@@ -1780,6 +1853,7 @@ const ProjectsTab = memo(({
             <LoadingSpinner message="Loading projects..." size="medium" />
           </div>
         ) : filteredProjects.length > 0 ? (
+          <>
           <table className="w-full">
             <thead className="bg-slate-50">
               <tr>
@@ -2090,6 +2164,19 @@ const ProjectsTab = memo(({
                         <div className="bg-white rounded-lg p-4 border border-slate-200">
                           <h4 className="text-lg font-medium text-slate-900 mb-4">Team Composition (Current Week)</h4>
                           {(() => {
+                            // Check if data is loading
+                            const isLoading = teamLoadingStates.current.has(project.id)
+                            const hasData = projectTeamMembers[project.id] && projectTeamMembers[project.id].length > 0
+                            
+                            if (isLoading && !hasData) {
+                              return (
+                                <div className="text-center py-8">
+                                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-700 mx-auto mb-4"></div>
+                                  <p className="text-slate-500">Loading team members...</p>
+                                </div>
+                              )
+                            }
+                            
                             const currentWeekMembers = getCurrentWeekTeamMembers(project.id)
                             return currentWeekMembers.length > 0 ? (
                               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -2126,6 +2213,20 @@ const ProjectsTab = memo(({
               ))}
             </tbody>
           </table>
+          {/* Infinite scroll trigger and loading indicator */}
+          {projectsPagination && (projectsPagination.hasMore || loadingMoreProjects) && (
+            <div ref={loadMoreTriggerRef} className="py-8 text-center">
+              {loadingMoreProjects ? (
+                <div className="flex flex-col items-center gap-2">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-700"></div>
+                  <p className="text-sm text-slate-600">Loading more projects...</p>
+                </div>
+              ) : (
+                <p className="text-sm text-slate-500">Scroll to load more projects</p>
+              )}
+            </div>
+          )}
+          </>
         ) : (
           <div className="text-center py-12">
             <svg className="mx-auto h-12 w-12 text-slate-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react'
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
 import { decryptPermissions } from '../utils/crypto.js'
@@ -150,11 +150,11 @@ export const PermissionProvider = ({ children }) => {
     }
   }
 
-  // Check if user has a specific permission
-  const hasPermission = (permission) => {
+  // Check if user has a specific permission - memoized to prevent unnecessary re-renders
+  const hasPermission = useCallback((permission) => {
     if (!permission) return false
     return permissions.includes(permission)
-  }
+  }, [permissions])
 
   // Check if user has any of the specified permissions
   const hasAnyPermission = (permissionList) => {

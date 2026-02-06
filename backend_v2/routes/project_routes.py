@@ -80,15 +80,20 @@ def get_projects_minimal():
 @jwt_required()
 def get_projects():
     """
-    Get all projects with optional filtering.
+    Get projects with optional filtering and pagination.
     
     OPTIMIZATION: Uses eager loading to prevent N+1 queries
     when accessing customer and project_manager in to_dict().
+    Supports limit/offset pagination for better performance.
     """
     try:
         status = request.args.get('status')
         project_manager_id = request.args.get('project_manager_id')
         project_tab = request.args.get('project_tab')
+        
+        # Pagination parameters
+        limit = request.args.get('limit', type=int)
+        offset = request.args.get('offset', type=int, default=0)
         
         # Eager load relationships to avoid N+1
         query = Project.query.options(
@@ -106,12 +111,47 @@ def get_projects():
         if project_tab:
             query = query.filter(Project.project_tab == project_tab)
         
-        projects = query.order_by(Project.created_at.desc()).all()
+        # Optimize: Only get total count on first page (offset=0) for better performance
+        # On subsequent pages, we can detect has_more by fetching limit+1 items
+        total_count = None
+        has_more = False
         
-        return jsonify({
+        # Apply pagination if limit is provided
+        if limit is not None:
+            # Get total count only on first page
+            if offset == 0:
+                total_count = query.count()
+            
+            # Fetch one extra item to detect has_more without needing total count
+            query = query.order_by(Project.created_at.desc()).offset(offset).limit(limit + 1)
+            projects = query.all()
+            
+            # If we got more items than requested, there are more pages
+            has_more = len(projects) > limit
+            # Return only the requested number of items
+            projects = projects[:limit]
+            
+            # If we have total_count, use it for has_more calculation (more accurate)
+            if total_count is not None:
+                has_more = (offset + len(projects)) < total_count
+        else:
+            # No pagination - return all projects
+            total_count = query.count()
+            projects = query.order_by(Project.created_at.desc()).all()
+            has_more = False
+        
+        response_data = {
             'projects': [p.to_dict() for p in projects],
-            'total': len(projects)
-        })
+            'total': total_count
+        }
+        
+        # Include pagination metadata if limit was provided
+        if limit is not None:
+            response_data['has_more'] = has_more
+            response_data['limit'] = limit
+            response_data['offset'] = offset
+        
+        return jsonify(response_data)
         
     except Exception as e:
         logger.error(f'Error fetching projects: {str(e)}', exc_info=True)
