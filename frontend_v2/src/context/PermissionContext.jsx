@@ -16,6 +16,7 @@ export const usePermissions = () => {
 
 export const PermissionProvider = ({ children }) => {
   const [permissions, setPermissions] = useState([])
+  const [userInfo, setUserInfo] = useState(null) // email, role, employee_id from /user/user_info
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [hasFetched, setHasFetched] = useState(false) // Flag to prevent multiple fetches
@@ -63,8 +64,14 @@ export const PermissionProvider = ({ children }) => {
         
         console.log('PermissionContext: Fetched and decrypted user permissions:', decryptedPermissions.length, 'permissions')
         
-        // Store decrypted permissions in React context (not localStorage)
+        // Store decrypted permissions and userInfo (including employee_id) in React context
         setPermissions(decryptedPermissions)
+        setUserInfo({
+          email: data.email,
+          name: data.name,
+          role: data.role,
+          employee_id: data.employee_id ?? null
+        })
         setHasFetched(true) // Mark as fetched to prevent future automatic fetches
         
         // Clear any existing JWT permissions from localStorage to avoid conflicts
@@ -171,6 +178,7 @@ export const PermissionProvider = ({ children }) => {
   // Clear permissions (useful for logout)
   const clearPermissions = () => {
     setPermissions([])
+    setUserInfo(null)
     setError(null)
     setHasFetched(false) // Reset flag so permissions can be fetched again on next login
   }
@@ -202,9 +210,10 @@ export const PermissionProvider = ({ children }) => {
     const userJustLoggedOut = previousUser !== null && user === null
     
     if (userJustLoggedOut) {
-      // User logged out - clear permissions and reset fetch flag
+      // User logged out - clear permissions, userInfo and reset fetch flag
       console.log('PermissionContext: User logged out, clearing permissions')
       setPermissions([])
+      setUserInfo(null)
       setHasFetched(false)
       previousUserRef.current = null
       return
@@ -233,6 +242,7 @@ export const PermissionProvider = ({ children }) => {
 
   const value = {
     permissions,
+    userInfo, // { email, name, role, employee_id } from /user/user_info
     loading,
     error,
     hasPermission,

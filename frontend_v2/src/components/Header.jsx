@@ -10,39 +10,23 @@ import TitleIcon from '../assets/title.png';
 
 const Header = () => {
   const { user, logout } = useAuth();
-  const { hasPermission, loading: permissionsLoading } = usePermissions();
+  const { hasPermission, loading: permissionsLoading, userInfo } = usePermissions();
   const { refreshEmployees } = useEmployees();
   const location = useLocation();
   const navigate = useNavigate();
+
+  // Employee ID from user_info (no separate /employees/me call needed)
+  const employeeId = userInfo?.employee_id ?? null;
   
   // State management
   const [showProfileTooltip, setShowProfileTooltip] = useState(false);
   const [showNotificationDropdown, setShowNotificationDropdown] = useState(false);
-  const [employeeId, setEmployeeId] = useState(null);
   const [pendingUpdatesCount, setPendingUpdatesCount] = useState(0);
   const [pendingUpdates, setPendingUpdates] = useState([]);
   const [loadingNotifications, setLoadingNotifications] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
   const [isProcessingAction, setIsProcessingAction] = useState(false);
-  
-  // Fetch current user's employee ID - optimized with useCallback
-  useEffect(() => {
-    const fetchMyEmployeeId = async () => {
-      if (!user?.email) return;
-      try {
-        const token = getCookie(TOKEN);
-        if (!token) return;
-        const response = await apiClient.get('/api/employees/me');
-        if (response.data?.id) {
-          setEmployeeId(response.data.id);
-        }
-      } catch (err) {
-        console.error('Error fetching current user employee:', err);
-      }
-    };
-    fetchMyEmployeeId();
-  }, [user?.email]);
   
   // Optimized: Single API call for pending updates count
   const fetchPendingUpdatesCount = useCallback(async () => {

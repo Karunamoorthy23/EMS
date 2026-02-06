@@ -5,7 +5,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 from backend_v2.utils.crypto_utils import encrypt_permissions
-from backend_v2.utils.auth_utils import get_user_permissions_from_role, get_user_role_from_employee
+from backend_v2.utils.auth_utils import get_user_permissions_from_role, get_user_role_from_employee, get_employee_id_by_email
 from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error
 
 logger = logging.getLogger(__name__)
@@ -51,16 +51,16 @@ def get_user_info():
         # Get email from claims (the identity might be the Google user ID)
         user_email = claims.get('email', current_user)
         
-        # OPTIMIZATION: Get user role and permissions in parallel (both use caching)
-        # These functions now use optimized JOIN queries and caching
+        # OPTIMIZATION: Get user role, permissions, and employee_id (all use caching)
         user_role = get_user_role_from_employee(user_email)
         user_permissions = get_user_permissions_from_role(user_email)
-        
+        employee_id = get_employee_id_by_email(user_email)
+
         # Encrypt the permissions list using user email as key
         encrypted_permissions = encrypt_permissions(user_permissions, user_email)
-        
-        logger.info(f'User info fetched for: {user_email}, role: {user_role}, permissions: {len(user_permissions)}')
-        
+
+        log_route_success('GET', 'UserInfo', entity_id=user_email, permissions_count=len(user_permissions))
+
         return jsonify({
             'email': user_email,  # Use the actual email, not the identity
             'name': claims.get('name'),
@@ -70,11 +70,9 @@ def get_user_info():
             'email_verified': claims.get('email_verified'),
             'role': user_role,
             'encrypted_permissions': encrypted_permissions,
-            'permissions_count': len(user_permissions)
+            'permissions_count': len(user_permissions),
+            'employee_id': employee_id  # Employee table ID for profile navigation
         })
-        
-        log_route_success('GET', 'UserInfo', entity_id=user_email, permissions_count=len(user_permissions))
-        return jsonify(response_data)
         
     except Exception as e:
         import traceback

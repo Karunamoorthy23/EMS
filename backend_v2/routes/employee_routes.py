@@ -14,7 +14,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, date, timedelta
 from typing import Dict, List, Any, Optional, Set
 from sqlalchemy import or_, func, cast, Integer, and_, text
 from sqlalchemy.orm import joinedload, selectinload, load_only
@@ -461,6 +461,78 @@ def get_employees_minimal():
         }), 500
 
 
+@employee_bp.route('/utilization/weekly-average', methods=['GET'])
+@jwt_required()
+def get_weekly_average_utilization():
+    """
+    Get average utilization of all Active employees for the current week.
+    
+    Week: Sunday (start) to Saturday (end).
+    Calculated from week_start to min(today, week_end).
+    """
+    try:
+        today = date.today()
+        # Week start: Sunday (weekday 6 in Python, 0=Monday)
+        # Sunday = weekday 6, so days_since_sunday = (weekday + 1) % 7
+        days_since_sunday = (today.weekday() + 1) % 7
+        week_start = today - timedelta(days=days_since_sunday)
+        week_end = week_start + timedelta(days=6)
+        calculated_till = min(today, week_end)
+
+        # Get all Active employees
+        active_employee_ids = [
+            e.id for e in Employee.query.filter(
+                Employee.employee_status == 'Active'
+            ).with_entities(Employee.id).all()
+        ]
+
+        if not active_employee_ids:
+            return jsonify({
+                'week_start': week_start.isoformat(),
+                'week_end': week_end.isoformat(),
+                'calculated_till': calculated_till.isoformat(),
+                'avg_utilization': 0.0
+            }), 200
+
+        # Get allocations that overlap with [week_start, calculated_till]
+        # Overlap: allocation.start_date <= calculated_till AND (allocation.end_date >= week_start OR allocation.end_date IS NULL)
+        allocations = ProjectAllocation.query.filter(
+            ProjectAllocation.employee_id.in_(active_employee_ids),
+            ProjectAllocation.status == 'Active',
+            ProjectAllocation.start_date <= calculated_till,
+            or_(
+                ProjectAllocation.end_date >= week_start,
+                ProjectAllocation.end_date.is_(None)
+            )
+        ).with_entities(
+            ProjectAllocation.employee_id,
+            ProjectAllocation.allocation_percentage
+        ).all()
+
+        # Sum allocation per employee
+        employee_utilization = {}
+        for emp_id, pct in allocations:
+            employee_utilization[emp_id] = employee_utilization.get(emp_id, 0) + (pct or 0)
+
+        # Average = sum(all utilizations) / count(active employees)
+        total_utilization = sum(employee_utilization.get(eid, 0) for eid in active_employee_ids)
+        avg_utilization = round(total_utilization / len(active_employee_ids), 1)
+
+        return jsonify({
+            'week_start': week_start.isoformat(),
+            'week_end': week_end.isoformat(),
+            'calculated_till': calculated_till.isoformat(),
+            'avg_utilization': avg_utilization
+        }), 200
+
+    except Exception as e:
+        logger.error(f'Error fetching weekly average utilization: {str(e)}', exc_info=True)
+        return jsonify({
+            'error': 'Failed to fetch weekly average utilization',
+            'code': 'FETCH_ERROR'
+        }), 500
+
+
 @employee_bp.route('/<int:employee_id>', methods=['GET'])
 @jwt_required()
 def get_employee(employee_id: int):
@@ -501,36 +573,6 @@ def get_employees_count():
     except Exception as e:
         logger.error(f'Error fetching employee count: {str(e)}')
         return jsonify({'error': 'Error fetching count', 'count': 0}), 500
-
-
-@employee_bp.route('/me', methods=['GET'])
-@jwt_required()
-def get_current_user_employee():
-    """
-    Get current user's employee ID.
-    
-    OPTIMIZATION: Uses indexed email column for fast lookup.
-    """
-    try:
-        jwt_payload = get_jwt()
-        user_email = jwt_payload.get('email') or get_jwt_identity()
-        
-        if not user_email:
-            return jsonify({'id': None, 'employee_id': None}), 200
-        
-        # Use load_only to fetch minimal data
-        employee = Employee.query.options(
-            load_only(Employee.id, Employee.employee_id)
-        ).filter_by(email=user_email).first()
-        
-        if not employee:
-            return jsonify({'id': None, 'employee_id': None}), 200
-        
-        return jsonify({'id': employee.id, 'employee_id': employee.employee_id}), 200
-        
-    except Exception as e:
-        logger.error(f'Error fetching current user employee: {str(e)}')
-        return jsonify({'id': None, 'employee_id': None}), 200
 
 
 @employee_bp.route('/roles', methods=['GET'])

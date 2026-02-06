@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     host: true,
-    port: 3001,
+    port: 3000,
     cors: true,
     headers: {
       'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',

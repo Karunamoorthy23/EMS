@@ -91,6 +91,30 @@ def get_user_role_from_employee(email):
     
     return role_name
 
+def get_employee_id_by_email(email):
+    """Get employee table ID by email - OPTIMIZED with caching"""
+    import time
+    from backend_v2.database.models import Employee, db
+
+    # Check cache first
+    cache_key = f'employee_id_{email.lower()}'
+    if cache_key in _user_cache:
+        cached_data, cached_time = _user_cache[cache_key]
+        if time.time() - cached_time < _cache_ttl:
+            return cached_data
+
+    result = db.session.query(Employee.id).filter(
+        Employee.email == email.lower()
+    ).first()
+
+    employee_id = result[0] if result else None
+
+    # Cache the result
+    _user_cache[cache_key] = (employee_id, time.time())
+
+    return employee_id
+
+
 def get_user_permissions_from_role(email):
     """Get user permissions from role via employee table by email - OPTIMIZED with caching and single query"""
     import time
@@ -125,10 +149,9 @@ def get_user_permissions_from_role(email):
     return permission_list
 
 def invalidate_user_cache(email=None):
-    """Invalidate user cache - call this when user role/permissions change"""
-    import time
+    """Invalidate user cache - call this when user role/permissions/employee change"""
     if email:
-        # Invalidate specific user cache
+        # Invalidate specific user cache (role, permissions, employee_id)
         keys_to_remove = [k for k in _user_cache.keys() if email.lower() in k]
         for key in keys_to_remove:
             _user_cache.pop(key, None)

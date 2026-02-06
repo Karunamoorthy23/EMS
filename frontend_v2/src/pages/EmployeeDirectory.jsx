@@ -147,6 +147,11 @@ const EmployeeDirectory = ({
   
   // Fixed total employee count (all statuses) - fetched on load, refreshed only on create/delete/import
   const [fixedTotalEmployeeCount, setFixedTotalEmployeeCount] = useState(0)
+
+  // Weekly average utilization (from backend API - current week, Active employees only)
+  const [weeklyAvgUtilization, setWeeklyAvgUtilization] = useState(null)
+  const [weeklyUtilizationLoading, setWeeklyUtilizationLoading] = useState(false)
+  const [weeklyUtilizationError, setWeeklyUtilizationError] = useState(null)
   
   // Export loading state
   const [exportLoading, setExportLoading] = useState(false)
@@ -463,14 +468,41 @@ const EmployeeDirectory = ({
   }, [])
 
   // ============================================================================
+  // FETCH WEEKLY AVERAGE UTILIZATION (backend API)
+  // ============================================================================
+  const fetchWeeklyAvgUtilization = useCallback(async () => {
+    const token = getCookie(TOKEN)
+    if (!token) return
+    setWeeklyUtilizationLoading(true)
+    setWeeklyUtilizationError(null)
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/employees/utilization/weekly-average`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setWeeklyAvgUtilization(data)
+      } else {
+        setWeeklyUtilizationError('Failed to load')
+      }
+    } catch (err) {
+      console.error('Error fetching weekly average utilization:', err)
+      setWeeklyUtilizationError('Failed to load')
+    } finally {
+      setWeeklyUtilizationLoading(false)
+    }
+  }, [])
+
+  // ============================================================================
   // INITIAL DATA LOAD
   // ============================================================================
   useEffect(() => {
     if (!permissionsLoading && hasPermission('view-workforce')) {
       fetchEmployees(0, pagination.limit, '', debouncedFilters, false, null, sortConfig.key, sortConfig.direction) // No team filter on initial load
       fetchFixedTotalEmployeeCount()
+      fetchWeeklyAvgUtilization()
     }
-  }, [permissionsLoading, fetchFixedTotalEmployeeCount])
+  }, [permissionsLoading, fetchFixedTotalEmployeeCount, fetchWeeklyAvgUtilization])
 
   // ============================================================================
   // FETCH FILTER OPTIONS (minimal data for filter dropdowns)
@@ -1680,18 +1712,20 @@ const EmployeeDirectory = ({
                 </div>
               </div>
 
-              {/* Utilization Card */}
+              {/* Utilization Card - uses API from /employees/utilization/weekly-average */}
               <div className="card p-2">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-slate-600">Utilization</p>
                     <p className="text-medium font-bold text-slate-900">
-                      {allocationLoading ? (
+                      {weeklyUtilizationLoading ? (
                         <span className="text-sm text-slate-400">Loading...</span>
-                      ) : allocationError ? (
+                      ) : weeklyUtilizationError ? (
                         <span className="text-sm text-red-400">Error</span>
+                      ) : weeklyAvgUtilization?.avg_utilization !== undefined ? (
+                        `${weeklyAvgUtilization.avg_utilization}%`
                       ) : (
-                        `${calculateAverageUtilization().toFixed(1)}%`
+                        <span className="text-sm text-slate-400">—</span>
                       )}
                     </p>
                   </div>

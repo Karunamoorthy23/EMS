@@ -685,6 +685,12 @@ const Projects = () => {
     }
   }, [isAuthenticated, dataCache])
 
+  // Handler for retry in PartialLoadingWarning - MUST be before any conditional returns (Rules of Hooks)
+  const handlePartialLoadingRetry = useCallback(() => {
+    setForecastError(null)
+    fetchAllData()
+  }, [fetchAllData])
+
   // Set default tab based on location state (from navigation) or permissions
   useEffect(() => {
     // First, check if there's a specific tab requested via location state
@@ -1134,12 +1140,6 @@ const Projects = () => {
       </div>
     )
   }
-
-  // Handler for retry in PartialLoadingWarning - memoized with useCallback
-  const handlePartialLoadingRetry = useCallback(() => {
-    setForecastError(null)
-    fetchAllData()
-  }, [fetchAllData])
 
   return (
     <div className="min-h-screen bg-slate-100">
