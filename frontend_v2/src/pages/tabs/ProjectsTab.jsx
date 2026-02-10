@@ -2284,9 +2284,9 @@ const ProjectsTab = memo(({
                             
                             if (isLoading && !hasData) {
                               return (
-                                <div className="text-center py-8">
-                                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-700 mx-auto mb-4"></div>
-                                  <p className="text-slate-500">Loading team members...</p>
+                                <div className="flex items-center justify-center gap-2 py-8">
+                                  <div className="w-4 h-4 border-2 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
+                                  <p className="text-sm text-slate-600">Loading team members...</p>
                                 </div>
                               )
                             }
