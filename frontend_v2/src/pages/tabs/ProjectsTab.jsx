@@ -327,10 +327,43 @@ const ProjectsTab = memo(({
   
   // State for loading more projects (infinite scroll)
   const [loadingMoreProjects, setLoadingMoreProjects] = useState(false)
+  
+  // State for tracking tab switch loading
+  const [loadingTabSwitch, setLoadingTabSwitch] = useState(false)
   const loadMoreTriggerRef = useRef(null)
   
   // Track if this is the first render to avoid duplicate API call on mount
   const isFirstRender = useRef(true)
+  
+  // Track the last fetched tab to prevent infinite loops
+  const lastFetchedTabRef = useRef(null)
+  
+  // Track if we're currently fetching to prevent concurrent requests
+  const isFetchingRef = useRef(false)
+  
+  // Store function refs to avoid dependency issues
+  const getProjectsRef = useRef(getProjects)
+  const updateProjectsRef = useRef(updateProjects)
+  
+  // Update refs when functions change
+  useEffect(() => {
+    getProjectsRef.current = getProjects
+    updateProjectsRef.current = updateProjects
+  }, [getProjects, updateProjects])
+  
+  // Cache for tab-specific projects data - stores projects per tab to avoid refetching
+  const tabProjectsCache = useRef(new Map()) // Map<'active'|'archive', { data: [], timestamp: number }>
+  
+  // Helper function to invalidate tab cache
+  const invalidateTabCache = useCallback((tab = null) => {
+    if (tab) {
+      // Invalidate specific tab
+      tabProjectsCache.current.delete(tab)
+    } else {
+      // Invalidate all tabs
+      tabProjectsCache.current.clear()
+    }
+  }, [])
   
   // Cache for team data - tracks which projects have been fetched
   const teamDataCache = useRef(new Map()) // Map<projectId, { data: [], timestamp: number }>
@@ -758,6 +791,11 @@ const ProjectsTab = memo(({
               // newProjects contains all projects (old + new) since cache appends them
               if (updateProjects && newProjects && Array.isArray(newProjects)) {
                 updateProjects(() => newProjects)
+                // Update tab cache with the new data
+                tabProjectsCache.current.set(activeTab, {
+                  data: newProjects,
+                  timestamp: Date.now()
+                })
               }
             })
             .catch((err) => {
@@ -777,36 +815,89 @@ const ProjectsTab = memo(({
 
   // Handle tab switching - fetch projects with appropriate project_tab
   useEffect(() => {
-    if (!isAuthenticated() || !getProjects) return
+    if (!isAuthenticated() || !getProjectsRef.current) return
     
     // Skip on first render - parent component handles initial load
     if (isFirstRender.current) {
       isFirstRender.current = false
+      lastFetchedTabRef.current = activeTab
+      // Cache the initial projects data for the active tab
+      if (projects && projects.length > 0) {
+        tabProjectsCache.current.set(activeTab, {
+          data: projects,
+          timestamp: Date.now()
+        })
+      }
+      return
+    }
+
+    // Check if we have cached data for this tab
+    const cachedTabData = tabProjectsCache.current.get(activeTab)
+    const CACHE_TTL_TAB = 5 * 60 * 1000 // 5 minutes cache TTL for tab data
+    const isCacheValid = cachedTabData && 
+                        (Date.now() - cachedTabData.timestamp < CACHE_TTL_TAB) &&
+                        cachedTabData.data.length > 0
+
+    // If we have valid cached data, use it immediately without showing loader
+    if (isCacheValid) {
+      if (updateProjectsRef.current && Array.isArray(cachedTabData.data)) {
+        updateProjectsRef.current(() => cachedTabData.data)
+      }
+      lastFetchedTabRef.current = activeTab
+      return // Don't fetch, use cached data
+    }
+
+    // Prevent re-fetching if we already fetched for this tab (and it's still in progress)
+    if (lastFetchedTabRef.current === activeTab && isFetchingRef.current) {
+      return
+    }
+
+    // Prevent concurrent fetches
+    if (isFetchingRef.current) {
       return
     }
 
     // Fetch projects for the current active tab when tab changes
     const fetchProjectsForTab = async () => {
+      // Mark as fetching and update last fetched tab before making the request
+      isFetchingRef.current = true
+      lastFetchedTabRef.current = activeTab
+      setLoadingTabSwitch(true) // Show loading spinner when switching tabs
+      
       try {
         // Fetch projects with project_tab parameter and reset pagination
-        const fetchedProjects = await getProjects({ 
+        // Don't use forceRefresh - let the context handle caching
+        const fetchedProjects = await getProjectsRef.current({ 
           project_tab: activeTab, 
           limit: 20, 
           offset: 0,
-          forceRefresh: true // Force refresh to clear cache when switching tabs
+          forceRefresh: false // Use cache if available
         })
         
-        // Update projects state with fetched data
-        if (updateProjects && fetchedProjects && Array.isArray(fetchedProjects)) {
-          updateProjects(() => fetchedProjects)
+        // Cache the fetched data for this tab
+        if (fetchedProjects && Array.isArray(fetchedProjects)) {
+          tabProjectsCache.current.set(activeTab, {
+            data: fetchedProjects,
+            timestamp: Date.now()
+          })
+          
+          // Update projects state with fetched data
+          if (updateProjectsRef.current) {
+            updateProjectsRef.current(() => fetchedProjects)
+          }
         }
       } catch (error) {
         console.error(`Error fetching ${activeTab} projects:`, error)
+        // Reset the ref on error so we can retry
+        lastFetchedTabRef.current = null
+      } finally {
+        isFetchingRef.current = false
+        setLoadingTabSwitch(false) // Hide loading spinner when done
       }
     }
 
     fetchProjectsForTab()
-  }, [activeTab, isAuthenticated, getProjects, updateProjects])
+  }, [activeTab, isAuthenticated, projects]) // Added projects to detect initial load
 
   const getStatusColor = (status) => {
     switch (status) {
@@ -1027,6 +1118,9 @@ const ProjectsTab = memo(({
         updateProjects(prev => [...prev, responseData.project])
       }
       
+      // Invalidate 'active' tab cache since new projects are always active
+      invalidateTabCache('active')
+      
       alert('Project created successfully!')
       
       // Reset form
@@ -1180,6 +1274,13 @@ const ProjectsTab = memo(({
         ))
       }
       
+      // Invalidate cache for the affected tab(s)
+      const originalProject = projects.find(p => p.id === id)
+      if (originalProject) {
+        const originalTab = originalProject.project_tab || 'active'
+        invalidateTabCache(originalTab)
+      }
+      
       // If should archive, move project to archive
       if (shouldArchive) {
         // Update project_tab optimistically
@@ -1188,6 +1289,9 @@ const ProjectsTab = memo(({
             project.id === id ? { ...project, project_tab: 'archive' } : project
           ))
         }
+        // Invalidate both tabs since project moved
+        invalidateTabCache('active')
+        invalidateTabCache('archive')
         alert('Project updated and moved to archive successfully!')
       } else {
         alert('Project updated successfully!')
@@ -1234,6 +1338,9 @@ const ProjectsTab = memo(({
           updateProjects(prev => prev.filter(project => project.id !== id))
         }
         
+        // Invalidate both tabs since we don't know which tab the project was in
+        invalidateTabCache() // Invalidate all tabs
+        
         alert('Project deleted successfully!')
         
         // Note: Removed fetchProjects() call - using optimistic updates instead
@@ -1279,6 +1386,10 @@ const ProjectsTab = memo(({
           project.id === projectId ? responseData.project : project
         ))
       }
+      
+      // Invalidate both tabs since project moved between tabs
+      invalidateTabCache('active')
+      invalidateTabCache('archive')
       
       alert(`Project ${newTab === 'archive' ? 'archived' : 'restored'} successfully!`)
       
@@ -1764,7 +1875,10 @@ const ProjectsTab = memo(({
           <div className="flex items-center gap-6">
             <h2 className="text-xl font-semibold text-slate-900">
               {activeTab === 'active' ? 'All' : 'Archived'} Projects ({(() => {
-                const count = projectsPagination?.total ?? tabCounts[activeTab] ?? filteredProjects.length
+                // Always use tabCounts directly (static, fetched once on mount)
+                // Map activeTab ('archive') to tabCounts key ('archived')
+                const countKey = activeTab === 'archive' ? 'archived' : 'active'
+                const count = tabCounts[countKey] ?? 0
                 return `${count} ${count === 1 ? 'project' : 'projects'}`
               })()})
             </h2>
@@ -1848,7 +1962,7 @@ const ProjectsTab = memo(({
 
       {/* Projects Content */}
       <div className="overflow-x-auto">
-        {loading ? (
+        {loading || loadingTabSwitch ? (
           <div className="flex justify-center items-center py-24">
             <LoadingSpinner message="Loading projects..." size="medium" />
           </div>
@@ -2217,8 +2331,8 @@ const ProjectsTab = memo(({
           {projectsPagination && (projectsPagination.hasMore || loadingMoreProjects) && (
             <div ref={loadMoreTriggerRef} className="py-8 text-center">
               {loadingMoreProjects ? (
-                <div className="flex flex-col items-center gap-2">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-700"></div>
+                <div className="flex items-center justify-center gap-2">
+                  <div className="w-4 h-4 border-2 border-green-200 border-t-green-700 rounded-full animate-spin"></div>
                   <p className="text-sm text-slate-600">Loading more projects...</p>
                 </div>
               ) : (
