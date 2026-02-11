@@ -2997,7 +2997,7 @@ const ProjectGantt = ({ projectId, project }) => {
       const headers = []
       const start = new Date(timelineStart)
       const end = new Date(timelineEnd)
-      const current = new Date(start)
+      let current = new Date(start)
       
       // Start from the beginning of the week containing start date
       const dayOfWeek = current.getDay()
@@ -3013,7 +3013,6 @@ const ProjectGantt = ({ projectId, project }) => {
           position
         })
 
-        // Reassign so loop variable is visibly updated (satisfies SonarQube loop condition rule)
         current = new Date(current.getTime() + 7 * 24 * 60 * 60 * 1000)
       }
       
@@ -4193,7 +4192,7 @@ const ProjectGantt = ({ projectId, project }) => {
             // Generate months between start and end dates
             const generateMonths = (startDate, endDate) => {
               const months = []
-              const current = new Date(startDate.getFullYear(), startDate.getMonth(), 1)
+              let current = new Date(startDate.getFullYear(), startDate.getMonth(), 1)
               const endMonth = new Date(endDate.getFullYear(), endDate.getMonth(), 1)
 
               while (current <= endMonth) {
@@ -4201,7 +4200,6 @@ const ProjectGantt = ({ projectId, project }) => {
                   label: current.toLocaleDateString('en-US', { month: 'short', year: '2-digit' }),
                   date: new Date(current)
                 })
-                // Reassign so loop variable is visibly updated (satisfies SonarQube loop condition rule)
                 current = new Date(current.getFullYear(), current.getMonth() + 1, 1)
               }
               return months
