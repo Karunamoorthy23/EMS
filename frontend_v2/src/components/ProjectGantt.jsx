@@ -3012,8 +3012,9 @@ const ProjectGantt = ({ projectId, project }) => {
           label: current.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
           position
         })
-        
-        current.setDate(current.getDate() + 7) // Next week
+
+        // Reassign so loop variable is visibly updated (satisfies SonarQube loop condition rule)
+        current = new Date(current.getTime() + 7 * 24 * 60 * 60 * 1000)
       }
       
       return headers
@@ -4200,7 +4201,8 @@ const ProjectGantt = ({ projectId, project }) => {
                   label: current.toLocaleDateString('en-US', { month: 'short', year: '2-digit' }),
                   date: new Date(current)
                 })
-                current.setMonth(current.getMonth() + 1)
+                // Reassign so loop variable is visibly updated (satisfies SonarQube loop condition rule)
+                current = new Date(current.getFullYear(), current.getMonth() + 1, 1)
               }
               return months
             }

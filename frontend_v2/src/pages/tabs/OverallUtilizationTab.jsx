@@ -518,7 +518,8 @@ const OverallUtilizationTab = memo(({
           })
         }
 
-        weekStart.setDate(weekStart.getDate() + 7)
+        // Reassign so loop variable is visibly updated (satisfies SonarQube loop condition rule)
+        weekStart = new Date(weekStart.getTime() + 7 * 24 * 60 * 60 * 1000)
       }
 
       // Split weeks between the two months
@@ -577,7 +578,8 @@ const OverallUtilizationTab = memo(({
             dateRange: `${weekStart.getDate()}-${weekEnd.getDate()}`
           })
 
-          weekStart.setDate(weekStart.getDate() + 7)
+          // Reassign so loop variable is visibly updated (satisfies SonarQube loop condition rule)
+          weekStart = new Date(weekStart.getTime() + 7 * 24 * 60 * 60 * 1000)
         }
 
         const monthName = monthStart.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
@@ -2089,7 +2091,8 @@ const AllocationEditModal = ({
           display: formatWeekDisplay(currentWeekStart)
         })
       }
-      currentWeekStart.setDate(currentWeekStart.getDate() + 7)
+      // Reassign so loop variable is visibly updated (satisfies SonarQube loop condition rule)
+      currentWeekStart = new Date(currentWeekStart.getTime() + 7 * 24 * 60 * 60 * 1000)
     }
 
     return weeks
@@ -4631,7 +4634,8 @@ const CurrentAllocationsEditModal = ({
           display: formatWeekDisplay(currentWeekStart)
         })
       }
-      currentWeekStart.setDate(currentWeekStart.getDate() + 7)
+      // Reassign so loop variable is visibly updated (satisfies SonarQube loop condition rule)
+      currentWeekStart = new Date(currentWeekStart.getTime() + 7 * 24 * 60 * 60 * 1000)
     }
 
     return weeks
