@@ -41,6 +41,14 @@ export const ProjectsDataCacheProvider = ({ children }) => {
   const [projectsCache, setProjectsCache] = useState(() => createCacheEntry([], null))
   const [employeesCache, setEmployeesCache] = useState(() => createCacheEntry([], null))
   const [allocationsCache, setAllocationsCache] = useState(() => createCacheEntry([], null))
+  
+  // Pagination state for projects
+  const [projectsPagination, setProjectsPagination] = useState({
+    limit: 20,
+    offset: 0,
+    total: 0,
+    hasMore: false
+  })
 
   // Track which data sources are currently being fetched (prevent duplicate requests)
   const fetchingRef = useRef({
@@ -61,12 +69,16 @@ export const ProjectsDataCacheProvider = ({ children }) => {
 
   /**
    * Fetch individual data type with error handling
+   * Supports pagination for projects via limit/offset options
    */
-  const fetchDataType = useCallback(async (dataType, forceRefresh = false) => {
+  const fetchDataType = useCallback(async (dataType, forceRefresh = false, options = {}) => {
     const token = getCookie(TOKEN)
     if (!token) {
       throw new Error('Not authenticated')
     }
+
+    const { limit, offset, project_tab } = options
+    const isPaginationRequest = dataType === 'projects' && (limit !== undefined || offset !== undefined)
 
     // Check if already fetching (prevent duplicate requests)
     if (fetchingRef.current[dataType]) {
@@ -88,7 +100,7 @@ export const ProjectsDataCacheProvider = ({ children }) => {
       })
     }
 
-    // Check cache first (unless force refresh)
+    // Check cache first (unless force refresh or pagination requested)
     const cacheMap = {
       customers: customersCache,
       projects: projectsCache,
@@ -97,9 +109,16 @@ export const ProjectsDataCacheProvider = ({ children }) => {
     }
     const currentCache = cacheMap[dataType]
 
-    if (!forceRefresh && currentCache.data.length > 0 && !isStale(currentCache, dataType)) {
+    // For pagination requests with project_tab, don't use cache if project_tab changed
+    // For non-pagination, use cache if available and fresh
+    // If forceRefresh is true, always fetch fresh data
+    if (!forceRefresh && !isPaginationRequest && currentCache.data.length > 0 && !isStale(currentCache, dataType)) {
       return currentCache.data // Return cached data
     }
+    
+    // For pagination requests with offset 0, always fetch (new load or tab switch)
+    // For pagination requests with offset > 0, fetch to load more
+    // Note: project_tab changes are handled by forceRefresh in tab switching
 
     // Mark as fetching
     fetchingRef.current[dataType] = true
@@ -115,14 +134,27 @@ export const ProjectsDataCacheProvider = ({ children }) => {
 
     try {
       const baseUrl = getApiBaseUrl()
-      const urlMap = {
-        customers: `${baseUrl}/api/customers`,
-        projects: `${baseUrl}/api/projects`,
-        employees: `${baseUrl}/api/employees`,
-        allocations: `${baseUrl}/api/allocations`
+      
+      // Build URL with pagination and project_tab for projects
+      let url = ''
+      if (dataType === 'projects') {
+        const params = []
+        if (limit !== undefined) params.push(`limit=${limit}`)
+        if (offset !== undefined) params.push(`offset=${offset}`)
+        if (project_tab !== undefined) params.push(`project_tab=${project_tab}`)
+        const queryString = params.length > 0 ? `?${params.join('&')}` : ''
+        url = `${baseUrl}/api/projects${queryString}`
+      } else {
+        const urlMap = {
+          customers: `${baseUrl}/api/customers`,
+          projects: `${baseUrl}/api/projects`,
+          employees: `${baseUrl}/api/employees`,
+          allocations: `${baseUrl}/api/allocations`
+        }
+        url = urlMap[dataType]
       }
 
-      const response = await fetch(urlMap[dataType], {
+      const response = await fetch(url, {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
@@ -141,7 +173,39 @@ export const ProjectsDataCacheProvider = ({ children }) => {
       if (dataType === 'customers') {
         data = responseData.customers || []
       } else if (dataType === 'projects') {
-        data = responseData.projects || []
+        const newProjects = responseData.projects || []
+        // For pagination: if offset > 0, append to existing cache (for "load more")
+        // If offset is 0 or undefined, replace the cache (initial load or tab switch)
+        // If forceRefresh is true, always replace cache
+        if (isPaginationRequest && offset !== undefined && offset > 0 && currentCache.data.length > 0 && !forceRefresh) {
+          // Append new data to existing cache (for "load more" functionality)
+          data = [...currentCache.data, ...newProjects]
+        } else {
+          // If offset is 0, undefined, or forceRefresh is true, we replace the cache
+          // This handles initial load, tab switches, and forced refreshes
+          data = newProjects
+        }
+        
+        // Update pagination state from response
+        if (isPaginationRequest) {
+          const total = responseData.total !== undefined ? responseData.total : (offset || 0) + newProjects.length
+          const hasMore = responseData.has_more !== undefined 
+            ? responseData.has_more 
+            : (newProjects.length === (limit || 20) && (offset || 0) + newProjects.length < total)
+          
+          // If offset is 0, this is a new load (either initial or tab switch) - reset pagination
+          // If offset > 0, this is "load more" - append to existing offset
+          const newOffset = offset === 0 
+            ? newProjects.length  // Reset to number of projects just loaded
+            : (offset || 0) + newProjects.length  // Add to existing offset for "load more"
+          
+          setProjectsPagination(prev => ({
+            limit: limit || prev.limit || 20,
+            offset: newOffset,
+            total: total,
+            hasMore: hasMore
+          }))
+        }
       } else if (dataType === 'employees') {
         data = responseData.employees || []
       } else if (dataType === 'allocations') {
@@ -196,12 +260,16 @@ export const ProjectsDataCacheProvider = ({ children }) => {
 
   /**
    * Get data - returns cached if available and fresh, otherwise fetches
+   * Supports pagination options (limit, offset) for projects
    */
   const getData = useCallback(async (dataType, options = {}) => {
-    const { forceRefresh = false, useCache = true } = options
+    const { forceRefresh = false, useCache = true, limit, offset, project_tab } = options
 
-    // Return cached data immediately if available and fresh
-    if (useCache) {
+    // For pagination requests, always fetch (don't use cache)
+    const isPaginationRequest = dataType === 'projects' && (limit !== undefined || offset !== undefined)
+
+    // Return cached data immediately if available and fresh (unless pagination requested)
+    if (useCache && !isPaginationRequest) {
       const cached = getCachedData(dataType)
       const cacheMap = {
         customers: customersCache,
@@ -216,8 +284,8 @@ export const ProjectsDataCacheProvider = ({ children }) => {
       }
     }
 
-    // Fetch fresh data
-    return await fetchDataType(dataType, forceRefresh)
+    // Fetch fresh data with pagination and project_tab options
+    return await fetchDataType(dataType, forceRefresh, { limit, offset, project_tab })
   }, [getCachedData, customersCache, projectsCache, employeesCache, allocationsCache, isStale, fetchDataType])
 
   /**
@@ -290,9 +358,13 @@ export const ProjectsDataCacheProvider = ({ children }) => {
   
   const refreshDataMemo = useCallback((dataType) => fetchDataType(dataType, true), [fetchDataType])
   const fetchMultipleMemo = useCallback(async (dataTypes, options = {}) => {
-    const { forceRefresh = false } = options
+    const { forceRefresh = false, limit, offset } = options
     const results = await Promise.allSettled(
-      dataTypes.map(dataType => fetchDataType(dataType, forceRefresh))
+      dataTypes.map(dataType => {
+        // Only pass pagination options for projects
+        const fetchOptions = dataType === 'projects' ? { limit, offset } : {}
+        return fetchDataType(dataType, forceRefresh, fetchOptions)
+      })
     )
     
     return results.reduce((acc, result, index) => {
@@ -301,6 +373,25 @@ export const ProjectsDataCacheProvider = ({ children }) => {
       return acc
     }, {})
   }, [fetchDataType])
+
+  // Helper function to load more projects (for pagination)
+  const loadMoreProjects = useCallback(async (limit = 20, project_tab = undefined) => {
+    if (!projectsPagination.hasMore) {
+      console.log('[ProjectsDataCache] No more projects to load')
+      return projectsCache.data
+    }
+    
+    // Use pagination state offset instead of cache length for accuracy
+    // This ensures we use the correct offset even after tab switches
+    const currentOffset = projectsPagination.offset || projectsCache.data.length
+    console.log(`[ProjectsDataCache] Loading more projects: offset=${currentOffset}, limit=${limit}, project_tab=${project_tab || 'not specified'}`)
+    return await fetchDataType('projects', false, { limit, offset: currentOffset, project_tab })
+  }, [projectsCache, projectsPagination, fetchDataType])
+  
+  // Get projects pagination info
+  const getProjectsPagination = useCallback(() => {
+    return projectsPagination
+  }, [projectsPagination])
 
   const value = useMemo(() => ({
     // Data getters (async - fetches if needed)
@@ -329,7 +420,11 @@ export const ProjectsDataCacheProvider = ({ children }) => {
     getError: (dataType) => getErrorState(dataType),
 
     // Batch fetch (for initial load when multiple data types are needed)
-    fetchMultiple: fetchMultipleMemo
+    fetchMultiple: fetchMultipleMemo,
+
+    // Pagination helper for projects
+    loadMoreProjects,
+    getProjectsPagination
   }), [
     getCustomersMemo,
     getProjectsMemo,
@@ -343,7 +438,9 @@ export const ProjectsDataCacheProvider = ({ children }) => {
     refreshDataMemo,
     getLoadingState,
     getErrorState,
-    fetchMultipleMemo
+    fetchMultipleMemo,
+    loadMoreProjects,
+    getProjectsPagination
   ])
 
   return (
