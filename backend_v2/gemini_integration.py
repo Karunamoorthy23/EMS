@@ -14,44 +14,76 @@ model = GenerativeModel("gemini-2.0-flash")
 
 
 # -------------------- CONTENT PROCESSOR --------------------
+def _parse_json_content(content_str: str):
+    """
+    Parse JSON string content, handling errors gracefully.
+    
+    Returns:
+        Parsed content or None if parsing fails
+    """
+    try:
+        return json.loads(content_str)
+    except (json.JSONDecodeError, TypeError):
+        return None
+
+
+def _normalize_to_list(contents):
+    """
+    Normalize contents to a list format.
+    
+    Returns:
+        List of items or None if normalization fails
+    """
+    if isinstance(contents, list):
+        return contents
+    if isinstance(contents, dict):
+        return [contents]
+    return None
+
+
+def _process_item(item):
+    """
+    Extract filename and content from an item (dict or string).
+    
+    Returns:
+        Tuple of (filename, content) or None if item is invalid
+    """
+    if isinstance(item, dict):
+        return (item.get('filename', 'unknown_file'), item.get('content', ''))
+    if isinstance(item, str):
+        return (item, "")
+    return None
+
+
 def process_project_contents(project_file_contents) -> str:
     """
     Concatenate project file contents from JSON array into a single text blob.
     Handles both string (JSON) and list/dict formats.
     Assumes project_file_contents is a list of dicts with 'filename' and 'content' keys.
     """
-    parts = []
     if not project_file_contents:
         return ""
 
     # Normalize: parse if it's a string, otherwise use as-is
     contents = project_file_contents
     if isinstance(project_file_contents, str):
-        try:
-            contents = json.loads(project_file_contents)
-        except (json.JSONDecodeError, TypeError):
-            # If parsing fails, return empty or handle as single string
+        parsed = _parse_json_content(project_file_contents)
+        if parsed is None:
             return f"---FILE: unknown\n{project_file_contents}\n"
+        contents = parsed
     
     # Ensure it's a list
-    if not isinstance(contents, list):
-        if isinstance(contents, dict):
-            contents = [contents]
-        else:
-            return ""
+    contents = _normalize_to_list(contents)
+    if contents is None:
+        return ""
 
+    parts = []
     for item in contents:
-        # Handle both dict and string items
-        if isinstance(item, dict):
-            filename = item.get('filename', 'unknown_file')
-            content = item.get('content', '')
-        elif isinstance(item, str):
-            # If item is a string, try to parse it or use as filename
-            filename = item
-            content = ""
-        else:
+        item_data = _process_item(item)
+        if item_data is None:
             continue
-            
+        
+        filename, content = item_data
         if content:
             parts.append(f"---FILE: {filename}\n{content}\n")
         else:
@@ -159,6 +191,102 @@ The tasks must be highly specific, technical, and actionable, derived directly f
 
 
 # -------------------- MODEL CALL --------------------
+def _extract_text_from_response(response):
+    """
+    Extract text content from Gemini API response.
+    
+    Returns:
+        Extracted text string or empty string if no text found
+    """
+    if not response or not response.candidates:
+        return ""
+    
+    parts = response.candidates[0].content.parts
+    return "".join(p.text for p in parts if hasattr(p, "text")).strip()
+
+
+def _clean_and_extract_json(text: str) -> str:
+    """
+    Clean markdown wrappers and extract JSON from text.
+    
+    Returns:
+        Cleaned text with JSON extracted
+    """
+    # Remove markdown wrappers if present
+    text = re.sub(r'^```(json)?', '', text)
+    text = re.sub(r'```$', '', text)
+    text = text.strip()
+    
+    # Extract only JSON if additional text appears
+    json_match = re.search(r'\{[\s\S]*\}', text)
+    if json_match:
+        text = json_match.group(0)
+    
+    return text
+
+
+def _parse_json_with_auto_fix(text: str):
+    """
+    Parse JSON with automatic trailing comma fix.
+    
+    Returns:
+        Parsed JSON dict or None if parsing fails
+    """
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        # Try auto-fix for trailing commas
+        fixed = re.sub(r',([\s\]*[}\]])', r'\1', text)
+        try:
+            return json.loads(fixed)
+        except json.JSONDecodeError:
+            return None
+
+
+def _handle_retry_backoff(attempt: int, max_retries: int):
+    """
+    Handle retry backoff logic with exponential delay.
+    
+    Returns:
+        True if should retry, False otherwise
+    """
+    if attempt < max_retries - 1:
+        sleep_time = 2 ** attempt
+        logger.info(f"Retrying in {sleep_time}s...")
+        time.sleep(sleep_time)
+        return True
+    return False
+
+
+def _make_gemini_api_call(prompt: str):
+    """
+    Make a single Gemini API call.
+    
+    Returns:
+        Tuple of (response, duration) or (None, None) on error
+    """
+    try:
+        logger.info(f"Gemini API call, prompt length: {len(prompt)} chars")
+        start_time = time.time()
+        
+        response = model.generate_content(
+            prompt,
+            generation_config={
+                "temperature": 0.2, 
+                "max_output_tokens": 8192,
+                # Note: Vertex AI SDK doesn't support timeout in generation_config
+                # Timeout is handled via request-level timeout in production
+            }
+        )
+        
+        duration = time.time() - start_time
+        logger.info(f"Gemini API call completed in {duration:.2f}s")
+        return response, duration
+    except Exception as e:
+        logger.error(f"Gemini API call failed: {str(e)}")
+        return None, None
+
+
 def call_gemini(prompt: str, max_retries: int = 3, timeout: int = 60) -> Dict[str, Any]:
     """
     Call Vertex Gemini with retry logic, timeout, and strong JSON validation.
@@ -174,89 +302,47 @@ def call_gemini(prompt: str, max_retries: int = 3, timeout: int = 60) -> Dict[st
     last_error = None
     
     for attempt in range(max_retries):
-        try:
-            logger.info(f"Gemini API call attempt {attempt + 1}/{max_retries}, prompt length: {len(prompt)} chars")
-            start_time = time.time()
-            
-            response = model.generate_content(
-                prompt,
-                generation_config={
-                    "temperature": 0.2, 
-                    "max_output_tokens": 8192,
-                    # Note: Vertex AI SDK doesn't support timeout in generation_config
-                    # Timeout is handled via request-level timeout in production
-                }
-            )
-            
-            duration = time.time() - start_time
-            logger.info(f"Gemini API call completed in {duration:.2f}s")
-
-            text = ""
-            if response and response.candidates:
-                parts = response.candidates[0].content.parts
-                text = "".join(p.text for p in parts if hasattr(p, "text")).strip()
-
-            if not text:
-                error_msg = "Empty response from model"
-                logger.warning(f"{error_msg} (attempt {attempt + 1}/{max_retries})")
-                last_error = error_msg
-                if attempt < max_retries - 1:
-                    time.sleep(2 ** attempt)  # Exponential backoff: 1s, 2s, 4s
-                    continue
-                return {"error": error_msg, "attempt": attempt + 1, "duration": duration}
-
-            # Remove markdown wrappers if present
-            text = re.sub(r'^```(json)?', '', text)
-            text = re.sub(r'```$', '', text)
-            text = text.strip()
-
-            # Extract only JSON if additional text appears
-            json_match = re.search(r'\{[\s\S]*\}', text)
-            if json_match:
-                text = json_match.group(0)
-
-            # Attempt to parse JSON robustly
-            try:
-                result = json.loads(text)
-                logger.info(f"Successfully parsed JSON response with {len(result.get('milestones', []))} milestones")
-                return result
-            except json.JSONDecodeError as e:
-                logger.warning(f"JSON parse error: {e}, attempting auto-fix")
-                # Try auto-fix for trailing commas
-                fixed = re.sub(r',([\s\]*[}\]])', r'\1', text)
-                try:
-                    result = json.loads(fixed)
-                    logger.info(f"Successfully parsed JSON after auto-fix")
-                    return result
-                except json.JSONDecodeError as e2:
-                    error_msg = f"JSON parse failed even after auto-fix: {str(e2)}"
-                    logger.error(f"{error_msg}\nFirst 500 chars of response: {text[:500]}")
-                    last_error = error_msg
-                    if attempt < max_retries - 1:
-                        time.sleep(2 ** attempt)
-                        continue
-                    return {
-                        "error": error_msg,
-                        "attempt": attempt + 1,
-                        "raw_response_preview": text[:500]
-                    }
-                    
-        except Exception as e:
-            error_msg = f"Gemini call failed: {str(e)}"
-            logger.error(f"{error_msg} (attempt {attempt + 1}/{max_retries})")
+        logger.info(f"Gemini API call attempt {attempt + 1}/{max_retries}")
+        
+        response, duration = _make_gemini_api_call(prompt)
+        if response is None:
+            error_msg = "Gemini API call failed"
             last_error = error_msg
-            
-            if attempt < max_retries - 1:
-                # Exponential backoff: 1s, 2s, 4s
-                sleep_time = 2 ** attempt
-                logger.info(f"Retrying in {sleep_time}s...")
-                time.sleep(sleep_time)
-                continue
-            
+            if not _handle_retry_backoff(attempt, max_retries):
+                return {
+                    "error": error_msg,
+                    "attempt": attempt + 1,
+                    "exception_type": "APIError"
+                }
+            continue
+
+        text = _extract_text_from_response(response)
+        if not text:
+            error_msg = "Empty response from model"
+            logger.warning(f"{error_msg} (attempt {attempt + 1}/{max_retries})")
+            last_error = error_msg
+            if not _handle_retry_backoff(attempt, max_retries):
+                return {"error": error_msg, "attempt": attempt + 1, "duration": duration}
+            continue
+
+        # Clean and extract JSON
+        text = _clean_and_extract_json(text)
+        
+        # Parse JSON with auto-fix
+        result = _parse_json_with_auto_fix(text)
+        if result is not None:
+            logger.info(f"Successfully parsed JSON response with {len(result.get('milestones', []))} milestones")
+            return result
+        
+        # JSON parsing failed
+        error_msg = f"JSON parse failed even after auto-fix"
+        logger.error(f"{error_msg}\nFirst 500 chars of response: {text[:500]}")
+        last_error = error_msg
+        if not _handle_retry_backoff(attempt, max_retries):
             return {
                 "error": error_msg,
                 "attempt": attempt + 1,
-                "exception_type": type(e).__name__
+                "raw_response_preview": text[:500]
             }
     
     # Should not reach here, but just in case
@@ -391,6 +477,127 @@ def detect_project_type(files_text: str) -> Dict[str, Any]:
 
 
 # -------------------- OUTPUT QUALITY VALIDATION --------------------
+# Generic/meaningless patterns to detect
+_GENERIC_PATTERNS = [
+    'task 1', 'task 2', 'task 3',
+    'step 1', 'step 2', 'step 3',
+    'todo', 'tbd', 'placeholder',
+    'generic', 'example', 'sample'
+]
+
+
+def _has_generic_pattern(title: str) -> bool:
+    """
+    Check if a title contains generic patterns.
+    
+    Returns:
+        True if title contains generic patterns, False otherwise
+    """
+    title_lower = title.lower()
+    return any(pattern in title_lower for pattern in _GENERIC_PATTERNS)
+
+
+def _validate_title_quality(title: str, min_length: int = 5) -> bool:
+    """
+    Validate title quality (length check).
+    
+    Returns:
+        True if title is valid, False if too short
+    """
+    return len(title) >= min_length
+
+
+def _validate_subtasks(subtasks: List[Dict], issues: List[str]) -> None:
+    """
+    Validate subtasks and add issues to the list.
+    """
+    if not isinstance(subtasks, list):
+        return
+    
+    for subtask in subtasks:
+        if not isinstance(subtask, dict):
+            continue
+        
+        st_title = subtask.get('title', '').lower()
+        if _has_generic_pattern(st_title):
+            issues.append(f"Subtask '{subtask.get('title')}' has generic title")
+
+
+def _validate_task(task: Dict, milestone_title: str, issues: List[str]) -> None:
+    """
+    Validate a single task and add issues to the list.
+    """
+    if not isinstance(task, dict):
+        return
+    
+    task_title = task.get('title', '').lower()
+    task_title_display = task.get('title', '')
+    
+    # Check task title quality
+    if not _validate_title_quality(task_title):
+        issues.append(f"Task '{task_title_display}' in milestone '{milestone_title}' has very short title")
+    
+    if _has_generic_pattern(task_title):
+        issues.append(f"Task '{task_title_display}' in milestone '{milestone_title}' has generic title")
+    
+    # Check for missing duration
+    if 'duration_days' not in task or task.get('duration_days', 0) <= 0:
+        issues.append(f"Task '{task_title_display}' has invalid or missing duration")
+    
+    # Check for unrealistic durations
+    duration = task.get('duration_days', 0)
+    if duration > 30:
+        issues.append(f"Task '{task_title_display}' has unusually long duration: {duration} days")
+    
+    # Check subtasks
+    subtasks = task.get('subtasks', [])
+    _validate_subtasks(subtasks, issues)
+
+
+def _validate_milestone(milestone: Dict, ms_idx: int, issues: List[str]) -> None:
+    """
+    Validate a single milestone and add issues to the list.
+    """
+    if not isinstance(milestone, dict):
+        return
+    
+    ms_title = milestone.get('title', '').lower()
+    ms_title_display = milestone.get('title', '')
+    
+    # Check milestone title quality
+    if not _validate_title_quality(ms_title):
+        issues.append(f"Milestone {ms_idx + 1} has very short title: '{ms_title_display}'")
+    
+    if _has_generic_pattern(ms_title):
+        issues.append(f"Milestone {ms_idx + 1} has generic title: '{ms_title_display}'")
+    
+    tasks = milestone.get('tasks', [])
+    if not isinstance(tasks, list):
+        return
+    
+    # Check if milestone has too few tasks
+    if len(tasks) < 2:
+        issues.append(f"Milestone '{ms_title_display}' has only {len(tasks)} task(s)")
+    
+    # Validate each task
+    for task in tasks:
+        _validate_task(task, ms_title_display, issues)
+
+
+def _log_validation_results(issues: List[str]) -> None:
+    """
+    Log validation results.
+    """
+    if issues:
+        logger.warning(f"Quality validation found {len(issues)} issue(s):")
+        for issue in issues[:10]:  # Log first 10 issues
+            logger.warning(f"  - {issue}")
+        if len(issues) > 10:
+            logger.warning(f"  ... and {len(issues) - 10} more issues")
+    else:
+        logger.info("Quality validation passed - no issues found")
+
+
 def validate_output_quality(result: Dict[str, Any]) -> List[str]:
     """
     Validate AI output quality and return list of issues found.
@@ -407,77 +614,11 @@ def validate_output_quality(result: Dict[str, Any]) -> List[str]:
     
     milestones = result['milestones']
     
-    # Generic/meaningless patterns to detect
-    generic_patterns = [
-        'task 1', 'task 2', 'task 3',
-        'step 1', 'step 2', 'step 3',
-        'todo', 'tbd', 'placeholder',
-        'generic', 'example', 'sample'
-    ]
-    
+    # Validate each milestone
     for ms_idx, milestone in enumerate(milestones):
-        if not isinstance(milestone, dict):
-            continue
-            
-        ms_title = milestone.get('title', '').lower()
-        
-        # Check milestone title quality
-        if len(ms_title) < 5:
-            issues.append(f"Milestone {ms_idx + 1} has very short title: '{milestone.get('title')}'")
-        
-        if any(pattern in ms_title for pattern in generic_patterns):
-            issues.append(f"Milestone {ms_idx + 1} has generic title: '{milestone.get('title')}'")
-        
-        tasks = milestone.get('tasks', [])
-        if not isinstance(tasks, list):
-            continue
-            
-        # Check if milestone has too few tasks
-        if len(tasks) < 2:
-            issues.append(f"Milestone '{milestone.get('title')}' has only {len(tasks)} task(s)")
-        
-        for t_idx, task in enumerate(tasks):
-            if not isinstance(task, dict):
-                continue
-                
-            task_title = task.get('title', '').lower()
-            
-            # Check task title quality
-            if len(task_title) < 5:
-                issues.append(f"Task '{task.get('title')}' in milestone '{milestone.get('title')}' has very short title")
-            
-            if any(pattern in task_title for pattern in generic_patterns):
-                issues.append(f"Task '{task.get('title')}' in milestone '{milestone.get('title')}' has generic title")
-            
-            # Check for missing duration
-            if 'duration_days' not in task or task.get('duration_days', 0) <= 0:
-                issues.append(f"Task '{task.get('title')}' has invalid or missing duration")
-            
-            # Check for unrealistic durations
-            duration = task.get('duration_days', 0)
-            if duration > 30:
-                issues.append(f"Task '{task.get('title')}' has unusually long duration: {duration} days")
-            
-            # Check subtasks
-            subtasks = task.get('subtasks', [])
-            if isinstance(subtasks, list):
-                for st_idx, subtask in enumerate(subtasks):
-                    if not isinstance(subtask, dict):
-                        continue
-                    
-                    st_title = subtask.get('title', '').lower()
-                    if any(pattern in st_title for pattern in generic_patterns):
-                        issues.append(f"Subtask '{subtask.get('title')}' has generic title")
+        _validate_milestone(milestone, ms_idx + 1, issues)
     
-    if issues:
-        logger.warning(f"Quality validation found {len(issues)} issue(s):")
-        for issue in issues[:10]:  # Log first 10 issues
-            logger.warning(f"  - {issue}")
-        if len(issues) > 10:
-            logger.warning(f"  ... and {len(issues) - 10} more issues")
-    else:
-        logger.info("Quality validation passed - no issues found")
-    
+    _log_validation_results(issues)
     return issues
 
 
@@ -743,186 +884,282 @@ def _validate_and_enrich_milestones(milestones):
 
 
 
+def _extract_exact_value(text: str, pattern: str) -> int:
+    """
+    Extract exact value from text using regex pattern.
+    
+    Returns:
+        Extracted integer value or None if not found
+    """
+    match = re.search(pattern, text)
+    if match:
+        try:
+            return int(match.group(1))
+        except (ValueError, IndexError):
+            pass
+    return None
+
+
+def _extract_range_values(text: str, pattern1: str, pattern2: str) -> tuple:
+    """
+    Extract range values from text using two regex patterns.
+    
+    Returns:
+        Tuple of (min, max) or (None, None) if not found
+    """
+    match1 = re.search(pattern1, text)
+    match2 = re.search(pattern2, text)
+    match = match1 or match2
+    
+    if match:
+        try:
+            a = int(match.group(1))
+            b = int(match.group(2))
+            return (min(a, b), max(a, b))
+        except (ValueError, IndexError):
+            pass
+    return (None, None)
+
+
+def _extract_min_value(text: str, pattern: str) -> int:
+    """
+    Extract minimum value from text using regex pattern.
+    
+    Returns:
+        Extracted integer value or None if not found
+    """
+    match = re.search(pattern, text)
+    if match:
+        try:
+            return int(match.group(1))
+        except (ValueError, IndexError):
+            pass
+    return None
+
+
+def _extract_max_value(text: str, pattern: str) -> int:
+    """
+    Extract maximum value from text using regex pattern.
+    
+    Returns:
+        Extracted integer value or None if not found
+    """
+    match = re.search(pattern, text)
+    if match:
+        try:
+            return int(match.group(1))
+        except (ValueError, IndexError):
+            pass
+    return None
+
+
+def _extract_milestone_constraints(text: str, res: Dict[str, int]) -> None:
+    """
+    Extract milestone count constraints from text.
+    """
+    # Exact count
+    exact = _extract_exact_value(text, r'(?:only|exactly|have only)\s*(\d+)\s*milestones?')
+    if exact is not None:
+        res['exact_count'] = exact
+        return
+    
+    # Min count
+    min_val = _extract_min_value(text, r'(?:at least|minimum|min)\s*(\d+)\s*milestones?')
+    if min_val is not None:
+        res['min_count'] = min_val
+    
+    # Max count
+    max_val = _extract_max_value(text, r'(?:no more than|at most|max)\s*(\d+)\s*milestones?')
+    if max_val is not None:
+        res['max_count'] = max_val
+    
+    # Special case: "more milestones"
+    if 'more milestones' in text and 'min_count' not in res:
+        res['min_count'] = 12
+
+
+def _extract_task_constraints(text: str, res: Dict[str, int]) -> None:
+    """
+    Extract task count constraints from text.
+    """
+    # Exact count
+    exact = _extract_exact_value(text, r'(?:only|exactly|have only)\s*(\d+)\s*tasks?(?:\s*(?:per|each)\s*milestone)?')
+    if exact is not None:
+        res['tasks_exact'] = exact
+        return
+    
+    # Range
+    min_val, max_val = _extract_range_values(
+        text,
+        r'(\d+)\s*[\-–]\s*(\d+)\s*tasks?(?:\s*(?:per|each)\s*milestone)?',
+        r'(?:between|from)\s*(\d+)\s*(?:and|to)\s*(\d+)\s*tasks?(?:\s*(?:per|each)\s*milestone)?'
+    )
+    if min_val is not None and max_val is not None:
+        res['tasks_min'] = min_val
+        res['tasks_max'] = max_val
+        return
+    
+    # Min count
+    if 'tasks_min' not in res:
+        min_val = _extract_min_value(text, r'(?:at least|minimum|min)\s*(\d+)\s*tasks?(?:\s*(?:per|each)\s*milestone)?')
+        if min_val is not None:
+            res['tasks_min'] = min_val
+    
+    # Max count
+    if 'tasks_max' not in res:
+        max_val = _extract_max_value(text, r'(?:no more than|at most|max)\s*(\d+)\s*tasks?(?:\s*(?:per|each)\s*milestone)?')
+        if max_val is not None:
+            res['tasks_max'] = max_val
+
+
+def _extract_subtask_constraints(text: str, res: Dict[str, int]) -> None:
+    """
+    Extract subtask count constraints from text.
+    """
+    st_word = r'(?:sub\s*tasks?|sub\-tasks?|steps?)'
+    
+    # Exact count
+    exact = _extract_exact_value(text, r'(?:only|exactly|have only)\s*(\d+)\s*' + st_word + r'(?:\s*(?:per|each)\s*task)?')
+    if exact is not None:
+        res['subtasks_exact'] = exact
+        return
+    
+    # Range
+    min_val, max_val = _extract_range_values(
+        text,
+        r'(\d+)\s*[\-–]\s*(\d+)\s*' + st_word + r'(?:\s*(?:per|each)\s*task)?',
+        r'(?:between|from)\s*(\d+)\s*(?:and|to)\s*(\d+)\s*' + st_word + r'(?:\s*(?:per|each)\s*task)?'
+    )
+    if min_val is not None and max_val is not None:
+        res['subtasks_min'] = min_val
+        res['subtasks_max'] = max_val
+        return
+    
+    # Min count
+    if 'subtasks_min' not in res:
+        min_val = _extract_min_value(text, r'(?:at least|minimum|min)\s*(\d+)\s*' + st_word + r'(?:\s*(?:per|each)\s*task)?')
+        if min_val is not None:
+            res['subtasks_min'] = min_val
+    
+    # Max count
+    if 'subtasks_max' not in res:
+        max_val = _extract_max_value(text, r'(?:no more than|at most|max)\s*(\d+)\s*' + st_word + r'(?:\s*(?:per|each)\s*task)?')
+        if max_val is not None:
+            res['subtasks_max'] = max_val
+
+
+def _extract_task_duration_constraints(text: str, res: Dict[str, int]) -> None:
+    """
+    Extract task duration constraints from text.
+    """
+    # Range
+    min_val, max_val = _extract_range_values(
+        text,
+        r'(?:limit\s*tasks?\s*to|tasks?\s*(?:should|must)\s*(?:be|take)|task\s*durations?)\s*(\d+)\s*(?:[\-–]|to|and)\s*(\d+)\s*days',
+        r'(\d+)\s*(?:[\-–]|to|and)\s*(\d+)\s*days\s*(?:per\s*task|for\s*tasks?)'
+    )
+    if min_val is not None and max_val is not None:
+        res['task_duration_min'] = min_val
+        res['task_duration_max'] = max_val
+        return
+    
+    # Exact duration
+    exact = _extract_exact_value(text, r'(?:exactly)\s*(\d+)\s*days\s*(?:per\s*task|for\s*tasks?)')
+    if exact is not None:
+        res['task_duration_min'] = exact
+        res['task_duration_max'] = exact
+        return
+    
+    # Limit (exact)
+    if 'task_duration_min' not in res and 'task_duration_max' not in res:
+        limit = _extract_exact_value(text, r'limit\s*tasks?\s*to\s*(\d+)\s*days')
+        if limit is not None:
+            res['task_duration_min'] = limit
+            res['task_duration_max'] = limit
+            return
+    
+    # Min duration
+    if 'task_duration_min' not in res:
+        min_val = _extract_min_value(text, r'(?:at least|minimum|min)\s*(\d+)\s*days\s*(?:per\s*task|for\s*tasks?)')
+        if min_val is not None:
+            res['task_duration_min'] = min_val
+    
+    # Max duration
+    if 'task_duration_max' not in res:
+        max_val = _extract_max_value(text, r'(?:no more than|at most|max)\s*(\d+)\s*days\s*(?:per\s*task|for\s*tasks?)')
+        if max_val is not None:
+            res['task_duration_max'] = max_val
+
+
+def _extract_subtask_duration_constraints(text: str, res: Dict[str, int]) -> None:
+    """
+    Extract subtask duration constraints from text.
+    """
+    st_word = r'(?:sub\s*tasks?|sub\-tasks?|steps?)'
+    
+    # Range
+    min_val, max_val = _extract_range_values(
+        text,
+        r'(?:limit\s*' + st_word + r'\s*to|' + st_word + r'\s*(?:should|must)\s*(?:be|take)|' + st_word + r'\s*durations?)\s*(\d+)\s*(?:[\-–]|to|and)\s*(\d+)\s*days',
+        r'(\d+)\s*(?:[\-–]|to|and)\s*(\d+)\s*days\s*(?:per\s*' + st_word + r'|for\s*' + st_word + r')'
+    )
+    if min_val is not None and max_val is not None:
+        res['subtask_duration_min'] = min_val
+        res['subtask_duration_max'] = max_val
+        return
+    
+    # Exact duration
+    exact = _extract_exact_value(text, r'(?:exactly)\s*(\d+)\s*days\s*(?:per\s*' + st_word + r'|for\s*' + st_word + r')')
+    if exact is not None:
+        res['subtask_duration_min'] = exact
+        res['subtask_duration_max'] = exact
+        return
+    
+    # Limit (exact)
+    if 'subtask_duration_min' not in res and 'subtask_duration_max' not in res:
+        limit = _extract_exact_value(text, r'limit\s*' + st_word + r'\s*to\s*(\d+)\s*days')
+        if limit is not None:
+            res['subtask_duration_min'] = limit
+            res['subtask_duration_max'] = limit
+            return
+    
+    # Min duration
+    if 'subtask_duration_min' not in res:
+        min_val = _extract_min_value(text, r'(?:at least|minimum|min)\s*(\d+)\s*days\s*(?:per\s*' + st_word + r'|for\s*' + st_word + r')')
+        if min_val is not None:
+            res['subtask_duration_min'] = min_val
+    
+    # Max duration
+    if 'subtask_duration_max' not in res:
+        max_val = _extract_max_value(text, r'(?:no more than|at most|max)\s*(\d+)\s*days\s*(?:per\s*' + st_word + r'|for\s*' + st_word + r')')
+        if max_val is not None:
+            res['subtask_duration_max'] = max_val
+
+
 def _extract_constraints(overrides: Dict = None) -> Dict[str, int]:
+    """
+    Extract user constraints from feedback text using regex patterns.
+    
+    Returns:
+        Dictionary of extracted constraints
+    """
     res = {}
     if not overrides or not isinstance(overrides, dict):
         return res
+    
     fb = overrides.get('user_feedback')
     if not isinstance(fb, str) or not fb.strip():
         return res
+    
     text = fb.lower()
-    import re
-    m_exact = re.search(r'(?:only|exactly|have only)\s*(\d+)\s*milestones?', text)
-    if m_exact:
-        try:
-            res['exact_count'] = int(m_exact.group(1))
-        except Exception:
-            pass
-    m_min = re.search(r'(?:at least|minimum|min)\s*(\d+)\s*milestones?', text)
-    if m_min and 'exact_count' not in res:
-        try:
-            res['min_count'] = int(m_min.group(1))
-        except Exception:
-            pass
-    m_max = re.search(r'(?:no more than|at most|max)\s*(\d+)\s*milestones?', text)
-    if m_max and 'exact_count' not in res:
-        try:
-            res['max_count'] = int(m_max.group(1))
-        except Exception:
-            pass
-    if 'more milestones' in text and 'exact_count' not in res and 'min_count' not in res:
-        res['min_count'] = 12
-
-    t_exact = re.search(r'(?:only|exactly|have only)\s*(\d+)\s*tasks?(?:\s*(?:per|each)\s*milestone)?', text)
-    if t_exact:
-        try:
-            res['tasks_exact'] = int(t_exact.group(1))
-        except Exception:
-            pass
-    if 'tasks_exact' not in res:
-        t_range1 = re.search(r'(\d+)\s*[\-–]\s*(\d+)\s*tasks?(?:\s*(?:per|each)\s*milestone)?', text)
-        t_range2 = re.search(r'(?:between|from)\s*(\d+)\s*(?:and|to)\s*(\d+)\s*tasks?(?:\s*(?:per|each)\s*milestone)?', text)
-        tr = t_range1 or t_range2
-        if tr:
-            try:
-                a = int(tr.group(1)); b = int(tr.group(2))
-                lo, hi = (a, b) if a <= b else (b, a)
-                res['tasks_min'] = lo
-                res['tasks_max'] = hi
-            except Exception:
-                pass
-    if 'tasks_exact' not in res and 'tasks_min' not in res:
-        t_min2 = re.search(r'(?:at least|minimum|min)\s*(\d+)\s*tasks?(?:\s*(?:per|each)\s*milestone)?', text)
-        if t_min2:
-            try:
-                res['tasks_min'] = int(t_min2.group(1))
-            except Exception:
-                pass
-    if 'tasks_exact' not in res and 'tasks_max' not in res:
-        t_max2 = re.search(r'(?:no more than|at most|max)\s*(\d+)\s*tasks?(?:\s*(?:per|each)\s*milestone)?', text)
-        if t_max2:
-            try:
-                res['tasks_max'] = int(t_max2.group(1))
-            except Exception:
-                pass
-
-    st_word = r'(?:sub\s*tasks?|sub\-tasks?|steps?)'
-    st_exact = re.search(r'(?:only|exactly|have only)\s*(\d+)\s*' + st_word + r'(?:\s*(?:per|each)\s*task)?', text)
-    if st_exact:
-        try:
-            res['subtasks_exact'] = int(st_exact.group(1))
-        except Exception:
-            pass
-    if 'subtasks_exact' not in res:
-        st_range1 = re.search(r'(\d+)\s*[\-–]\s*(\d+)\s*' + st_word + r'(?:\s*(?:per|each)\s*task)?', text)
-        st_range2 = re.search(r'(?:between|from)\s*(\d+)\s*(?:and|to)\s*(\d+)\s*' + st_word + r'(?:\s*(?:per|each)\s*task)?', text)
-        sr = st_range1 or st_range2
-        if sr:
-            try:
-                a = int(sr.group(1)); b = int(sr.group(2))
-                lo, hi = (a, b) if a <= b else (b, a)
-                res['subtasks_min'] = lo
-                res['subtasks_max'] = hi
-            except Exception:
-                pass
-    if 'subtasks_exact' not in res and 'subtasks_min' not in res:
-        st_min2 = re.search(r'(?:at least|minimum|min)\s*(\d+)\s*' + st_word + r'(?:\s*(?:per|each)\s*task)?', text)
-        if st_min2:
-            try:
-                res['subtasks_min'] = int(st_min2.group(1))
-            except Exception:
-                pass
-    if 'subtasks_exact' not in res and 'subtasks_max' not in res:
-        st_max2 = re.search(r'(?:no more than|at most|max)\s*(\d+)\s*' + st_word + r'(?:\s*(?:per|each)\s*task)?', text)
-        if st_max2:
-            try:
-                res['subtasks_max'] = int(st_max2.group(1))
-            except Exception:
-                pass
-
-    td_range1 = re.search(r'(?:limit\s*tasks?\s*to|tasks?\s*(?:should|must)\s*(?:be|take)|task\s*durations?)\s*(\d+)\s*(?:[\-–]|to|and)\s*(\d+)\s*days', text)
-    td_range2 = re.search(r'(\d+)\s*(?:[\-–]|to|and)\s*(\d+)\s*days\s*(?:per\s*task|for\s*tasks?)', text)
-    trd = td_range1 or td_range2
-    if trd:
-        try:
-            a = int(trd.group(1)); b = int(trd.group(2))
-            lo, hi = (a, b) if a <= b else (b, a)
-            res['task_duration_min'] = lo
-            res['task_duration_max'] = hi
-        except Exception:
-            pass
-    td_exact = re.search(r'(?:exactly)\s*(\d+)\s*days\s*(?:per\s*task|for\s*tasks?)', text)
-    if td_exact:
-        try:
-            v = int(td_exact.group(1))
-            res['task_duration_min'] = v
-            res['task_duration_max'] = v
-        except Exception:
-            pass
-    td_lim1 = re.search(r'limit\s*tasks?\s*to\s*(\d+)\s*days', text)
-    if td_lim1 and 'task_duration_min' not in res and 'task_duration_max' not in res:
-        try:
-            v = int(td_lim1.group(1))
-            res['task_duration_min'] = v
-            res['task_duration_max'] = v
-        except Exception:
-            pass
-    if 'task_duration_min' not in res:
-        td_min = re.search(r'(?:at least|minimum|min)\s*(\d+)\s*days\s*(?:per\s*task|for\s*tasks?)', text)
-        if td_min:
-            try:
-                res['task_duration_min'] = int(td_min.group(1))
-            except Exception:
-                pass
-    if 'task_duration_max' not in res:
-        td_max = re.search(r'(?:no more than|at most|max)\s*(\d+)\s*days\s*(?:per\s*task|for\s*tasks?)', text)
-        if td_max:
-            try:
-                res['task_duration_max'] = int(td_max.group(1))
-            except Exception:
-                pass
-
-    sd_range1 = re.search(r'(?:limit\s*' + st_word + r'\s*to|' + st_word + r'\s*(?:should|must)\s*(?:be|take)|' + st_word + r'\s*durations?)\s*(\d+)\s*(?:[\-–]|to|and)\s*(\d+)\s*days', text)
-    sd_range2 = re.search(r'(\d+)\s*(?:[\-–]|to|and)\s*(\d+)\s*days\s*(?:per\s*' + st_word + r'|for\s*' + st_word + r')', text)
-    srd = sd_range1 or sd_range2
-    if srd:
-        try:
-            a = int(srd.group(1)); b = int(srd.group(2))
-            lo, hi = (a, b) if a <= b else (b, a)
-            res['subtask_duration_min'] = lo
-            res['subtask_duration_max'] = hi
-        except Exception:
-            pass
-    sd_exact = re.search(r'(?:exactly)\s*(\d+)\s*days\s*(?:per\s*' + st_word + r'|for\s*' + st_word + r')', text)
-    if sd_exact:
-        try:
-            v = int(sd_exact.group(1))
-            res['subtask_duration_min'] = v
-            res['subtask_duration_max'] = v
-        except Exception:
-            pass
-    sd_lim1 = re.search(r'limit\s*' + st_word + r'\s*to\s*(\d+)\s*days', text)
-    if sd_lim1 and 'subtask_duration_min' not in res and 'subtask_duration_max' not in res:
-        try:
-            v = int(sd_lim1.group(1))
-            res['subtask_duration_min'] = v
-            res['subtask_duration_max'] = v
-        except Exception:
-            pass
-    if 'subtask_duration_min' not in res:
-        sd_min = re.search(r'(?:at least|minimum|min)\s*(\d+)\s*days\s*(?:per\s*' + st_word + r'|for\s*' + st_word + r')', text)
-        if sd_min:
-            try:
-                res['subtask_duration_min'] = int(sd_min.group(1))
-            except Exception:
-                pass
-    if 'subtask_duration_max' not in res:
-        sd_max = re.search(r'(?:no more than|at most|max)\s*(\d+)\s*days\s*(?:per\s*' + st_word + r'|for\s*' + st_word + r')', text)
-        if sd_max:
-            try:
-                res['subtask_duration_max'] = int(sd_max.group(1))
-            except Exception:
-                pass
+    
+    # Extract all constraint types
+    _extract_milestone_constraints(text, res)
+    _extract_task_constraints(text, res)
+    _extract_subtask_constraints(text, res)
+    _extract_task_duration_constraints(text, res)
+    _extract_subtask_duration_constraints(text, res)
+    
     return res
 
 
