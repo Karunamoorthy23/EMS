@@ -174,3 +174,4 @@ Documents/
 backend_v2/config/flask.env
 sonar_issues_&_fix
 .scannerwork
+frontend_v2/package-lock.json
