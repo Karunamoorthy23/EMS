@@ -5,6 +5,11 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 db = SQLAlchemy()
 
+# Constants for foreign key references to avoid duplicated string literals
+EMPLOYEES_TABLE_ID = 'employees.id'
+PROJECTS_TABLE_ID = 'projects.id'
+GOALS_TABLE_ID = 'goals.id'
+
 class User(db.Model):
     __tablename__ = 'users'
     
@@ -97,8 +102,8 @@ class Employee(db.Model):
     
     # Relationships (Foreign Keys)
     # reporting_manager_name = db.Column(db.String(100), nullable=True)  # REMOVED: Use reporting_manager_id FK only
-    reporting_manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
-    project_manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
+    reporting_manager_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=True)
+    project_manager_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=True)
     
     # Documents and Files
     photo = db.Column(db.String(255), nullable=True)  # URL or file path
@@ -241,7 +246,7 @@ class Customer(db.Model):
     customer_location = db.Column(db.String(255), nullable=True)
     domain_account = db.Column(db.String(255), nullable=True)
     # account_manager_name = db.Column(db.String(255), nullable=True)  # REMOVED: Use account_manager_id FK only
-    account_manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
+    account_manager_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=True)
     account_status = db.Column(db.String(50), nullable=False, default='Planning')
     expiry_date = db.Column(db.Date, nullable=True)
     description = db.Column(db.Text, nullable=True)
@@ -289,7 +294,7 @@ class Project(db.Model):
     progress_percentage = db.Column(db.Integer, default=0)
     budget = db.Column(db.Numeric(12, 2), nullable=True)
     priority = db.Column(db.String(20), default='Medium')
-    project_manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
+    project_manager_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=True)
     
     # Customer relationship
     customer_id = db.Column(db.Integer, db.ForeignKey('customers.id'), nullable=True)
@@ -367,8 +372,8 @@ class ProjectAllocation(db.Model):
     __tablename__ = 'project_allocations'
     
     id = db.Column(db.Integer, primary_key=True)
-    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
-    project_id = db.Column(db.Integer, db.ForeignKey('projects.id'), nullable=False)
+    employee_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=False)
+    project_id = db.Column(db.Integer, db.ForeignKey(PROJECTS_TABLE_ID), nullable=False)
     
     # Allocation details
     role = db.Column(db.String(100), nullable=False)
@@ -471,7 +476,7 @@ class EmployeeSkill(db.Model):
     __tablename__ = 'employee_skills'
     
     employee_skill_id = db.Column(db.Integer, primary_key=True)
-    emp_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    emp_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=False)
     skill_id = db.Column(db.Integer, db.ForeignKey('skills.skill_id'), nullable=False)
     proficiency_level = db.Column(db.String(20), nullable=False)
     certified = db.Column(db.Boolean, default=False)
@@ -512,7 +517,7 @@ class ProjectBudgetBreakdown(db.Model):
     __tablename__ = 'project_budget_breakdown'
     
     breakdown_id = db.Column(db.Integer, primary_key=True)
-    project_id = db.Column(db.Integer, db.ForeignKey('projects.id'), nullable=False)
+    project_id = db.Column(db.Integer, db.ForeignKey(PROJECTS_TABLE_ID), nullable=False)
     department_or_role = db.Column(db.String(100), nullable=False)
     allocated_budget = db.Column(db.Numeric(12, 2), nullable=False)
     spent_budget = db.Column(db.Numeric(12, 2), default=0)
@@ -544,7 +549,7 @@ class Certificate(db.Model):
     __tablename__ = 'certificates'
     
     certificate_id = db.Column(db.Integer, primary_key=True)
-    emp_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    emp_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=False)
     certificate_name = db.Column(db.String(200), nullable=False)
     certificate_url = db.Column(db.String(500), nullable=True)  # File path/URL
     file_name = db.Column(db.String(255), nullable=True)  # Original filename
@@ -616,7 +621,7 @@ class EmployeeCertificate(db.Model):
     __tablename__ = 'employee_certificates'
     
     id = db.Column(db.Integer, primary_key=True)
-    emp_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    emp_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=False)
     certificate_id = db.Column(db.Integer, db.ForeignKey('certificate_management.certificate_id'), nullable=False)
     
     # Certificate status fields
@@ -769,7 +774,7 @@ class KRAAssignment(db.Model):
     __tablename__ = 'kra_assignments'
     
     id = db.Column(db.Integer, primary_key=True)
-    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    employee_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=False)
     kra_id = db.Column(db.Integer, db.ForeignKey('kras.id'), nullable=False)
     assigned_by = db.Column(db.String(255), nullable=True)
     display_order = db.Column(db.Integer, nullable=True)  # Order for display purposes
@@ -805,7 +810,7 @@ class OverallKRAAllocation(db.Model):
     __tablename__ = 'overallkraallocations'
     
     id = db.Column(db.Integer, primary_key=True)
-    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    employee_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=False)
     year = db.Column(db.Integer, nullable=False)
     
     # JSON structure (normalized - stores only IDs):
@@ -922,7 +927,7 @@ class Goal(db.Model):
     __tablename__ = 'goals'
     
     id = db.Column(db.Integer, primary_key=True)
-    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    employee_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=False)
     kra_id = db.Column(db.Integer, db.ForeignKey('kras.id'), nullable=False)
     description = db.Column(db.Text, nullable=False)
     priority = db.Column(db.String(20), nullable=False, default='medium')
@@ -974,7 +979,7 @@ class Milestone(db.Model):
     __tablename__ = 'milestones'
     
     id = db.Column(db.Integer, primary_key=True)
-    goal_id = db.Column(db.Integer, db.ForeignKey('goals.id'), nullable=False)
+    goal_id = db.Column(db.Integer, db.ForeignKey(GOALS_TABLE_ID), nullable=False)
     description = db.Column(db.Text, nullable=False)
     priority = db.Column(db.String(20), nullable=False, default='medium')
     start_date = db.Column(db.Date, nullable=False)
@@ -1012,7 +1017,7 @@ class GoalComment(db.Model):
     __tablename__ = 'goal_comments'
     
     id = db.Column(db.Integer, primary_key=True)
-    goal_id = db.Column(db.Integer, db.ForeignKey('goals.id'), nullable=True)
+    goal_id = db.Column(db.Integer, db.ForeignKey(GOALS_TABLE_ID), nullable=True)
     milestone_id = db.Column(db.Integer, db.ForeignKey('milestones.id'), nullable=True)
     comment_text = db.Column(db.Text, nullable=False)
     author = db.Column(db.String(255), nullable=False)
@@ -1035,7 +1040,7 @@ class SelfGoalComment(db.Model):
     __tablename__ = 'self_goal_comments'
     
     id = db.Column(db.Integer, primary_key=True)
-    goal_id = db.Column(db.Integer, db.ForeignKey('goals.id'), nullable=False)
+    goal_id = db.Column(db.Integer, db.ForeignKey(GOALS_TABLE_ID), nullable=False)
     comment_text = db.Column(db.Text, nullable=False)
     author = db.Column(db.String(255), nullable=False)  # Employee ID or email of the goal owner
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -1102,8 +1107,8 @@ class EmployeeHierarchy(db.Model):
     __tablename__ = 'employee_hierarchy'
     
     id = db.Column(db.Integer, primary_key=True)
-    manager_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False, index=True)
-    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False, index=True)
+    manager_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=False, index=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=False, index=True)
     
     # System fields
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -1146,8 +1151,8 @@ class Program(db.Model):
     participants = db.Column(db.JSON, nullable=True)  # JSONB: Array of participant employee IDs (optional)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    created_by = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
-    last_modified_by = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
+    created_by = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=False)
+    last_modified_by = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=True)
     
     # Relationships
     certificate = db.relationship('CertificateManagement', foreign_keys=[certificate_id], backref='programs')
@@ -1212,8 +1217,8 @@ class EmployeeProgramParticipation(db.Model):
     # Metadata
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    created_by = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
-    last_modified_by = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
+    created_by = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=True)
+    last_modified_by = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=True)
     
     # Relationships
     program = db.relationship('Program', foreign_keys=[program_id], backref='participations')
@@ -1256,8 +1261,8 @@ class PerformanceEvaluation(db.Model):
     __tablename__ = 'performance_evaluations'
     
     evaluation_id = db.Column(db.Integer, primary_key=True)
-    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
-    evaluator_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    employee_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=False)
+    evaluator_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=False)
     period_month = db.Column(db.Integer, nullable=False)
     period_year = db.Column(db.Integer, nullable=False)
     talent_segment = db.Column(db.String(50), nullable=False)
@@ -1392,7 +1397,7 @@ class MoraleEntry(db.Model):
     
     entry_id = db.Column(db.Integer, primary_key=True)
     employee_id = db.Column(db.Integer, db.ForeignKey('employees.id', ondelete='CASCADE'), nullable=False)
-    evaluator_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    evaluator_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=False)
     period_month = db.Column(db.Integer, nullable=False)  # 1-12
     period_year = db.Column(db.Integer, nullable=False)
     morale_score = db.Column(db.Integer, nullable=False)  # 1-5
