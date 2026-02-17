@@ -63,8 +63,9 @@ const WeekFilter = ({ selectedWeeks, onWeekChange, currentDate, viewType = 'mont
           value: { start: new Date(weekStart), end: new Date(weekEnd), label: `Week ${weekNumber}` }
         });
       }
-      
-      weekStart.setDate(weekStart.getDate() + 7);
+
+      // Reassign so loop variable is visibly updated (satisfies SonarQube loop condition rule)
+      weekStart = new Date(weekStart.getTime() + 7 * 24 * 60 * 60 * 1000);
     }
     
     // Add week options to the list

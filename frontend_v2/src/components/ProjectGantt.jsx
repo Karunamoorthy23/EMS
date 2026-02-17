@@ -2997,7 +2997,7 @@ const ProjectGantt = ({ projectId, project }) => {
       const headers = []
       const start = new Date(timelineStart)
       const end = new Date(timelineEnd)
-      const current = new Date(start)
+      let current = new Date(start)
       
       // Start from the beginning of the week containing start date
       const dayOfWeek = current.getDay()
@@ -3012,8 +3012,8 @@ const ProjectGantt = ({ projectId, project }) => {
           label: current.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
           position
         })
-        
-        current.setDate(current.getDate() + 7) // Next week
+
+        current = new Date(current.getTime() + 7 * 24 * 60 * 60 * 1000)
       }
       
       return headers
@@ -4192,7 +4192,7 @@ const ProjectGantt = ({ projectId, project }) => {
             // Generate months between start and end dates
             const generateMonths = (startDate, endDate) => {
               const months = []
-              const current = new Date(startDate.getFullYear(), startDate.getMonth(), 1)
+              let current = new Date(startDate.getFullYear(), startDate.getMonth(), 1)
               const endMonth = new Date(endDate.getFullYear(), endDate.getMonth(), 1)
 
               while (current <= endMonth) {
@@ -4200,7 +4200,7 @@ const ProjectGantt = ({ projectId, project }) => {
                   label: current.toLocaleDateString('en-US', { month: 'short', year: '2-digit' }),
                   date: new Date(current)
                 })
-                current.setMonth(current.getMonth() + 1)
+                current = new Date(current.getFullYear(), current.getMonth() + 1, 1)
               }
               return months
             }
