@@ -60,7 +60,7 @@ const Header = () => {
     }
   }, []);
 
-  // Fetch pending updates count on mount and visibility change
+  // Fetch pending updates count on mount, visibility change, and page navigation
   useEffect(() => {
     if (!permissionsLoading && !hasPermission('pending-updates-view')) return;
     
@@ -74,7 +74,7 @@ const Header = () => {
     
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [permissionsLoading, hasPermission, fetchPendingUpdatesCount]);
+  }, [permissionsLoading, location.pathname, fetchPendingUpdatesCount, hasPermission]); // hasPermission is now memoized, safe to include
 
   // Fetch full list when dropdown opens
   useEffect(() => {

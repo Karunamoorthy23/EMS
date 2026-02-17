@@ -174,7 +174,8 @@ const Projects = () => {
   const { isAuthenticated } = useAuth()
   const { hasPermission, loading: permissionsLoading } = usePermissions()
   const dataCache = useProjectsDataCache()
-  const [currentView, setCurrentView] = useState('projects') // 'projects', 'utilization', 'matrix', 'forecast', 'analytics', 'customer-projects'
+  // Initialize with null to prevent loading 'projects' tab data before we determine the correct default tab
+  const [currentView, setCurrentView] = useState(null) // 'projects', 'utilization', 'matrix', 'forecast', 'analytics', 'customer-projects'
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [showFilters, setShowFilters] = useState(false)
@@ -496,13 +497,15 @@ const Projects = () => {
     }
 
     // Define data requirements for each tab
+    // CRITICAL: Only include 'projects' in requirements for the 'projects' tab
+    // For other tabs, projects are optional and will be used from cache if available
     const tabDataRequirements = {
-      'customer-projects': ['customers', 'projects', 'employees'],
+      'customer-projects': ['customers', 'employees'], // Removed 'projects' - will use cache if available
       'projects': ['projects', 'employees', 'customers'],
-      'utilization': ['allocations', 'employees', 'projects', 'customers'],
-      'matrix': ['allocations', 'employees', 'projects'],
-      'forecast': ['allocations', 'employees', 'projects'],
-      'analytics': ['allocations', 'employees', 'projects']
+      'utilization': ['allocations', 'employees', 'customers'], // Removed 'projects' - will use cache if available
+      'matrix': ['allocations', 'employees'], // Removed 'projects' - will use cache if available
+      'forecast': ['allocations', 'employees'], // Removed 'projects' - will use cache if available
+      'analytics': ['allocations', 'employees'] // Removed 'projects' - will use cache if available
     }
 
     const requiredDataTypes = tabDataRequirements[tabName] || []
@@ -515,9 +518,10 @@ const Projects = () => {
     const cachedEmployees = dataCache.getCachedEmployees()
     const cachedAllocations = dataCache.getCachedAllocations()
     
+    // Check if all required data types are cached (projects are not required for non-'projects' tabs)
     const hasAllRequiredData = requiredDataTypes.every(dataType => {
       if (dataType === 'customers') return cachedCustomers.length > 0
-      if (dataType === 'projects') return cachedProjects.length > 0
+      if (dataType === 'projects') return cachedProjects.length > 0 // Only checked for 'projects' tab
       if (dataType === 'employees') return cachedEmployees.length > 0
       if (dataType === 'allocations') return cachedAllocations.length > 0
       return false
@@ -526,7 +530,12 @@ const Projects = () => {
     if (loadedTabs.has(tabName) || hasAllRequiredData) {
       // Data already loaded or cached, just sync local state
       if (cachedCustomers.length > 0) setCustomers(cachedCustomers)
-      if (cachedProjects.length > 0) setProjects(cachedProjects)
+      // For non-'projects' tabs, use cached projects if available, but don't fetch
+      if (tabName !== 'projects' && cachedProjects.length > 0) {
+        setProjects(cachedProjects)
+      } else if (tabName === 'projects' && cachedProjects.length > 0) {
+        setProjects(cachedProjects)
+      }
       if (cachedEmployees.length > 0) setEmployees(cachedEmployees)
       if (cachedAllocations.length > 0) setWeeklyAllocations(cachedAllocations)
       
@@ -538,7 +547,7 @@ const Projects = () => {
     }
 
     try {
-      // Set loading states
+      // Set loading states (only for data types that will actually be fetched)
       setLoadingStates(prev => {
         const newStates = { ...prev }
         requiredDataTypes.forEach(type => {
@@ -550,14 +559,34 @@ const Projects = () => {
       setForecastError(null)
       setAiData([])
 
-      // Fetch required data types (cache will handle deduplication and freshness)
-      const fetchPromises = requiredDataTypes.map(async (dataType) => {
+      // Fetch required data types (projects are NOT in requiredDataTypes for non-'projects' tabs)
+      // This ensures projects API is NEVER called for tabs other than 'projects'
+      const dataTypesToFetch = requiredDataTypes // No filtering needed - 'projects' is already excluded
+      
+      // CRITICAL: Double-check that 'projects' is not in dataTypesToFetch for non-'projects' tabs
+      // This is a safety check to prevent accidental projects API calls
+      if (tabName !== 'projects' && dataTypesToFetch.includes('projects')) {
+        console.error(`[Projects.jsx] ERROR: 'projects' found in dataTypesToFetch for tab: ${tabName}. This should never happen!`)
+        // Remove 'projects' from the array as a safety measure
+        dataTypesToFetch.splice(dataTypesToFetch.indexOf('projects'), 1)
+      }
+      
+      const fetchPromises = dataTypesToFetch.map(async (dataType) => {
         try {
           let data
           if (dataType === 'customers') {
             data = await dataCache.getCustomers()
           } else if (dataType === 'projects') {
-            data = await dataCache.getProjects()
+            // CRITICAL: This should ONLY execute when tabName === 'projects'
+            // Double-check as a safety measure
+            if (tabName !== 'projects') {
+              console.error(`[Projects.jsx] ERROR: Attempted to fetch projects for tab: ${tabName}. This should never happen!`)
+              return { success: false, dataType: 'projects', error: 'Projects fetch blocked for non-projects tab' }
+            }
+            // Only fetch projects when on 'projects' tab - load first 20 with pagination
+            // Default to 'active' tab for initial load
+            console.log(`[Projects.jsx] Fetching projects for tab: ${tabName}`)
+            data = await dataCache.getProjects({ limit: 20, offset: 0, project_tab: 'active' })
           } else if (dataType === 'employees') {
             data = await dataCache.getEmployees()
           } else if (dataType === 'allocations') {
@@ -578,6 +607,11 @@ const Projects = () => {
           return { success: false, dataType, error: err.message }
         }
       })
+      
+      // For tabs other than 'projects', use cached projects data if available (but don't fetch)
+      if (tabName !== 'projects' && cachedProjects.length > 0) {
+        setProjects(cachedProjects)
+      }
 
       const results = await Promise.allSettled(fetchPromises)
       
@@ -585,7 +619,7 @@ const Projects = () => {
       const errors = []
       results.forEach((result, index) => {
         if (result.status === 'rejected' || (result.value && !result.value.success)) {
-          const dataType = requiredDataTypes[index]
+          const dataType = dataTypesToFetch[index] // Use filtered array
           const errorMsg = result.status === 'rejected' 
             ? result.reason?.message 
             : result.value?.error
@@ -611,7 +645,7 @@ const Projects = () => {
       console.error('Error loading tab data:', err)
       setError(`Unexpected error: ${err.message}`)
     } finally {
-      // Clear loading states
+      // Clear loading states (only for data types that were actually fetched)
       setLoadingStates(prev => {
         const newStates = { ...prev }
         requiredDataTypes.forEach(type => {
@@ -623,6 +657,7 @@ const Projects = () => {
   }, [isAuthenticated, dataCache, loadedTabs])
 
   // Load data when tab changes
+  // CRITICAL: Only load data if currentView is set (not null) to prevent loading 'projects' before default tab is determined
   useEffect(() => {
     if (isAuthenticated() && currentView) {
       loadTabData(currentView)
@@ -692,7 +727,13 @@ const Projects = () => {
   }, [fetchAllData])
 
   // Set default tab based on location state (from navigation) or permissions
+  // CRITICAL: Only set the tab once to prevent multiple API calls
   useEffect(() => {
+    // Don't override if currentView is already set (unless it's from location state)
+    if (currentView !== null && !(location.state && location.state.activeTab)) {
+      return // Tab already set, don't change it
+    }
+    
     // First, check if there's a specific tab requested via location state
     if (location.state && location.state.activeTab) {
       setCurrentView(location.state.activeTab)
@@ -715,7 +756,7 @@ const Projects = () => {
         setCurrentView('analytics')
       }
     }
-  }, [hasPermission, location.state])
+  }, [hasPermission, location.state, currentView])
 
   // Memoize budget calculations to prevent unnecessary recalculations
   const budgetStats = useMemo(() => {
@@ -943,13 +984,14 @@ const Projects = () => {
 
   // Determine loading state for current tab
   const getTabLoadingState = useCallback(() => {
+    // Match the same requirements as loadTabData (projects only for 'projects' tab)
     const tabDataRequirements = {
-      'customer-projects': ['customers', 'projects', 'employees'],
+      'customer-projects': ['customers', 'employees'],
       'projects': ['projects', 'employees', 'customers'],
-      'utilization': ['allocations', 'employees', 'projects', 'customers'],
-      'matrix': ['allocations', 'employees', 'projects'],
-      'forecast': ['allocations', 'employees', 'projects'],
-      'analytics': ['allocations', 'employees', 'projects']
+      'utilization': ['allocations', 'employees', 'customers'],
+      'matrix': ['allocations', 'employees'],
+      'forecast': ['allocations', 'employees'],
+      'analytics': ['allocations', 'employees']
     }
     
     const requiredDataTypes = tabDataRequirements[currentView] || []
@@ -1004,6 +1046,11 @@ const Projects = () => {
     updateAllocations, // Callback to update allocations optimistically
     updateProjects, // Callback to update projects optimistically
     updateCustomers, // Callback to update customers optimistically
+    // Pagination functions for projects
+    loadMoreProjects: dataCache.loadMoreProjects,
+    getProjectsPagination: dataCache.getProjectsPagination,
+    // Function to fetch projects with project_tab parameter
+    getProjects: dataCache.getProjects
   }), [showAIData, aiData, projects, employees, customers, weeklyAllocations, searchTerm, statusFilter, expandedProjects, showFilters, filters, showCreateModal, editingProject, selectedProject, newProject, projectTeamMembers, getTabLoadingState, error, forecastLoading, forecastError, expandedDepartments, editingAllocation, isAuthenticated, fetchAllData, updateAllocations, updateProjects, updateCustomers, dataCache])
 
 
@@ -1023,6 +1070,13 @@ const Projects = () => {
     }
     return projects;
   }, [projects, showAIData, aiData])
+
+  // Handler for retry in PartialLoadingWarning - memoized with useCallback
+  // MUST be defined before any early returns to follow Rules of Hooks
+  const handlePartialLoadingRetry = useCallback(() => {
+    setForecastError(null)
+    fetchAllData()
+  }, [fetchAllData])
 
   // Render all tabs but only show the active one to prevent flickering
   const renderTabContent = () => {
