@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getApiBaseUrl } from '../utils/constants.js'
+import { getApiBaseUrl } from '@constants/constants'
 
 const AdminLogin = () => {
   const [formData, setFormData] = useState({

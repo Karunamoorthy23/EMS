@@ -9,7 +9,7 @@ import jwt
 import os
 import logging
 from datetime import datetime
-from backend_v2.utils.auth_utils import get_user_permissions_from_role, get_user_role_from_employee
+from backend_v2.services.auth_service import get_user_permissions_from_role, get_user_role_from_employee
 from backend_v2.middlewares.logging_middleware import get_user_email, get_request_id
 
 logger = logging.getLogger(__name__)

@@ -4,10 +4,10 @@ Employee skill management routes
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
-from backend_v2.database.models import db, EmployeeSkill, Employee, Skill, User
+from backend_v2.models.models import db, EmployeeSkill, Employee, Skill, User
 from backend_v2.utils.error_utils import create_error_response, log_error_with_context, is_development_mode
-from backend_v2.utils.audit_utils import log_audit_action
-from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
+from backend_v2.services.audit_service import log_audit_action
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
 from datetime import datetime
 
 logger = logging.getLogger(__name__)

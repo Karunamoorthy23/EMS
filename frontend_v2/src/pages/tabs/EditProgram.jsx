@@ -5,7 +5,7 @@ import * as XLSX from 'xlsx'
 import DateInput from '../../components/DateInput.jsx'
 import { parseDateToStorage, formatDateForDisplay, formatDateToMonthFormat } from '../../utils/dateUtils.js'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
-import { getApiBaseUrl, TOKEN } from '../../utils/constants.js'
+import { getApiBaseUrl, TOKEN } from '@constants/constants'
 import { getCookie } from '../../utils/helpers.js'
 
 const EditProgram = ({ program, employees, onCancel, onSubmit, onDelete, onPreview }) => {

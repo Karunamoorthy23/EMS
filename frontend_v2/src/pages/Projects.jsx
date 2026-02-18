@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import { useProjectsDataCache } from '../context/ProjectsDataCacheContext.jsx'
 import { getCookie } from '../utils/helpers.js'
-import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+import { TOKEN, getApiBaseUrl } from '@constants/constants'
 import { getWeekNumber, getCurrentWeekRange, isAllocationInCurrentWeek } from '../utils/calculationUtils.js'
 
 // Import tab components directly to prevent flickering
@@ -1073,10 +1073,6 @@ const Projects = () => {
 
   // Handler for retry in PartialLoadingWarning - memoized with useCallback
   // MUST be defined before any early returns to follow Rules of Hooks
-  const handlePartialLoadingRetry = useCallback(() => {
-    setForecastError(null)
-    fetchAllData()
-  }, [fetchAllData])
 
   // Render all tabs but only show the active one to prevent flickering
   const renderTabContent = () => {

@@ -38,7 +38,7 @@ except Exception as e:
     sys.exit(1)
 
 try:
-    from backend_v2.database.models import db, Employee, Customer, Project
+    from backend_v2.models.models import db, Employee, Customer, Project
     print("   ✅ Database models imported")
 except Exception as e:
     print(f"   ❌ Database models import failed: {e}")

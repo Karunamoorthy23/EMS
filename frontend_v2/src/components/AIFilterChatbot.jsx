@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { getApiBaseUrl, TOKEN } from "../utils/constants";
+import { getApiBaseUrl, TOKEN } from "../constants/constants";
 import { getCookie } from "../utils/helpers";
 
 const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage }) => {

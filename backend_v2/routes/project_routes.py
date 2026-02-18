@@ -15,8 +15,8 @@ from datetime import datetime
 from werkzeug.utils import secure_filename
 from sqlalchemy.orm import joinedload, load_only
 
-from backend_v2.database.models import db, Project, Employee, ProjectAllocation, Customer
-from backend_v2.utils.audit_utils import log_audit_action
+from backend_v2.models.models import db, Project, Employee, ProjectAllocation, Customer
+from backend_v2.services.audit_service import log_audit_action
 from backend_v2.utils.cache_utils import get_filter_cache
 from backend_v2.middlewares.permission_middleware import require_permission
 
@@ -694,7 +694,7 @@ def download_project_file(project_id: int):
 def get_project_documentation(project_id: int):
     """Get project documentation."""
     try:
-        from backend_v2.database.models import ProjectDocumentation
+        from backend_v2.models.models import ProjectDocumentation
         
         project = Project.query.get_or_404(project_id)
         
@@ -728,7 +728,7 @@ def get_project_documentation(project_id: int):
 def update_project_documentation(project_id: int):
     """Update project documentation."""
     try:
-        from backend_v2.database.models import ProjectDocumentation
+        from backend_v2.models.models import ProjectDocumentation
         
         project = Project.query.get_or_404(project_id)
         data = request.get_json() or {}

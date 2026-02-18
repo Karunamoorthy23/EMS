@@ -6,10 +6,10 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 from collections import defaultdict
 
-from backend_v2.database.models import db, Employee, Project, ProjectAllocation
+from backend_v2.models.models import db, Employee, Project, ProjectAllocation
 from backend_v2.middlewares.permission_middleware import require_permission, require_any_permission
-from backend_v2.utils.audit_utils import log_employee_tree_action
-from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
+from backend_v2.services.audit_service import log_employee_tree_action
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 employee_tree_bp = Blueprint('employee_tree', __name__)

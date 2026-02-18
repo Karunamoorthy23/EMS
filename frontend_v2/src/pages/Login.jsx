@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { GoogleLogin } from '@react-oauth/google';
 import { useAuth } from '../context/AuthContext.jsx';
-import { COMPANY_CAPTION, IMAGE_URL } from '../utils/constants.js';
+import { COMPANY_CAPTION, IMAGE_URL } from '@constants/constants';
 
 const Login = () => {
   const { login, handleSSOLogin, loading, user, error, clearError } = useAuth();

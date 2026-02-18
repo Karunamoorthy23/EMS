@@ -5,12 +5,12 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 from sqlalchemy import func
-from backend_v2.database.models import db, ProjectAllocation, Employee, Project
+from backend_v2.models.models import db, ProjectAllocation, Employee, Project
 from datetime import datetime, date
 from sqlalchemy.exc import IntegrityError
-from backend_v2.utils.audit_utils import log_audit_action
+from backend_v2.services.audit_service import log_audit_action
 from backend_v2.middlewares.permission_middleware import require_permission
-from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
 from backend_v2.utils.common import (
     handle_route_errors, APIError, validate_id, get_current_user_email
 )
@@ -662,7 +662,7 @@ def get_available_employees():
         role_filter = request.args.get('role', None)
         
         # Build query
-        from backend_v2.database.models import Designation
+        from backend_v2.models.models import Designation
         query = Employee.query
         if role_filter:
             # Try to find designation by name first

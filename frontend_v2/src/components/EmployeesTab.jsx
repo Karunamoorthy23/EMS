@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
-import { getApiBaseUrl } from '../utils/constants.js'
+import { getApiBaseUrl } from '@constants/constants'
 import { useClickOutside } from '../hooks/useClickOutside.js'
 import { EmployeeRow, RoleFilterDropdown, RoleAssignmentModal } from './EmployeesTab/index.js'
 

@@ -5,8 +5,8 @@ from flask import request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from functools import wraps
 import os
-from backend_v2.database.models import Permission
-from backend_v2.utils.route_logging import log_route_error, log_route_warning
+from backend_v2.models.models import Permission
+from backend_v2.utils.logger import log_route_error, log_route_warning
 
 # Admin credentials from environment
 ADMIN_EMAIL = os.getenv('ADMIN_EMAIL')

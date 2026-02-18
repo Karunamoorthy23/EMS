@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
-import { getApiBaseUrl, TOKEN } from '../utils/constants.js'
+import { getApiBaseUrl, TOKEN } from '@constants/constants'
 import { getCookie } from '../utils/helpers.js'
 import Header from '../components/Header.jsx'
 

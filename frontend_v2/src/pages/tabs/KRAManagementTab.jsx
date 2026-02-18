@@ -7,7 +7,7 @@ import KRAForm from '../../components/KRAForm.jsx'
 import KRAImport from '../../components/KRAImport.jsx'
 import MultiSelect from '../../components/MultiSelect.jsx'
 import { getCookie } from '../../utils/helpers.js'
-import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
+import { TOKEN, getApiBaseUrl } from '@constants/constants'
 
 const KRAManagementTab = ({ onRefresh: parentOnRefresh }) => {
   const { hasPermission } = usePermissions()

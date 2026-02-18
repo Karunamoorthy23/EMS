@@ -19,14 +19,14 @@ from typing import Dict, List, Any, Optional, Set
 from sqlalchemy import or_, func, cast, Integer, and_, text
 from sqlalchemy.orm import joinedload, selectinload, load_only
 
-from backend_v2.database.models import (
+from backend_v2.models.models import (
     db, Employee, Department, Designation, Project, ProjectAllocation,
     EmployeeSkill, KRAAssignment, EmployeeHierarchy, Certificate, 
     EmployeeCertificate, Goal
 )
 from backend_v2.middlewares.permission_middleware import require_permission
-from backend_v2.utils.audit_utils import log_employee_action, log_bulk_import_action
-from backend_v2.utils.excel_utils import process_excel_data, normalize_value
+from backend_v2.services.audit_service import log_employee_action, log_bulk_import_action
+from backend_v2.services.excel_service import process_excel_data, normalize_value
 from backend_v2.utils.cache_utils import get_filter_cache, cached, invalidate_filter_caches
 from backend_v2.utils.query_utils import (
     KeysetPaginator, OffsetPaginator, 

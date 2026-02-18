@@ -66,7 +66,7 @@ _cache_ttl = 5 * 60  # 5 minutes in seconds
 def get_user_role_from_employee(email):
     """Get user role from employee table by email - OPTIMIZED with caching"""
     import time
-    from backend_v2.database.models import Employee, Role, db
+    from backend_v2.models.models import Employee, Role, db
     
     # Check cache first
     cache_key = f'role_{email.lower()}'
@@ -94,7 +94,7 @@ def get_user_role_from_employee(email):
 def get_employee_id_by_email(email):
     """Get employee table ID by email - OPTIMIZED with caching"""
     import time
-    from backend_v2.database.models import Employee, db
+    from backend_v2.models.models import Employee, db
 
     # Check cache first
     cache_key = f'employee_id_{email.lower()}'
@@ -118,7 +118,7 @@ def get_employee_id_by_email(email):
 def get_user_permissions_from_role(email):
     """Get user permissions from role via employee table by email - OPTIMIZED with caching and single query"""
     import time
-    from backend_v2.database.models import Employee, Role, Permission, RolePermission, db
+    from backend_v2.models.models import Employee, Role, Permission, RolePermission, db
     
     # Check cache first
     cache_key = f'permissions_{email.lower()}'
@@ -161,7 +161,7 @@ def invalidate_user_cache(email=None):
 
 def authenticate_user(email, password):
     """Authenticate user with email and password using database"""
-    from backend_v2.database.models import User
+    from backend_v2.models.models import User
     
     user = User.query.filter_by(email=email.lower()).first()
     if user and user.check_password(password):

@@ -4,7 +4,7 @@ import Header from '../components/Header.jsx'
 import ProjectGantt from '../components/ProjectGantt.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import { getCookie } from '../utils/helpers.js'
-import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+import { TOKEN, getApiBaseUrl } from '@constants/constants'
 import { usePermissions } from '../context/PermissionContext.jsx'
 
 const ProjectDetails = () => {

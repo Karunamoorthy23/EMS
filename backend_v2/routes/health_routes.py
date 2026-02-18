@@ -4,7 +4,7 @@ Health check and system routes
 from flask import Blueprint, jsonify
 import datetime
 import os
-from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error
 
 health_bp = Blueprint('health', __name__)
 

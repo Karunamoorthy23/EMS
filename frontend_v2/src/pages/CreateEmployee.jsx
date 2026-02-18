@@ -4,7 +4,7 @@ import { useEmployees } from '../context/EmployeeContext.jsx'
 import Header from '../components/Header.jsx'
 import SearchableDropdown from '../components/SearchableDropdown.jsx'
 import { getCookie } from '../utils/helpers.js'
-import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+import { TOKEN, getApiBaseUrl } from '@constants/constants'
 
 const CreateEmployee = () => {
   const navigate = useNavigate()

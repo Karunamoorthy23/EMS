@@ -1,4 +1,4 @@
-from backend_v2.database.models import Customer, Employee, Project, ProjectAllocation, Skill, CertificateManagement
+from backend_v2.models.models import Customer, Employee, Project, ProjectAllocation, Skill, CertificateManagement
 
 column_mapping = {
     "employees": [

@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import { getCookie } from '../utils/helpers.js'
-import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+import { TOKEN, getApiBaseUrl } from '@constants/constants'
 
 const SkillsBulkImport = ({ onClose, onImportComplete }) => {
   const { hasPermission } = usePermissions()

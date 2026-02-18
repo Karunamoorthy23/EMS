@@ -185,7 +185,7 @@ def batch_load_relationships(items: List[Any], relationship_name: str,
         for emp in employees:
             emp._cached_department = dept_lookup.get(emp.department_id)
     """
-    from backend_v2.database.models import db
+    from backend_v2.models.models import db
     
     # Collect unique foreign key values
     fk_values = {getattr(item, foreign_key) for item in items if getattr(item, foreign_key)}

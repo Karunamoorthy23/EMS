@@ -1,7 +1,7 @@
 import { createContext, useContext, useState } from 'react';
 import { useAuth } from './AuthContext.jsx';
 import { getCookie } from '../utils/helpers.js';
-import { TOKEN, getApiBaseUrl } from '../utils/constants.js';
+import { TOKEN, getApiBaseUrl } from '@constants/constants';
 
 const EmployeeContext = createContext();
 

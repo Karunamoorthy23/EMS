@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { getCookie } from '../utils/helpers.js'
-import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+import { TOKEN, getApiBaseUrl } from '@constants/constants'
 
 export const useKRAAssignments = () => {
   const [assignments, setAssignments] = useState([])

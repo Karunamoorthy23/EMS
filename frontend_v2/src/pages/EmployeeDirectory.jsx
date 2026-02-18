@@ -7,7 +7,7 @@ import Header from '../components/Header.jsx'
 import BulkImport from '../components/BulkImport.jsx'
 import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
 import { getCookie } from '../utils/helpers.js'
-import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+import { TOKEN, getApiBaseUrl } from '@constants/constants'
 import * as XLSX from 'xlsx'
 
 // Import cache utilities
