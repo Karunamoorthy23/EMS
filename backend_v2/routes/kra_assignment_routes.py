@@ -13,9 +13,9 @@ import logging
 from datetime import datetime
 from sqlalchemy.orm import joinedload
 
-from backend_v2.database.models import db, KRAAssignment, KRA, Employee, Department
+from backend_v2.models.models import db, KRAAssignment, KRA, Employee, Department
 from backend_v2.routes.overall_kra_allocation_routes import sync_employee_allocation
-from backend_v2.utils.audit_utils import log_audit_action
+from backend_v2.services.audit_service import log_audit_action
 from backend_v2.middlewares.permission_middleware import require_permission
 
 logger = logging.getLogger(__name__)

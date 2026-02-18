@@ -7,10 +7,10 @@ import logging
 import pandas as pd
 from sqlalchemy import func, cast, String
 from backend_v2.middlewares.permission_middleware import require_permission
-from backend_v2.database.models import db, KRA, Department, Employee, KRAAssignment, Goal
+from backend_v2.models.models import db, KRA, Department, Employee, KRAAssignment, Goal
 from datetime import datetime
-from backend_v2.utils.audit_utils import log_audit_action
-from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
+from backend_v2.services.audit_service import log_audit_action
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 kra_bp = Blueprint('kras', __name__)
@@ -678,7 +678,7 @@ def process_kra_excel_data(df):
             
             # Validate all departments exist in departments table
             # Join with departments table to check department names
-            from backend_v2.database.models import Department
+            from backend_v2.models.models import Department
             invalid_departments = []
             matching_depts = []
             for dept_name in departments_list:

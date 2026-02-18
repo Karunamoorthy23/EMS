@@ -10,12 +10,12 @@ import io
 from datetime import datetime, date
 from decimal import Decimal
 from sqlalchemy import and_, or_, func
-from backend_v2.database.models import db, PerformanceEvaluation, EvaluationCriteria, Employee, Project, ProjectAllocation
+from backend_v2.models.models import db, PerformanceEvaluation, EvaluationCriteria, Employee, Project, ProjectAllocation
 from collections import defaultdict
-from backend_v2.utils.audit_utils import log_audit_action
+from backend_v2.services.audit_service import log_audit_action
 from backend_v2.middlewares.permission_middleware import require_permission, get_current_user
-from backend_v2.utils.auth_utils import get_user_permissions_from_role
-from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
+from backend_v2.services.auth_service import get_user_permissions_from_role
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 performance_evaluator_bp = Blueprint('performance_evaluator', __name__)
@@ -701,7 +701,7 @@ def get_analytics():
         
         if department_filter:
             # Join with departments table to filter by department name
-            from backend_v2.database.models import Department
+            from backend_v2.models.models import Department
             query = query.join(Department, Employee.department_id == Department.department_id).filter(
                 Department.department_name == department_filter
             )
@@ -818,7 +818,7 @@ def export_evaluations():
         
         if department_filter:
             # Join with departments table to filter by department name
-            from backend_v2.database.models import Department
+            from backend_v2.models.models import Department
             query = query.join(Department, Employee.department_id == Department.department_id).filter(
                 Department.department_name == department_filter
             )

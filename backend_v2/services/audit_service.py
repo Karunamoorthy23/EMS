@@ -6,7 +6,7 @@ import json
 from datetime import datetime, date
 from decimal import Decimal
 from flask import request, has_request_context
-from backend_v2.database.models import db, AuditLog, User
+from backend_v2.models.models import db, AuditLog, User
 from flask_jwt_extended import get_jwt_identity, get_jwt
 
 logger = logging.getLogger(__name__)

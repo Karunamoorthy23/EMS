@@ -4,9 +4,9 @@ Optimized version with improved performance, consistency, and maintainability
 """
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, create_access_token
-from backend_v2.database.models import db, Permission, Role, RolePermission, Employee
-from backend_v2.utils.auth_utils import invalidate_user_cache
-from backend_v2.utils.admin_utils import (
+from backend_v2.models.models import db, Permission, Role, RolePermission, Employee
+from backend_v2.services.auth_service import invalidate_user_cache
+from backend_v2.services.admin_service import (
     admin_required,
     validate_request_body,
     validate_name,
@@ -22,7 +22,7 @@ import logging
 from datetime import datetime
 from sqlalchemy.orm import joinedload
 from sqlalchemy import and_
-from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 admin_bp = Blueprint('admin', __name__)

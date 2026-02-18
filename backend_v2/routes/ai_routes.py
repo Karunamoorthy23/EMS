@@ -6,7 +6,7 @@ from flask_jwt_extended import jwt_required
 import logging
 import json
 from datetime import date
-from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error
 
 today = date.today()
 logger = logging.getLogger(__name__)
@@ -18,8 +18,8 @@ def ai_filter():
     """AI-powered data filtering using natural language queries"""
     try:
         log_route_entry('POST', 'AIFilter', **{'tableName': request.get_json().get('tableName') if request.get_json() else None})
-        from backend_v2.utils.ai_service import GeminiService
-        from backend_v2.utils.ai_utils import column_mapping, context_section_prompts, query_prompts, confirmation_msg_prompts, filterable_column_mapping
+        from backend_v2.services.ai_service import GeminiService
+        from backend_v2.services.ai_utils import column_mapping, context_section_prompts, query_prompts, confirmation_msg_prompts, filterable_column_mapping
         
         data = request.get_json()
         if not data or 'query' not in data:
@@ -90,8 +90,8 @@ def ai_filter_apply():
     """Apply AI filters and return filtered data - LLM generates SQL directly"""
     try:
         log_route_entry('POST', 'AIFilterApply', **{'tableName': request.get_json().get('tableName') if request.get_json() else None})
-        from backend_v2.utils.ai_service import GeminiService
-        from backend_v2.utils.ai_utils import primary_key_mapping, column_mapping, db_obj_mapping, filterable_column_mapping, join_query_tables, join_query_prompt
+        from backend_v2.services.ai_service import GeminiService
+        from backend_v2.services.ai_utils import primary_key_mapping, column_mapping, db_obj_mapping, filterable_column_mapping, join_query_tables, join_query_prompt
         
         data = request.get_json()
         if not data or 'filters' not in data:
@@ -113,7 +113,7 @@ def ai_filter_apply():
             query_text = f"SELECT * FROM {table_name} WHERE {sql_where_clause}"
         print("::::::::::: QUERY :::::::::::::::")
         print(query_text)
-        from backend_v2.database.models import db
+        from backend_v2.models.models import db
         result = db.session.execute(db.text(query_text))
         db_obj = db_obj_mapping.get(table_name)
         list = []

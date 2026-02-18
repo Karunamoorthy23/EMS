@@ -9,18 +9,18 @@ import csv
 import io
 from datetime import datetime
 from sqlalchemy import and_, or_, func
-from backend_v2.database.models import (
+from backend_v2.models.models import (
     db, MoraleEntry, PeerResponse, PeerResponseEmployee, 
     PeerQuestion, PeerCategory, Employee, Project, ProjectAllocation
 )
-from backend_v2.utils.morale_utils import (
+from backend_v2.services.morale_service import (
     get_current_user_employee, can_access_employee, 
     get_accessible_employee_ids, get_direct_reports
 )
-from backend_v2.utils.audit_utils import log_audit_action
-from backend_v2.utils.auth_utils import get_user_permissions_from_role
+from backend_v2.services.audit_service import log_audit_action
+from backend_v2.services.auth_service import get_user_permissions_from_role
 from backend_v2.middlewares.permission_middleware import require_permission, get_current_user
-from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 morale_bp = Blueprint('morale_entries', __name__)

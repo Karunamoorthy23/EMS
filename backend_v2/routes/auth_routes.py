@@ -5,7 +5,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import create_access_token, get_jwt_identity, get_jwt
 import datetime
 import logging
-from backend_v2.utils.auth_utils import (
+from backend_v2.services.auth_service import (
     validate_email_domain, 
     create_user_payload, 
     verify_google_token, 
@@ -14,7 +14,7 @@ from backend_v2.utils.auth_utils import (
     get_user_permissions_from_role,
     ALLOWED_DOMAIN
 )
-from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 auth_bp = Blueprint('auth', __name__)

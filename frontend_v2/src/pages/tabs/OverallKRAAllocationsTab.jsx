@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeeContext.jsx'
-import { getApiBaseUrl, TOKEN } from '../../utils/constants.js'
+import { getApiBaseUrl, TOKEN } from '@constants/constants'
 import { getCookie } from '../../utils/helpers.js'
 import * as XLSX from 'xlsx'
 

@@ -6,7 +6,7 @@ import { useKRAAssignments } from '../../hooks/useKRAAssignments.js'
 import { useKRAs } from '../../hooks/useKRAs.js'
 import { useEmployees } from '../../context/EmployeeContext.jsx'
 import { getCookie } from '../../utils/helpers.js'
-import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
+import { TOKEN, getApiBaseUrl } from '@constants/constants'
 import MultiSelect from '../../components/MultiSelect.jsx'
 
 // Notification Component

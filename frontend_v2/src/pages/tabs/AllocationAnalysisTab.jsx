@@ -1,6 +1,6 @@
 import React, { useState, useEffect, memo, useMemo } from 'react'
 import { getCookie } from '../../utils/helpers.js'
-import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
+import { TOKEN, getApiBaseUrl } from '@constants/constants'
 import {
   BarChart,
   Bar,

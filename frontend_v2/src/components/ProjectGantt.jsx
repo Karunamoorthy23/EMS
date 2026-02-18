@@ -13,7 +13,7 @@ const hideScrollbarStyle = `
   }
 `
 import { getCookie } from '../utils/helpers.js'
-import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+import { TOKEN, getApiBaseUrl } from '@constants/constants'
 import SearchableDropdown from './SearchableDropdown.jsx'
 import EditableCell from './EditableCell.jsx'
 import ResourceAssignmentModal from './ResourceAssignmentModal.jsx'

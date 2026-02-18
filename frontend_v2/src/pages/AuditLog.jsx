@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import Header from '../components/Header.jsx'
 import { getCookie } from '../utils/helpers.js'
-import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+import { TOKEN, getApiBaseUrl } from '@constants/constants'
 
 const AuditLog = () => {
   const { user } = useAuth()

@@ -9,11 +9,11 @@ import uuid
 import pandas as pd
 from datetime import datetime, date
 from werkzeug.utils import secure_filename
-from backend_v2.database.models import db, Certificate, CertificateManagement, Employee, EmployeeCertificate
+from backend_v2.models.models import db, Certificate, CertificateManagement, Employee, EmployeeCertificate
 from backend_v2.utils.gcs_utils import gcs_manager
-from backend_v2.utils.audit_utils import log_audit_action
+from backend_v2.services.audit_service import log_audit_action
 from backend_v2.middlewares.permission_middleware import require_permission
-from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning, log_bulk_operation
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning, log_bulk_operation
 from backend_v2.utils.common import (
     handle_route_errors, error_response, APIError,
     get_current_user_email, validate_required_fields,

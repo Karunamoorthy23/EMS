@@ -2,7 +2,7 @@
 Utility functions for Morale Tracker feature
 """
 import logging
-from backend_v2.database.models import Employee, Role
+from backend_v2.models.models import Employee, Role
 
 logger = logging.getLogger(__name__)
 

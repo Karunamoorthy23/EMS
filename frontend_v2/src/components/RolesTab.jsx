@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { getApiBaseUrl } from '../utils/constants.js'
+import { getApiBaseUrl } from '@constants/constants'
 
 const RolesTab = () => {
   const [roles, setRoles] = useState([])

@@ -14,9 +14,9 @@ from sqlalchemy import func
 from sqlalchemy.orm import joinedload
 from datetime import datetime
 
-from backend_v2.database.models import db, Customer, Project, Employee
-from backend_v2.utils.audit_utils import log_audit_action
-from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
+from backend_v2.models.models import db, Customer, Project, Employee
+from backend_v2.services.audit_service import log_audit_action
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 customer_bp = Blueprint('customers_v2', __name__)

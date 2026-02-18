@@ -7,10 +7,10 @@ import logging
 from datetime import datetime
 from sqlalchemy import or_
 from sqlalchemy.orm.attributes import flag_modified
-from backend_v2.database.models import db, Program, Employee, CertificateManagement, EmployeeProgramParticipation
-from backend_v2.utils.audit_utils import log_audit_action
+from backend_v2.models.models import db, Program, Employee, CertificateManagement, EmployeeProgramParticipation
+from backend_v2.services.audit_service import log_audit_action
 from backend_v2.middlewares.permission_middleware import require_permission
-from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning, log_bulk_operation
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning, log_bulk_operation
 from backend_v2.utils.common import (
     handle_route_errors, APIError, validate_required_fields,
     normalize_date_to_iso, get_current_user_email
@@ -1787,7 +1787,7 @@ def update_participant_comment(program_id, employee_id, comment_id):
 def delete_participant_comment(program_id, employee_id, comment_id):
     """Delete a comment (by owner or user with learning-comment-delete permission)"""
     try:
-        from backend_v2.utils.auth_utils import get_user_permissions_from_role
+        from backend_v2.services.auth_service import get_user_permissions_from_role
         
         # Get participation record
         participation = EmployeeProgramParticipation.query.filter_by(

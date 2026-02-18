@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiClient } from '@lib/axios'
-import { queryKeys } from '@lib/react-query'
+import { apiClient } from '@services/axios'
+import { queryKeys } from '@services/react-query'
 
 export const useSkills = (filters = {}) => {
   return useQuery({

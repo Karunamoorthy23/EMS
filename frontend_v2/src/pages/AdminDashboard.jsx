@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getApiBaseUrl } from '../utils/constants.js'
+import { getApiBaseUrl } from '@constants/constants'
 import TitleIcon from '../assets/title.png'
 import PermissionsTab from '../components/PermissionsTab'
 import RolesTab from '../components/RolesTab'

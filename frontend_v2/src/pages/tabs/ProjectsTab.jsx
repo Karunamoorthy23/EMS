@@ -2,7 +2,7 @@ import React, { useState, useEffect, memo, useRef, useMemo, useCallback } from '
 import { useNavigate } from 'react-router-dom'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { getCookie } from '../../utils/helpers.js'
-import { TOKEN, getApiBaseUrl } from '../../utils/constants.js'
+import { TOKEN, getApiBaseUrl } from '@constants/constants'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 
 // CSS for animations

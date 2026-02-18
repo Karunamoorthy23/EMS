@@ -1,4 +1,4 @@
-import { usePermissions as usePermissionsQuery } from '@api/auth'
+import { usePermissions as usePermissionsQuery } from '@services/auth'
 
 export const usePermissions = () => {
   const { data: permissions = [], isLoading } = usePermissionsQuery()

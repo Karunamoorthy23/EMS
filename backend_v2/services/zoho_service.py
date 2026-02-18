@@ -359,7 +359,7 @@ def find_existing_employee(zoho_link_id: Optional[str] = None,
     Returns:
         Employee object if found, None otherwise
     """
-    from backend_v2.database.models import Employee
+    from backend_v2.models.models import Employee
     
     try:
         # Priority: zoho_link_id > employee_id > email

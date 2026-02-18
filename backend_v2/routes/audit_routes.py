@@ -3,11 +3,11 @@ Audit log routes
 """
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from backend_v2.database.models import db, AuditLog, User
+from backend_v2.models.models import db, AuditLog, User
 from backend_v2.middlewares.permission_middleware import require_permission
 import logging
 from datetime import datetime, timedelta, timezone
-from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error
 
 logger = logging.getLogger(__name__)
 audit_bp = Blueprint('audit', __name__)

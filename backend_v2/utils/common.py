@@ -88,7 +88,7 @@ def handle_route_errors(operation: str, entity: str):
     def decorator(f: Callable) -> Callable:
         @wraps(f)
         def wrapper(*args, **kwargs):
-            from backend_v2.utils.route_logging import (
+            from backend_v2.utils.logger import (
                 log_route_entry, log_route_success, log_route_error
             )
             try:
@@ -153,7 +153,7 @@ def get_employee_by_email(email: str):
     AFTER:
         employee = get_employee_by_email(user_email)
     """
-    from backend_v2.database.models import Employee
+    from backend_v2.models.models import Employee
     from sqlalchemy.orm import load_only
     
     if not email:
@@ -515,7 +515,7 @@ def log_crud_action(action: str, entity_type: str, entity_id: Any,
     AFTER:
         log_crud_action('CREATE', 'Employee', employee.id, {'name': employee.name})
     """
-    from backend_v2.utils.audit_utils import log_audit_action
+    from backend_v2.services.audit_service import log_audit_action
     
     log_audit_action(
         action=action,
@@ -543,7 +543,7 @@ def batch_process(items: List[T], processor: Callable[[T], Any],
             batch_size=50
         )
     """
-    from backend_v2.database.models import db
+    from backend_v2.models.models import db
     
     success_count = 0
     error_count = 0

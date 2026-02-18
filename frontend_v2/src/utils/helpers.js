@@ -1,4 +1,5 @@
-import { TOKEN } from "./constants.js";
+
+import { TOKEN } from "../constants/constants";
 
 /**
  * Parse JWT token to extract payload
@@ -7,7 +8,7 @@ import { TOKEN } from "./constants.js";
  */
 export const parseJwt = (token) => {
   if (!token) return null;
-  
+
   try {
     const base64Url = token.split(".")[1];
     const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
@@ -79,14 +80,14 @@ export const isUserLoggedIn = () => {
   if (!token || token.toString().length === 0) {
     return false;
   }
-  
+
   // Check if token is expired
   const payload = parseJwt(token);
   if (payload && payload.exp) {
     const now = Date.now() / 1000;
     return payload.exp > now;
   }
-  
+
   return !!token;
 };
 
@@ -97,7 +98,7 @@ export const isUserLoggedIn = () => {
 export const getUserFromToken = () => {
   const token = getCookie(TOKEN);
   if (!token) return null;
-  
+
   return parseJwt(token);
 };
 
@@ -119,13 +120,13 @@ export const clearAuthData = () => {
  */
 export const formatUserDisplayName = (user) => {
   if (!user) return "Unknown User";
-  
+
   if (user.name) return user.name;
   if (user.given_name && user.family_name) {
     return `${user.given_name} ${user.family_name}`;
   }
   if (user.email) return user.email.split('@')[0];
-  
+
   return "User";
 };
 
@@ -136,17 +137,17 @@ export const formatUserDisplayName = (user) => {
  */
 export const getUserInitials = (user) => {
   if (!user) return "?";
-  
+
   if (user.given_name && user.family_name) {
     return `${user.given_name.charAt(0)}${user.family_name.charAt(0)}`.toUpperCase();
   }
-  
+
   const name = user.name || user.email || "Unknown";
   const parts = name.split(' ');
   if (parts.length >= 2) {
     return `${parts[0].charAt(0)}${parts[1].charAt(0)}`.toUpperCase();
   }
-  
+
   return name.charAt(0).toUpperCase();
 };
 
@@ -158,9 +159,9 @@ export const getUserInitials = (user) => {
  */
 export const isValidEmailDomain = (email, allowedDomain = null) => {
   if (!email) return false;
-  
+
   if (!allowedDomain) return true;
-  
+
   return email.toLowerCase().endsWith(`@${allowedDomain.toLowerCase()}`);
 };
 
@@ -173,9 +174,9 @@ export const handleApiError = (error) => {
   if (!error.response) {
     return "Network error. Please check your connection.";
   }
-  
+
   const { status, data } = error.response;
-  
+
   switch (status) {
     case 401:
       return "Authentication failed. Please login again.";

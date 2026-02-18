@@ -1,6 +1,6 @@
 import axios from 'axios';
-import { API_ENDPOINTS, ERROR_MESSAGES, TOKEN } from './constants.js';
 import { parseJwt, getCookie, setCookie, handleApiError } from './helpers.js';
+import { ERROR_MESSAGES, TOKEN, API_ENDPOINTS } from '../constants/constants.js';
 
 // Create axios instance with default config
 const getBaseURL = () => {
@@ -142,7 +142,7 @@ export class SSOAuthService {
 
       // Decode the service token to get permissions and role
       const servicePayload = parseJwt(serviceToken);
-      
+
       // Store service token in secure cookie (not the Google credential)
       setCookie(TOKEN, serviceToken, 7); // 7 days expiry
 

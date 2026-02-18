@@ -13,9 +13,9 @@ import logging
 from datetime import datetime
 from sqlalchemy.orm import joinedload, selectinload
 
-from backend_v2.database.models import db, Goal, Milestone, GoalComment, SelfGoalComment, Employee, KRA, Department
+from backend_v2.models.models import db, Goal, Milestone, GoalComment, SelfGoalComment, Employee, KRA, Department
 from backend_v2.routes.overall_kra_allocation_routes import sync_employee_allocation
-from backend_v2.utils.audit_utils import log_audit_action
+from backend_v2.services.audit_service import log_audit_action
 from backend_v2.middlewares.permission_middleware import require_permission
 
 logger = logging.getLogger(__name__)
@@ -860,7 +860,7 @@ def delete_self_comment(goal_id, comment_id):
         is_goal_owner = employee.id == goal.employee_id
         
         # Import permission check
-        from backend_v2.utils.auth_utils import get_user_permissions_from_role
+        from backend_v2.services.auth_service import get_user_permissions_from_role
         user_permissions = get_user_permissions_from_role(user_email)
         has_delete_permission = 'kra-comments-delete' in user_permissions
         

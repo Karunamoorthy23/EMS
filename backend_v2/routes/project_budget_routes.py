@@ -4,8 +4,8 @@ Project budget breakdown management routes
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required
 import logging
-from backend_v2.database.models import db, ProjectBudgetBreakdown, Project
-from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
+from backend_v2.models.models import db, ProjectBudgetBreakdown, Project
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 budget_bp = Blueprint('project_budgets', __name__)

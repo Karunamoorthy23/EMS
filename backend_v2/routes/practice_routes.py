@@ -1,8 +1,8 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required
-from backend_v2.database.models import db, Practice
+from backend_v2.models.models import db, Practice
 import logging
-from backend_v2.utils.route_logging import log_route_entry, log_route_success, log_route_error, log_route_warning
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +106,7 @@ def delete_practice(practice_id):
             }), 400
         
         # Check if practice is being used by any projects
-        from backend_v2.database.models import Project
+        from backend_v2.models.models import Project
         projects_using_practice = Project.query.filter_by(practice=practice.name).count()
         if projects_using_practice > 0:
             log_route_warning('DELETE', 'Practice', warning_message=f'Practice in use by {projects_using_practice} project(s)', error_code='PRACTICE_IN_USE', entity_id=practice_id)

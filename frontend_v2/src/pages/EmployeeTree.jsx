@@ -3,7 +3,7 @@ import { usePermissions } from '../context/PermissionContext.jsx'
 import Header from '../components/Header.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import { getCookie } from '../utils/helpers.js'
-import { TOKEN, getApiBaseUrl } from '../utils/constants.js'
+import { TOKEN, getApiBaseUrl } from '@constants/constants'
 import axios from 'axios'
 
 const NODE_WIDTH = 220

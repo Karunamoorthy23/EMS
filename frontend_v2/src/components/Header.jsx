@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { usePermissions } from '../context/PermissionContext.jsx';
 import { useEmployees } from '../context/EmployeeContext.jsx';
 import apiClient from '../utils/auth.js';
-import { TOKEN } from '../utils/constants.js';
+import { TOKEN } from '@constants/constants';
 import { getCookie } from '../utils/helpers.js';
 import TitleIcon from '../assets/title.png';
 

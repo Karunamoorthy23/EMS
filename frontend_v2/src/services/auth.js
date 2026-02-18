@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiClient } from '@lib/axios'
-import { queryKeys } from '@lib/react-query'
+import { apiClient } from '@services/axios'
+import { queryKeys } from '@services/react-query'
 import { getCookie, setCookie, deleteCookie } from '@utils/cookies'
 import { parseJwt } from '@utils/helpers'
-import { API_ENDPOINTS, ERROR_MESSAGES } from '@utils/constants'
+import { API_ENDPOINTS, ERROR_MESSAGES } from '@constants/constants'
 
 export const useUser = () => {
   return useQuery({

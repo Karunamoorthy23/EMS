@@ -6,7 +6,7 @@ import { usePermissions } from '../../../context/PermissionContext.jsx'
 import { useEmployees } from '../../../context/EmployeeContext.jsx'
 import { useAuth } from '../../../context/AuthContext.jsx'
 import { getCookie } from '../../../utils/helpers.js'
-import { TOKEN, getApiBaseUrl } from '../../../utils/constants.js'
+import { TOKEN, getApiBaseUrl } from '@constants/constants'
 
 const EntryTab = ({ onNavigateToView, editData }) => {
   const { getAllEmployees } = useEmployees()

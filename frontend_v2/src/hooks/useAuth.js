@@ -1,4 +1,4 @@
-import { useUser, useLogout as useLogoutMutation } from '@api/auth'
+import { useUser, useLogout as useLogoutMutation } from '@services/auth'
 import { getCookie } from '@utils/cookies'
 import { useNavigate } from 'react-router-dom'
 

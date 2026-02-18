@@ -18,9 +18,9 @@ from flask_jwt_extended import jwt_required
 import logging
 from datetime import datetime
 
-from backend_v2.database.models import db, PendingUpdate
+from backend_v2.models.models import db, PendingUpdate
 from backend_v2.middlewares.permission_middleware import require_permission
-from backend_v2.utils.zoho_utils import (
+from backend_v2.services.zoho_service import (
     validate_zoho_webhook_signature,
     normalize_zoho_employee_data,
     find_existing_employee,
@@ -369,7 +369,7 @@ def approve_pending_update(update_id):
     """
     try:
         from flask_jwt_extended import get_jwt_identity, get_jwt
-        from backend_v2.database.models import Employee, Department, Designation
+        from backend_v2.models.models import Employee, Department, Designation
         from sqlalchemy import func
         from datetime import datetime as dt
         
@@ -378,7 +378,7 @@ def approve_pending_update(update_id):
         user_email = claims.get('email') if claims else get_jwt_identity()
         
         # Find user by email to get user ID
-        from backend_v2.database.models import User
+        from backend_v2.models.models import User
         user = User.query.filter_by(email=user_email).first() if user_email else None
         user_id = user.id if user else None
         
@@ -526,7 +526,7 @@ def approve_pending_update(update_id):
         
         # Handle numeric fields - convert strings to Decimal/Numeric
         from decimal import Decimal, InvalidOperation
-        from backend_v2.utils.zoho_utils import parse_experience_string
+        from backend_v2.services.zoho_service import parse_experience_string
         
         numeric_fields = ['age', 'current_experience', 'total_experience', 'billing_rate_per_hour']
         for field in numeric_fields:
@@ -704,7 +704,7 @@ def reject_pending_update(update_id):
         user_email = claims.get('email') if claims else get_jwt_identity()
         
         # Find user by email to get user ID
-        from backend_v2.database.models import User
+        from backend_v2.models.models import User
         user = User.query.filter_by(email=user_email).first() if user_email else None
         user_id = user.id if user else None
         

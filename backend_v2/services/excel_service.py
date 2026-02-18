@@ -6,8 +6,8 @@ import datetime
 import re
 import math
 from decimal import Decimal
-from backend_v2.database.models import Employee
-from backend_v2.database.excel_column_mapping import (
+from backend_v2.models.models import Employee
+from backend_v2.models.excel_mapping import (
     EXCEL_TO_DB_MAPPING, 
     SPECIAL_HANDLING_FIELDS, 
     VALIDATION_RULES
@@ -509,7 +509,7 @@ def validate_employee_data(row_data, row_index):
 def resolve_department_name_to_id(department_name):
     """Resolve department name to department_id"""
     try:
-        from backend_v2.database.models import Department
+        from backend_v2.models.models import Department
         
         # Handle various forms of empty/null values including 'nan' string
         if (pd.isna(department_name) or 
@@ -524,7 +524,7 @@ def resolve_department_name_to_id(department_name):
             else:
                 # Create the "NaN" department if it doesn't exist
                 nan_dept = Department(department_name='NaN')
-                from backend_v2.database.models import db
+                from backend_v2.models.models import db
                 db.session.add(nan_dept)
                 db.session.flush()  # Get the ID without committing
                 return nan_dept.department_id
@@ -540,7 +540,7 @@ def resolve_department_name_to_id(department_name):
                 return nan_dept.department_id
             else:
                 nan_dept = Department(department_name='NaN')
-                from backend_v2.database.models import db
+                from backend_v2.models.models import db
                 db.session.add(nan_dept)
                 db.session.flush()
                 return nan_dept.department_id
@@ -552,7 +552,7 @@ def resolve_department_name_to_id(department_name):
         else:
             # Create new department if it doesn't exist
             new_dept = Department(department_name=dept_name)
-            from backend_v2.database.models import db
+            from backend_v2.models.models import db
             db.session.add(new_dept)
             db.session.flush()  # Get the ID without committing
             return new_dept.department_id
@@ -563,7 +563,7 @@ def resolve_department_name_to_id(department_name):
 def resolve_designation_name_to_id(designation_name):
     """Resolve designation name to designation_id"""
     try:
-        from backend_v2.database.models import Designation
+        from backend_v2.models.models import Designation
         from sqlalchemy import func
         
         # Handle various forms of empty/null values including 'nan' string
@@ -589,7 +589,7 @@ def resolve_designation_name_to_id(designation_name):
         else:
             # Create new designation if it doesn't exist
             new_desig = Designation(designation_name=desig_name)
-            from backend_v2.database.models import db
+            from backend_v2.models.models import db
             db.session.add(new_desig)
             db.session.flush()  # Get the ID without committing
             return new_desig.designation_id
