@@ -3,7 +3,7 @@
  * Reduces duplication of common page structure across all pages
  */
 
-import Header from '../Header.jsx'
+import Header from '../layout/Header.jsx'
 
 /**
  * Standard page layout with header and main content area

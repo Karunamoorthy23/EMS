@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { usePermissions } from '../context/PermissionContext.jsx'
-import Header from '../components/Header.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '@constants/constants'
@@ -1271,8 +1270,8 @@ const EmployeeTree = () => {
   // Show loader while permissions are being fetched
   if (permissionsLoading) {
     return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
+      <div>
+        
         <main className="max-w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
@@ -1287,8 +1286,8 @@ const EmployeeTree = () => {
 
   if (!canView) {
     return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
+      <div>
+        
         <main className="max-w-[100%] mx-auto px-2 sm:px-2 lg:px-2 py-2">
           <div className="card p-8 text-center">
             <div className="mx-auto w-24 h-24 bg-slate-100 rounded-full flex items-center justify-center mb-4">
@@ -1306,8 +1305,8 @@ const EmployeeTree = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
+      <div>
+        
         <main className="max-w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <LoadingSpinner message="Loading employee tree..." fullScreen={false} />
         </main>
@@ -1317,8 +1316,8 @@ const EmployeeTree = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
+      <div>
+        
         <main className="max-w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="bg-red-50 border border-red-200 rounded-lg p-4">
             <p className="text-red-800">{error}</p>
@@ -1329,8 +1328,8 @@ const EmployeeTree = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100">
-      <Header />
+    <div>
+      
       <main className="max-w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
          <div className="bg-white p-4 animate-slide-in">
            <div className="flex justify-between items-center mb-3">

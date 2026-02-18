@@ -5,7 +5,6 @@ import { useEmployees } from '../context/EmployeeContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import { getApiBaseUrl, TOKEN } from '@constants/constants'
 import { getCookie } from '../utils/helpers.js'
-import Header from '../components/Header.jsx'
 
 // Multi-Select Component
 const MultiSelect = ({
@@ -984,7 +983,7 @@ const EmployeeProfile = () => {
           background: #94a3b8;
         }
       `}</style>
-      <Header />
+      
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">

@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import Header from '../components/Header.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import apiClient from '../utils/auth.js'
 import { useEmployees } from '../context/EmployeeContext.jsx'
@@ -103,8 +102,8 @@ const CompareEmployeeUpdate = () => {
 
   if (loading) {
     return (
-      <div className="h-screen bg-slate-100 overflow-hidden">
-        <Header />
+      <div>
+        
         <div className="flex items-center justify-center h-[calc(100vh-64px)]">
           <LoadingSpinner message="Loading comparison data..." size="medium" />
         </div>
@@ -114,8 +113,8 @@ const CompareEmployeeUpdate = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
+      <div>
+        
         <div className="w-[97%] mx-auto px-6 py-2">
           <div className="bg-red-50 border border-red-200 rounded-lg p-4">
             <h2 className="text-lg font-semibold text-red-800 mb-2">Error</h2>
@@ -142,8 +141,8 @@ const CompareEmployeeUpdate = () => {
   const { changed_fields, unchanged_fields, employee_name, employee_email, changed_count, unchanged_count } = comparisonData
 
   return (
-    <div className="min-h-screen bg-slate-100">
-      <Header />
+    <div>
+      
       <div className="w-[97%] mx-auto px-6 py-2">
         {/* Success Message */}
         {successMessage && (

@@ -5,7 +5,8 @@ import { AuthProvider } from './context/AuthContext.jsx';
 import { EmployeeProvider } from './context/EmployeeContext.jsx';
 import { PermissionProvider } from './context/PermissionContext.jsx';
 import { ProjectsDataCacheProvider } from './context/ProjectsDataCacheContext.jsx';
-import ProtectedRoute from './components/ProtectedRoute.jsx';
+import ProtectedRoute from './components/layout/ProtectedRoute.jsx';
+import MainLayout from './components/layout/MainLayout.jsx';
 import LoadingSpinner from './components/LoadingSpinner.jsx';
 
 // Eager load critical pages
@@ -41,15 +42,6 @@ const PageLoader = () => (
   </div>
 );
 
-// Optimized protected route wrapper with suspense
-const ProtectedRouteWithSuspense = ({ children }) => (
-  <ProtectedRoute>
-    <Suspense fallback={<PageLoader />}>
-      {children}
-    </Suspense>
-  </ProtectedRoute>
-);
-
 const App = () => {
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
@@ -60,9 +52,8 @@ const App = () => {
           <PermissionProvider>
             <ProjectsDataCacheProvider>
               <Router>
-                <div className="min-h-screen bg-slate-100 font-sans">
-                  <Routes>
-                  {/* Public Routes - No lazy loading for login pages */}
+                <Routes>
+                  {/* Public Routes - No Layout */}
                   <Route path="/login" element={<Login />} />
                   <Route path="/admin/login" element={
                     <Suspense fallback={<PageLoader />}>
@@ -70,138 +61,44 @@ const App = () => {
                     </Suspense>
                   } />
                   
-                  {/* Root redirect */}
-                  <Route path="/" element={
+                  {/* Protected Routes - Wrapped in ProtectedRoute and MainLayout */}
+                  <Route element={
                     <ProtectedRoute>
-                      <Navigate to="/workforce" replace />
+                      <Suspense fallback={<PageLoader />}>
+                        <MainLayout />
+                      </Suspense>
                     </ProtectedRoute>
-                  } />
-                  
-                  {/* Main Dashboard - Eager loaded for performance */}
-                  <Route path="/workforce" element={
-                    <ProtectedRoute>
-                      <Dashboard />
-                    </ProtectedRoute>
-                  } />
-                  
-                  {/* Employee Routes - Lazy loaded */}
-                  <Route path="/directory" element={
-                    <ProtectedRouteWithSuspense>
-                      <EmployeeDirectory />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  <Route path="/employee/:id" element={
-                    <ProtectedRouteWithSuspense>
-                      <EmployeeDetail />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  <Route path="/employee-profile/:id" element={
-                    <ProtectedRouteWithSuspense>
-                      <EmployeeProfile />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  <Route path="/employee/create" element={
-                    <ProtectedRouteWithSuspense>
-                      <CreateEmployee />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  <Route path="/employee/:id/edit" element={
-                    <ProtectedRouteWithSuspense>
-                      <EditEmployee />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  {/* Project Routes - Normalized RESTful pattern */}
-                  <Route path="/projects" element={
-                    <ProtectedRouteWithSuspense>
-                      <Projects />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  {/* RESTful: /projects/:id for project details */}
-                  <Route path="/projects/:id" element={
-                    <ProtectedRouteWithSuspense>
-                      <ProjectDetails />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  {/* Legacy route support - redirect to new pattern */}
-                  <Route path="/project/:id" element={
-                    <ProtectedRouteWithSuspense>
-                      <ProjectDetails />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  {/* Skills Route - Lazy loaded */}
-                  <Route path="/skills" element={
-                    <ProtectedRouteWithSuspense>
-                      <Skills />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  {/* KRA Routes - Normalized with wildcard to handle all sub-routes */}
-                  <Route path="/kra/*" element={
-                    <ProtectedRouteWithSuspense>
-                      <KRA />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  {/* Goals and Milestones - Lazy loaded */}
-                  <Route path="/goals-milestones" element={
-                    <ProtectedRouteWithSuspense>
-                      <GoalsAndMilestonesStandalone />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  {/* Employee Tree - Lazy loaded */}
-                  <Route path="/employee-tree" element={
-                    <ProtectedRouteWithSuspense>
-                      <EmployeeTree />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  {/* Culture Routes - Normalized with wildcard to handle all sub-routes */}
-                  <Route path="/culture/*" element={
-                    <ProtectedRouteWithSuspense>
-                      <Culture />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  {/* Audit Log - Lazy loaded */}
-                  <Route path="/audit-log" element={
-                    <ProtectedRouteWithSuspense>
-                      <AuditLog />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  {/* Pending Updates Routes - Lazy loaded */}
-                  <Route path="/pending-updates/:updateId/compare" element={
-                    <ProtectedRouteWithSuspense>
-                      <CompareEmployeeUpdate />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  <Route path="/pending-updates/:updateId/preview" element={
-                    <ProtectedRouteWithSuspense>
-                      <PreviewEmployeeUpdate />
-                    </ProtectedRouteWithSuspense>
-                  } />
-                  
-                  {/* Admin Routes - Lazy loaded */}
+                  }>
+                    <Route path="/" element={<Navigate to="/workforce" replace />} />
+                    <Route path="/workforce" element={<Dashboard />} />
+                    <Route path="/directory" element={<EmployeeDirectory />} />
+                    <Route path="/employee/:id" element={<EmployeeDetail />} />
+                    <Route path="/employee-profile/:id" element={<EmployeeProfile />} />
+                    <Route path="/employee/create" element={<CreateEmployee />} />
+                    <Route path="/employee/:id/edit" element={<EditEmployee />} />
+                    <Route path="/projects" element={<Projects />} />
+                    <Route path="/projects/:id" element={<ProjectDetails />} />
+                    <Route path="/project/:id" element={<ProjectDetails />} />
+                    <Route path="/skills" element={<Skills />} />
+                    <Route path="/kra/*" element={<KRA />} />
+                    <Route path="/goals-milestones" element={<GoalsAndMilestonesStandalone />} />
+                    <Route path="/employee-tree" element={<EmployeeTree />} />
+                    <Route path="/culture/*" element={<Culture />} />
+                    <Route path="/audit-log" element={<AuditLog />} />
+                    <Route path="/pending-updates/:updateId/compare" element={<CompareEmployeeUpdate />} />
+                    <Route path="/pending-updates/:updateId/preview" element={<PreviewEmployeeUpdate />} />
+                  </Route>
+
+                  {/* Admin Dashboard - Handles its own auth and layout */}
                   <Route path="/admin/dashboard" element={
                     <Suspense fallback={<PageLoader />}>
                       <AdminDashboard />
                     </Suspense>
                   } />
                   
-                  {/* Catch all - redirect to workforce */}
+                  {/* Catch all */}
                   <Route path="*" element={<Navigate to="/workforce" replace />} />
-                  </Routes>
-                </div>
+                </Routes>
               </Router>
             </ProjectsDataCacheProvider>
           </PermissionProvider>

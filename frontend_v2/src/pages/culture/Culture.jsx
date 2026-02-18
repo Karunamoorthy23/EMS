@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import Header from '../../components/Header.jsx'
 import LoadingSpinner from '../../components/LoadingSpinner.jsx'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import PerformanceEvaluator from './performance-evaluator/PerformanceEvaluator.jsx'
@@ -47,8 +46,8 @@ const Culture = () => {
   // Show loader while permissions are being fetched
   if (permissionsLoading) {
     return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
+      <div>
+        
         <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <LoadingSpinner message="Loading Culture..." fullScreen={false} />
         </div>
@@ -58,8 +57,8 @@ const Culture = () => {
   
   if (!hasPerformanceRead || !hasMoraleRead) {
     return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
+      <div>
+        
         <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
             <h2 className="text-xl font-bold text-slate-900 mb-2">Access Denied</h2>
@@ -71,8 +70,8 @@ const Culture = () => {
   }
   
   return (
-    <div className="min-h-screen bg-slate-100">
-      <Header />
+    <div>
+      
       <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-4 py-4">
         {/* Page Header */}
         <div className="mb-2 animate-fade-in">

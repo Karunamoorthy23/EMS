@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
-import Header from '../components/Header.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '@constants/constants'
 
@@ -398,8 +397,8 @@ const AuditLog = () => {
   // Show loader while permissions are being fetched
   if (permissionsLoading) {
     return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
+      <div>
+        
         <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
@@ -415,8 +414,8 @@ const AuditLog = () => {
   // Check permissions - only after loading is complete
   if (!hasPermission('audit-log-view')) {
     return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
+      <div>
+        
         <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
             <div className="mx-auto w-24 h-24 bg-slate-100 rounded-full flex items-center justify-center mb-4">
@@ -446,7 +445,7 @@ const AuditLog = () => {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Header />
+      
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
         {/* Header */}
         <div className="mb-2">

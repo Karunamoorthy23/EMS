@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
-import Header from '../components/Header.jsx'
 import ResourceAllocationMatrix from '../components/ResourceAllocationMatrix.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import SavedFiltersManager from '../components/SavedFiltersManager.jsx'
@@ -1128,8 +1127,8 @@ const Projects = () => {
   // Show loader while permissions are being fetched
   if (permissionsLoading) {
     return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
+      <div>
+        
         <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
@@ -1152,8 +1151,8 @@ const Projects = () => {
 
   if (!hasAnyPermission) {
     return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
+      <div>
+        
         <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
             <div className="mx-auto w-24 h-24 bg-slate-100 rounded-full flex items-center justify-center mb-4">
@@ -1174,8 +1173,8 @@ const Projects = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
+      <div>
+        
         <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="bg-red-50 border border-red-200 rounded-lg p-4">
             <div className="text-red-800">Error: {error}</div>
@@ -1192,9 +1191,9 @@ const Projects = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100">
+    <div>
       <style>{animationStyles}</style>
-      <Header />
+      
       
       <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-4">
         {/* Partial Loading Warning */}

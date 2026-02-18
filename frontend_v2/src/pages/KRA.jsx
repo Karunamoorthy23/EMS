@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import Header from '../components/Header.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import KRAManagementTab from './tabs/KRAManagementTab.jsx'
 import KRAAssignmentTab from './tabs/KRAAssignmentTab.jsx'
@@ -46,8 +45,8 @@ const KRA = () => {
   // Show loader while permissions are being fetched
   if (permissionsLoading) {
     return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
+      <div>
+        
         <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
@@ -63,8 +62,8 @@ const KRA = () => {
   // Check permission - only after loading is complete
   if (!hasPermission('kra-view')) {
     return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
+      <div>
+        
         <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
             <h2 className="text-xl font-bold text-slate-900 mb-2">Access Denied</h2>
@@ -76,8 +75,8 @@ const KRA = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100">
-      <Header />
+    <div>
+      
       <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-4 py-4">
         {/* Page Header */}
         <div className="mb-2 animate-fade-in mb-2">
