@@ -3,7 +3,6 @@ import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
-import Header from '../components/Header.jsx'
 import BulkImport from '../components/BulkImport.jsx'
 import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
 import { getCookie } from '../utils/helpers.js'
@@ -1628,10 +1627,9 @@ const EmployeeDirectory = ({
   )
 
   return (
-    <div className={embedded ? "" : "min-h-screen bg-slate-100 font-sans"}>
+    <div className={embedded ? "" : ""}>
       {/* Inject scrollbar styles */}
       <style>{scrollbarStyles}</style>
-      {!embedded && <Header />}
 
       {/* Show loader while permissions are being fetched */}
       {permissionsLoading && (

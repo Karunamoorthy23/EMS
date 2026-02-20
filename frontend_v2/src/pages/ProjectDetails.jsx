@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import Header from '../components/Header.jsx'
 import ProjectGantt from '../components/ProjectGantt.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import { getCookie } from '../utils/helpers.js'
@@ -499,7 +498,7 @@ const ProjectDetails = () => {
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-100">
-        <Header />
+        
         <div className="w-[97%] mx-auto px-6 py-8">
           <LoadingSpinner message="Loading project details..." size="medium" />
         </div>
@@ -528,7 +527,7 @@ const ProjectDetails = () => {
 
   return (
     <div className="min-h-screen bg-slate-100">
-      <Header />
+      
       
       <div className="w-[97%] mx-auto px-6 py-2">
         {/* Back Button */}

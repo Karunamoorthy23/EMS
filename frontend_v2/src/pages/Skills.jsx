@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
-import Header from '../components/Header.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import ImportSelectionModal from '../components/ImportSelectionModal.jsx'
 import CertificateBulkImport from '../components/CertificateBulkImport.jsx'
@@ -3739,8 +3738,8 @@ const Skills = () => {
   // Show loader while permissions are being fetched
   if (permissionsLoading) {
     return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
+      <div>
+        
         <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
@@ -3762,8 +3761,8 @@ const Skills = () => {
 
   if (!hasAnyPermission) {
     return (
-      <div className="min-h-screen bg-slate-100">
-        <Header />
+      <div>
+        
         <div className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
             <div className="mx-auto w-24 h-24 bg-slate-100 rounded-full flex items-center justify-center mb-4">
@@ -3794,8 +3793,8 @@ const Skills = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-slate-50">
-        <Header />
+      <div>
+        
         <div className="w-[97%] mx-auto px-6 py-8">
           <div className="card p-6 bg-red-50 border-red-200">
             <p className="text-red-800 font-medium">{error}</p>
@@ -3808,8 +3807,8 @@ const Skills = () => {
   return (
     <>
       <style>{animationStyles}</style>
-      <div className="min-h-screen bg-slate-50">
-        <Header />
+      <div>
+        
 
         <div className="w-[97%] mx-auto px-6 py-4">
           {/* Page Header */}

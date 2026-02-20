@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
-import Header from '../components/Header.jsx'
 
 const EmployeeDetail = () => {
   const { id } = useParams()
@@ -14,8 +13,8 @@ const EmployeeDetail = () => {
 
   if (!employee) {
     return (
-      <div className="min-h-screen bg-slate-100 font-sans">
-        <Header />
+      <div>
+        
         <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="card p-8 text-center">
             <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -79,8 +78,8 @@ const EmployeeDetail = () => {
   ]
 
   return (
-    <div className="min-h-screen bg-slate-100 font-sans">
-      <Header />
+    <div>
+      
       
       <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Breadcrumb */}

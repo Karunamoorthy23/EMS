@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
-import Header from '../components/Header.jsx'
 import SearchableDropdown from '../components/SearchableDropdown.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '@constants/constants'
@@ -315,8 +314,8 @@ const CreateEmployee = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 font-sans">
-      <Header />
+    <div>
+      
       
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Page Title */}

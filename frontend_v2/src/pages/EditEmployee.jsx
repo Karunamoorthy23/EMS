@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
-import Header from '../components/Header.jsx'
 import SearchableDropdown from '../components/SearchableDropdown.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '@constants/constants'
@@ -343,8 +342,8 @@ const EditEmployee = () => {
   // Show loading state while employee data is being fetched
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-100 font-sans">
-        <Header />
+      <div>
+        
         <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="card p-8 text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700 mx-auto mb-4"></div>
@@ -358,8 +357,8 @@ const EditEmployee = () => {
   // Show loader while fetching employee (e.g. from API when coming from profile page)
   if (employeeLoading && !employee) {
     return (
-      <div className="min-h-screen bg-slate-100 font-sans">
-        <Header />
+      <div>
+        
         <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="card p-8 text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-700 mx-auto mb-4"></div>
@@ -372,8 +371,8 @@ const EditEmployee = () => {
 
   if (!employee) {
     return (
-      <div className="min-h-screen bg-slate-100 font-sans">
-        <Header />
+      <div>
+        
         <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="card p-8 text-center">
             <h1 className="text-2xl font-semibold text-slate-900 mb-4">Employee Not Found</h1>
@@ -512,8 +511,8 @@ const EditEmployee = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 font-sans">
-      <Header />
+    <div>
+      
       
       <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Breadcrumb */}
