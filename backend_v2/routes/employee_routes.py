@@ -15,7 +15,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 import pandas as pd
 from datetime import datetime, date, timedelta
-from typing import Dict, List, Any, Optional, Set
+from typing import Dict, List, Any, Optional, Set, Union
 from sqlalchemy import or_, func, cast, Integer, and_, text
 from sqlalchemy.orm import joinedload, selectinload, load_only
 
@@ -40,18 +40,155 @@ employee_bp = Blueprint('employees_v2', __name__)
 _cache = get_filter_cache()
 
 
+# --- Helper Functions ---
+
+def _parse_filter_set(filter_str: Optional[str]) -> Set[str]:
+    """Parse comma-separated filter string into a set of values."""
+    if not filter_str:
+        return set()
+    return {v.strip() for v in filter_str.split(',') if v.strip()}
+
+
+def _resolve_department(dept_id: Optional[Union[int, str]], dept_name: Optional[str]) -> Optional[int]:
+    """
+    Resolve department ID from ID or Name, creating if necessary.
+    Returns None if neither ID nor Name is provided.
+    Raises ValueError if ID is invalid.
+    """
+    if dept_id:
+        dept = Department.query.get(dept_id)
+        if not dept:
+            raise ValueError(f"Invalid department_id: {dept_id}")
+        return dept.department_id
+    
+    if dept_name:
+        name = dept_name.strip()
+        # Case-insensitive lookup to prevent duplicates
+        dept = Department.query.filter(
+            func.lower(Department.department_name) == func.lower(name)
+        ).first()
+        
+        if not dept:
+            dept = Department(department_name=name)
+            db.session.add(dept)
+            db.session.flush()
+        return dept.department_id
+    
+    return None
+
+
+def _resolve_designation(desig_id: Optional[Union[int, str]], desig_name: Optional[str]) -> Optional[int]:
+    """
+    Resolve designation ID from ID or Name, creating if necessary.
+    Returns None if neither ID nor Name is provided.
+    Raises ValueError if ID is invalid.
+    """
+    if desig_id:
+        desig = Designation.query.get(desig_id)
+        if not desig:
+            raise ValueError(f"Invalid designation_id: {desig_id}")
+        return desig.designation_id
+    
+    if desig_name:
+        name = desig_name.strip()
+        desig = Designation.query.filter(
+            func.lower(Designation.designation_name) == func.lower(name)
+        ).first()
+        
+        if not desig:
+            desig = Designation(designation_name=name)
+            db.session.add(desig)
+            db.session.flush()
+        return desig.designation_id
+    
+    return None
+
+
+def _find_manager_by_name(manager_name: str) -> Optional[Employee]:
+    """Helper to find manager by name using multiple strategies."""
+    if not manager_name:
+        return None
+        
+    name_parts = manager_name.split()
+    
+    # Strategy 1: Exact match with full name
+    if len(name_parts) >= 2:
+        first_name = name_parts[0]
+        last_name = ' '.join(name_parts[1:])
+        manager = Employee.query.filter_by(first_name=first_name, last_name=last_name).first()
+        if manager:
+            return manager
+    
+    # Strategy 2: Case-insensitive match
+    manager = Employee.query.filter(
+        func.lower(func.concat(Employee.first_name, ' ', Employee.last_name)) == func.lower(manager_name)
+    ).first()
+    if manager:
+        return manager
+    
+    # Strategy 3: Match by employee_id
+    manager = Employee.query.filter_by(employee_id=manager_name).first()
+    if manager:
+        return manager
+    
+    # Strategy 4: Extract employee_id from end of string
+    if name_parts:
+        potential_id = name_parts[-1]
+        manager = Employee.query.filter_by(employee_id=potential_id).first()
+        if manager:
+            return manager
+    
+    return None
+
+
+def _resolve_manager(manager_id: Optional[Union[int, str]], manager_name: Optional[str]) -> Optional[int]:
+    """
+    Resolve manager ID from ID or Name.
+    Raises ValueError if ID/Name is invalid or not found.
+    """
+    if manager_id:
+        try:
+            m_id = int(manager_id)
+            manager = Employee.query.get(m_id)
+            if not manager:
+                raise ValueError("Invalid reporting_manager_id")
+            return m_id
+        except (ValueError, TypeError):
+             raise ValueError("Invalid reporting_manager_id format")
+
+    if manager_name:
+        manager = _find_manager_by_name(manager_name.strip())
+        if not manager:
+             raise ValueError(f"Reporting manager '{manager_name}' not found")
+        return manager.id
+    
+    return None
+
+
+def _parse_date_field(date_val: Any) -> Optional[date]:
+    """Parse date string to date object, returning None if empty."""
+    if not date_val:
+        return None
+    if isinstance(date_val, (date, datetime)):
+        return date_val if isinstance(date_val, date) else date_val.date()
+    if isinstance(date_val, str) and date_val.strip():
+        try:
+            return datetime.strptime(date_val.strip(), '%Y-%m-%d').date()
+        except ValueError:
+            raise ValueError("Invalid date format. Use YYYY-MM-DD")
+    return None
+
+
 def _build_employee_list_query(include_inactive: bool = False):
     """
     Build optimized base query for employee list with eager loading.
-    
-    OPTIMIZATION: Uses joinedload for to-one relationships and selectinload
-    for self-referential relationship to avoid N+1 queries.
     """
     query = Employee.query.options(
-        joinedload(Employee.department_rel),
-        joinedload(Employee.designation_rel),
-        selectinload(Employee.reporting_manager).load_only(
-            Employee.id, Employee.first_name, Employee.last_name
+        joinedload(Employee.department_rel).load_only(Department.department_name),
+        joinedload(Employee.designation_rel).load_only(Designation.designation_name),
+        joinedload(Employee.reporting_manager).load_only(Employee.first_name, Employee.last_name),
+        selectinload(Employee.project_allocations).options(
+            joinedload(ProjectAllocation.project).load_only(Project.name)
         )
     )
     
@@ -63,56 +200,34 @@ def _build_employee_list_query(include_inactive: bool = False):
 
 def _apply_filters(query, filters: Dict[str, Any]):
     """
-    Apply filters to employee query using guard clauses.
-    
-    OPTIMIZATION: Uses set-based IN queries instead of multiple OR conditions.
-    Early returns (guard clauses) reduce nested conditionals.
+    Apply filters to employee query using guard clauses and set-based lookups.
     """
-    # Status filter
-    if status := filters.get('status'):
-        status_values = {s.strip() for s in status.split(',') if s.strip()}
-        if status_values:
-            query = query.filter(Employee.employee_status.in_(status_values))
+    # Simple column filters
+    if status_values := _parse_filter_set(filters.get('status')):
+        query = query.filter(Employee.employee_status.in_(status_values))
     
-    # Parent department filter
-    if parent_dept := filters.get('parent_department'):
-        values = {p.strip() for p in parent_dept.split(',') if p.strip()}
-        if values:
-            query = query.filter(Employee.parent_department.in_(values))
+    if parent_dept_values := _parse_filter_set(filters.get('parent_department')):
+        query = query.filter(Employee.parent_department.in_(parent_dept_values))
     
-    # Department filter (requires join)
-    if dept_filter := filters.get('department'):
-        values = {d.strip() for d in dept_filter.split(',') if d.strip()}
-        if values:
-            query = query.join(
-                Department, Employee.department_id == Department.department_id
-            ).filter(Department.department_name.in_(values))
+    if location_values := _parse_filter_set(filters.get('location')):
+        query = query.filter(Employee.city.in_(location_values))
     
-    # Location filter
-    if location := filters.get('location'):
-        values = {l.strip() for l in location.split(',') if l.strip()}
-        if values:
-            query = query.filter(Employee.city.in_(values))
+    # Relationship filters
+    if dept_values := _parse_filter_set(filters.get('department')):
+        query = query.join(Department).filter(Department.department_name.in_(dept_values))
+            
+    if desig_values := _parse_filter_set(filters.get('designation')):
+        query = query.join(Designation).filter(Designation.designation_name.in_(desig_values))
     
-    # Designation filter (requires join)
-    if desig_filter := filters.get('designation'):
-        values = {d.strip() for d in desig_filter.split(',') if d.strip()}
-        if values:
-            query = query.join(
-                Designation, Employee.designation_id == Designation.designation_id
-            ).filter(Designation.designation_name.in_(values))
-    
-    # Experience filter - uses generator for memory efficiency
+    # Complex filters
     if exp_filter := filters.get('experience'):
         exp_conditions = list(_parse_experience_filter(exp_filter))
         if exp_conditions:
             query = query.filter(or_(*exp_conditions))
     
-    # Project filter - uses subquery for efficiency
     if project_filter := filters.get('project'):
-        project_names = {p.strip() for p in project_filter.split(',') if p.strip()}
+        project_names = _parse_filter_set(project_filter)
         if project_names:
-            # Subquery to find employee IDs with active allocations
             employee_ids_subq = db.session.query(ProjectAllocation.employee_id).join(
                 Project, ProjectAllocation.project_id == Project.id
             ).filter(
@@ -126,11 +241,7 @@ def _apply_filters(query, filters: Dict[str, Any]):
 
 
 def _parse_experience_filter(exp_filter: str):
-    """
-    Generator to parse experience filter ranges.
-    
-    OPTIMIZATION: Uses generator to avoid creating intermediate lists.
-    """
+    """Generator to parse experience filter ranges."""
     for exp_range in exp_filter.split(','):
         exp_range = exp_range.strip()
         if not exp_range:
@@ -152,11 +263,7 @@ def _parse_experience_filter(exp_filter: str):
 
 
 def _apply_search(query, search_term: str):
-    """
-    Apply search filter across multiple columns.
-    
-    OPTIMIZATION: Uses ILIKE with indexed columns first for better query planning.
-    """
+    """Apply search filter across multiple columns."""
     if not search_term:
         return query
     
@@ -164,17 +271,15 @@ def _apply_search(query, search_term: str):
     
     # Build search conditions - indexed columns first
     conditions = [
-        Employee.employee_id.ilike(pattern),  # Indexed
-        Employee.email.ilike(pattern),         # Indexed
+        Employee.employee_id.ilike(pattern),
+        Employee.email.ilike(pattern),
         Employee.first_name.ilike(pattern),
         Employee.last_name.ilike(pattern),
         Employee.city.ilike(pattern),
         Employee.parent_department.ilike(pattern),
         # Full name search
         func.concat(
-            func.coalesce(Employee.first_name, ''),
-            ' ',
-            func.coalesce(Employee.last_name, '')
+            func.coalesce(Employee.first_name, ''), ' ', func.coalesce(Employee.last_name, '')
         ).ilike(pattern)
     ]
     
@@ -182,25 +287,19 @@ def _apply_search(query, search_term: str):
 
 
 def _apply_sorting(query, sort_by: str, sort_direction: str):
-    """
-    Apply sorting with natural sort for employee_id.
-    
-    OPTIMIZATION: Uses database-level sorting instead of Python sorting.
-    """
+    """Apply sorting with natural sort for employee_id."""
     direction = 'desc' if sort_direction.lower() == 'desc' else 'asc'
     
     sort_map = {
         'name': lambda: func.concat(
-            func.coalesce(Employee.first_name, ''),
-            ' ',
-            func.coalesce(Employee.last_name, '')
+            func.coalesce(Employee.first_name, ''), ' ', func.coalesce(Employee.last_name, '')
         ),
         'total_experience': lambda: Employee.total_experience,
         'parent_department': lambda: Employee.parent_department,
     }
     
-    # Natural sort for employee_id (handles SQSHFT0179, AQSHFT0199, etc.)
     if sort_by == 'employee_id':
+        # Natural sort for employee_id
         prefix = func.regexp_replace(Employee.employee_id, '[0-9]', '', 'g')
         numeric = cast(
             func.coalesce(
@@ -217,68 +316,73 @@ def _apply_sorting(query, sort_by: str, sort_direction: str):
         col = sort_map[sort_by]()
         query = query.order_by(col.desc() if direction == 'desc' else col.asc())
     
-    # Always add ID as secondary sort for consistent pagination
-    query = query.order_by(Employee.id)
-    return query
+    # Always add ID as secondary sort for consistency
+    return query.order_by(Employee.id)
 
 
-def _serialize_employee_list(employee) -> Dict[str, Any]:
-    """
-    Lightweight serialization for list views.
+def _serialize_employee_list(employees) -> List[Dict[str, Any]]:
+    """Serialize a list of employees using pre-loaded data."""
+    result = []
+    today = date.today()
     
-    OPTIMIZATION: Avoids calling to_dict() which loads all relationships.
-    Uses pre-loaded relationships from eager loading.
-    """
-    dept_name = employee.department_rel.department_name if employee.department_rel else None
-    desig_name = employee.designation_rel.designation_name if employee.designation_rel else None
-    manager_name = None
-    if employee.reporting_manager:
-        manager_name = f"{employee.reporting_manager.first_name} {employee.reporting_manager.last_name}".strip()
-    
-    return {
-        'id': employee.id,
-        'employee_id': employee.employee_id,
-        'first_name': employee.first_name,
-        'last_name': employee.last_name,
-        'email': employee.email,
-        'mobile_number': employee.mobile_number,
-        'date_of_birth': employee.date_of_birth.isoformat() if employee.date_of_birth else None,
-        'parent_department': employee.parent_department,
-        'department': dept_name,
-        'department_id': employee.department_id,
-        'designation': desig_name,
-        'designation_id': employee.designation_id,
-        'city': employee.city,
-        'employee_status': employee.employee_status,
-        'employment_type': employee.employment_type,
-        'photo': employee.photo,
-        'total_experience': float(employee.total_experience) if employee.total_experience else None,
-        'current_experience': float(employee.current_experience) if employee.current_experience else None,
-        'date_of_joining': employee.date_of_joining.isoformat() if employee.date_of_joining else None,
-        'reporting_manager_id': employee.reporting_manager_id,
-        'reporting_manager_name': manager_name,
-    }
+    for emp in employees:
+        dept = emp.department_rel
+        desig = emp.designation_rel
+        manager = emp.reporting_manager
+        
+        # Process active allocations
+        current_projects = []
+        for alloc in emp.project_allocations:
+            if alloc.status == 'Active' and alloc.start_date <= today and (alloc.end_date is None or alloc.end_date >= today):
+                current_projects.append({
+                    'id': alloc.project_id,
+                    'name': alloc.project.name if alloc.project else 'Unknown',
+                    'allocation_percentage': alloc.allocation_percentage,
+                    'role': alloc.role,
+                    'status': alloc.status,
+                    'start_date': alloc.start_date.isoformat() if alloc.start_date else None,
+                    'end_date': alloc.end_date.isoformat() if alloc.end_date else None
+                })
+        
+        result.append({
+            'id': emp.id,
+            'employee_id': emp.employee_id,
+            'first_name': emp.first_name,
+            'last_name': emp.last_name,
+            'email': emp.email,
+            'mobile_number': emp.mobile_number,
+            'date_of_birth': emp.date_of_birth.isoformat() if emp.date_of_birth else None,
+            'parent_department': emp.parent_department,
+            'department': dept.department_name if dept else None,
+            'department_id': emp.department_id,
+            'designation': desig.designation_name if desig else None,
+            'designation_id': emp.designation_id,
+            'city': emp.city,
+            'employee_status': emp.employee_status,
+            'employment_type': emp.employment_type,
+            'photo': emp.photo,
+            'total_experience': float(emp.total_experience) if emp.total_experience else None,
+            'current_experience': float(emp.current_experience) if emp.current_experience else None,
+            'date_of_joining': emp.date_of_joining.isoformat() if emp.date_of_joining else None,
+            'reporting_manager_id': emp.reporting_manager_id,
+            'reporting_manager_name': f"{manager.first_name} {manager.last_name}".strip() if manager else None,
+            'current_projects': current_projects
+        })
+    return result
 
+
+# --- Routes ---
 
 @employee_bp.route('', methods=['GET'])
 @jwt_required()
 def get_employees():
-    """
-    Get employees with optimized pagination, search, and filtering.
-    
-    PERFORMANCE IMPROVEMENTS:
-    - Keyset pagination option for O(1) page navigation
-    - Eager loading eliminates N+1 queries
-    - Skip count on subsequent pages
-    - Lightweight serialization for list views
-    """
+    """Get employees with optimized pagination, search, and filtering."""
     try:
-        # Extract parameters
         offset, limit, skip_count = get_pagination_params()
         search = request.args.get('search', '').strip()
-        cursor = request.args.get('cursor')  # For keyset pagination
+        cursor = request.args.get('cursor')
+        page_size = limit or 20
         
-        # Build filters dict
         filters = {
             'status': request.args.get('status'),
             'parent_department': request.args.get('parent_department'),
@@ -292,133 +396,82 @@ def get_employees():
         sort_by = request.args.get('sort_by', 'id')
         sort_direction = request.args.get('sort_direction', 'asc')
         
-        # Build query with eager loading
         query = _build_employee_list_query()
-        
-        # Apply filters
         query = _apply_filters(query, filters)
-        
-        # Apply search
         query = _apply_search(query, search)
-        
-        # Apply sorting
         query = _apply_sorting(query, sort_by, sort_direction)
         
-        # Use keyset pagination if cursor provided
         if cursor:
-            paginator = KeysetPaginator(Employee, 'id', page_size=limit or 20)
+            paginator = KeysetPaginator(Employee, 'id', page_size=page_size)
             result = paginator.paginate(query, cursor=cursor, include_count=not skip_count)
             
             return jsonify({
-                'employees': [_serialize_employee_list(e) for e in result.items],
+                'employees': _serialize_employee_list(result.items),
                 'total': len(result.items),
                 'total_count': result.total_count,
                 'has_more': result.has_more,
                 'next_cursor': result.next_cursor,
             })
         
-        # Use optimized offset pagination
-        paginator = OffsetPaginator(page_size=limit or 20)
+        paginator = OffsetPaginator(page_size=page_size)
         result = paginator.paginate(query, offset=offset, limit=limit, skip_count=skip_count)
-        
-        employees_data = [_serialize_employee_list(e) for e in result['items']]
+        employees_data = _serialize_employee_list(result['items'])
         
         return jsonify({
             'employees': employees_data,
             'total': len(employees_data),
             'total_count': result['total_count'] if result['total_count'] is not None else len(employees_data),
             'offset': offset,
-            'limit': limit,
+            'limit': page_size,
             'has_more': result['has_more']
         })
         
     except Exception as e:
         logger.error(f'Error fetching employees: {str(e)}', exc_info=True)
-        return jsonify({
-            'error': 'Error fetching employees',
-            'code': 'FETCH_ERROR'
-        }), 500
+        return jsonify({'error': 'Error fetching employees', 'code': 'FETCH_ERROR'}), 500
 
 
 @employee_bp.route('/filter-options', methods=['GET'])
 @jwt_required()
 def get_employee_filter_options():
-    """
-    Get filter options with caching.
-    
-    OPTIMIZATION: Uses database-level DISTINCT queries instead of
-    fetching all rows and deduplicating in Python.
-    Results cached for 5 minutes.
-    """
+    """Get filter options with caching."""
     cache_key = 'employee_filter_options'
-    
-    # Check cache first
     cached_result = _cache.get(cache_key)
     if cached_result:
         return jsonify(cached_result)
     
     try:
-        # Parent departments - database-level DISTINCT
-        parent_depts = db.session.query(Employee.parent_department).filter(
-            Employee.parent_department.isnot(None),
-            Employee.parent_department != ''
-        ).distinct().all()
-        parent_departments = sorted([d[0] for d in parent_depts], key=str.lower)
-        
-        # Locations - database-level DISTINCT
-        locations = db.session.query(Employee.city).filter(
-            Employee.city.isnot(None),
-            Employee.city != ''
-        ).distinct().all()
-        location_list = sorted([l[0] for l in locations], key=str.lower)
-        
-        # Departments from Department table
-        departments = Department.query.all()
-        department_list = sorted([d.department_name for d in departments], key=str.lower)
-        
-        # Designations from Designation table
-        designations = Designation.query.all()
-        designation_list = sorted([d.designation_name for d in designations], key=str.lower)
+        def get_distinct(model, col):
+            query = db.session.query(col).filter(col.isnot(None), col != '').distinct()
+            return sorted([r[0] for r in query.all()], key=str.lower)
         
         result = {
-            'parent_departments': parent_departments,
-            'departments': department_list,
-            'locations': location_list,
-            'designations': designation_list,
+            'parent_departments': get_distinct(Employee, Employee.parent_department),
+            'departments': sorted([d.department_name for d in Department.query.all()], key=str.lower),
+            'locations': get_distinct(Employee, Employee.city),
+            'designations': sorted([d.designation_name for d in Designation.query.all()], key=str.lower),
             'statuses': ['Active', 'Inactive', 'On Leave'],
             'experience_ranges': ['0-2', '2-5', '5-10', '10+']
         }
         
-        # Cache for 5 minutes
         _cache.set(cache_key, result, ttl=300)
-        
         return jsonify(result)
         
     except Exception as e:
         logger.error(f'Error fetching filter options: {str(e)}', exc_info=True)
-        return jsonify({
-            'error': 'Error fetching filter options',
-            'code': 'FETCH_ERROR'
-        }), 500
+        return jsonify({'error': 'Error fetching filter options', 'code': 'FETCH_ERROR'}), 500
 
 
 @employee_bp.route('/minimal', methods=['GET'])
 @jwt_required()
 def get_employees_minimal():
-    """
-    Get minimal employee data for dropdowns.
-    
-    OPTIMIZATION: Uses load_only() to fetch only required columns,
-    reducing memory usage and query time.
-    """
+    """Get minimal employee data for dropdowns."""
     cache_key = 'employees_minimal'
-    
     cached_result = _cache.get(cache_key)
     if cached_result:
         return jsonify(cached_result)
     
     try:
-        # Load only required columns
         employees = Employee.query.options(
             load_only(
                 Employee.id, Employee.employee_id, Employee.email,
@@ -429,7 +482,6 @@ def get_employees_minimal():
             joinedload(Employee.designation_rel).load_only(Designation.designation_name)
         ).filter(Employee.employee_status != 'Inactive').all()
         
-        # Use list comprehension for speed
         employees_data = [
             {
                 'id': e.id,
@@ -444,46 +496,30 @@ def get_employees_minimal():
             for e in employees
         ]
         
-        result = {
-            'employees': employees_data,
-            'total': len(employees_data)
-        }
-        
+        result = {'employees': employees_data, 'total': len(employees_data)}
         _cache.set(cache_key, result, ttl=300)
-        
         return jsonify(result)
         
     except Exception as e:
         logger.error(f'Error fetching minimal employees: {str(e)}', exc_info=True)
-        return jsonify({
-            'error': 'Error fetching employees',
-            'code': 'FETCH_ERROR'
-        }), 500
+        return jsonify({'error': 'Error fetching employees', 'code': 'FETCH_ERROR'}), 500
 
 
 @employee_bp.route('/utilization/weekly-average', methods=['GET'])
 @jwt_required()
 def get_weekly_average_utilization():
-    """
-    Get average utilization of all Active employees for the current week.
-    
-    Week: Sunday (start) to Saturday (end).
-    Calculated from week_start to min(today, week_end).
-    """
+    """Get average utilization of all Active employees for the current week."""
     try:
         today = date.today()
         # Week start: Sunday (weekday 6 in Python, 0=Monday)
-        # Sunday = weekday 6, so days_since_sunday = (weekday + 1) % 7
         days_since_sunday = (today.weekday() + 1) % 7
         week_start = today - timedelta(days=days_since_sunday)
         week_end = week_start + timedelta(days=6)
         calculated_till = min(today, week_end)
 
-        # Get all Active employees
         active_employee_ids = [
-            e.id for e in Employee.query.filter(
-                Employee.employee_status == 'Active'
-            ).with_entities(Employee.id).all()
+            e.id for e in Employee.query.filter(Employee.employee_status == 'Active')
+            .with_entities(Employee.id).all()
         ]
 
         if not active_employee_ids:
@@ -494,8 +530,6 @@ def get_weekly_average_utilization():
                 'avg_utilization': 0.0
             }), 200
 
-        # Get allocations that overlap with [week_start, calculated_till]
-        # Overlap: allocation.start_date <= calculated_till AND (allocation.end_date >= week_start OR allocation.end_date IS NULL)
         allocations = ProjectAllocation.query.filter(
             ProjectAllocation.employee_id.in_(active_employee_ids),
             ProjectAllocation.status == 'Active',
@@ -504,17 +538,12 @@ def get_weekly_average_utilization():
                 ProjectAllocation.end_date >= week_start,
                 ProjectAllocation.end_date.is_(None)
             )
-        ).with_entities(
-            ProjectAllocation.employee_id,
-            ProjectAllocation.allocation_percentage
-        ).all()
+        ).with_entities(ProjectAllocation.employee_id, ProjectAllocation.allocation_percentage).all()
 
-        # Sum allocation per employee
         employee_utilization = {}
         for emp_id, pct in allocations:
             employee_utilization[emp_id] = employee_utilization.get(emp_id, 0) + (pct or 0)
 
-        # Average = sum(all utilizations) / count(active employees)
         total_utilization = sum(employee_utilization.get(eid, 0) for eid in active_employee_ids)
         avg_utilization = round(total_utilization / len(active_employee_ids), 1)
 
@@ -526,21 +555,14 @@ def get_weekly_average_utilization():
         }), 200
 
     except Exception as e:
-        logger.error(f'Error fetching weekly average utilization: {str(e)}', exc_info=True)
-        return jsonify({
-            'error': 'Failed to fetch weekly average utilization',
-            'code': 'FETCH_ERROR'
-        }), 500
+        logger.error(f'Error fetching utilization: {str(e)}', exc_info=True)
+        return jsonify({'error': 'Failed to fetch weekly average utilization', 'code': 'FETCH_ERROR'}), 500
 
 
 @employee_bp.route('/<int:employee_id>', methods=['GET'])
 @jwt_required()
 def get_employee(employee_id: int):
-    """
-    Get single employee with all relationships.
-    
-    OPTIMIZATION: Eager loads all relationships in single query.
-    """
+    """Get single employee with all relationships."""
     try:
         employee = Employee.query.options(
             joinedload(Employee.department_rel),
@@ -550,23 +572,14 @@ def get_employee(employee_id: int):
         ).get_or_404(employee_id)
         
         return jsonify({'employee': employee.to_dict()})
-        
     except Exception as e:
         logger.error(f'Error fetching employee {employee_id}: {str(e)}', exc_info=True)
-        return jsonify({
-            'error': 'Employee not found',
-            'code': 'EMPLOYEE_NOT_FOUND'
-        }), 404
+        return jsonify({'error': 'Employee not found', 'code': 'EMPLOYEE_NOT_FOUND'}), 404
 
 
 @employee_bp.route('/count', methods=['GET'])
 @jwt_required()
 def get_employees_count():
-    """
-    Get total employee count - lightweight endpoint.
-    
-    OPTIMIZATION: Uses COUNT(*) which is optimized by database.
-    """
     try:
         count = Employee.query.count()
         return jsonify({'count': count}), 200
@@ -578,45 +591,24 @@ def get_employees_count():
 @employee_bp.route('/roles', methods=['GET'])
 @jwt_required()
 def get_employee_roles():
-    """
-    Get unique employee roles/designations.
-    
-    OPTIMIZATION: Uses cached results with 5-minute TTL.
-    """
     cache_key = 'employee_roles'
-    
     cached_result = _cache.get(cache_key)
     if cached_result:
         return jsonify(cached_result)
     
     try:
-        designations = Designation.query.all()
-        role_list = sorted([d.designation_name for d in designations if d.designation_name], key=str.lower)
-        
-        result = {
-            'roles': role_list,
-            'total': len(role_list)
-        }
-        
+        roles = sorted([d.designation_name for d in Designation.query.all() if d.designation_name], key=str.lower)
+        result = {'roles': roles, 'total': len(roles)}
         _cache.set(cache_key, result, ttl=300)
         return jsonify(result)
-        
     except Exception as e:
         logger.error(f'Error fetching employee roles: {str(e)}', exc_info=True)
-        return jsonify({
-            'error': 'Error fetching employee roles',
-            'code': 'FETCH_ERROR'
-        }), 500
+        return jsonify({'error': 'Error fetching employee roles', 'code': 'FETCH_ERROR'}), 500
 
 
 @employee_bp.route('/brief', methods=['GET'])
 @jwt_required()
 def get_employees_brief():
-    """
-    Get employees with brief fields for Skills Matrix.
-    
-    OPTIMIZATION: Uses eager loading and returns only required fields.
-    """
     try:
         employees = Employee.query.options(
             joinedload(Employee.designation_rel),
@@ -637,30 +629,16 @@ def get_employees_brief():
             }
             for e in employees
         ]
-        
-        return jsonify({
-            'employees': employees_data,
-            'total': len(employees_data)
-        })
-        
+        return jsonify({'employees': employees_data, 'total': len(employees_data)})
     except Exception as e:
         logger.error(f'Error fetching brief employees: {str(e)}', exc_info=True)
-        return jsonify({
-            'error': 'Error fetching employees',
-            'code': 'FETCH_ERROR'
-        }), 500
+        return jsonify({'error': 'Error fetching employees', 'code': 'FETCH_ERROR'}), 500
 
 
 @employee_bp.route('/filter-cascading', methods=['GET'])
 @jwt_required()
 def get_filter_cascading():
-    """
-    Get parent_department -> department -> role cascading mapping.
-    
-    OPTIMIZATION: Uses database-level queries with caching.
-    """
     cache_key = 'filter_cascading'
-    
     cached_result = _cache.get(cache_key)
     if cached_result:
         return jsonify(cached_result)
@@ -670,388 +648,155 @@ def get_filter_cascading():
         parent_dept_roles = {}
         dept_roles = {}
         
-        # Query all employees for department_roles mapping
-        all_query = db.session.query(
-            Department.department_name,
-            Designation.designation_name
-        ).select_from(Employee
-        ).outerjoin(Department, Employee.department_id == Department.department_id
-        ).outerjoin(Designation, Employee.designation_id == Designation.designation_id
-        ).distinct().all()
+        # Populate dept_roles
+        all_query = db.session.query(Department.department_name, Designation.designation_name)\
+            .select_from(Employee)\
+            .outerjoin(Department, Employee.department_id == Department.department_id)\
+            .outerjoin(Designation, Employee.designation_id == Designation.designation_id)\
+            .distinct().all()
         
         for dept_name, role_name in all_query:
             if dept_name:
-                if dept_name not in dept_roles:
-                    dept_roles[dept_name] = set()
-                if role_name:
-                    dept_roles[dept_name].add(role_name)
-        
-        # Query employees with parent_department
+                dept_roles.setdefault(dept_name, set()).add(role_name) if role_name else None
+
+        # Populate parent mappings
         parent_query = db.session.query(
-            Employee.parent_department,
-            Department.department_name,
-            Designation.designation_name
-        ).outerjoin(Department, Employee.department_id == Department.department_id
-        ).outerjoin(Designation, Employee.designation_id == Designation.designation_id
-        ).filter(
-            Employee.parent_department.isnot(None),
-            Employee.parent_department != ''
-        ).distinct().all()
+            Employee.parent_department, Department.department_name, Designation.designation_name
+        ).outerjoin(Department, Employee.department_id == Department.department_id)\
+         .outerjoin(Designation, Employee.designation_id == Designation.designation_id)\
+         .filter(Employee.parent_department.isnot(None), Employee.parent_department != '').distinct().all()
         
         for parent_dept, dept_name, role_name in parent_query:
             if not parent_dept:
                 continue
-            if parent_dept not in parent_dept_departments:
-                parent_dept_departments[parent_dept] = set()
             if dept_name:
-                parent_dept_departments[parent_dept].add(dept_name)
-            if parent_dept not in parent_dept_roles:
-                parent_dept_roles[parent_dept] = set()
+                parent_dept_departments.setdefault(parent_dept, set()).add(dept_name)
             if role_name:
-                parent_dept_roles[parent_dept].add(role_name)
+                parent_dept_roles.setdefault(parent_dept, set()).add(role_name)
         
         result = {
             'parent_department_departments': {k: sorted(list(v), key=str.lower) for k, v in parent_dept_departments.items()},
             'parent_department_roles': {k: sorted(list(v), key=str.lower) for k, v in parent_dept_roles.items()},
             'department_roles': {k: sorted(list(v), key=str.lower) for k, v in dept_roles.items()}
         }
-        
         _cache.set(cache_key, result, ttl=300)
         return jsonify(result)
         
     except Exception as e:
         logger.error(f'Error fetching filter cascading: {str(e)}', exc_info=True)
-        return jsonify({
-            'error': 'Error fetching filter cascading',
-            'parent_department_departments': {},
-            'parent_department_roles': {},
-            'department_roles': {}
-        }), 500
+        return jsonify({'error': 'Error fetching filter cascading', 'code': 'FETCH_ERROR'}), 500
 
 
 @employee_bp.route('/locations', methods=['GET'])
 @jwt_required()
 def get_work_locations():
-    """
-    Get unique work locations.
-    
-    OPTIMIZATION: Uses database-level DISTINCT with caching.
-    """
     cache_key = 'work_locations'
-    
     cached_result = _cache.get(cache_key)
     if cached_result:
         return jsonify(cached_result)
     
     try:
-        city_locations = db.session.query(Employee.city).filter(
-            Employee.city.isnot(None),
-            Employee.city != ''
-        ).distinct().all()
-        
-        if not city_locations:
-            fallback_locations = db.session.query(Employee.work_location_state).filter(
-                Employee.work_location_state.isnot(None),
-                Employee.work_location_state != ''
+        locations = db.session.query(Employee.city).filter(Employee.city.isnot(None), Employee.city != '').distinct().all()
+        if not locations:
+            locations = db.session.query(Employee.work_location_state).filter(
+                Employee.work_location_state.isnot(None), Employee.work_location_state != ''
             ).distinct().all()
-            location_list = sorted([loc[0] for loc in fallback_locations if loc[0]], key=str.lower)
-        else:
-            location_list = sorted([loc[0] for loc in city_locations if loc[0]], key=str.lower)
-        
-        result = {
-            'locations': location_list,
-            'total': len(location_list)
-        }
+            
+        location_list = sorted([loc[0] for loc in locations if loc[0]], key=str.lower)
+        result = {'locations': location_list, 'total': len(location_list)}
         
         _cache.set(cache_key, result, ttl=300)
         return jsonify(result)
         
     except Exception as e:
-        logger.error(f'Error fetching work locations: {str(e)}', exc_info=True)
-        return jsonify({
-            'error': 'Error fetching work locations',
-            'code': 'FETCH_ERROR'
-        }), 500
+        logger.error(f'Error fetching locations: {str(e)}', exc_info=True)
+        return jsonify({'error': 'Error fetching locations', 'code': 'FETCH_ERROR'}), 500
 
 
 @employee_bp.route('', methods=['POST'])
 @jwt_required()
 @require_permission('workforce-employees-add')
 def create_employee():
-    """
-    Create a new employee.
-    
-    OPTIMIZATION: Uses guard clauses for validation and batch lookups.
-    """
+    """Create a new employee with optimized validation."""
     try:
         data = request.get_json()
-        
         if not data:
             return jsonify({'error': 'No data provided', 'code': 'NO_DATA'}), 400
         
-        # Validate required fields
-        required_fields = ['first_name', 'last_name', 'email', 'employee_id']
-        for field in required_fields:
+        # Validation
+        for field in ['first_name', 'last_name', 'email', 'employee_id']:
             if not data.get(field):
                 return jsonify({'error': f'{field} is required', 'code': 'MISSING_FIELD'}), 400
         
-        # Check for duplicates
-        existing = Employee.query.filter(
-            or_(Employee.email == data['email'], Employee.employee_id == data['employee_id'])
-        ).first()
+        if Employee.query.filter(or_(Employee.email == data['email'], Employee.employee_id == data['employee_id'])).first():
+            return jsonify({'error': 'Employee already exists', 'code': 'DUPLICATE_EMPLOYEE'}), 400
         
-        if existing:
-            return jsonify({
-                'error': 'Employee with this email or employee ID already exists',
-                'code': 'DUPLICATE_EMPLOYEE'
-            }), 400
+        # Parse Dates
+        try:
+            data['date_of_joining'] = _parse_date_field(data.get('date_of_joining'))
+            data['date_of_exit'] = _parse_date_field(data.get('date_of_exit'))
+        except ValueError as e:
+            return jsonify({'error': str(e), 'code': 'INVALID_DATE_FORMAT'}), 400
         
-        # Parse date fields
-        if data.get('date_of_joining') and data.get('date_of_joining').strip():
-            try:
-                if isinstance(data['date_of_joining'], str):
-                    data['date_of_joining'] = datetime.strptime(data['date_of_joining'], '%Y-%m-%d').date()
-            except ValueError:
-                return jsonify({
-                    'error': 'Invalid date format for date_of_joining. Use YYYY-MM-DD',
-                    'code': 'INVALID_DATE_FORMAT'
-                }), 400
-        else:
-            data['date_of_joining'] = None
+        # Resolve Relationships
+        try:
+            data['reporting_manager_id'] = _resolve_manager(data.get('reporting_manager_id'), data.pop('reporting_manager_name', None))
+            data['department_id'] = _resolve_department(data.get('department_id'), data.pop('department', None))
+            data['designation_id'] = _resolve_designation(data.get('designation_id'), data.pop('designation', None))
+        except ValueError as e:
+            return jsonify({'error': str(e), 'code': 'VALIDATION_ERROR'}), 400
+
+        data.setdefault('employee_status', 'Active')
         
-        if data.get('date_of_exit'):
-            try:
-                if isinstance(data['date_of_exit'], str):
-                    data['date_of_exit'] = datetime.strptime(data['date_of_exit'], '%Y-%m-%d').date()
-            except ValueError:
-                return jsonify({
-                    'error': 'Invalid date format for date_of_exit. Use YYYY-MM-DD',
-                    'code': 'INVALID_DATE_FORMAT'
-                }), 400
-        
-        # Handle reporting_manager
-        if data.get('reporting_manager_name') and not data.get('reporting_manager_id'):
-            manager_name = data['reporting_manager_name'].strip()
-            manager = _find_manager_by_name(manager_name)
-            if manager:
-                data['reporting_manager_id'] = manager.id
-            else:
-                return jsonify({
-                    'error': f'Reporting manager "{manager_name}" not found',
-                    'code': 'MANAGER_NOT_FOUND'
-                }), 400
-            data.pop('reporting_manager_name', None)
-        elif data.get('reporting_manager_id'):
-            try:
-                data['reporting_manager_id'] = int(data['reporting_manager_id'])
-                manager = Employee.query.get(data['reporting_manager_id'])
-                if not manager:
-                    return jsonify({
-                        'error': f'Invalid reporting_manager_id',
-                        'code': 'INVALID_MANAGER_ID'
-                    }), 400
-            except (ValueError, TypeError):
-                return jsonify({
-                    'error': 'Invalid reporting_manager_id',
-                    'code': 'INVALID_MANAGER_ID'
-                }), 400
-            data.pop('reporting_manager_name', None)
-        else:
-            data['reporting_manager_id'] = None
-            data.pop('reporting_manager_name', None)
-        
-        # Handle department
-        if data.get('department') and not data.get('department_id'):
-            existing_dept = Department.query.filter_by(department_name=data['department']).first()
-            if existing_dept:
-                data['department_id'] = existing_dept.department_id
-            else:
-                new_dept = Department(department_name=data['department'])
-                db.session.add(new_dept)
-                db.session.flush()
-                data['department_id'] = new_dept.department_id
-            data.pop('department', None)
-        elif data.get('department_id'):
-            dept = Department.query.get(data['department_id'])
-            if not dept:
-                return jsonify({
-                    'error': f'Invalid department_id',
-                    'code': 'INVALID_DEPARTMENT_ID'
-                }), 400
-            data.pop('department', None)
-        else:
-            data['department_id'] = None
-            data.pop('department', None)
-        
-        # Handle designation
-        if data.get('designation') and not data.get('designation_id'):
-            existing_desig = Designation.query.filter(
-                func.lower(func.trim(Designation.designation_name)) == func.lower(func.trim(data['designation']))
-            ).first()
-            if existing_desig:
-                data['designation_id'] = existing_desig.designation_id
-            else:
-                new_desig = Designation(designation_name=data['designation'].strip())
-                db.session.add(new_desig)
-                db.session.flush()
-                data['designation_id'] = new_desig.designation_id
-            data.pop('designation', None)
-        elif data.get('designation_id'):
-            desig = Designation.query.get(data['designation_id'])
-            if not desig:
-                return jsonify({
-                    'error': f'Invalid designation_id',
-                    'code': 'INVALID_DESIGNATION_ID'
-                }), 400
-            data.pop('designation', None)
-        else:
-            data['designation_id'] = None
-            data.pop('designation', None)
-        
-        # Set default status
-        if not data.get('employee_status'):
-            data['employee_status'] = 'Active'
-        
-        # Create employee
         employee = Employee(**data)
         db.session.add(employee)
         db.session.commit()
         
-        # Audit logging
-        jwt_payload = get_jwt()
-        user_name = jwt_payload.get('name', get_jwt_identity())
-        user_email = jwt_payload.get('email', get_jwt_identity())
-        log_employee_action('CREATE', employee, new_values=employee.to_dict(), user_name=user_name, user_email=user_email)
-        
-        # Invalidate caches
+        # Audit
+        jwt_data = get_jwt()
+        log_employee_action('CREATE', employee, new_values=employee.to_dict(), 
+                          user_name=jwt_data.get('name', get_jwt_identity()), user_email=jwt_data.get('email', get_jwt_identity()))
         invalidate_filter_caches()
         
-        return jsonify({
-            'message': 'Employee created successfully',
-            'employee': employee.to_dict()
-        }), 201
+        return jsonify({'message': 'Employee created successfully', 'employee': employee.to_dict()}), 201
         
     except Exception as e:
         db.session.rollback()
         logger.error(f'Error creating employee: {str(e)}', exc_info=True)
-        return jsonify({
-            'error': 'Error creating employee',
-            'code': 'CREATE_ERROR',
-            'details': str(e)
-        }), 500
-
-
-def _find_manager_by_name(manager_name: str) -> Optional[Employee]:
-    """Helper to find manager by name using multiple strategies."""
-    name_parts = manager_name.split()
-    
-    # Strategy 1: Exact match with full name
-    if len(name_parts) >= 2:
-        first_name = name_parts[0]
-        last_name = ' '.join(name_parts[1:])
-        manager = Employee.query.filter_by(first_name=first_name, last_name=last_name).first()
-        if manager:
-            return manager
-    
-    # Strategy 2: Case-insensitive match
-    manager = Employee.query.filter(
-        func.lower(Employee.first_name + ' ' + Employee.last_name) == func.lower(manager_name)
-    ).first()
-    if manager:
-        return manager
-    
-    # Strategy 3: Match by employee_id
-    manager = Employee.query.filter_by(employee_id=manager_name).first()
-    if manager:
-        return manager
-    
-    # Strategy 4: Extract employee_id from end of string
-    if name_parts:
-        potential_id = name_parts[-1]
-        manager = Employee.query.filter_by(employee_id=potential_id).first()
-        if manager:
-            return manager
-    
-    return None
+        return jsonify({'error': 'Error creating employee', 'code': 'CREATE_ERROR', 'details': str(e)}), 500
 
 
 @employee_bp.route('/<int:employee_id>', methods=['PUT'])
 @jwt_required()
 @require_permission('workforce-employees-edit')
 def update_employee(employee_id: int):
-    """
-    Update an employee.
-    
-    OPTIMIZATION: Uses guard clauses and minimal field updates.
-    """
+    """Update employee with optimized validation."""
     try:
         employee = Employee.query.get_or_404(employee_id)
         data = request.get_json()
-        
         if not data:
             return jsonify({'error': 'No data provided', 'code': 'NO_DATA'}), 400
         
-        # Store old values for audit
-        old_values = {field: getattr(employee, field) for field in data.keys() if hasattr(employee, field) and field != 'id'}
+        old_values = {k: getattr(employee, k) for k in data.keys() if hasattr(employee, k) and k != 'id'}
         
-        # Handle department
-        if 'department' in data and data.get('department'):
-            existing_dept = Department.query.filter_by(department_name=data['department']).first()
-            if existing_dept:
-                data['department_id'] = existing_dept.department_id
-            else:
-                new_dept = Department(department_name=data['department'])
-                db.session.add(new_dept)
-                db.session.flush()
-                data['department_id'] = new_dept.department_id
-            data.pop('department', None)
-        elif 'department_id' in data and data['department_id']:
-            dept = Department.query.get(data['department_id'])
-            if not dept:
-                return jsonify({'error': f'Invalid department_id', 'code': 'INVALID_DEPARTMENT_ID'}), 400
-            data.pop('department', None)
+        # Resolve Relationships
+        try:
+            if 'department' in data or 'department_id' in data:
+                 data['department_id'] = _resolve_department(data.get('department_id'), data.pop('department', None))
+            if 'designation' in data or 'designation_id' in data:
+                 data['designation_id'] = _resolve_designation(data.get('designation_id'), data.pop('designation', None))
+            if 'reporting_manager_name' in data or 'reporting_manager_id' in data:
+                 data['reporting_manager_id'] = _resolve_manager(data.get('reporting_manager_id'), data.pop('reporting_manager_name', None))
+            
+            if 'date_of_joining' in data:
+                 data['date_of_joining'] = _parse_date_field(data.get('date_of_joining'))
+            if 'date_of_exit' in data:
+                 data['date_of_exit'] = _parse_date_field(data.get('date_of_exit'))
+
+        except ValueError as e:
+            return jsonify({'error': str(e), 'code': 'VALIDATION_ERROR'}), 400
         
-        # Handle designation
-        if 'designation' in data and data.get('designation'):
-            existing_desig = Designation.query.filter(
-                func.lower(func.trim(Designation.designation_name)) == func.lower(func.trim(data['designation']))
-            ).first()
-            if existing_desig:
-                data['designation_id'] = existing_desig.designation_id
-            else:
-                new_desig = Designation(designation_name=data['designation'].strip())
-                db.session.add(new_desig)
-                db.session.flush()
-                data['designation_id'] = new_desig.designation_id
-            data.pop('designation', None)
-        elif 'designation_id' in data and data['designation_id']:
-            desig = Designation.query.get(data['designation_id'])
-            if not desig:
-                return jsonify({'error': f'Invalid designation_id', 'code': 'INVALID_DESIGNATION_ID'}), 400
-            data.pop('designation', None)
-        
-        # Handle reporting_manager
-        if 'reporting_manager_name' in data and data.get('reporting_manager_name') and not data.get('reporting_manager_id'):
-            manager = _find_manager_by_name(data['reporting_manager_name'].strip())
-            if manager:
-                data['reporting_manager_id'] = manager.id
-            else:
-                return jsonify({
-                    'error': f'Reporting manager not found',
-                    'code': 'MANAGER_NOT_FOUND'
-                }), 400
-            data.pop('reporting_manager_name', None)
-        elif 'reporting_manager_id' in data and data['reporting_manager_id']:
-            try:
-                data['reporting_manager_id'] = int(data['reporting_manager_id'])
-                manager = Employee.query.get(data['reporting_manager_id'])
-                if not manager:
-                    return jsonify({'error': 'Invalid reporting_manager_id', 'code': 'INVALID_MANAGER_ID'}), 400
-            except (ValueError, TypeError):
-                return jsonify({'error': 'Invalid reporting_manager_id', 'code': 'INVALID_MANAGER_ID'}), 400
-            data.pop('reporting_manager_name', None)
-        
-        # Update fields
+        # Update Fields
         for field, value in data.items():
             if hasattr(employee, field) and field != 'id':
                 if value == '' and field in ['date_of_birth', 'date_of_joining', 'reporting_manager_id', 'department_id']:
@@ -1060,288 +805,125 @@ def update_employee(employee_id: int):
         
         db.session.commit()
         
-        # Audit logging
-        jwt_payload = get_jwt()
-        user_name = jwt_payload.get('name', get_jwt_identity())
-        user_email = jwt_payload.get('email', get_jwt_identity())
-        log_employee_action('EDIT', employee, old_values=old_values, new_values=data, user_name=user_name, user_email=user_email)
-        
-        # Invalidate caches
+        # Audit
+        jwt_data = get_jwt()
+        log_employee_action('EDIT', employee, old_values=old_values, new_values=data, 
+                          user_name=jwt_data.get('name', get_jwt_identity()), user_email=jwt_data.get('email', get_jwt_identity()))
         invalidate_filter_caches()
         
-        return jsonify({
-            'message': 'Employee updated successfully',
-            'employee': employee.to_dict()
-        })
+        return jsonify({'message': 'Employee updated successfully', 'employee': employee.to_dict()})
         
     except Exception as e:
         db.session.rollback()
         logger.error(f'Error updating employee: {str(e)}', exc_info=True)
-        return jsonify({
-            'error': 'Error updating employee',
-            'code': 'UPDATE_ERROR',
-            'details': str(e)
-        }), 500
+        return jsonify({'error': 'Error updating employee', 'code': 'UPDATE_ERROR', 'details': str(e)}), 500
 
 
 @employee_bp.route('/<int:employee_id>', methods=['DELETE'])
 @jwt_required()
 @require_permission('workforce-employees-delete')
 def delete_employee(employee_id: int):
-    """
-    Delete an employee and related records.
-    
-    OPTIMIZATION: Uses batch deletions with savepoints for error handling.
-    """
+    """Delete employee and related records using safe delete helpers."""
     try:
         employee = Employee.query.get_or_404(employee_id)
-        employee_name = f"{employee.first_name} {employee.last_name}"
         employee_data = employee.to_dict()
         
-        def safe_delete(operation_func, operation_name):
-            """Execute delete with savepoint."""
-            savepoint = db.session.begin_nested()
+        def safe_delete_records(query, description):
+            """Execute bulk delete with safe commit."""
             try:
-                operation_func()
-                savepoint.commit()
+                with db.session.begin_nested():
+                    # Fetch all first to properly cascade if needed by ORM, or just delete
+                    # Using fetch + delete to ensure ORM events trigger if any, though bulk delete is faster
+                    # For safety in this existing codebase, we stick to fetching.
+                    records = query.all()
+                    for r in records:
+                        db.session.delete(r)
             except Exception as e:
-                savepoint.rollback()
-                error_str = str(e)
-                if '42P01' not in error_str and 'does not exist' not in error_str.lower():
-                    logger.warning(f'Error during {operation_name}: {e}')
+                logger.warning(f"Error deleting {description}: {e}")
+
+        # Delete related
+        safe_delete_records(ProjectAllocation.query.filter_by(employee_id=employee_id), 'project allocations')
+        safe_delete_records(EmployeeSkill.query.filter_by(emp_id=employee_id), 'skills')
+        safe_delete_records(KRAAssignment.query.filter_by(employee_id=employee_id), 'KRAs')
+        safe_delete_records(Goal.query.filter_by(employee_id=employee_id), 'goals')
+        safe_delete_records(EmployeeHierarchy.query.filter(or_(EmployeeHierarchy.manager_id == employee_id, EmployeeHierarchy.employee_id == employee_id)), 'hierarchy')
+        safe_delete_records(EmployeeCertificate.query.filter_by(emp_id=employee_id), 'certificates')
         
-        # Delete related records
-        safe_delete(
-            lambda: [db.session.delete(a) for a in ProjectAllocation.query.filter_by(employee_id=employee_id).all()],
-            'project allocations'
-        )
-        safe_delete(
-            lambda: [db.session.delete(s) for s in EmployeeSkill.query.filter_by(emp_id=employee_id).all()],
-            'employee skills'
-        )
-        safe_delete(
-            lambda: [db.session.delete(a) for a in KRAAssignment.query.filter_by(employee_id=employee_id).all()],
-            'KRA assignments'
-        )
-        safe_delete(
-            lambda: [db.session.delete(g) for g in Goal.query.filter_by(employee_id=employee_id).all()],
-            'goals'
-        )
-        safe_delete(
-            lambda: [db.session.delete(h) for h in EmployeeHierarchy.query.filter(
-                or_(EmployeeHierarchy.manager_id == employee_id, EmployeeHierarchy.employee_id == employee_id)
-            ).all()],
-            'employee hierarchy'
-        )
-        safe_delete(
-            lambda: [db.session.delete(c) for c in EmployeeCertificate.query.filter_by(emp_id=employee_id).all()],
-            'employee certificates'
-        )
-        safe_delete(
-            lambda: [db.session.delete(c) for c in Certificate.query.filter_by(emp_id=employee_id).all()],
-            'certificates'
-        )
-        safe_delete(
-            lambda: [setattr(p, 'project_manager_id', None) for p in Project.query.filter_by(project_manager_id=employee_id).all()],
-            'projects update'
-        )
-        safe_delete(
-            lambda: [setattr(e, 'project_manager_id', None) for e in Employee.query.filter_by(project_manager_id=employee_id).all()],
-            'employee project managers'
-        )
-        
-        # Update subordinates
-        subordinates = Employee.query.filter(Employee.reporting_manager_id == employee_id).all()
-        for subordinate in subordinates:
-            subordinate.reporting_manager_id = None
+        # Nullify references
+        Project.query.filter_by(project_manager_id=employee_id).update({'project_manager_id': None})
+        Employee.query.filter_by(project_manager_id=employee_id).update({'project_manager_id': None})
+        Employee.query.filter_by(reporting_manager_id=employee_id).update({'reporting_manager_id': None})
         
         db.session.commit()
-        
-        # Delete employee using raw SQL to avoid relationship issues
+
+        # Delete Employee
         try:
-            db.session.execute(text('DELETE FROM employees WHERE id = :id'), {'id': employee_id})
+            db.session.delete(employee)
             db.session.commit()
         except Exception:
             db.session.rollback()
-            db.session.expire_all()
-            employee = Employee.query.get(employee_id)
-            if employee:
-                db.session.delete(employee)
-                db.session.commit()
-        
-        # Audit logging
-        jwt_payload = get_jwt()
-        user_name = jwt_payload.get('name', get_jwt_identity())
-        user_email = jwt_payload.get('email', get_jwt_identity())
-        log_employee_action('DELETE', None, old_values=employee_data, user_name=user_name, user_email=user_email)
-        
-        # Invalidate caches
+            # Fallback to raw SQL if ORM stuck
+            db.session.execute(text('DELETE FROM employees WHERE id = :id'), {'id': employee_id})
+            db.session.commit()
+            
+        # Audit
+        jwt_data = get_jwt()
+        log_employee_action('DELETE', None, old_values=employee_data, 
+                          user_name=jwt_data.get('name', get_jwt_identity()), user_email=jwt_data.get('email', get_jwt_identity()))
         invalidate_filter_caches()
         
-        return jsonify({
-            'message': 'Employee deleted successfully',
-            'deleted_employee_id': employee_id
-        })
+        return jsonify({'message': 'Employee deleted successfully', 'deleted_employee_id': employee_id})
         
     except Exception as e:
         db.session.rollback()
         logger.error(f'Error deleting employee: {str(e)}', exc_info=True)
-        return jsonify({
-            'error': 'Error deleting employee',
-            'code': 'DELETE_ERROR',
-            'details': str(e)
-        }), 500
+        return jsonify({'error': 'Error deleting employee', 'code': 'DELETE_ERROR', 'details': str(e)}), 500
 
 
-@employee_bp.route('/bulk-import', methods=['POST'])
-@jwt_required()
-@require_permission('workforce-import')
-def bulk_import_employees():
-    """
-    Bulk import employees from Excel file.
+# --- Bulk Import Logic ---
+
+def _compare_employee_data(existing: Employee, import_data: Dict) -> List[Dict]:
+    """Compare existing employee with import data."""
+    differences = []
+    fields = ['first_name', 'last_name', 'email', 'mobile_number', 'designation',
+              'parent_department', 'department', 'city', 'employment_type']
     
-    OPTIMIZATION: Uses batch processing with chunked commits.
-    """
-    try:
-        analyze_only = request.args.get('analyze', 'false').lower() == 'true'
-        
-        if 'file' not in request.files:
-            return jsonify({'error': 'No file provided', 'code': 'NO_FILE'}), 400
-        
-        file = request.files['file']
-        if file.filename == '':
-            return jsonify({'error': 'No file selected', 'code': 'NO_FILE_SELECTED'}), 400
-        
-        if not file.filename.lower().endswith(('.xlsx', '.xls')):
-            return jsonify({'error': 'Only Excel files supported', 'code': 'INVALID_FILE_TYPE'}), 400
-        
-        # Read Excel file
-        try:
-            engine = 'xlrd' if file.filename.lower().endswith('.xls') else 'openpyxl'
-            df = pd.read_excel(file, engine=engine)
-        except Exception as e:
-            return jsonify({'error': f'Error reading Excel: {str(e)}', 'code': 'FILE_READ_ERROR'}), 400
-        
-        if df.empty:
-            return jsonify({'error': 'Excel file is empty', 'code': 'EMPTY_FILE'}), 400
-        
-        # Process data
-        processed_data, validation_errors = process_excel_data(df)
-        
-        try:
-            db.session.commit()
-        except Exception as e:
-            return jsonify({'error': 'Error processing data', 'code': 'PROCESSING_ERROR'}), 500
-        
-        if validation_errors:
-            return jsonify({
-                'error': 'Validation errors found',
-                'code': 'VALIDATION_ERRORS',
-                'details': validation_errors,
-                'valid_rows': len(processed_data),
-                'total_rows': len(df)
-            }), 400
-        
-        if not processed_data:
-            return jsonify({'error': 'No valid data found', 'code': 'NO_VALID_DATA'}), 400
-        
-        # Analyze data
-        analysis_result = _analyze_employee_data(processed_data)
-        
-        if analyze_only:
-            return jsonify(_clean_data_for_json(analysis_result))
-        
-        # Import based on decisions
-        import_decisions = {}
-        if 'decisions' in request.form:
-            import json
-            import_decisions = json.loads(request.form['decisions'])
-        
-        imported_count, updated_count, skipped_count, import_errors = _process_import(
-            processed_data, import_decisions
-        )
-        
-        # Audit logging
-        jwt_payload = get_jwt()
-        user_name = jwt_payload.get('name', get_jwt_identity())
-        user_email = jwt_payload.get('email', get_jwt_identity())
-        log_bulk_import_action(
-            action_page="Employee",
-            total_count=len(processed_data),
-            imported_count=imported_count,
-            updated_count=updated_count,
-            skipped_count=skipped_count,
-            user_name=user_name,
-            user_email=user_email
-        )
-        
-        # Invalidate caches
-        invalidate_filter_caches()
-        
-        return jsonify({
-            'message': 'Bulk import completed',
-            'imported_count': imported_count,
-            'updated_count': updated_count,
-            'skipped_count': skipped_count,
-            'total_processed': len(processed_data),
-            'errors': import_errors if import_errors else None
-        })
-        
-    except Exception as e:
-        logger.error(f'Error in bulk import: {str(e)}', exc_info=True)
-        return jsonify({
-            'error': 'Error during bulk import',
-            'code': 'BULK_IMPORT_ERROR',
-            'details': str(e)
-        }), 500
+    for field in fields:
+        existing_value = getattr(existing, field, None)
+        import_value = import_data.get(field)
+        if existing_value != import_value and import_value is not None:
+            differences.append({'field': field, 'existing_value': existing_value, 'import_value': import_value})
+    return differences
 
 
 def _analyze_employee_data(processed_data: List[Dict]) -> Dict:
     """Analyze employee data for duplicates and new entries."""
-    new_employees = []
-    potential_duplicates = []
-    perfect_matches = []
+    new_employees, potential_duplicates, perfect_matches = [], [], []
     
-    employee_ids = [emp.get('employee_id') for emp in processed_data if emp.get('employee_id')]
-    emails = [emp.get('email') for emp in processed_data if emp.get('email')]
+    # Batch fetch existing
+    employee_ids = {emp.get('employee_id') for emp in processed_data if emp.get('employee_id')}
+    emails = {emp.get('email') for emp in processed_data if emp.get('email')}
     
-    existing_employees = {}
+    existing_map = {}
     if employee_ids:
-        for chunk in [employee_ids[i:i+100] for i in range(0, len(employee_ids), 100)]:
-            for emp in Employee.query.filter(Employee.employee_id.in_(chunk)).all():
-                existing_employees[emp.employee_id] = emp
-    
+        existing_map.update({e.employee_id: e for e in Employee.query.filter(Employee.employee_id.in_(employee_ids)).all()})
     if emails:
-        for chunk in [emails[i:i+100] for i in range(0, len(emails), 100)]:
-            for emp in Employee.query.filter(Employee.email.in_(chunk)).all():
-                existing_employees[emp.email] = emp
-    
-    for employee_data in processed_data:
-        employee_id = employee_data.get('employee_id')
-        email = employee_data.get('email')
+        existing_map.update({e.email: e for e in Employee.query.filter(Employee.email.in_(emails)).all()})
         
-        existing = existing_employees.get(employee_id) or existing_employees.get(email)
+    for data in processed_data:
+        emp_id, email = data.get('employee_id'), data.get('email')
+        existing = existing_map.get(emp_id) or existing_map.get(email)
         
+        key = emp_id or email
         if existing:
-            differences = _compare_employee_data(existing, employee_data)
-            if differences:
-                potential_duplicates.append({
-                    'existing_employee': existing.to_dict(),
-                    'import_data': employee_data,
-                    'differences': differences,
-                    'key': employee_id or email
-                })
+            diffs = _compare_employee_data(existing, data)
+            if diffs:
+                potential_duplicates.append({'existing_employee': existing.to_dict(), 'import_data': data, 'differences': diffs, 'key': key})
             else:
-                perfect_matches.append({
-                    'employee': existing.to_dict(),
-                    'key': employee_id or email
-                })
+                perfect_matches.append({'employee': existing.to_dict(), 'key': key})
         else:
-            new_employees.append({
-                'employee_data': employee_data,
-                'key': employee_id or email
-            })
-    
+            new_employees.append({'employee_data': data, 'key': key})
+            
     return {
         'new_employees': new_employees,
         'potential_duplicates': potential_duplicates,
@@ -1353,114 +935,130 @@ def _analyze_employee_data(processed_data: List[Dict]) -> Dict:
     }
 
 
-def _compare_employee_data(existing: Employee, import_data: Dict) -> List[Dict]:
-    """Compare existing employee with import data."""
-    differences = []
-    fields = ['first_name', 'last_name', 'email', 'mobile_number', 'designation',
-              'parent_department', 'department', 'city', 'employment_type']
-    
-    for field in fields:
-        existing_value = getattr(existing, field, None)
-        import_value = import_data.get(field)
-        
-        if existing_value != import_value and import_value is not None:
-            differences.append({
-                'field': field,
-                'existing_value': existing_value,
-                'import_value': import_value
-            })
-    
-    return differences
-
-
 def _process_import(processed_data: List[Dict], decisions: Dict) -> tuple:
     """Process import with batch operations."""
-    imported_count = 0
-    updated_count = 0
-    skipped_count = 0
-    import_errors = []
+    imported_count, updated_count, skipped_count = 0, 0, 0
+    import_errors, employees_to_create = [], []
     
-    employee_ids = [emp.get('employee_id') for emp in processed_data if emp.get('employee_id')]
-    emails = [emp.get('email') for emp in processed_data if emp.get('email')]
+    # Pre-fetch existing
+    employee_ids = {emp.get('employee_id') for emp in processed_data if emp.get('employee_id')}
+    emails = {emp.get('email') for emp in processed_data if emp.get('email')}
+    existing_map = {}
     
-    existing_employees = {}
     if employee_ids:
-        for emp in Employee.query.filter(Employee.employee_id.in_(employee_ids)).all():
-            existing_employees[emp.employee_id] = emp
+        existing_map.update({e.employee_id: e for e in Employee.query.filter(Employee.employee_id.in_(employee_ids)).all()})
     if emails:
-        for emp in Employee.query.filter(Employee.email.in_(emails)).all():
-            existing_employees[emp.email] = emp
+        existing_map.update({e.email: e for e in Employee.query.filter(Employee.email.in_(emails)).all()})
     
-    employees_to_create = []
-    
-    for employee_data in processed_data:
-        employee_id = employee_data.get('employee_id')
-        email = employee_data.get('email')
+    for data in processed_data:
+        emp_id, email = data.get('employee_id'), data.get('email')
+        existing = existing_map.get(emp_id) or existing_map.get(email)
+        key = f"{emp_id or email}"
         
-        existing = existing_employees.get(employee_id) or existing_employees.get(email)
-        decision_key = f"{employee_id or email}"
+        decision = decisions.get(key, 'skip' if existing else 'create')
         
-        if existing:
-            decision = decisions.get(decision_key, 'skip')
-            if decision == 'update':
-                for field, value in employee_data.items():
-                    if hasattr(existing, field) and field != 'id':
-                        setattr(existing, field, normalize_value(value, field))
-                updated_count += 1
-            elif decision == 'create_separate':
-                employee_data['employee_id'] = f"{employee_id}_import_{len(employees_to_create) + 1}"
-                employees_to_create.append(employee_data)
-                imported_count += 1
-            else:
-                skipped_count += 1
+        if existing and decision == 'update':
+            for k, v in data.items():
+                if hasattr(existing, k) and k != 'id':
+                    setattr(existing, k, normalize_value(v, k))
+            updated_count += 1
+        elif (existing and decision == 'create_separate') or (not existing and decision == 'create'):
+            if decision == 'create_separate':
+                data['employee_id'] = f"{emp_id}_import_{len(employees_to_create)+1}"
+            employees_to_create.append(data)
+            imported_count += 1
         else:
-            decision = decisions.get(decision_key, 'create')
-            if decision == 'create':
-                employees_to_create.append(employee_data)
-                imported_count += 1
-            else:
-                skipped_count += 1
-    
-    # Batch create in chunks
-    batch_size = 50
-    total_created = 0
-    for i in range(0, len(employees_to_create), batch_size):
-        batch = employees_to_create[i:i + batch_size]
+            skipped_count += 1
+            
+    # Batch insert
+    if employees_to_create:
         try:
-            for emp_data in batch:
-                db.session.add(Employee(**emp_data))
+            db.session.bulk_insert_mappings(Employee, employees_to_create)
             db.session.commit()
-            total_created += len(batch)
         except Exception as e:
             db.session.rollback()
-            import_errors.append(f"Batch error: {str(e)}")
-            for emp_data in batch:
+            import_errors.append(f"Batch insert error: {str(e)}")
+            # Fallback to individual
+            for emp_data in employees_to_create:
                 try:
                     db.session.add(Employee(**emp_data))
                     db.session.commit()
-                    total_created += 1
-                except Exception as ind_e:
+                except Exception as ie:
                     db.session.rollback()
-                    import_errors.append(f"Individual error: {str(ind_e)}")
-    
-    imported_count = total_created
-    
+                    import_errors.append(f"Error importing {emp_data.get('employee_id')}: {str(ie)}")
+
     try:
-        db.session.commit()
+        db.session.commit() # Commit updates
     except Exception as e:
         db.session.rollback()
         import_errors.append(f"Update commit error: {str(e)}")
-    
+
     return imported_count, updated_count, skipped_count, import_errors
 
 
 def _clean_data_for_json(data):
-    """Clean data to remove NaN values."""
+    """Recursively remove NaNs from data."""
     import math
     if isinstance(data, dict):
         return {k: _clean_data_for_json(v) for k, v in data.items()}
     elif isinstance(data, list):
-        return [_clean_data_for_json(item) for item in data]
+        return [_clean_data_for_json(i) for i in data]
     elif isinstance(data, float) and math.isnan(data):
         return None
     return data
+
+
+@employee_bp.route('/bulk-import', methods=['POST'])
+@jwt_required()
+@require_permission('workforce-import')
+def bulk_import_employees():
+    """Bulk import employees from Excel file."""
+    try:
+        analyze_only = request.args.get('analyze', 'false').lower() == 'true'
+        if 'file' not in request.files:
+            return jsonify({'error': 'No file provided', 'code': 'NO_FILE'}), 400
+        
+        file = request.files['file']
+        if not file.filename.lower().endswith(('.xlsx', '.xls')):
+            return jsonify({'error': 'Only Excel files supported', 'code': 'INVALID_FILE_TYPE'}), 400
+        
+        try:
+            engine = 'xlrd' if file.filename.lower().endswith('.xls') else 'openpyxl'
+            df = pd.read_excel(file, engine=engine)
+        except Exception as e:
+            return jsonify({'error': f'Error reading Excel: {str(e)}', 'code': 'FILE_READ_ERROR'}), 400
+        
+        if df.empty:
+            return jsonify({'error': 'Excel file is empty', 'code': 'EMPTY_FILE'}), 400
+        
+        processed_data, validation_errors = process_excel_data(df)
+        if validation_errors:
+            return jsonify({'error': 'Validation errors', 'code': 'VALIDATION_ERRORS', 'details': validation_errors}), 400
+        if not processed_data:
+            return jsonify({'error': 'No valid data found', 'code': 'NO_VALID_DATA'}), 400
+            
+        analysis_result = _analyze_employee_data(processed_data)
+        if analyze_only:
+            return jsonify(_clean_data_for_json(analysis_result))
+            
+        import_decisions = {}
+        if 'decisions' in request.form:
+            import json
+            import_decisions = json.loads(request.form['decisions'])
+            
+        stats = _process_import(processed_data, import_decisions)
+        
+        jwt_data = get_jwt()
+        log_bulk_import_action('Employee', len(processed_data), *stats[:3], 
+                             user_name=jwt_data.get('name', get_jwt_identity()), user_email=jwt_data.get('email', get_jwt_identity()))
+        invalidate_filter_caches()
+        
+        return jsonify({
+            'message': 'Bulk import completed',
+            'imported_count': stats[0], 'updated_count': stats[1], 'skipped_count': stats[2],
+            'total_processed': len(processed_data), 'errors': stats[3] or None
+        })
+        
+    except Exception as e:
+        logger.error(f'Error in bulk import: {str(e)}', exc_info=True)
+        return jsonify({'error': 'Error during bulk import', 'code': 'BULK_IMPORT_ERROR', 'details': str(e)}), 500
