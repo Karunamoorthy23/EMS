@@ -43,7 +43,8 @@ class Config:
     FRONTEND_ORIGINS = os.getenv('FRONTEND_ORIGINS') 
     
     # Database settings
-    # Check if using local PostgreSQL or Cloud SQL
+    # Check if using Cloud SQL or local PostgreSQL
+    # Priority: Cloud SQL first (for production), then local PostgreSQL (for development)
     DB_HOST = os.getenv('DB_HOST')  # If DB_HOST is set, use local PostgreSQL
     DB_USER = os.getenv('DB_USER')
     DB_PASSWORD = os.getenv('DB_PASSWORD')
@@ -52,22 +53,8 @@ class Config:
     DB_DRIVER = os.getenv('DB_DRIVER', 'postgresql')
     INSTANCE_CONNECTION_NAME = os.getenv('INSTANCE_CONNECTION_NAME')
     
-    # Use local PostgreSQL if DB_HOST is provided, otherwise use Cloud SQL
-    if DB_HOST:
-        # Local PostgreSQL connection
-        SQLALCHEMY_DATABASE_URI = (
-            f"{DB_DRIVER}://{DB_USER}:"
-            f"{urllib.parse.quote_plus(DB_PASSWORD)}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
-        )
-        SQLALCHEMY_ENGINE_OPTIONS = {
-            'pool_size': 10,
-            'max_overflow': 5,
-            'pool_pre_ping': True,
-            'pool_recycle': 300,
-            'pool_timeout': 60,
-        }
-    elif INSTANCE_CONNECTION_NAME:
-        # Google Cloud SQL connection setup
+    if INSTANCE_CONNECTION_NAME:
+        # Google Cloud SQL connection setup 
         def getconn():
             """Return a connection to Cloud SQL using pg8000"""
             from google.cloud.sql.connector import Connector
@@ -91,11 +78,19 @@ class Config:
             'pool_recycle': 300,
             'pool_timeout': 60,
         }
-    else:
-        # Fallback to SQLite if no database configuration is provided
-        SQLALCHEMY_DATABASE_URI = 'sqlite:///app.db'
-        SQLALCHEMY_ENGINE_OPTIONS = {}
-
+    elif DB_HOST:
+        # Local PostgreSQL connection
+        SQLALCHEMY_DATABASE_URI = (
+            f"{DB_DRIVER}://{DB_USER}:"
+            f"{urllib.parse.quote_plus(DB_PASSWORD)}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+        )
+        SQLALCHEMY_ENGINE_OPTIONS = {
+            'pool_size': 10,
+            'max_overflow': 5,
+            'pool_pre_ping': True,
+            'pool_recycle': 300,
+            'pool_timeout': 60,
+        }
 
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     
