@@ -1,36 +1,21 @@
 """
 User Domain routes (Combined from employee, user, tree, and admin routes)
 """
-from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt, create_access_token
+from flask import Blueprint, jsonify
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
-from datetime import datetime, date, timedelta
-from typing import Dict, List, Any, Optional
-from sqlalchemy import or_, func, cast, Integer, and_, text
-from sqlalchemy.orm import joinedload, selectinload, load_only
-from collections import defaultdict
+from sqlalchemy.orm import joinedload
 
 # New structure imports
 from backend_v2.models import (
-    db, Employee, Department, Designation, Project, ProjectAllocation,
-    EmployeeSkill, KRAAssignment, EmployeeHierarchy, Certificate, 
-    EmployeeCertificate, Goal, Role, Permission, RolePermission, User
-)
-from backend_v2.services.admin_service import (
-    admin_required, validate_request_body, validate_name, 
-    validate_permission_ids, format_permission_response, 
-    format_role_response, is_admin, ADMIN_EMAIL, ADMIN_PASSWORD
+    Employee
 )
 from backend_v2.services.auth_service import (
     get_user_permissions_from_role, get_user_role_from_employee, 
-    get_employee_id_by_email, invalidate_user_cache
+    get_employee_id_by_email
 )
-from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
-from backend_v2.utils.query_utils import get_pagination_params, OffsetPaginator, KeysetPaginator
-from backend_v2.services.audit_service import (
-    log_employee_action, log_bulk_import_action, log_employee_tree_action
-)
-from backend_v2.services.excel_service import process_excel_data, normalize_value
+from backend_v2.utils.logger import log_route_entry, log_route_error
+from backend_v2.utils.query_utils import get_pagination_params, OffsetPaginator
 from backend_v2.utils.crypto_utils import encrypt_permissions
 
 logger = logging.getLogger(__name__)

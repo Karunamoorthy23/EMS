@@ -3,7 +3,6 @@ Excel processing utility functions
 """
 import pandas as pd
 import datetime
-import re
 import math
 from decimal import Decimal
 from backend_v2.models.models import Employee

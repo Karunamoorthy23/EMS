@@ -2,17 +2,17 @@
 Project allocation management routes - REFACTORED with common utilities
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from flask_jwt_extended import jwt_required
 import logging
 from sqlalchemy import func
 from backend_v2.models.models import db, ProjectAllocation, Employee, Project
-from datetime import datetime, date
+from datetime import datetime
 from sqlalchemy.exc import IntegrityError
 from backend_v2.services.audit_service import log_audit_action
 from backend_v2.middlewares.permission_middleware import require_permission
-from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error
 from backend_v2.utils.common import (
-    handle_route_errors, APIError, validate_id, get_current_user_email
+    handle_route_errors, APIError, validate_id, get_user_info
 )
 
 logger = logging.getLogger(__name__)
@@ -26,13 +26,6 @@ def _serialize_allocation(allocation):
     data['employee_employee_id'] = allocation.employee.employee_id if allocation.employee else "Unknown"
     data['project_name'] = allocation.project.name if allocation.project else "Unknown"
     return data
-
-
-def _get_user_info():
-    """Get current user info for audit logging."""
-    jwt_payload = get_jwt()
-    identity = get_jwt_identity()
-    return jwt_payload.get('name', identity), jwt_payload.get('email', identity)
 
 
 @allocation_bp.route('', methods=['GET'])
@@ -343,10 +336,7 @@ def create_allocation():
         })
         
         # Log allocation creation
-        current_user_identity = get_jwt_identity()
-        jwt_payload = get_jwt()
-        user_name = jwt_payload.get('name', current_user_identity)
-        user_email = jwt_payload.get('email', current_user_identity)
+        user_name, user_email = get_user_info()
         
         try:
             log_audit_action(
@@ -471,15 +461,7 @@ def update_allocation(allocation_id):
         logger.info(f'Allocation {allocation_id} updated successfully')
         
         # Log allocation update
-        current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for ALLOCATION EDIT: {current_user_identity}")
-        
-        # Get user info from JWT payload
-        jwt_payload = get_jwt()
-        user_name = jwt_payload.get('name', current_user_identity)
-        user_email = jwt_payload.get('email', current_user_identity)
-        
-        logger.info(f"JWT payload for ALLOCATION EDIT: {jwt_payload}")
+        user_name, user_email = get_user_info()
         logger.info(f"Logging allocation edit for user: {user_name} ({user_email})")
         
         try:
@@ -532,15 +514,7 @@ def delete_allocation(allocation_id):
         logger.info(f'Allocation {allocation_id} ({employee_name} -> {project_name}) soft deleted successfully')
         
         # Log allocation deletion
-        current_user_identity = get_jwt_identity()
-        logger.info(f"Current user identity for ALLOCATION DELETE: {current_user_identity}")
-        
-        # Get user info from JWT payload
-        jwt_payload = get_jwt()
-        user_name = jwt_payload.get('name', current_user_identity)
-        user_email = jwt_payload.get('email', current_user_identity)
-        
-        logger.info(f"JWT payload for ALLOCATION DELETE: {jwt_payload}")
+        user_name, user_email = get_user_info()
         logger.info(f"Logging allocation deletion for user: {user_name} ({user_email})")
         
         try:

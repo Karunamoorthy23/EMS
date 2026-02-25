@@ -3,7 +3,7 @@
  * Extracted for better separation of concerns and reusability
  */
 
-import React, { memo } from 'react'
+import { memo } from 'react'
 
 const RoleFilterDropdown = memo(({ 
   roles, 

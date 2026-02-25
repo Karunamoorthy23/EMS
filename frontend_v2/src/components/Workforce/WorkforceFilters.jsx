@@ -1,5 +1,4 @@
-import React from 'react'
-import MultiSelect from '../MultiSelect.jsx'
+import { MultiSelect } from '../common/MultiSelect'
 import { Button } from '../common/Button'
 import { IconButton } from '../common/IconButton'
 

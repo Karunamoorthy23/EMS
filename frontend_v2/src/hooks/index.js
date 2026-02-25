@@ -8,16 +8,17 @@ export { useAuth } from './useAuth'
 export { usePermissions } from './usePermissions'
 
 // Common utility hooks
-export { 
-  useDebounce, 
-  useFilters, 
-  usePagination, 
+export {
+  useDebounce,
+  usePagination,
   useLoadingState,
   useMounted,
   useToggle,
   useTabState,
   usePrevious
 } from './useCommon'
+
+export { useFilters } from './useFilters'
 
 // API data fetching hooks with caching
 export {

@@ -5,9 +5,7 @@ import os
 import urllib.parse
 from datetime import timedelta
 from dotenv import load_dotenv
-from google.cloud.sql.connector import Connector, IPTypes
-import pg8000
-import sqlalchemy
+from google.cloud.sql.connector import Connector
 
 load_dotenv()
 connector = Connector()

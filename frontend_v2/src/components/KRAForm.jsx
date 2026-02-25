@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { useDepartments } from '../hooks/useKRAs.js'
 import { useEmployees } from '../context/EmployeeContext.jsx'
-import MultiSelect from './MultiSelect.jsx'
+import { MultiSelect } from './common/MultiSelect'
 
 const KRAForm = ({ 
   isOpen, 

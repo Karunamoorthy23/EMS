@@ -1,7 +1,6 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { useLocation } from 'react-router-dom'
 import ResourceAllocationMatrix from '../components/ResourceAllocationMatrix.jsx'
-import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import SavedFiltersManager from '../components/SavedFiltersManager.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
@@ -20,7 +19,7 @@ import AIFilterChatbot from '../components/AIFilterChatbot.jsx'
 // import GanttChartTab from './tabs/GanttChartTab.jsx'
 
 // Import shared filter components
-import MultiSelect from '../components/MultiSelect.jsx'
+import { MultiSelect } from '../components/common/MultiSelect'
 import UtilizationPercentageFilter from '../components/filters/UtilizationFilter.jsx'
 import WeekFilter from '../components/filters/WeekFilter.jsx'
 

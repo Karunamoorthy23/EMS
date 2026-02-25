@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
@@ -15,7 +15,7 @@ import WorkforceFilters from '../components/Workforce/WorkforceFilters.jsx'
 import WorkforceTable from '../components/Workforce/WorkforceTable.jsx'
 import EmployeeDetailsModal from '../components/Workforce/EmployeeDetailsModal.jsx'
 import DeleteConfirmationModal from '../components/Workforce/DeleteConfirmationModal.jsx'
-import LoadingSpinner from '../components/LoadingSpinner.jsx'
+import LoadingSpinner from '../components/common/LoadingSpinner'
 
 // Import custom hook
 import { useWorkforce } from '../hooks/useWorkforce.js'

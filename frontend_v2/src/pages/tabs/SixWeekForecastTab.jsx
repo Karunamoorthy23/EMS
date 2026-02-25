@@ -1,7 +1,5 @@
 import React, { useState, useEffect, memo, useRef } from 'react'
-import LoadingSpinner from '../../components/LoadingSpinner.jsx'
-import { getCookie } from '../../utils/helpers.js'
-import { TOKEN, getApiBaseUrl } from '@constants/constants'
+import LoadingSpinner from '../../components/common/LoadingSpinner'
 
 const SixWeekForecastTab = memo(({ 
   employees, 

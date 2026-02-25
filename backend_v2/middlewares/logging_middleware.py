@@ -2,7 +2,7 @@
 Enhanced logging middleware for structured request/response logging
 Includes user email tracking, request ID generation, and sensitive data filtering
 """
-from flask import request, g, jsonify
+from flask import request, g
 from flask_jwt_extended import get_jwt, verify_jwt_in_request
 import logging
 import os
@@ -10,7 +10,6 @@ import uuid
 import time
 import json
 from datetime import datetime
-import traceback
 
 logger = logging.getLogger(__name__)
 ENVIRONMENT = os.getenv('FLASK_ENV')

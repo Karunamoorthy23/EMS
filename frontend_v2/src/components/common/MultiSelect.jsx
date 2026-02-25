@@ -4,13 +4,15 @@ import { cn } from '@utils/helpers'
 export const MultiSelect = ({
   label,
   options = [],
-  selectedValues = [],
+  selectedValues,
   onSelectionChange,
   placeholder = 'Select options...',
   searchPlaceholder = 'Filter options...',
   required = false,
   className = '',
   error,
+  getEmployeeCount = null,
+  loading = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
@@ -28,110 +30,194 @@ export const MultiSelect = ({
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
+  const currentValues = selectedValues || []
+
   const filteredOptions = options.filter(option =>
     option.label.toLowerCase().includes(searchTerm.toLowerCase())
   )
 
   const handleOptionToggle = (value) => {
-    const newSelection = selectedValues.includes(value)
-      ? selectedValues.filter(v => v !== value)
-      : [...selectedValues, value]
-    
+    const newSelection = currentValues.includes(value)
+      ? currentValues.filter(v => v !== value)
+      : [...currentValues, value]
+
     onSelectionChange([...new Set(newSelection)])
   }
 
   const handleSelectAll = () => {
     const filteredValues = filteredOptions.map(opt => opt.value)
-    const allFilteredSelected = filteredValues.every(value => selectedValues.includes(value))
-    
+    const allFilteredSelected = filteredValues.every(value => currentValues.includes(value))
+
     if (allFilteredSelected) {
-      onSelectionChange(selectedValues.filter(v => !filteredValues.includes(v)))
+      onSelectionChange(currentValues.filter(v => !filteredValues.includes(v)))
     } else {
-      onSelectionChange([...new Set([...selectedValues, ...filteredValues])])
+      onSelectionChange([...new Set([...currentValues, ...filteredValues])])
     }
   }
 
   const getDisplayText = () => {
-    if (selectedValues.length === 0) return placeholder
-    if (selectedValues.length === 1) {
-      const option = options.find(opt => opt.value === selectedValues[0])
-      return option ? option.label : placeholder
+    if (loading) return 'Loading...'
+    if (currentValues.length === 0) return placeholder
+    if (currentValues.length === 1) {
+      const option = options.find(opt => opt.value === currentValues[0])
+      if (!option) return placeholder
+
+      if (getEmployeeCount) {
+        const count = getEmployeeCount(option.value)
+        return `${option.label} (${count})`
+      }
+      return option.label
     }
-    return `${selectedValues.length} selected`
+    return `${currentValues.length} selected`
   }
 
-  const allFilteredSelected = filteredOptions.length > 0 && 
-    filteredOptions.every(opt => selectedValues.includes(opt.value))
+  const allFilteredSelected = filteredOptions.length > 0 &&
+    filteredOptions.every(opt => currentValues.includes(opt.value))
 
   return (
     <div className={cn('relative', className)} ref={dropdownRef}>
       {label && (
-        <label className="block text-sm font-medium text-slate-700 mb-2">
+        <label className="block text-sm font-medium text-slate-700 mb-1">
           {label}
           {required && <span className="text-red-500 ml-1">*</span>}
         </label>
       )}
-      
+
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
+        disabled={loading}
         className={cn(
-          'w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-800 focus:border-primary-800 bg-white text-left flex items-center justify-between transition-colors',
-          error ? 'border-red-500' : 'border-slate-300'
+          'w-full px-2 py-1.5 text-sm border rounded-md focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-green-700 bg-white text-left flex items-center justify-between',
+          error ? 'border-red-500' : 'border-slate-300',
+          loading && 'opacity-60 cursor-not-allowed'
         )}
       >
-        <span className="text-slate-900">{getDisplayText()}</span>
-        <svg
-          className={cn('w-5 h-5 text-slate-400 transition-transform', isOpen && 'rotate-180')}
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-        </svg>
+        <span className="text-black">
+          {getDisplayText()}
+        </span>
+        {loading ? (
+          <div className="w-3 h-3 border-2 border-green-700 border-t-transparent rounded-full animate-spin"></div>
+        ) : (
+          <svg
+            className={cn('w-3 h-3 text-black transition-transform duration-200', isOpen && 'rotate-180')}
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+          </svg>
+        )}
       </button>
 
+      {/* Selected Tags */}
+      {currentValues.length > 0 && (
+        <div className="flex flex-wrap gap-1 mt-1">
+          {currentValues.map((value, index) => {
+            const option = options.find(opt => opt.value === value)
+            if (!option) return null
+
+            const employeeCount = getEmployeeCount ? getEmployeeCount(value) : null
+            const displayText = employeeCount !== null ? `${option.label} (${employeeCount})` : option.label
+
+            return (
+              <span
+                key={typeof value === 'object' && value !== null
+                  ? `${option.label}-${index}`
+                  : value}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-green-100 text-green-800 text-xs rounded"
+              >
+                {displayText}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleOptionToggle(value)
+                  }}
+                  className="text-green-700 hover:text-green-800"
+                >
+                  <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </span>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Dropdown */}
       {isOpen && (
-        <div className="absolute z-50 w-full mt-1 bg-white border border-slate-300 rounded-lg shadow-lg max-h-80 overflow-hidden">
+        <div className="absolute z-[40] w-full mt-1 bg-white border border-slate-300 rounded-md shadow-lg max-h-64 overflow-hidden">
+          {/* Search Input */}
           <div className="p-2 border-b border-slate-200">
-            <input
-              type="text"
-              placeholder={searchPlaceholder}
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-800"
-              onClick={(e) => e.stopPropagation()}
-            />
+            <div className="relative">
+              <input
+                type="text"
+                placeholder={searchPlaceholder}
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full px-2 py-1.5 pl-6 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-green-700 focus:border-green-700"
+                onClick={(e) => e.stopPropagation()}
+              />
+              <svg className="absolute left-1.5 top-1.5 w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-1.5 top-1.5 w-3 h-3 text-gray-400 hover:text-gray-600"
+                >
+                  <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              )}
+            </div>
           </div>
 
+          {/* Select All Option */}
           {filteredOptions.length > 0 && (
-            <div className="p-2 border-b border-slate-200">
-              <button
-                type="button"
-                onClick={handleSelectAll}
-                className="w-full px-3 py-2 text-left text-sm text-primary-800 hover:bg-primary-50 rounded-lg transition-colors"
-              >
-                {allFilteredSelected ? 'Deselect All' : 'Select All'}
-              </button>
+            <div className="p-1 border-b border-slate-200">
+              <label className="flex items-center gap-1.5 px-2 py-1 hover:bg-gray-50 rounded cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allFilteredSelected}
+                  onChange={handleSelectAll}
+                  className="rounded border-gray-300 text-green-700 focus:ring-green-700 w-3 h-3"
+                />
+                <span className="text-sm font-medium text-black">
+                  {allFilteredSelected ? 'Deselect All' : 'Select All'}
+                </span>
+              </label>
             </div>
           )}
 
-          <div className="max-h-60 overflow-y-auto">
-            {filteredOptions.length === 0 ? (
-              <div className="px-4 py-3 text-sm text-slate-500">No options found</div>
+          {/* Options List */}
+          <div className="max-h-32 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 hover:scrollbar-thumb-gray-400">
+            {loading ? (
+              <div className="flex items-center justify-center px-2 py-4">
+                <div className="w-4 h-4 border-2 border-green-700 border-t-transparent rounded-full animate-spin"></div>
+                <span className="ml-2 text-sm text-gray-500">Loading options...</span>
+              </div>
+            ) : filteredOptions.length === 0 ? (
+              <div className="px-2 py-1 text-sm text-gray-500">No options found</div>
             ) : (
-              filteredOptions.map((option) => (
+              filteredOptions.map((option, index) => (
                 <label
-                  key={option.value}
-                  className="flex items-center px-4 py-2 hover:bg-slate-50 cursor-pointer transition-colors"
+                  key={typeof option.value === 'object' && option.value !== null
+                    ? `${option.label}-${index}`
+                    : option.value}
+                  className="flex items-center gap-2 px-3 hover:bg-gray-50 cursor-pointer"
                 >
                   <input
                     type="checkbox"
-                    checked={selectedValues.includes(option.value)}
+                    checked={currentValues.includes(option.value)}
                     onChange={() => handleOptionToggle(option.value)}
-                    className="w-4 h-4 text-primary-800 border-slate-300 rounded focus:ring-primary-800"
+                    className="rounded border-gray-300 text-green-700 focus:ring-green-700 w-3 h-3"
                   />
-                  <span className="ml-3 text-sm text-slate-900">{option.label}</span>
+                  <span className="text-sm text-black py-1.5">{option.label}</span>
                 </label>
               ))
             )}

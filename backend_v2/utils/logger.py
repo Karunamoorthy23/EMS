@@ -6,7 +6,6 @@ import logging
 import json
 from datetime import datetime
 from flask import request, g
-from flask_jwt_extended import get_jwt
 from backend_v2.middlewares.logging_middleware import get_user_email, get_request_id, filter_sensitive_data
 
 logger = logging.getLogger(__name__)

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import LoadingSpinner from '../components/LoadingSpinner.jsx'
+import LoadingSpinner from '../components/common/LoadingSpinner'
 import apiClient from '../utils/auth.js'
 import { useEmployees } from '../context/EmployeeContext.jsx'
 

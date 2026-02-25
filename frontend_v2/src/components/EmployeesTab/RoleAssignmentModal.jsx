@@ -3,7 +3,7 @@
  * Extracted for better separation of concerns
  */
 
-import React, { memo } from 'react'
+import { memo } from 'react'
 
 // Reusable icon components
 const SearchIcon = ({ className = "h-4 w-4" }) => (

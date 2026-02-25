@@ -3,11 +3,10 @@ Performance Evaluator routes
 """
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
-from flask import g
 import logging
 import csv
 import io
-from datetime import datetime, date
+from datetime import datetime
 from decimal import Decimal
 from sqlalchemy import and_, or_, func
 from backend_v2.models.models import db, PerformanceEvaluation, EvaluationCriteria, Employee, Project, ProjectAllocation
@@ -15,7 +14,7 @@ from collections import defaultdict
 from backend_v2.services.audit_service import log_audit_action
 from backend_v2.middlewares.permission_middleware import require_permission, get_current_user
 from backend_v2.services.auth_service import get_user_permissions_from_role
-from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error
 
 logger = logging.getLogger(__name__)
 performance_evaluator_bp = Blueprint('performance_evaluator', __name__)

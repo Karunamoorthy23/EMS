@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getApiBaseUrl } from '@constants/constants'
 import TitleIcon from '../assets/title.png'

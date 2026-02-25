@@ -2,7 +2,6 @@
 CORS middleware for handling cross-origin requests
 """
 from flask import request, make_response
-import os
 
 def handle_preflight():
     """Handle CORS preflight requests"""

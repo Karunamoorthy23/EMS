@@ -2,13 +2,13 @@ import React, { useState, useEffect } from 'react'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeeContext.jsx'
-import LoadingSpinner from '../../components/LoadingSpinner.jsx'
+import LoadingSpinner from '../../components/common/LoadingSpinner'
 import { getApiBaseUrl, TOKEN } from '@constants/constants'
 import { getCookie } from '../../utils/helpers.js'
 import { animationStyles, SearchableSelect } from './LearningManagementComponents.jsx'
 import DateInput from '../../components/DateInput.jsx'
 import DateHistoryTracker from '../../components/DateHistoryTracker.jsx'
-import { parseDateToStorage, formatDateForDisplay, formatDateToMonthFormat } from '../../utils/dateUtils.js'
+import { parseDateToStorage, formatDateForDisplay } from '../../utils/dateUtils.js'
 
 const LearningAndTraining = () => {
   const { hasPermission } = usePermissions()

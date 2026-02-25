@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { useEmployees } from '../../context/EmployeeContext.jsx'
 
 // CSS for animations

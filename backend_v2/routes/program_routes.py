@@ -10,21 +10,13 @@ from sqlalchemy.orm.attributes import flag_modified
 from backend_v2.models.models import db, Program, Employee, CertificateManagement, EmployeeProgramParticipation
 from backend_v2.services.audit_service import log_audit_action
 from backend_v2.middlewares.permission_middleware import require_permission
-from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning, log_bulk_operation
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error
 from backend_v2.utils.common import (
-    handle_route_errors, APIError, validate_required_fields,
-    normalize_date_to_iso, get_current_user_email
+    normalize_date_to_iso
 )
 
 logger = logging.getLogger(__name__)
 program_bp = Blueprint('programs', __name__)
-
-
-def _get_user_info():
-    """Get current user info for audit logging."""
-    jwt_payload = get_jwt()
-    identity = get_jwt_identity()
-    return jwt_payload.get('name', identity), jwt_payload.get('email', identity)
 
 
 def create_participation_records(program, participant_ids, current_user_id):

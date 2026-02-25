@@ -11,8 +11,8 @@ PERFORMANCE IMPROVEMENTS:
 import logging
 from typing import Any, Dict, List, Optional, Tuple, TypeVar, Generic
 from dataclasses import dataclass
-from sqlalchemy import func, and_, or_, desc, asc
-from sqlalchemy.orm import Query, joinedload, selectinload, load_only
+from sqlalchemy import or_, desc, asc
+from sqlalchemy.orm import Query, joinedload, selectinload
 from flask import request
 import base64
 import json
@@ -172,35 +172,6 @@ class OffsetPaginator:
         }
 
 
-def batch_load_relationships(items: List[Any], relationship_name: str, 
-                            foreign_key: str, model) -> Dict[int, Any]:
-    """
-    Batch load related objects to avoid N+1 queries.
-    
-    Usage:
-        employees = Employee.query.all()
-        dept_lookup = batch_load_relationships(
-            employees, 'department_rel', 'department_id', Department
-        )
-        for emp in employees:
-            emp._cached_department = dept_lookup.get(emp.department_id)
-    """
-    from backend_v2.models.models import db
-    
-    # Collect unique foreign key values
-    fk_values = {getattr(item, foreign_key) for item in items if getattr(item, foreign_key)}
-    
-    if not fk_values:
-        return {}
-    
-    # Batch fetch related objects
-    pk_column = getattr(model, model.__mapper__.primary_key[0].name)
-    related_items = model.query.filter(pk_column.in_(fk_values)).all()
-    
-    # Build lookup dictionary
-    return {getattr(item, model.__mapper__.primary_key[0].name): item for item in related_items}
-
-
 def apply_eager_loading(query: Query, model, relationships: List[str], 
                        use_selectin: bool = False) -> Query:
     """
@@ -221,23 +192,6 @@ def apply_eager_loading(query: Query, model, relationships: List[str],
         if hasattr(model, rel_name):
             query = query.options(loader(getattr(model, rel_name)))
     
-    return query
-
-
-def apply_column_projection(query: Query, model, columns: List[str]) -> Query:
-    """
-    Apply column projection to load only specified columns.
-    Reduces memory usage for large result sets.
-    
-    Usage:
-        query = apply_column_projection(
-            Employee.query, Employee, 
-            ['id', 'first_name', 'last_name', 'email']
-        )
-    """
-    column_attrs = [getattr(model, col) for col in columns if hasattr(model, col)]
-    if column_attrs:
-        query = query.options(load_only(*column_attrs))
     return query
 
 

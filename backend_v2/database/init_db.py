@@ -5,8 +5,8 @@ Run this script to create tables and seed initial data
 """
 
 from app import app
-from .models import db, User, Employee, Project, ProjectAllocation, Skill, EmployeeSkill, Certificate, CertificateManagement, EmployeeCertificate, Practice, Goal, Milestone, GoalComment
-from datetime import date, datetime
+from .models import db, User, Employee, Project, ProjectAllocation, Skill, Certificate, Practice
+from datetime import date
 
 def init_database():
     """Initialize database with tables and seed data"""

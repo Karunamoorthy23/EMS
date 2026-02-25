@@ -21,17 +21,18 @@ from sqlalchemy.orm import joinedload, selectinload, load_only
 
 from backend_v2.models.models import (
     db, Employee, Department, Designation, Project, ProjectAllocation,
-    EmployeeSkill, KRAAssignment, EmployeeHierarchy, Certificate, 
-    EmployeeCertificate, Goal
+    EmployeeSkill, KRAAssignment, EmployeeHierarchy, EmployeeCertificate, 
+    Goal
 )
 from backend_v2.middlewares.permission_middleware import require_permission
 from backend_v2.services.audit_service import log_employee_action, log_bulk_import_action
 from backend_v2.services.excel_service import process_excel_data, normalize_value
-from backend_v2.utils.cache_utils import get_filter_cache, cached, invalidate_filter_caches
+from backend_v2.utils.cache_utils import get_filter_cache, invalidate_filter_caches
 from backend_v2.utils.query_utils import (
-    KeysetPaginator, OffsetPaginator, 
-    apply_eager_loading, build_search_filter, get_pagination_params
+    KeysetPaginator, OffsetPaginator,
+    get_pagination_params
 )
+from backend_v2.utils.common import error_response
 
 logger = logging.getLogger(__name__)
 employee_bp = Blueprint('employees_v2', __name__)
@@ -428,7 +429,7 @@ def get_employees():
         
     except Exception as e:
         logger.error(f'Error fetching employees: {str(e)}', exc_info=True)
-        return jsonify({'error': 'Error fetching employees', 'code': 'FETCH_ERROR'}), 500
+        return error_response('Error fetching employees', 'FETCH_ERROR', 500)
 
 
 @employee_bp.route('/filter-options', methods=['GET'])
@@ -459,7 +460,7 @@ def get_employee_filter_options():
         
     except Exception as e:
         logger.error(f'Error fetching filter options: {str(e)}', exc_info=True)
-        return jsonify({'error': 'Error fetching filter options', 'code': 'FETCH_ERROR'}), 500
+        return error_response('Error fetching filter options', 'FETCH_ERROR', 500)
 
 
 @employee_bp.route('/minimal', methods=['GET'])
@@ -502,7 +503,7 @@ def get_employees_minimal():
         
     except Exception as e:
         logger.error(f'Error fetching minimal employees: {str(e)}', exc_info=True)
-        return jsonify({'error': 'Error fetching employees', 'code': 'FETCH_ERROR'}), 500
+        return error_response('Error fetching employees', 'FETCH_ERROR', 500)
 
 
 @employee_bp.route('/utilization/weekly-average', methods=['GET'])
@@ -556,7 +557,7 @@ def get_weekly_average_utilization():
 
     except Exception as e:
         logger.error(f'Error fetching utilization: {str(e)}', exc_info=True)
-        return jsonify({'error': 'Failed to fetch weekly average utilization', 'code': 'FETCH_ERROR'}), 500
+        return error_response('Failed to fetch weekly average utilization', 'FETCH_ERROR', 500)
 
 
 @employee_bp.route('/<int:employee_id>', methods=['GET'])
@@ -574,7 +575,7 @@ def get_employee(employee_id: int):
         return jsonify({'employee': employee.to_dict()})
     except Exception as e:
         logger.error(f'Error fetching employee {employee_id}: {str(e)}', exc_info=True)
-        return jsonify({'error': 'Employee not found', 'code': 'EMPLOYEE_NOT_FOUND'}), 404
+        return error_response('Employee not found', 'EMPLOYEE_NOT_FOUND', 404)
 
 
 @employee_bp.route('/count', methods=['GET'])
@@ -585,7 +586,7 @@ def get_employees_count():
         return jsonify({'count': count}), 200
     except Exception as e:
         logger.error(f'Error fetching employee count: {str(e)}')
-        return jsonify({'error': 'Error fetching count', 'count': 0}), 500
+        return error_response('Error fetching count', 'FETCH_ERROR', 500)
 
 
 @employee_bp.route('/roles', methods=['GET'])
@@ -603,7 +604,7 @@ def get_employee_roles():
         return jsonify(result)
     except Exception as e:
         logger.error(f'Error fetching employee roles: {str(e)}', exc_info=True)
-        return jsonify({'error': 'Error fetching employee roles', 'code': 'FETCH_ERROR'}), 500
+        return error_response('Error fetching employee roles', 'FETCH_ERROR', 500)
 
 
 @employee_bp.route('/brief', methods=['GET'])
@@ -632,7 +633,7 @@ def get_employees_brief():
         return jsonify({'employees': employees_data, 'total': len(employees_data)})
     except Exception as e:
         logger.error(f'Error fetching brief employees: {str(e)}', exc_info=True)
-        return jsonify({'error': 'Error fetching employees', 'code': 'FETCH_ERROR'}), 500
+        return error_response('Error fetching employees', 'FETCH_ERROR', 500)
 
 
 @employee_bp.route('/filter-cascading', methods=['GET'])
@@ -684,7 +685,7 @@ def get_filter_cascading():
         
     except Exception as e:
         logger.error(f'Error fetching filter cascading: {str(e)}', exc_info=True)
-        return jsonify({'error': 'Error fetching filter cascading', 'code': 'FETCH_ERROR'}), 500
+        return error_response('Error fetching filter cascading', 'FETCH_ERROR', 500)
 
 
 @employee_bp.route('/locations', methods=['GET'])
@@ -710,7 +711,7 @@ def get_work_locations():
         
     except Exception as e:
         logger.error(f'Error fetching locations: {str(e)}', exc_info=True)
-        return jsonify({'error': 'Error fetching locations', 'code': 'FETCH_ERROR'}), 500
+        return error_response('Error fetching locations', 'FETCH_ERROR', 500)
 
 
 @employee_bp.route('', methods=['POST'])
@@ -721,30 +722,30 @@ def create_employee():
     try:
         data = request.get_json()
         if not data:
-            return jsonify({'error': 'No data provided', 'code': 'NO_DATA'}), 400
-        
+            return error_response('No data provided', 'NO_DATA', 400)
+
         # Validation
         for field in ['first_name', 'last_name', 'email', 'employee_id']:
             if not data.get(field):
-                return jsonify({'error': f'{field} is required', 'code': 'MISSING_FIELD'}), 400
-        
+                return error_response(f'{field} is required', 'MISSING_FIELD', 400)
+
         if Employee.query.filter(or_(Employee.email == data['email'], Employee.employee_id == data['employee_id'])).first():
-            return jsonify({'error': 'Employee already exists', 'code': 'DUPLICATE_EMPLOYEE'}), 400
-        
+            return error_response('Employee already exists', 'DUPLICATE_EMPLOYEE', 400)
+
         # Parse Dates
         try:
             data['date_of_joining'] = _parse_date_field(data.get('date_of_joining'))
             data['date_of_exit'] = _parse_date_field(data.get('date_of_exit'))
         except ValueError as e:
-            return jsonify({'error': str(e), 'code': 'INVALID_DATE_FORMAT'}), 400
-        
+            return error_response(str(e), 'INVALID_DATE_FORMAT', 400)
+
         # Resolve Relationships
         try:
             data['reporting_manager_id'] = _resolve_manager(data.get('reporting_manager_id'), data.pop('reporting_manager_name', None))
             data['department_id'] = _resolve_department(data.get('department_id'), data.pop('department', None))
             data['designation_id'] = _resolve_designation(data.get('designation_id'), data.pop('designation', None))
         except ValueError as e:
-            return jsonify({'error': str(e), 'code': 'VALIDATION_ERROR'}), 400
+            return error_response(str(e), 'VALIDATION_ERROR', 400)
 
         data.setdefault('employee_status', 'Active')
         
@@ -763,7 +764,7 @@ def create_employee():
     except Exception as e:
         db.session.rollback()
         logger.error(f'Error creating employee: {str(e)}', exc_info=True)
-        return jsonify({'error': 'Error creating employee', 'code': 'CREATE_ERROR', 'details': str(e)}), 500
+        return error_response('Error creating employee', 'CREATE_ERROR', 500, details=str(e))
 
 
 @employee_bp.route('/<int:employee_id>', methods=['PUT'])
@@ -775,7 +776,7 @@ def update_employee(employee_id: int):
         employee = Employee.query.get_or_404(employee_id)
         data = request.get_json()
         if not data:
-            return jsonify({'error': 'No data provided', 'code': 'NO_DATA'}), 400
+            return error_response('No data provided', 'NO_DATA', 400)
         
         old_values = {k: getattr(employee, k) for k in data.keys() if hasattr(employee, k) and k != 'id'}
         
@@ -794,8 +795,8 @@ def update_employee(employee_id: int):
                  data['date_of_exit'] = _parse_date_field(data.get('date_of_exit'))
 
         except ValueError as e:
-            return jsonify({'error': str(e), 'code': 'VALIDATION_ERROR'}), 400
-        
+            return error_response(str(e), 'VALIDATION_ERROR', 400)
+
         # Update Fields
         for field, value in data.items():
             if hasattr(employee, field) and field != 'id':
@@ -816,7 +817,7 @@ def update_employee(employee_id: int):
     except Exception as e:
         db.session.rollback()
         logger.error(f'Error updating employee: {str(e)}', exc_info=True)
-        return jsonify({'error': 'Error updating employee', 'code': 'UPDATE_ERROR', 'details': str(e)}), 500
+        return error_response('Error updating employee', 'UPDATE_ERROR', 500, details=str(e))
 
 
 @employee_bp.route('/<int:employee_id>', methods=['DELETE'])
@@ -877,7 +878,7 @@ def delete_employee(employee_id: int):
     except Exception as e:
         db.session.rollback()
         logger.error(f'Error deleting employee: {str(e)}', exc_info=True)
-        return jsonify({'error': 'Error deleting employee', 'code': 'DELETE_ERROR', 'details': str(e)}), 500
+        return error_response('Error deleting employee', 'DELETE_ERROR', 500, details=str(e))
 
 
 # --- Bulk Import Logic ---
@@ -1016,26 +1017,26 @@ def bulk_import_employees():
     try:
         analyze_only = request.args.get('analyze', 'false').lower() == 'true'
         if 'file' not in request.files:
-            return jsonify({'error': 'No file provided', 'code': 'NO_FILE'}), 400
-        
+            return error_response('No file provided', 'NO_FILE', 400)
+
         file = request.files['file']
         if not file.filename.lower().endswith(('.xlsx', '.xls')):
-            return jsonify({'error': 'Only Excel files supported', 'code': 'INVALID_FILE_TYPE'}), 400
-        
+            return error_response('Only Excel files supported', 'INVALID_FILE_TYPE', 400)
+
         try:
             engine = 'xlrd' if file.filename.lower().endswith('.xls') else 'openpyxl'
             df = pd.read_excel(file, engine=engine)
         except Exception as e:
-            return jsonify({'error': f'Error reading Excel: {str(e)}', 'code': 'FILE_READ_ERROR'}), 400
-        
+            return error_response(f'Error reading Excel: {str(e)}', 'FILE_READ_ERROR', 400)
+
         if df.empty:
-            return jsonify({'error': 'Excel file is empty', 'code': 'EMPTY_FILE'}), 400
-        
+            return error_response('Excel file is empty', 'EMPTY_FILE', 400)
+
         processed_data, validation_errors = process_excel_data(df)
         if validation_errors:
-            return jsonify({'error': 'Validation errors', 'code': 'VALIDATION_ERRORS', 'details': validation_errors}), 400
+            return error_response('Validation errors', 'VALIDATION_ERRORS', 400, details=validation_errors)
         if not processed_data:
-            return jsonify({'error': 'No valid data found', 'code': 'NO_VALID_DATA'}), 400
+            return error_response('No valid data found', 'NO_VALID_DATA', 400)
             
         analysis_result = _analyze_employee_data(processed_data)
         if analyze_only:
@@ -1061,4 +1062,4 @@ def bulk_import_employees():
         
     except Exception as e:
         logger.error(f'Error in bulk import: {str(e)}', exc_info=True)
-        return jsonify({'error': 'Error during bulk import', 'code': 'BULK_IMPORT_ERROR', 'details': str(e)}), 500
+        return error_response('Error during bulk import', 'BULK_IMPORT_ERROR', 500, details=str(e))

@@ -119,11 +119,11 @@ def handle_route_errors(operation: str, entity: str):
 def get_current_user_email() -> Optional[str]:
     """
     Get current user email from JWT.
-    
+
     BEFORE (repeated 149 times):
         jwt_payload = get_jwt()
         user_email = jwt_payload.get('email') or get_jwt_identity()
-    
+
     AFTER:
         user_email = get_current_user_email()
     """
@@ -132,6 +132,31 @@ def get_current_user_email() -> Optional[str]:
         return jwt_payload.get('email') or get_jwt_identity()
     except Exception:
         return None
+
+
+def get_user_info() -> Tuple[str, str]:
+    """
+    Get current user name and email from JWT for audit logging.
+
+    Returns:
+        (name, email) tuple extracted from JWT claims.
+
+    BEFORE (duplicated in every route file):
+        def _get_user_info():
+            jwt_payload = get_jwt()
+            identity = get_jwt_identity()
+            return jwt_payload.get('name', identity), jwt_payload.get('email', identity)
+
+    AFTER:
+        from utils.common import get_user_info
+        name, email = get_user_info()
+    """
+    try:
+        jwt_payload = get_jwt()
+        identity = get_jwt_identity()
+        return jwt_payload.get('name', identity), jwt_payload.get('email', identity)
+    except Exception:
+        return '', ''
 
 
 def get_current_user_id() -> Optional[int]:

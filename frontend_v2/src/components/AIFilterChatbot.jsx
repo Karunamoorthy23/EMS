@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import { getApiBaseUrl, TOKEN } from "../constants/constants";
 import { getCookie } from "../utils/helpers";
 import { Button, IconButton } from "./common";

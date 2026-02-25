@@ -401,7 +401,9 @@ class ProjectAllocation(db.Model):
         db.UniqueConstraint('employee_id', 'project_id', 'start_date', 'end_date', name='unique_employee_project_period'),
         db.CheckConstraint('allocation_percentage > 0 AND allocation_percentage <= 100', name='chk_allocation_percentage'),
         db.CheckConstraint("status IN ('Planning', 'Active', 'Completed', 'On Hold', 'Inactive')", name='chk_allocation_status'),
-        db.CheckConstraint("end_date IS NULL OR end_date >= start_date", name='chk_allocation_dates')
+        db.CheckConstraint("end_date IS NULL OR end_date >= start_date", name='chk_allocation_dates'),
+        db.Index('ix_project_allocation_employee_id', 'employee_id'),
+        db.Index('ix_project_allocation_project_id', 'project_id'),
     )
     
     def to_dict(self):
@@ -494,7 +496,9 @@ class EmployeeSkill(db.Model):
     # Constraints
     __table_args__ = (
         db.UniqueConstraint('emp_id', 'skill_id', name='unique_employee_skill'),
-        db.CheckConstraint("proficiency_level IN ('Beginner', 'Intermediate', 'Advanced', 'Expert')", name='chk_proficiency_level')
+        db.CheckConstraint("proficiency_level IN ('Beginner', 'Intermediate', 'Advanced', 'Expert')", name='chk_proficiency_level'),
+        db.Index('ix_employee_skill_emp_id', 'emp_id'),
+        db.Index('ix_employee_skill_skill_id', 'skill_id'),
     )
     
     def to_dict(self):
@@ -790,6 +794,8 @@ class KRAAssignment(db.Model):
     # Constraints
     __table_args__ = (
         db.UniqueConstraint('employee_id', 'kra_id', name='unique_employee_kra_assignment'),
+        db.Index('ix_kra_assignment_employee_id', 'employee_id'),
+        db.Index('ix_kra_assignment_kra_id', 'kra_id'),
     )
     
     def to_dict(self):
@@ -951,6 +957,12 @@ class Goal(db.Model):
     milestones = db.relationship('Milestone', backref='goal', cascade='all, delete-orphan')
     comments = db.relationship('GoalComment', backref='goal', cascade='all, delete-orphan')
     self_comments = db.relationship('SelfGoalComment', backref='goal', cascade='all, delete-orphan')
+
+    # Indexes for FK columns
+    __table_args__ = (
+        db.Index('ix_goal_employee_id', 'employee_id'),
+        db.Index('ix_goal_kra_id', 'kra_id'),
+    )
     
     def to_dict(self):
         return {
@@ -1416,7 +1428,7 @@ class MoraleEntry(db.Model):
     
     # Unique constraint: one entry per employee per period
     __table_args__ = (
-        db.UniqueConstraint('employee_id', 'period_month', 'period_year', name='uk_employee_period'),
+        db.UniqueConstraint('employee_id', 'period_month', 'period_year', name='uk_morale_employee_period'),
     )
     
     def to_dict(self):

@@ -2,7 +2,6 @@
 Audit logging utility functions
 """
 import logging
-import json
 from datetime import datetime, date
 from decimal import Decimal
 from flask import request, has_request_context

@@ -1,5 +1,5 @@
-import React, { useState, useMemo, memo, useRef, useEffect } from 'react'
-import MultiSelect from '../components/MultiSelect.jsx'
+import { useState, useMemo, memo, useRef, useEffect } from 'react'
+import { MultiSelect } from '../components/common/MultiSelect'
 import {
   BarChart,
   Bar,

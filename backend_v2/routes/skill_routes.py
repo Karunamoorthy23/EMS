@@ -2,19 +2,18 @@
 Skill management routes - REFACTORED with common utilities
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from flask_jwt_extended import jwt_required
 import logging
 import pandas as pd
-from datetime import datetime, date
+from datetime import datetime
 from sqlalchemy import or_, func
 from backend_v2.models.models import db, Skill, EmployeeSkill, Employee
 from backend_v2.services.audit_service import log_audit_action
 from backend_v2.middlewares.permission_middleware import require_permission
-from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning, log_bulk_operation
+from backend_v2.utils.logger import log_route_entry, log_route_error, log_bulk_operation
 from backend_v2.utils.common import (
-    handle_route_errors, error_response, success_response,
-    get_current_user_email, parse_comma_separated,
-    validate_required_fields, paginate_query, APIError
+    handle_route_errors, get_user_info, parse_comma_separated,
+    validate_required_fields, APIError
 )
 
 logger = logging.getLogger(__name__)
@@ -31,17 +30,10 @@ PREDEFINED_PARENT_CATEGORIES = [
 ]
 
 
-def _get_user_info():
-    """Get current user info for audit logging."""
-    jwt_payload = get_jwt()
-    identity = get_jwt_identity()
-    return jwt_payload.get('name', identity), jwt_payload.get('email', identity)
-
-
 def _log_skill_audit(action, skill_id, skill_name, old_values=None, new_values=None):
     """Log skill audit action with error handling."""
     try:
-        user_name, user_email = _get_user_info()
+        user_name, user_email = get_user_info()
         log_audit_action(
             action_page="Skill Management",
             action_performed=action,
@@ -716,10 +708,7 @@ def bulk_import_skills():
             db.session.commit()
             
             # Log audit actions
-            current_user_identity = get_jwt_identity()
-            jwt_payload = get_jwt()
-            user_name = jwt_payload.get('name', current_user_identity)
-            user_email = jwt_payload.get('email', current_user_identity)
+            user_name, user_email = get_user_info()
             
             if skills_created > 0:
                 try:

@@ -6,7 +6,6 @@ from flask_jwt_extended import jwt_required
 import logging
 import time
 from backend_v2.models.models import db, Department
-from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
 from backend_v2.utils.common import handle_route_errors, APIError, validate_required_fields
 
 logger = logging.getLogger(__name__)

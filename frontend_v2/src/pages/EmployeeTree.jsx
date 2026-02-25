@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { usePermissions } from '../context/PermissionContext.jsx'
-import LoadingSpinner from '../components/LoadingSpinner.jsx'
+import LoadingSpinner from '../components/common/LoadingSpinner'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '@constants/constants'
 import axios from 'axios'

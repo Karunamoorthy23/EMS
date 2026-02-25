@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, memo, useRef } from 'react'
+import { useState, useEffect, useMemo, memo, useRef } from 'react'
 import {
   BarChart,
   Bar,
@@ -6,14 +6,13 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   ResponsiveContainer,
   PieChart,
   Pie,
   Cell,
   Sector
 } from 'recharts'
-import MultiSelect from '../components/MultiSelect.jsx'
+import { MultiSelect } from '../components/common/MultiSelect'
 
 const SkillsAnalysis = memo(({ 
   skills, 

@@ -1,4 +1,3 @@
-import React from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { usePermissions } from '../context/PermissionContext.jsx'
 import KRAGoalsAndMilestones from './tabs/KRAGoalsAndMilestones.jsx'

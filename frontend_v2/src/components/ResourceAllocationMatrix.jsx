@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react'
-import LoadingSpinner from './LoadingSpinner.jsx'
+import LoadingSpinner from './common/LoadingSpinner'
 
 const ResourceAllocationMatrix = ({ employees, projects, allocations, searchTerm, filters, loading }) => {
   const [expandedDepartments, setExpandedDepartments] = useState(new Set())

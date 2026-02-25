@@ -2,15 +2,16 @@
 KRA (Key Result Areas) management routes
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from flask_jwt_extended import jwt_required, get_jwt_identity
 import logging
 import pandas as pd
 from sqlalchemy import func, cast, String
 from backend_v2.middlewares.permission_middleware import require_permission
-from backend_v2.models.models import db, KRA, Department, Employee, KRAAssignment, Goal
+from backend_v2.models.models import db, KRA, Department, KRAAssignment, Goal
 from datetime import datetime
 from backend_v2.services.audit_service import log_audit_action
-from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error
+from backend_v2.utils.common import error_response, get_user_info
 
 logger = logging.getLogger(__name__)
 kra_bp = Blueprint('kras', __name__)
@@ -143,10 +144,8 @@ def get_kras():
         return jsonify(response), 200
         
     except Exception as e:
-        logger.error(f"Error fetching KRAs: {e}")
-        import traceback
-        logger.error(f"Traceback: {traceback.format_exc()}")
-        return jsonify({'error': 'Failed to fetch KRAs'}), 500
+        logger.error(f"Error fetching KRAs: {e}", exc_info=True)
+        return error_response('Failed to fetch KRAs', 'FETCH_ERROR', 500)
 
 @kra_bp.route('/kras', methods=['POST'])
 @jwt_required()
@@ -249,10 +248,7 @@ def create_kra():
         db.session.commit()
         
         # Log KRA creation
-        current_user_identity = get_jwt_identity()
-        jwt_payload = get_jwt()
-        user_name = jwt_payload.get('name', current_user_identity)
-        user_email = jwt_payload.get('email', current_user_identity)
+        user_name, user_email = get_user_info()
         
         try:
             log_audit_action(
@@ -274,7 +270,7 @@ def create_kra():
     except Exception as e:
         db.session.rollback()
         log_route_error('CREATE', 'KRA', error_message=str(e), error_code='CREATE_ERROR', exception=e)
-        return jsonify({'error': 'Failed to create KRA'}), 500
+        return error_response('Failed to create KRA', 'CREATE_ERROR', 500)
 
 @kra_bp.route('/kras/<kra_id>', methods=['PUT'])
 @jwt_required()
@@ -387,10 +383,7 @@ def update_kra(kra_id):
         db.session.commit()
         
         # Log KRA update
-        current_user_identity = get_jwt_identity()
-        jwt_payload = get_jwt()
-        user_name = jwt_payload.get('name', current_user_identity)
-        user_email = jwt_payload.get('email', current_user_identity)
+        user_name, user_email = get_user_info()
         
         try:
             log_audit_action(
@@ -413,7 +406,7 @@ def update_kra(kra_id):
     except Exception as e:
         db.session.rollback()
         log_route_error('UPDATE', 'KRA', error_message=str(e), error_code='UPDATE_ERROR', entity_id=kra_id, exception=e)
-        return jsonify({'error': 'Failed to update KRA'}), 500
+        return error_response('Failed to update KRA', 'UPDATE_ERROR', 500)
 
 @kra_bp.route('/kras/<kra_id>', methods=['DELETE'])
 @jwt_required()
@@ -427,14 +420,14 @@ def delete_kra(kra_id):
             kra_id_int = int(kra_id)
         except (ValueError, TypeError):
             log_route_error('DELETE', 'KRA', error_message='Invalid KRA ID', error_code='INVALID_KRA_ID', entity_id=kra_id)
-            return jsonify({'error': 'Invalid KRA ID'}), 400
+            return error_response('Invalid KRA ID', 'INVALID_KRA_ID', 400)
         
         # Find the KRA
         kra = KRA.query.get(kra_id_int)
         if not kra:
             log_route_error('DELETE', 'KRA', error_message='KRA not found', error_code='KRA_NOT_FOUND', entity_id=kra_id_int)
-            return jsonify({'error': 'KRA not found'}), 404
-        
+            return error_response('KRA not found', 'KRA_NOT_FOUND', 404)
+
         # Store KRA info for logging
         kra_title = kra.kra_title
         kra_data = kra.to_dict()  # Capture data before deletion
@@ -457,10 +450,7 @@ def delete_kra(kra_id):
         db.session.commit()
         
         # Log KRA deletion
-        current_user_identity = get_jwt_identity()
-        jwt_payload = get_jwt()
-        user_name = jwt_payload.get('name', current_user_identity)
-        user_email = jwt_payload.get('email', current_user_identity)
+        user_name, user_email = get_user_info()
         
         try:
             log_audit_action(
@@ -584,10 +574,7 @@ def import_kras():
             
             # Log audit action for bulk import
             if imported_count > 0:
-                current_user_identity = get_jwt_identity()
-                jwt_payload = get_jwt()
-                user_name = jwt_payload.get('name', current_user_identity)
-                user_email = jwt_payload.get('email', current_user_identity)
+                user_name, user_email = get_user_info()
                 
                 try:
                     log_audit_action(
@@ -614,7 +601,7 @@ def import_kras():
             
     except Exception as e:
         log_route_error('IMPORT', 'KRA', error_message=str(e), error_code='IMPORT_ERROR', exception=e)
-        return jsonify({'error': 'Failed to import KRAs'}), 500
+        return error_response('Failed to import KRAs', 'IMPORT_ERROR', 500)
 
 
 def process_kra_excel_data(df):

@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react'
-import { parseDateToStorage, formatDateForDisplay } from '../utils/dateUtils.js'
+import { useState, useEffect } from 'react'
+import { parseDateToStorage } from '../utils/dateUtils.js'
 
 /**
  * DateInput component that uses calendar picker only (no text input)

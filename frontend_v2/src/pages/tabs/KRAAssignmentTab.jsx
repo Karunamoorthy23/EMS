@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
@@ -7,7 +7,7 @@ import { useKRAs } from '../../hooks/useKRAs.js'
 import { useEmployees } from '../../context/EmployeeContext.jsx'
 import { getCookie } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '@constants/constants'
-import MultiSelect from '../../components/MultiSelect.jsx'
+import { MultiSelect } from '../../components/common/MultiSelect'
 
 // Notification Component
 const Notification = ({ type, message, onClose, isVisible }) => {

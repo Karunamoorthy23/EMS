@@ -5,7 +5,7 @@
  */
 
 import { useEffect } from 'react';
-import MultiSelect from '../MultiSelect.jsx';
+import { MultiSelect } from '../common/MultiSelect'
 
 const WeekFilter = ({ selectedWeeks, onWeekChange, currentDate, viewType = 'month' }) => {
   // Helper function to get week number of the year (ISO week calculation)

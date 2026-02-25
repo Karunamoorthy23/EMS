@@ -3,14 +3,12 @@ Overall KRA Allocation routes
 Handles aggregation and storage of KRA allocation data by year
 """
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import jwt_required
 import logging
 from backend_v2.middlewares.permission_middleware import require_permission
 from backend_v2.models.models import db, Employee, KRAAssignment, Goal, KRA
 # Note: OverallKRAAllocation import removed - table is no longer used
 # Data is now queried directly from KRAAssignment, KRA, and Goal tables
-from datetime import datetime
-from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy import func
 from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
 

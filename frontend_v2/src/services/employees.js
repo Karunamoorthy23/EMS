@@ -9,8 +9,8 @@ export const useEmployees = (filters = {}) => {
     queryFn: async () => {
       const params = new URLSearchParams()
       
-      if (filters.offset) params.append('offset', filters.offset)
-      if (filters.limit) params.append('limit', filters.limit)
+      if (filters.offset != null) params.append('offset', filters.offset)
+      if (filters.limit != null) params.append('limit', filters.limit)
       if (filters.search) params.append('search', filters.search)
       if (filters.department) params.append('department', filters.department)
       if (filters.location) params.append('location', filters.location)

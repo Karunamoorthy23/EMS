@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import LoadingSpinner from '../../components/LoadingSpinner.jsx'
+import LoadingSpinner from '../../components/common/LoadingSpinner'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import PerformanceEvaluator from './performance-evaluator/PerformanceEvaluator.jsx'
 import MoraleTracker from './morale-tracker/MoraleTracker.jsx'

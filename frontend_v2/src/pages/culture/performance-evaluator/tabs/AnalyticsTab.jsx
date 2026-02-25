@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import apiClient from '../../../../utils/auth.js'
 
 const AnalyticsTab = ({ onNavigateToView }) => {

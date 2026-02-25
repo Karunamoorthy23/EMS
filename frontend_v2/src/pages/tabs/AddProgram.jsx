@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { animationStyles, MultiSelect, SearchableSelect, EmployeeMultiSelect } from './LearningManagementComponents.jsx'
+import { animationStyles, SearchableSelect, EmployeeMultiSelect } from './LearningManagementComponents.jsx'
 import apiClient from '../../utils/auth.js'
 import * as XLSX from 'xlsx'
 import DateInput from '../../components/DateInput.jsx'
-import { parseDateToStorage, formatDateForDisplay, formatDateToMonthFormat } from '../../utils/dateUtils.js'
+import { parseDateToStorage, formatDateForDisplay } from '../../utils/dateUtils.js'
 
 const AddProgram = ({ employees, onCancel, onSubmit }) => {
   const [expandedSections, setExpandedSections] = useState({

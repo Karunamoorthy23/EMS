@@ -1,14 +1,12 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from backend_v2.models.models import db, Project, Employee, ProjectAllocation, Customer
-from sqlalchemy import and_, or_, func
+from backend_v2.models.models import db, Project
 from datetime import datetime, timedelta
 import logging
-import os
 import json
 import re
 from backend_v2.gemini_integration import analyze_project_with_gemini
-from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning
+from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error
 
 gantt_bp = Blueprint('gantt', __name__)
 logger = logging.getLogger(__name__)

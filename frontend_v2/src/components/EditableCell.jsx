@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react'
+import { useEffect, useState, useRef } from 'react'
 
 const EditableCell = ({ value, type, onChange, min, max, isEditMode, suffix, options, disabled = false }) => {
   const [editing, setEditing] = useState(false);

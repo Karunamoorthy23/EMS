@@ -11,6 +11,7 @@ export const SearchableSelect = ({
   required = false,
   className = '',
   error,
+  disabled = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
@@ -40,7 +41,8 @@ export const SearchableSelect = ({
 
   const getDisplayText = () => {
     if (!value) return placeholder
-    const selectedOption = options.find(option => option.value === value)
+    // Use string comparison to handle type mismatches (e.g. number vs string IDs)
+    const selectedOption = options.find(option => String(option.value) === String(value))
     return selectedOption ? selectedOption.label : placeholder
   }
 
@@ -55,10 +57,12 @@ export const SearchableSelect = ({
 
       <button
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => !disabled && setIsOpen(!isOpen)}
+        disabled={disabled}
         className={cn(
           'w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-800 focus:border-primary-800 bg-white text-left flex items-center justify-between transition-colors',
-          error ? 'border-red-500' : 'border-slate-300'
+          error ? 'border-red-500' : 'border-slate-300',
+          disabled && 'bg-slate-100 cursor-not-allowed opacity-60'
         )}
       >
         <span className="text-slate-900">{getDisplayText()}</span>
@@ -96,7 +100,7 @@ export const SearchableSelect = ({
                   onClick={() => handleOptionSelect(option.value)}
                   className={cn(
                     'w-full px-4 py-2 text-left text-sm hover:bg-slate-50 transition-colors',
-                    value === option.value && 'bg-primary-50 text-primary-800'
+                    String(value) === String(option.value) && 'bg-primary-50 text-primary-800'
                   )}
                 >
                   {option.label}

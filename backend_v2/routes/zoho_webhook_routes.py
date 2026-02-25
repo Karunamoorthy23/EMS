@@ -19,7 +19,6 @@ import logging
 from datetime import datetime
 
 from backend_v2.models.models import db, PendingUpdate
-from backend_v2.middlewares.permission_middleware import require_permission
 from backend_v2.services.zoho_service import (
     validate_zoho_webhook_signature,
     normalize_zoho_employee_data,

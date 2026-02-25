@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { usePermissions } from '../../context/PermissionContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
@@ -6,7 +6,7 @@ import { useEmployees } from '../../context/EmployeeContext.jsx'
 import { useKRAAssignments } from '../../hooks/useKRAAssignments.js'
 import { getApiBaseUrl, TOKEN } from '@constants/constants'
 import { getCookie } from '../../utils/helpers.js'
-import MultiSelect from '../../components/MultiSelect.jsx'
+import { MultiSelect } from '../../components/common/MultiSelect'
 import * as XLSX from 'xlsx'
 
 const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {

@@ -4,6 +4,7 @@
  */
 
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react'
+export { useFilters } from './useFilters'
 
 /**
  * Hook for debouncing values (useful for search inputs)
@@ -23,33 +24,6 @@ export const useDebounce = (value, delay = 300) => {
   }, [value, delay])
 
   return debouncedValue
-}
-
-/**
- * Hook for managing filter state
- * @param {Object} initialFilters - Initial filter values
- * @returns {Object} - { filters, updateFilter, resetFilters, hasActiveFilters }
- */
-export const useFilters = (initialFilters = {}) => {
-  const [filters, setFilters] = useState(initialFilters)
-
-  const updateFilter = useCallback((key, value) => {
-    setFilters(prev => ({ ...prev, [key]: value }))
-  }, [])
-
-  const resetFilters = useCallback(() => {
-    setFilters(initialFilters)
-  }, [initialFilters])
-
-  const hasActiveFilters = useMemo(() => {
-    return Object.entries(filters).some(([key, value]) => {
-      if (Array.isArray(value)) return value.length > 0
-      if (typeof value === 'string') return value.trim() !== ''
-      return value !== null && value !== undefined
-    })
-  }, [filters])
-
-  return { filters, updateFilter, resetFilters, hasActiveFilters }
 }
 
 /**
@@ -179,7 +153,6 @@ export const usePrevious = (value) => {
 
 export default {
   useDebounce,
-  useFilters,
   usePagination,
   useLoadingState,
   useMounted,

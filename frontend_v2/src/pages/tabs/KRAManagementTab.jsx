@@ -5,7 +5,7 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import { useKRAs } from '../../hooks/useKRAs.js'
 import KRAForm from '../../components/KRAForm.jsx'
 import KRAImport from '../../components/KRAImport.jsx'
-import MultiSelect from '../../components/MultiSelect.jsx'
+import { MultiSelect } from '../../components/common/MultiSelect'
 import { getCookie } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '@constants/constants'
 

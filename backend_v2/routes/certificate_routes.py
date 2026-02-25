@@ -1,41 +1,30 @@
 """
 Certificate management routes - REFACTORED with common utilities
 """
-from flask import Blueprint, request, jsonify, current_app, send_file, abort
+from flask import Blueprint, request, jsonify, current_app, send_file
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 import logging
 import os
-import uuid
 import pandas as pd
-from datetime import datetime, date
+from datetime import datetime
 from werkzeug.utils import secure_filename
 from backend_v2.models.models import db, Certificate, CertificateManagement, Employee, EmployeeCertificate
 from backend_v2.utils.gcs_utils import gcs_manager
 from backend_v2.services.audit_service import log_audit_action
 from backend_v2.middlewares.permission_middleware import require_permission
-from backend_v2.utils.logger import log_route_entry, log_route_success, log_route_error, log_route_warning, log_bulk_operation
 from backend_v2.utils.common import (
-    handle_route_errors, error_response, APIError,
-    get_current_user_email, validate_required_fields,
-    allowed_file, get_file_extension, validate_file_upload,
-    ALLOWED_EXTENSIONS, normalize_date_to_iso
+    handle_route_errors, APIError, get_user_info,
+    validate_required_fields, validate_file_upload, normalize_date_to_iso
 )
 
 logger = logging.getLogger(__name__)
 certificate_bp = Blueprint('certificates', __name__)
 
 
-def _get_user_info():
-    """Get current user info for audit logging."""
-    jwt_payload = get_jwt()
-    identity = get_jwt_identity()
-    return jwt_payload.get('name', identity), jwt_payload.get('email', identity)
-
-
 def _log_cert_audit(action, entity_id, entity_name, old_values=None, new_values=None):
     """Log certificate audit action with error handling."""
     try:
-        user_name, user_email = _get_user_info()
+        user_name, user_email = get_user_info()
         log_audit_action(
             action_page="Certificate Management",
             action_performed=action,

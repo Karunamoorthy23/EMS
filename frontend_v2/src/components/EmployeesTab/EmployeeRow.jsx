@@ -3,7 +3,7 @@
  * Prevents unnecessary re-renders when other rows change
  */
 
-import React, { memo } from 'react'
+import { memo } from 'react'
 
 // Reusable icon components to avoid inline SVG duplication
 const SpinnerIcon = ({ className = "w-3 h-3" }) => (

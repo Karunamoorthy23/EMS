@@ -7,7 +7,7 @@ import { PermissionProvider } from './context/PermissionContext.jsx';
 import { ProjectsDataCacheProvider } from './context/ProjectsDataCacheContext.jsx';
 import ProtectedRoute from './components/layout/ProtectedRoute.jsx';
 import MainLayout from './components/layout/MainLayout.jsx';
-import LoadingSpinner from './components/LoadingSpinner.jsx';
+import LoadingSpinner from './components/common/LoadingSpinner';
 
 // Eager load critical pages
 import Login from './pages/Login.jsx';

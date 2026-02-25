@@ -1,5 +1,5 @@
 import React, { useState, useEffect, memo, useRef } from 'react'
-import LoadingSpinner from '../../components/LoadingSpinner.jsx'
+import LoadingSpinner from '../../components/common/LoadingSpinner'
 import { getCookie, isUserLoggedIn } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '@constants/constants'
 import { usePermissions } from '../../context/PermissionContext.jsx'

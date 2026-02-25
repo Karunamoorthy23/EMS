@@ -1,7 +1,7 @@
 export { Button } from './Button'
 export { IconButton } from './IconButton'
 export { DropdownItem } from './DropdownItem'
-export { Card } from './Card'
+export { Card, CardWithTitle, EmptyStateCard } from './Card'
 export { Input } from './Input'
 export { Select } from './Select'
 export { MultiSelect } from './MultiSelect'

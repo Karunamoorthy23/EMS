@@ -1,6 +1,6 @@
 import React, { useState, useEffect, memo, useRef, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import LoadingSpinner from '../../components/LoadingSpinner.jsx'
+import LoadingSpinner from '../../components/common/LoadingSpinner'
 import { getCookie } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '@constants/constants'
 import { usePermissions } from '../../context/PermissionContext.jsx'

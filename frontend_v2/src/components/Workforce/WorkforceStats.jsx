@@ -1,4 +1,3 @@
-import React from 'react'
 import { Card } from '../common'
 
 const StatCard = ({ label, value, icon, loading, error }) => (
