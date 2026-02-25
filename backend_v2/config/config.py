@@ -43,61 +43,58 @@ class Config:
     FRONTEND_ORIGINS = os.getenv('FRONTEND_ORIGINS') 
     
     # Database settings
-    # SQLALCHEMY_DATABASE_URI = os.getenv('DATABASE_URL') or (
-    #     f"{os.getenv('DB_DRIVER', 'postgresql')}://{os.getenv('DB_USER')}:"
-    #     f"{urllib.parse.quote_plus(os.getenv('DB_PASSWORD', ''))}@{os.getenv('DB_HOST')}/{os.getenv('DB_NAME')}"
-    #     if all([os.getenv('DB_USER'), os.getenv('DB_PASSWORD'), os.getenv('DB_HOST'), os.getenv('DB_NAME')])
-    #     else 'sqlite:///app.db'
-    # )
-
-
-    DB_USER = os.environ["DB_USER"] 
-    DB_PASSWORD = os.environ["DB_PASSWORD"]
-    DB_NAME = os.environ["DB_NAME"]
-    INSTANCE_CONNECTION_NAME = os.environ["INSTANCE_CONNECTION_NAME"]
-    DB_DRIVER = os.environ.get("DB_DRIVER", "postgresql")
-
+    # Check if using local PostgreSQL or Cloud SQL
+    DB_HOST = os.getenv('DB_HOST')  # If DB_HOST is set, use local PostgreSQL
+    DB_USER = os.getenv('DB_USER')
+    DB_PASSWORD = os.getenv('DB_PASSWORD')
+    DB_NAME = os.getenv('DB_NAME')
+    DB_PORT = os.getenv('DB_PORT')
+    DB_DRIVER = os.getenv('DB_DRIVER', 'postgresql')
+    INSTANCE_CONNECTION_NAME = os.getenv('INSTANCE_CONNECTION_NAME')
     
-    # Google Cloud SQL connection setup
-    # @staticmethod
-    # def getconn() -> pg8000.dbapi.Connection:
-    #     """Create a connection to Google Cloud SQL"""
-    #     connector = Connector()
-    #     # ip_type = IPTypes.PUBLIC
-        
-    #     conn: pg8000.dbapi.Connection = connector.connect(
-    #         Config.INSTANCE_CONNECTION_NAME,
-    #         "pg8000",
-    #         user=Config.DB_USER,
-    #         password=Config.DB_PASSWORD,
-    #         db=Config.DB_NAME,
-    #         # ip_type=ip_type,
-    #     )
-    #     return conn
-
-    def getconn():
-        """Return a connection to Cloud SQL using pg8000"""
-        from google.cloud.sql.connector import Connector
-        connector = Connector()
-        conn = connector.connect(
-            os.environ["INSTANCE_CONNECTION_NAME"],
-            "pg8000",
-            user=os.environ["DB_USER"],
-            password=os.environ["DB_PASSWORD"],
-            db=os.environ["DB_NAME"]
+    # Use local PostgreSQL if DB_HOST is provided, otherwise use Cloud SQL
+    if DB_HOST:
+        # Local PostgreSQL connection
+        SQLALCHEMY_DATABASE_URI = (
+            f"{DB_DRIVER}://{DB_USER}:"
+            f"{urllib.parse.quote_plus(DB_PASSWORD)}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
         )
-        return conn
-    
-    # Use Cloud SQL connection
-    SQLALCHEMY_DATABASE_URI = "postgresql+pg8000://"
-    SQLALCHEMY_ENGINE_OPTIONS = {
-        'creator': getconn,
-        'pool_size': 10,
-        'max_overflow': 5,
-        'pool_pre_ping': True,
-        'pool_recycle': 300,
-        'pool_timeout': 60,
-    }
+        SQLALCHEMY_ENGINE_OPTIONS = {
+            'pool_size': 10,
+            'max_overflow': 5,
+            'pool_pre_ping': True,
+            'pool_recycle': 300,
+            'pool_timeout': 60,
+        }
+    elif INSTANCE_CONNECTION_NAME:
+        # Google Cloud SQL connection setup
+        def getconn():
+            """Return a connection to Cloud SQL using pg8000"""
+            from google.cloud.sql.connector import Connector
+            connector = Connector()
+            conn = connector.connect(
+                INSTANCE_CONNECTION_NAME,
+                "pg8000",
+                user=DB_USER,
+                password=DB_PASSWORD,
+                db=DB_NAME
+            )
+            return conn
+        
+        # Use Cloud SQL connection
+        SQLALCHEMY_DATABASE_URI = "postgresql+pg8000://"
+        SQLALCHEMY_ENGINE_OPTIONS = {
+            'creator': getconn,
+            'pool_size': 10,
+            'max_overflow': 5,
+            'pool_pre_ping': True,
+            'pool_recycle': 300,
+            'pool_timeout': 60,
+        }
+    else:
+        # Fallback to SQLite if no database configuration is provided
+        SQLALCHEMY_DATABASE_URI = 'sqlite:///app.db'
+        SQLALCHEMY_ENGINE_OPTIONS = {}
 
 
     SQLALCHEMY_TRACK_MODIFICATIONS = False
