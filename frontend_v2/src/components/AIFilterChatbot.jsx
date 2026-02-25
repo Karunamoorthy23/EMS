@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { getApiBaseUrl, TOKEN } from "../constants/constants";
 import { getCookie } from "../utils/helpers";
+import { Button, IconButton } from "./common";
 
 const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage }) => {
   const [messages, setMessages] = useState([
@@ -198,7 +199,7 @@ const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage })
       <div className="fixed bottom-6 right-6 z-50">
         <button
           onClick={() => setIsMinimized(false)}
-          className="bg-green-700 hover:bg-green-700 text-white rounded-full p-4 shadow-lg transition-all duration-300 hover:scale-110 group"
+          className="bg-green-700 hover:bg-green-800 text-white rounded-full p-4 shadow-lg transition-all duration-300 hover:scale-110 group relative"
         >
           <svg
             className="w-6 h-6"
@@ -215,7 +216,7 @@ const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage })
           </svg>
           {/* Notification dot if there are pending filters */}
           {readyToApply && (
-            <div className="absolute -top-1 -right-1 w-3 h-3 bg-green-700 rounded-full animate-pulse"></div>
+            <div className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full border-2 border-white animate-pulse"></div>
           )}
         </button>
         {/* Tooltip */}
@@ -249,48 +250,30 @@ const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage })
             </div>
             <h3 className="text-sm font-semibold">AI Assistant</h3>
           </div>
-          <div className="flex items-center space-x-1">
-            <button
+          <div className="flex items-center gap-1">
+            <IconButton
               onClick={() => setIsMinimized(true)}
-              className="text-white hover:text-gray-200 transition-colors p-1"
+              size="sm"
+              className="text-white hover:bg-white/10"
             >
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M20 12H4"
-                />
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 12H4" />
               </svg>
-            </button>
-            <button
+            </IconButton>
+            <IconButton
               onClick={onClose}
-              className="text-white hover:text-gray-200 transition-colors p-1"
+              size="sm"
+              className="text-white hover:bg-white/10"
             >
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M6 18L18 6M6 6l12 12"
-                />
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
               </svg>
-            </button>
+            </IconButton>
           </div>
         </div>
 
         {/* Messages Area */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-3">
+        <div className="flex-1 overflow-y-auto p-3 space-y-3 scrollbar-thin">
           {messages.map((message) => (
             <div
               key={message.id}
@@ -299,13 +282,13 @@ const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage })
             >
               <div
                 className={`max-w-[85%] rounded-lg px-3 py-2 ${message.type === "user"
-                  ? "bg-green-800 text-white"
-                  : "bg-gray-100 text-gray-800"
+                  ? "bg-green-800 text-white shadow-sm"
+                  : "bg-slate-100 text-slate-800 border border-slate-200 shadow-sm"
                   }`}
               >
                 <p className="text-xs leading-relaxed">{message.content}</p>
                 <p
-                  className={`text-xs mt-1 ${message.type === "user" ? "text-green-100" : "text-gray-500"
+                  className={`text-[10px] mt-1 ${message.type === "user" ? "text-green-100" : "text-slate-500"
                     }`}
                 >
                   {formatTime(message.timestamp)}
@@ -316,20 +299,20 @@ const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage })
 
           {isLoading && (
             <div className="flex justify-start">
-              <div className="bg-gray-100 text-gray-800 rounded-lg px-3 py-2 max-w-[85%]">
+              <div className="bg-slate-100 border border-slate-200 text-slate-800 rounded-lg px-3 py-2 max-w-[85%] shadow-sm">
                 <div className="flex items-center gap-2">
                   <div className="flex space-x-1">
-                    <div className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce"></div>
+                    <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce"></div>
                     <div
-                      className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce"
+                      className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce"
                       style={{ animationDelay: "0.1s" }}
                     ></div>
                     <div
-                      className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce"
+                      className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce"
                       style={{ animationDelay: "0.2s" }}
                     ></div>
                   </div>
-                  <span className="text-xs text-gray-600">
+                  <span className="text-xs text-slate-600 font-medium">
                     AI is thinking...
                   </span>
                 </div>
@@ -341,7 +324,7 @@ const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage })
         </div>
 
         {/* Input Area */}
-        <div className="p-3 border-t border-gray-200 bg-gray-50 rounded-b-xl">
+        <div className="p-3 border-t border-slate-200 bg-slate-50 rounded-b-xl">
           <div className="flex gap-2">
             <div className="flex-1 relative">
               <textarea
@@ -350,110 +333,70 @@ const AIFilterChatbot = ({ onClose, onApplyFilters, tableName, defaultMessage })
                 onChange={(e) => setInputValue(e.target.value)}
                 onKeyPress={handleKeyPress}
                 placeholder="Ask me to filter employees..."
-                className="w-full px-2 py-1 text-xs border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent resize-none"
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-800 focus:border-transparent resize-none bg-white shadow-sm"
                 rows="2"
                 disabled={isLoading || isApplying}
               />
             </div>
-            <button
+            <Button
               onClick={sendMessage}
               disabled={!inputValue.trim() || isLoading || isApplying}
-              className="px-3 py-1 bg-green-700 text-white rounded-lg hover:bg-green-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+              loading={isLoading}
+              size="sm"
+              className="px-3"
             >
-              {isLoading ? (
-                <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-              ) : (
-                <svg
-                  className="w-3 h-3"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
-                  />
+              {!isLoading && (
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                 </svg>
               )}
-            </button>
+            </Button>
           </div>
 
           {/* Action Buttons */}
           <div className="flex justify-between items-center mt-2">
-            <div className="flex gap-2">
-              <button
+            <div className="flex gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={clearChat}
                 disabled={isApplying}
-                className="text-xs text-gray-600 hover:text-gray-800 transition-colors flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="text-[10px] h-7 px-2"
               >
-                <svg
-                  className="w-3 h-3"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                  />
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 </svg>
-                Clear Chat
-              </button>
+                Clear
+              </Button>
 
-              <button
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={clearAIFilters}
                 disabled={isApplying}
-                className="text-xs text-red-600 hover:text-red-800 transition-colors flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="text-[10px] h-7 px-2 text-red-600 hover:bg-red-50 hover:text-red-700"
               >
-                <svg
-                  className="w-3 h-3"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M6 18L18 6M6 6l12 12"
-                  />
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
-                Clear Filters
-              </button>
+                Reset
+              </Button>
             </div>
 
             {readyToApply && (
-              <button
+              <Button
                 onClick={handleApplyFilters}
                 disabled={isApplying}
-                className="px-3 py-1 bg-green-700 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-1 text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                size="sm"
+                className="text-[10px] h-7 px-2"
               >
-                <svg
-                  className="w-3 h-3"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M5 13l4 4L19 7"
-                  />
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
                 </svg>
-                Apply Filter
-              </button>
+                Apply
+              </Button>
             )}
           </div>
-
-          {/* Help Text */}
-          {/* <div className="mt-2 text-xs text-gray-500">
-            <p>🔄 You can continue refining your search after applying filters</p>
-          </div> */}
         </div>
       </div>
     </div>

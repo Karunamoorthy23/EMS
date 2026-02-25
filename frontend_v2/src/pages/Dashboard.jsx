@@ -37,12 +37,8 @@ const Dashboard = () => {
 
       {/* Employee Directory Section - Embedded exactly like frontend */}
       <div className="animate-slide-in">
-        <EmployeeDirectory 
-          embedded={true} 
-          projects={projects}
-          weeklyAllocations={weeklyAllocations}
-          allocationLoading={allocationLoading}
-          allocationError={allocationError}
+        <EmployeeDirectory
+          embedded={true}
         />
       </div>
     </main>

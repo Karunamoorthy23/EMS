@@ -1,5 +1,15 @@
 
+import { clsx } from 'clsx';
 import { TOKEN } from "../constants/constants";
+
+/**
+ * Utility for combining Tailwind classes with clsx
+ * @param {...string} inputs - Classes to combine
+ * @returns {string} - Combined class string
+ */
+export function cn(...inputs) {
+  return clsx(inputs);
+}
 
 /**
  * Parse JWT token to extract payload
