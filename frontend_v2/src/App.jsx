@@ -4,7 +4,6 @@ import { lazy, Suspense } from 'react';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { EmployeeProvider } from './context/EmployeeContext.jsx';
 import { PermissionProvider } from './context/PermissionContext.jsx';
-import { ProjectsDataCacheProvider } from './context/ProjectsDataCacheContext.jsx';
 import ProtectedRoute from './components/layout/ProtectedRoute.jsx';
 import MainLayout from './components/layout/MainLayout.jsx';
 import LoadingSpinner from './components/common/LoadingSpinner';
@@ -50,8 +49,7 @@ const App = () => {
       <AuthProvider>
         <EmployeeProvider>
           <PermissionProvider>
-            <ProjectsDataCacheProvider>
-              <Router>
+            <Router>
                 <Routes>
                   {/* Public Routes - No Layout */}
                   <Route path="/login" element={<Login />} />
@@ -100,7 +98,6 @@ const App = () => {
                   <Route path="*" element={<Navigate to="/workforce" replace />} />
                 </Routes>
               </Router>
-            </ProjectsDataCacheProvider>
           </PermissionProvider>
         </EmployeeProvider>
       </AuthProvider>

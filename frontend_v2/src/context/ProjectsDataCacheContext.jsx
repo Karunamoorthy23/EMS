@@ -135,7 +135,7 @@ export const ProjectsDataCacheProvider = ({ children }) => {
     try {
       const baseUrl = getApiBaseUrl()
       
-      // Build URL with pagination and project_tab for projects
+      // Build URL: pagination for projects only; employees/customers/allocations use base URL (load all)
       let url = ''
       if (dataType === 'projects') {
         const params = []
@@ -144,6 +144,9 @@ export const ProjectsDataCacheProvider = ({ children }) => {
         if (project_tab !== undefined) params.push(`project_tab=${project_tab}`)
         const queryString = params.length > 0 ? `?${params.join('&')}` : ''
         url = `${baseUrl}/api/projects${queryString}`
+      } else if (dataType === 'employees') {
+        // No limit/offset: backend returns all employees
+        url = `${baseUrl}/api/employees`
       } else {
         const urlMap = {
           customers: `${baseUrl}/api/customers`,
@@ -361,7 +364,7 @@ export const ProjectsDataCacheProvider = ({ children }) => {
     const { forceRefresh = false, limit, offset } = options
     const results = await Promise.allSettled(
       dataTypes.map(dataType => {
-        // Only pass pagination options for projects
+        // Pagination only for projects; employees/customers/allocations load all (no limit/offset)
         const fetchOptions = dataType === 'projects' ? { limit, offset } : {}
         return fetchDataType(dataType, forceRefresh, fetchOptions)
       })

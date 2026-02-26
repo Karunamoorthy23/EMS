@@ -4,7 +4,6 @@ import ResourceAllocationMatrix from '../components/ResourceAllocationMatrix.jsx
 import SavedFiltersManager from '../components/SavedFiltersManager.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { usePermissions } from '../context/PermissionContext.jsx'
-import { useProjectsDataCache } from '../context/ProjectsDataCacheContext.jsx'
 import { getCookie } from '../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '@constants/constants'
 import { getWeekNumber, getCurrentWeekRange, isAllocationInCurrentWeek } from '../utils/calculationUtils.js'
@@ -167,11 +166,48 @@ const PartialLoadingWarning = React.memo(({ forecastError, onRetry }) => {
 
 PartialLoadingWarning.displayName = 'PartialLoadingWarning'
 
+// Fetch a single data type from API (no cache)
+const fetchProjectsData = async (dataType, token, options = {}) => {
+  const baseUrl = getApiBaseUrl()
+  const { limit, offset, project_tab } = options
+  let url = ''
+  if (dataType === 'customers') {
+    debugger; 
+    url = `${baseUrl}/api/customers`
+  } else if (dataType === 'projects') {
+    debugger;
+    const params = []
+    if (limit !== undefined) params.push(`limit=${limit}`)
+    if (offset !== undefined) params.push(`offset=${offset}`)
+    if (project_tab !== undefined) params.push(`project_tab=${project_tab}`)
+    url = `${baseUrl}/api/projects${params.length ? `?${params.join('&')}` : ''}`
+  } else if (dataType === 'employees') {
+    // No limit/offset: backend returns all employees
+    url = `${baseUrl}/api/employees`
+  } else if (dataType === 'allocations') {
+    url = `${baseUrl}/api/allocations`
+  } else {
+    throw new Error(`Unknown data type: ${dataType}`)
+  }
+  const response = await fetch(url, {
+    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
+  })
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({ error: 'Failed to fetch' }))
+    throw new Error(err.error || `Failed to fetch ${dataType}`)
+  }
+  const data = await response.json()
+  if (dataType === 'customers') return data.customers || []
+  if (dataType === 'projects') return data
+  if (dataType === 'employees') return data.employees || []
+  if (dataType === 'allocations') return data.allocations || []
+  return []
+}
+
 const Projects = () => {
   const location = useLocation()
   const { isAuthenticated } = useAuth()
   const { hasPermission, loading: permissionsLoading } = usePermissions()
-  const dataCache = useProjectsDataCache()
   // Initialize with null to prevent loading 'projects' tab data before we determine the correct default tab
   const [currentView, setCurrentView] = useState(null) // 'projects', 'utilization', 'matrix', 'forecast', 'analytics', 'customer-projects'
   const [searchTerm, setSearchTerm] = useState('')
@@ -273,45 +309,28 @@ const Projects = () => {
     allocations: false
   })
 
-  // Sync local state with cache when cache updates
-  useEffect(() => {
-    const cachedCustomers = dataCache.getCachedCustomers()
-    const cachedProjects = dataCache.getCachedProjects()
-    const cachedEmployees = dataCache.getCachedEmployees()
-    const cachedAllocations = dataCache.getCachedAllocations()
-    
-    if (cachedCustomers.length > 0) setCustomers(cachedCustomers)
-    if (cachedProjects.length > 0) setProjects(cachedProjects)
-    if (cachedEmployees.length > 0) setEmployees(cachedEmployees)
-    if (cachedAllocations.length > 0) setWeeklyAllocations(cachedAllocations)
-  }, [dataCache])
+  // Projects pagination (for Projects tab "load more")
+  const [projectsPagination, setProjectsPagination] = useState({
+    limit: 20,
+    offset: 0,
+    total: 0,
+    hasMore: false
+  })
 
   // Callback function to update allocations optimistically (without refetching)
   const updateAllocations = useCallback((updater) => {
-    dataCache.updateAllocations(updater)
-    const newData = typeof updater === 'function' 
-      ? updater(dataCache.getCachedAllocations())
-      : updater
-    setWeeklyAllocations(newData)
-  }, [dataCache])
+    setWeeklyAllocations(prev => typeof updater === 'function' ? updater(prev) : updater)
+  }, [])
 
   // Callback function to update projects optimistically (without refetching)
   const updateProjects = useCallback((updater) => {
-    dataCache.updateProjects(updater)
-    const newData = typeof updater === 'function' 
-      ? updater(dataCache.getCachedProjects())
-      : updater
-    setProjects(newData)
-  }, [dataCache])
+    setProjects(prev => typeof updater === 'function' ? updater(prev) : updater)
+  }, [])
 
   // Callback function to update customers optimistically (without refetching)
   const updateCustomers = useCallback((updater) => {
-    dataCache.updateCustomers(updater)
-    const newData = typeof updater === 'function' 
-      ? updater(dataCache.getCachedCustomers())
-      : updater
-    setCustomers(newData)
-  }, [dataCache])
+    setCustomers(prev => typeof updater === 'function' ? updater(prev) : updater)
+  }, [])
 
   // Helper function to check if allocation overlaps with selected weeks - memoized with useCallback
   const isAllocationInSelectedWeeks = useCallback((allocation, selectedWeeks) => {
@@ -509,35 +528,16 @@ const Projects = () => {
     const requiredDataTypes = tabDataRequirements[tabName] || []
     if (requiredDataTypes.length === 0) return
 
-    // Check if tab has already loaded (and data is fresh)
-    // Also check if all required data is already cached and fresh
-    const cachedCustomers = dataCache.getCachedCustomers()
-    const cachedProjects = dataCache.getCachedProjects()
-    const cachedEmployees = dataCache.getCachedEmployees()
-    const cachedAllocations = dataCache.getCachedAllocations()
-    
-    // Check if all required data types are cached (projects are not required for non-'projects' tabs)
+    // Check if tab has already loaded or we already have required data in state
     const hasAllRequiredData = requiredDataTypes.every(dataType => {
-      if (dataType === 'customers') return cachedCustomers.length > 0
-      if (dataType === 'projects') return cachedProjects.length > 0 // Only checked for 'projects' tab
-      if (dataType === 'employees') return cachedEmployees.length > 0
-      if (dataType === 'allocations') return cachedAllocations.length > 0
+      if (dataType === 'customers') return customers.length > 0
+      if (dataType === 'projects') return projects.length > 0
+      if (dataType === 'employees') return employees.length > 0
+      if (dataType === 'allocations') return weeklyAllocations.length > 0
       return false
     })
-    
+
     if (loadedTabs.has(tabName) || hasAllRequiredData) {
-      // Data already loaded or cached, just sync local state
-      if (cachedCustomers.length > 0) setCustomers(cachedCustomers)
-      // For non-'projects' tabs, use cached projects if available, but don't fetch
-      if (tabName !== 'projects' && cachedProjects.length > 0) {
-        setProjects(cachedProjects)
-      } else if (tabName === 'projects' && cachedProjects.length > 0) {
-        setProjects(cachedProjects)
-      }
-      if (cachedEmployees.length > 0) setEmployees(cachedEmployees)
-      if (cachedAllocations.length > 0) setWeeklyAllocations(cachedAllocations)
-      
-      // Mark as loaded if not already
       if (!loadedTabs.has(tabName)) {
         setLoadedTabs(prev => new Set([...prev, tabName]))
       }
@@ -569,47 +569,49 @@ const Projects = () => {
         dataTypesToFetch.splice(dataTypesToFetch.indexOf('projects'), 1)
       }
       
+      const token = getCookie(TOKEN)
+      if (!token) {
+        setLoadingStates(prev => ({ ...prev, customers: false, projects: false, employees: false, allocations: false }))
+        return
+      }
+
       const fetchPromises = dataTypesToFetch.map(async (dataType) => {
         try {
           let data
           if (dataType === 'customers') {
-            data = await dataCache.getCustomers()
+            data = await fetchProjectsData('customers', token)
           } else if (dataType === 'projects') {
-            // CRITICAL: This should ONLY execute when tabName === 'projects'
-            // Double-check as a safety measure
             if (tabName !== 'projects') {
-              console.error(`[Projects.jsx] ERROR: Attempted to fetch projects for tab: ${tabName}. This should never happen!`)
               return { success: false, dataType: 'projects', error: 'Projects fetch blocked for non-projects tab' }
             }
-            // Only fetch projects when on 'projects' tab - load first 20 with pagination
-            // Default to 'active' tab for initial load
-            console.log(`[Projects.jsx] Fetching projects for tab: ${tabName}`)
-            data = await dataCache.getProjects({ limit: 20, offset: 0, project_tab: 'active' })
+            const res = await fetchProjectsData('projects', token, { limit: 20, offset: 0, project_tab: 'active' })
+            data = res.projects || []
+            setProjectsPagination({
+              limit: res.limit ?? 20,
+              offset: data.length,
+              total: res.total ?? data.length,
+              hasMore: res.has_more ?? false
+            })
           } else if (dataType === 'employees') {
-            data = await dataCache.getEmployees()
+            data = await fetchProjectsData('employees', token)
           } else if (dataType === 'allocations') {
-            data = await dataCache.getAllocations()
+            data = await fetchProjectsData('allocations', token)
           } else {
             throw new Error(`Unknown data type: ${dataType}`)
           }
-          
-          // Update local state
-          if (dataType === 'customers') setCustomers(data)
-          else if (dataType === 'projects') setProjects(data)
+
+          if (dataType === 'projects' && Array.isArray(data)) {
+            setProjects(data)
+          } else if (dataType === 'customers') setCustomers(data)
           else if (dataType === 'employees') setEmployees(data)
           else if (dataType === 'allocations') setWeeklyAllocations(data)
-          
+
           return { success: true, dataType }
         } catch (err) {
           console.error(`Error loading ${dataType}:`, err)
           return { success: false, dataType, error: err.message }
         }
       })
-      
-      // For tabs other than 'projects', use cached projects data if available (but don't fetch)
-      if (tabName !== 'projects' && cachedProjects.length > 0) {
-        setProjects(cachedProjects)
-      }
 
       const results = await Promise.allSettled(fetchPromises)
       
@@ -652,7 +654,7 @@ const Projects = () => {
         return newStates
       })
     }
-  }, [isAuthenticated, dataCache, loadedTabs])
+  }, [isAuthenticated, loadedTabs])
 
   // Load data when tab changes
   // CRITICAL: Only load data if currentView is set (not null) to prevent loading 'projects' before default tab is determined
@@ -668,37 +670,37 @@ const Projects = () => {
       setError('Please log in to view projects')
       return
     }
-
+    const token = getCookie(TOKEN)
+    if (!token) return
     try {
-      // Set all loading states to true
       setLoadingStates({ customers: true, projects: true, employees: true, allocations: true })
       setError(null)
       setForecastError(null)
       setAiData([])
-
-      // Force refresh all data
-      const results = await dataCache.fetchMultiple(
-        ['customers', 'projects', 'employees', 'allocations'],
-        { forceRefresh: true }
-      )
-
-      // Update local state
-      if (results.customers) setCustomers(results.customers)
-      if (results.projects) setProjects(results.projects)
-      if (results.employees) setEmployees(results.employees)
-      if (results.allocations) setWeeklyAllocations(results.allocations)
-
-      // Mark all tabs as loaded
+      const [customersData, projectsRes, employeesData, allocationsData] = await Promise.all([
+        fetchProjectsData('customers', token),
+        fetchProjectsData('projects', token, { limit: 20, offset: 0, project_tab: 'active' }),
+        fetchProjectsData('employees', token),
+        fetchProjectsData('allocations', token)
+      ])
+      setCustomers(customersData)
+      setProjects(projectsRes.projects || [])
+      setProjectsPagination({
+        limit: projectsRes.limit ?? 20,
+        offset: (projectsRes.projects || []).length,
+        total: projectsRes.total ?? 0,
+        hasMore: projectsRes.has_more ?? false
+      })
+      setEmployees(employeesData)
+      setWeeklyAllocations(allocationsData)
       setLoadedTabs(new Set(['customer-projects', 'projects', 'utilization', 'matrix', 'forecast', 'analytics']))
-
     } catch (err) {
       console.error('Error fetching all data:', err)
       setError(`Unexpected error: ${err.message}`)
     } finally {
-      // Clear all loading states
       setLoadingStates({ customers: false, projects: false, employees: false, allocations: false })
     }
-  }, [isAuthenticated, dataCache])
+  }, [isAuthenticated])
 
   // Legacy fetchProjects for backward compatibility
   const fetchProjects = useCallback(async () => {
@@ -706,17 +708,64 @@ const Projects = () => {
       setError('Please log in to view projects')
       return
     }
-
+    const token = getCookie(TOKEN)
+    if (!token) return
     try {
       setLoadingStates(prev => ({ ...prev, projects: true }))
-      const projects = await dataCache.getProjects({ forceRefresh: true })
-      setProjects(projects)
+      const res = await fetchProjectsData('projects', token, { limit: 20, offset: 0, project_tab: 'active' })
+      const list = res.projects || []
+      setProjects(list)
+      setProjectsPagination({
+        limit: res.limit ?? 20,
+        offset: list.length,
+        total: res.total ?? 0,
+        hasMore: res.has_more ?? false
+      })
     } catch (err) {
       setError(err.message)
     } finally {
       setLoadingStates(prev => ({ ...prev, projects: false }))
     }
-  }, [isAuthenticated, dataCache])
+  }, [isAuthenticated])
+
+  // Load more projects (pagination for Projects tab)
+  const loadMoreProjects = useCallback(async (limit = 20, project_tab = undefined) => {
+    if (!projectsPagination.hasMore) return projects
+    const token = getCookie(TOKEN)
+    if (!token) return projects
+    const currentOffset = projectsPagination.offset ?? projects.length
+    const res = await fetchProjectsData('projects', token, { limit, offset: currentOffset, project_tab })
+    const newList = res.projects || []
+    setProjects(prev => [...prev, ...newList])
+    setProjectsPagination(prev => ({
+      limit: res.limit ?? limit,
+      offset: currentOffset + newList.length,
+      total: res.total ?? prev.total,
+      hasMore: res.has_more ?? false
+    }))
+    return [...projects, ...newList]
+  }, [projectsPagination.hasMore, projectsPagination.offset, projects.length])
+
+  const getProjectsPagination = useCallback(() => projectsPagination, [projectsPagination])
+
+  // Fetch projects with options (for tab switch in Projects tab)
+  const getProjects = useCallback(async (options = {}) => {
+    const token = getCookie(TOKEN)
+    if (!token) return []
+    const { limit = 20, offset = 0, project_tab } = options
+    const res = await fetchProjectsData('projects', token, { limit, offset, project_tab })
+    const list = res.projects || []
+    if (offset === 0) {
+      setProjects(list)
+      setProjectsPagination({
+        limit: res.limit ?? limit,
+        offset: list.length,
+        total: res.total ?? 0,
+        hasMore: res.has_more ?? false
+      })
+    }
+    return list
+  }, [])
 
   // Handler for retry in PartialLoadingWarning - MUST be before any conditional returns (Rules of Hooks)
   const handlePartialLoadingRetry = useCallback(() => {
@@ -998,12 +1047,12 @@ const Projects = () => {
 
   // Memoize common props to prevent unnecessary re-renders
   const commonProps = useMemo(() => ({
-    // Data (read-only for child components) - use cached data
-    projects : showAIData ? aiData : (projects.length > 0 ? projects : dataCache.getCachedProjects()),
-    employees: employees.length > 0 ? employees : dataCache.getCachedEmployees(),
-    customers: showAIData ? aiData : (customers.length > 0 ? customers : dataCache.getCachedCustomers()),
-    weeklyAllocations: showAIData ? aiData : (weeklyAllocations.length > 0 ? weeklyAllocations : dataCache.getCachedAllocations()),
-    
+    // Data (read-only for child components)
+    projects: showAIData ? aiData : projects,
+    employees,
+    customers: showAIData ? aiData : customers,
+    weeklyAllocations: showAIData ? aiData : weeklyAllocations,
+
     // UI State
     searchTerm,
     setSearchTerm,
@@ -1025,7 +1074,7 @@ const Projects = () => {
     setNewProject,
     projectTeamMembers,
     setProjectTeamMembers,
-    
+
     // Loading states - pass tab-specific loading state
     loading: getTabLoadingState(),
     error,
@@ -1037,19 +1086,17 @@ const Projects = () => {
     setExpandedDepartments,
     editingAllocation,
     setEditingAllocation,
-    
+
     // Functions
     isAuthenticated,
-    fetchProjects: fetchAllData, // Use the main data fetcher
-    updateAllocations, // Callback to update allocations optimistically
-    updateProjects, // Callback to update projects optimistically
-    updateCustomers, // Callback to update customers optimistically
-    // Pagination functions for projects
-    loadMoreProjects: dataCache.loadMoreProjects,
-    getProjectsPagination: dataCache.getProjectsPagination,
-    // Function to fetch projects with project_tab parameter
-    getProjects: dataCache.getProjects
-  }), [showAIData, aiData, projects, employees, customers, weeklyAllocations, searchTerm, statusFilter, expandedProjects, showFilters, filters, showCreateModal, editingProject, selectedProject, newProject, projectTeamMembers, getTabLoadingState, error, forecastLoading, forecastError, expandedDepartments, editingAllocation, isAuthenticated, fetchAllData, updateAllocations, updateProjects, updateCustomers, dataCache])
+    fetchProjects: fetchAllData,
+    updateAllocations,
+    updateProjects,
+    updateCustomers,
+    loadMoreProjects,
+    getProjectsPagination,
+    getProjects
+  }), [showAIData, aiData, projects, employees, customers, weeklyAllocations, searchTerm, statusFilter, expandedProjects, showFilters, filters, showCreateModal, editingProject, selectedProject, newProject, projectTeamMembers, getTabLoadingState, error, forecastLoading, forecastError, expandedDepartments, editingAllocation, isAuthenticated, fetchAllData, updateAllocations, updateProjects, updateCustomers, loadMoreProjects, getProjectsPagination, getProjects])
 
 
   const filteredEmployees = useMemo(() => {
