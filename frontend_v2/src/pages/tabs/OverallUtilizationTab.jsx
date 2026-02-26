@@ -3299,7 +3299,6 @@ const AllocationEditModal = ({
       })
 
       showNotification('success', 'Allocation updated successfully for this week only!')
-      debugger
       // Note: Removed fetchProjects() call - using optimistic updates instead
       onClose()
     } catch (error) {

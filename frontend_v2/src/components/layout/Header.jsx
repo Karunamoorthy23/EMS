@@ -28,8 +28,9 @@ const Header = () => {
   const [confirmAction, setConfirmAction] = useState(null);
   const [isProcessingAction, setIsProcessingAction] = useState(false);
   
-  // Optimized: Single API call for pending updates count
+  // Optimized: Single API call for pending updates count (only when tab is visible)
   const fetchPendingUpdatesCount = useCallback(async () => {
+    if (document.hidden) return;
     try {
       const token = getCookie(TOKEN);
       if (!token) return;
@@ -42,8 +43,9 @@ const Header = () => {
     }
   }, []);
 
-  // Optimized: Single API call for pending updates list
+  // Optimized: Single API call for pending updates list (only when tab is visible)
   const fetchPendingUpdates = useCallback(async () => {
+    if (document.hidden) return;
     try {
       setLoadingNotifications(true);
       const response = await apiClient.get('/api/pending-updates?status=PENDING&limit=50');
@@ -60,28 +62,28 @@ const Header = () => {
     }
   }, []);
 
-  // Fetch pending updates count on mount, visibility change, and page navigation
+  // Fetch pending updates count only when tab is visible: on mount, on visibility change (tab focused), and on route change
   useEffect(() => {
-    if (!permissionsLoading && !hasPermission('pending-updates-view')) return;
-    
+    if (permissionsLoading || !hasPermission('pending-updates-view')) return;
+    if (document.hidden) return;
     fetchPendingUpdatesCount();
-    
+
     const handleVisibilityChange = () => {
-      if (!document.hidden && (permissionsLoading || hasPermission('pending-updates-view'))) {
-        fetchPendingUpdatesCount();
-      }
+      if (document.hidden) return;
+      if (permissionsLoading || !hasPermission('pending-updates-view')) return;
+      fetchPendingUpdatesCount();
     };
-    
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [permissionsLoading, location.pathname, fetchPendingUpdatesCount, hasPermission]); // hasPermission is now memoized, safe to include
+  }, [permissionsLoading, location.pathname, fetchPendingUpdatesCount, hasPermission]);
 
-  // Fetch full list when dropdown opens
+  // Fetch full list when dropdown opens (only when tab is visible)
   useEffect(() => {
-    if (showNotificationDropdown && (permissionsLoading || hasPermission('pending-updates-view'))) {
-      fetchPendingUpdates();
-      fetchPendingUpdatesCount();
-    }
+    if (!showNotificationDropdown || permissionsLoading || !hasPermission('pending-updates-view')) return;
+    if (document.hidden) return;
+    fetchPendingUpdates();
+    fetchPendingUpdatesCount();
   }, [showNotificationDropdown, permissionsLoading, hasPermission, fetchPendingUpdates, fetchPendingUpdatesCount]);
 
   const handleProfileClick = () => {
