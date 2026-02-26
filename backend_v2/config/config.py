@@ -7,7 +7,7 @@ from datetime import timedelta
 from dotenv import load_dotenv
 from google.cloud.sql.connector import Connector
 
-load_dotenv()
+load_dotenv("config/flask.env")
 connector = Connector()
 
 

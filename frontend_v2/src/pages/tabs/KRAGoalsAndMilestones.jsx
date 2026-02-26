@@ -6,6 +6,7 @@ import { useEmployees } from '../../context/EmployeeContext.jsx'
 import { useKRAAssignments } from '../../hooks/useKRAAssignments.js'
 import { getApiBaseUrl, TOKEN } from '@constants/constants'
 import { getCookie } from '../../utils/helpers.js'
+import apiClient from '../../services/axios.js'
 import { MultiSelect } from '../../components/common/MultiSelect'
 import * as XLSX from 'xlsx'
 
@@ -16,7 +17,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
   const isStandalone = location.pathname === '/goals-milestones'
   const { hasPermission, permissions, refreshPermissions } = usePermissions()
   const { user } = useAuth()
-  const { getAllEmployees, loading: employeesLoading } = useEmployees()
+  const { getAllEmployees } = useEmployees()
   const { getEmployeeAssignments } = useKRAAssignments()
   
   // Function to get username from user ID
@@ -42,6 +43,30 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
   }
   
   const employees = getAllEmployees()
+
+  // Local state for lightweight employee list from /api/employees/brief
+  const [briefEmployees, setBriefEmployees] = useState([])
+  const [briefEmployeesLoading, setBriefEmployeesLoading] = useState(false)
+  const [briefEmployeesError, setBriefEmployeesError] = useState(null)
+
+  // Load brief employees once for this screen
+  useEffect(() => {
+    const loadBriefEmployees = async () => {
+      if (briefEmployeesLoading || briefEmployees.length > 0) return
+      setBriefEmployeesLoading(true)
+      try {
+        const response = await apiClient.get('/api/employees/brief')
+        setBriefEmployees(response.data.employees || [])
+        setBriefEmployeesError(null)
+      } catch (err) {
+        console.error('Failed to load brief employees:', err)
+        setBriefEmployeesError('Failed to load employees')
+      } finally {
+        setBriefEmployeesLoading(false)
+      }
+    }
+    loadBriefEmployees()
+  }, [briefEmployees, briefEmployeesLoading])
 
   // State management
   const [selectedEmployee, setSelectedEmployee] = useState(null)
@@ -218,7 +243,9 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
 
   // Filter employees based on hierarchy permission
   const filteredEmployees = useMemo(() => {
-    let filtered = employees
+    // Prefer lightweight brief list for dropdown/search; fall back to full employees if needed
+    const baseEmployees = briefEmployees.length > 0 ? briefEmployees : employees
+    let filtered = baseEmployees
     
     // Filter by hierarchy permission first (before other filters)
     // If user has 'view-all-kra-list' permission, show all employees
@@ -248,7 +275,7 @@ const KRAGoalsAndMilestones = ({ initialEmployeeId = null }) => {
     })
     
     return filtered
-  }, [employees, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds])
+  }, [employees, briefEmployees, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds])
 
   // Filter employees for search dropdown
   const searchableEmployees = useMemo(() => {

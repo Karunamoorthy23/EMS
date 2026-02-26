@@ -7,6 +7,7 @@ import { useKRAs } from '../../hooks/useKRAs.js'
 import { useEmployees } from '../../context/EmployeeContext.jsx'
 import { getCookie } from '../../utils/helpers.js'
 import { TOKEN, getApiBaseUrl } from '@constants/constants'
+import apiClient from '../../services/axios.js'
 import { MultiSelect } from '../../components/common/MultiSelect'
 
 // Notification Component
@@ -95,6 +96,26 @@ const KRAAssignmentTab = () => {
   
   const { getAllEmployees, loading: employeesLoading } = useEmployees()
   const employees = getAllEmployees()
+
+  // Lightweight employee list from /api/employees/brief for search dropdown
+  const [briefEmployees, setBriefEmployees] = useState([])
+  const [briefEmployeesLoading, setBriefEmployeesLoading] = useState(false)
+
+  useEffect(() => {
+    const loadBriefEmployees = async () => {
+      if (briefEmployeesLoading || briefEmployees.length > 0) return
+      setBriefEmployeesLoading(true)
+      try {
+        const response = await apiClient.get('/api/employees/brief')
+        setBriefEmployees(response.data.employees || [])
+      } catch (err) {
+        console.error('Failed to load brief employees:', err)
+      } finally {
+        setBriefEmployeesLoading(false)
+      }
+    }
+    loadBriefEmployees()
+  }, [briefEmployees.length, briefEmployeesLoading])
 
   // State management
   const [selectedEmployee, setSelectedEmployee] = useState(null)
@@ -370,7 +391,8 @@ const KRAAssignmentTab = () => {
 
   // Filter employees based on filters and hierarchy permission
   const filteredEmployees = useMemo(() => {
-    let filtered = employees
+    const baseEmployees = briefEmployees.length > 0 ? briefEmployees : employees
+    let filtered = baseEmployees
     
     // Filter by hierarchy permission first (before other filters)
     // If user has 'view-all-kra-list' permission, show all employees
@@ -403,7 +425,7 @@ const KRAAssignmentTab = () => {
       const matchesStatus = (emp.employee_status || 'Active') === 'Active'
       return matchesDepartment && matchesRole && matchesStatus
     })
-  }, [employees, filters, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds])
+  }, [employees, briefEmployees, filters, hasPermission, hierarchyEmployeeIds, projectTeamEmployeeIds])
 
   // Filter employees for search dropdown
   const searchableEmployees = useMemo(() => {
