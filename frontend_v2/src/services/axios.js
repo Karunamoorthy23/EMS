@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { getCookie, setCookie } from '@utils/cookies'
+import { getCookie, setCookie } from '../utils/helpers.js'
 
 const getBaseURL = () => {
   if (import.meta.env.VITE_BACKEND_BASE_URL) {

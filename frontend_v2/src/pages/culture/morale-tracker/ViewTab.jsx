@@ -11,6 +11,24 @@ const ViewTab = ({ onNavigateToEntry }) => {
   const { getAllEmployees } = useEmployees()
   const allEmployees = getAllEmployees()
   const { hasPermission } = usePermissions()
+
+  const [briefEmployees, setBriefEmployees] = useState([])
+  const [briefEmployeesLoading, setBriefEmployeesLoading] = useState(false)
+  useEffect(() => {
+    const load = async () => {
+      if (briefEmployeesLoading || briefEmployees.length > 0) return
+      setBriefEmployeesLoading(true)
+      try {
+        const res = await apiClient.get('/api/employees/brief')
+        setBriefEmployees(res.data.employees || [])
+      } catch (err) {
+        console.error('Failed to load brief employees:', err)
+      } finally {
+        setBriefEmployeesLoading(false)
+      }
+    }
+    load()
+  }, [briefEmployees.length, briefEmployeesLoading])
   const { user } = useAuth()
   const [hierarchyEmployeeIds, setHierarchyEmployeeIds] = useState(new Set())
   const [projectTeamEmployeeIds, setProjectTeamEmployeeIds] = useState(new Set())
@@ -147,9 +165,10 @@ const ViewTab = ({ onNavigateToEntry }) => {
   
   // Filter employees based on hierarchy and project teams
   const filteredEmployees = useMemo(() => {
+    const baseEmployees = briefEmployees.length > 0 ? briefEmployees : allEmployees
     // If user has permission to view all employees, return all active employees (including themselves)
     if (canViewAllEmployees) {
-      return allEmployees.filter(emp => 
+      return baseEmployees.filter(emp => 
         (emp.employee_status || emp.status) === 'Active'
       )
     }
@@ -160,8 +179,8 @@ const ViewTab = ({ onNavigateToEntry }) => {
       ...projectTeamEmployeeIds
     ])
     
-    let filtered = allEmployees
-    
+    let filtered = baseEmployees
+
     // Filter to show only employees in current user's hierarchy or project teams
     if (allowedEmployeeIds.size > 0) {
       filtered = filtered.filter(emp => {
@@ -177,7 +196,7 @@ const ViewTab = ({ onNavigateToEntry }) => {
       (emp.employee_status || emp.status) === 'Active' && 
       emp.id !== getCurrentUserEmployeeId
     )
-  }, [allEmployees, hierarchyEmployeeIds, projectTeamEmployeeIds, canViewAllEmployees, getCurrentUserEmployeeId])
+  }, [allEmployees, briefEmployees, hierarchyEmployeeIds, projectTeamEmployeeIds, canViewAllEmployees, getCurrentUserEmployeeId])
   
   // Convert filtered employees to the format expected by the component
   const employees = useMemo(() => {
