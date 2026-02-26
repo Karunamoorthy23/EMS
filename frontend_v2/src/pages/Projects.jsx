@@ -172,10 +172,8 @@ const fetchProjectsData = async (dataType, token, options = {}) => {
   const { limit, offset, project_tab } = options
   let url = ''
   if (dataType === 'customers') {
-    debugger; 
     url = `${baseUrl}/api/customers`
   } else if (dataType === 'projects') {
-    debugger;
     const params = []
     if (limit !== undefined) params.push(`limit=${limit}`)
     if (offset !== undefined) params.push(`offset=${offset}`)
