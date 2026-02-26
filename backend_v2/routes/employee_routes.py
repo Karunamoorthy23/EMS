@@ -27,6 +27,7 @@ from backend_v2.models.models import (
 from backend_v2.middlewares.permission_middleware import require_permission
 from backend_v2.services.audit_service import log_employee_action, log_bulk_import_action
 from backend_v2.services.excel_service import process_excel_data, normalize_value
+from backend_v2.services.morale_service import get_current_user_employee
 from backend_v2.utils.cache_utils import get_filter_cache, invalidate_filter_caches
 from backend_v2.utils.query_utils import (
     KeysetPaginator, OffsetPaginator,
@@ -401,7 +402,37 @@ def get_employees():
         query = _apply_filters(query, filters)
         query = _apply_search(query, search)
         query = _apply_sorting(query, sort_by, sort_direction)
-        
+
+        # Apply team_filter: direct-reports (my direct reports) or project-teams (employees in projects I manage)
+        team_filter = request.args.get('team_filter')
+        if team_filter in ('direct-reports', 'project-teams'):
+            claims = get_jwt() or {}
+            user_email = claims.get('email') or get_jwt_identity()
+            if user_email:
+                current_employee = get_current_user_employee(user_email)
+                if current_employee:
+                    if team_filter == 'direct-reports':
+                        query = query.filter(Employee.reporting_manager_id == current_employee.id)
+                    else:
+                        projects = Project.query.filter_by(project_manager_id=current_employee.id).all()
+                        project_ids = [p.id for p in projects]
+                        if project_ids:
+                            allocations = ProjectAllocation.query.filter(
+                                ProjectAllocation.project_id.in_(project_ids),
+                                ProjectAllocation.status == 'Active'
+                            ).all()
+                            employee_ids = list(set(a.employee_id for a in allocations if a.employee_id))
+                            if employee_ids:
+                                query = query.filter(Employee.id.in_(employee_ids))
+                            else:
+                                query = query.filter(Employee.id == -1)
+                        else:
+                            query = query.filter(Employee.id == -1)
+                else:
+                    query = query.filter(Employee.id == -1)
+            else:
+                query = query.filter(Employee.id == -1)
+
         if cursor:
             paginator = KeysetPaginator(Employee, 'id', page_size=page_size)
             result = paginator.paginate(query, cursor=cursor, include_count=not skip_count)
@@ -412,6 +443,16 @@ def get_employees():
                 'total_count': result.total_count,
                 'has_more': result.has_more,
                 'next_cursor': result.next_cursor,
+            })
+        
+        # When no limit/offset provided, return all employees (e.g. for utilization view)
+        if limit is None and offset == 0:
+            items = query.all()
+            employees_data = _serialize_employee_list(items)
+            return jsonify({
+                'employees': employees_data,
+                'total': len(employees_data),
+                'total_count': len(employees_data),
             })
         
         paginator = OffsetPaginator(page_size=page_size)

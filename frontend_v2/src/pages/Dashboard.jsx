@@ -1,31 +1,8 @@
-import { useMemo } from 'react';
 import { useEmployees } from '../context/EmployeeContext.jsx';
-import { useProjectsDataCache } from '../context/ProjectsDataCacheContext.jsx';
 import EmployeeDirectory from './EmployeeDirectory.jsx';
 
 const Dashboard = () => {
   const { getStats } = useEmployees();
-  const { getCachedProjects, getCachedAllocations, isLoading, getError } = useProjectsDataCache();
-  
-  // Get stats from EmployeeContext
-  const stats = useMemo(() => getStats(), [getStats]);
-  
-  // Get cached projects and allocations from ProjectsDataCacheContext
-  // This reuses the same cache as the Projects page, preventing duplicate API calls
-  const cachedProjects = getCachedProjects();
-  const cachedAllocations = getCachedAllocations();
-  
-  // Transform projects to format expected by EmployeeDirectory
-  const projects = useMemo(() => {
-    return cachedProjects.map(name => ({ name }));
-  }, [cachedProjects]);
-  
-  // Pass allocations directly
-  const weeklyAllocations = cachedAllocations;
-  
-  // Get loading and error states from cache context
-  const allocationLoading = isLoading('projects') || isLoading('allocations');
-  const allocationError = getError('projects') || getError('allocations');
 
   return (
     <main className="w-[97%] mx-auto px-4 sm:px-6 lg:px-8 py-4">
