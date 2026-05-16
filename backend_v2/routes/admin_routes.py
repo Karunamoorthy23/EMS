@@ -457,6 +457,8 @@ def get_employees_for_role_management():
         # Get pagination parameters
         limit = request.args.get('limit', type=int, default=20)
         offset = request.args.get('offset', type=int, default=0)
+        search = request.args.get('search', '')
+        role_ids = request.args.getlist('role_ids[]') or request.args.getlist('role_ids')
         
         # Validate pagination parameters
         if limit < 1 or limit > 500:
@@ -466,6 +468,8 @@ def get_employees_for_role_management():
         
         # OPTIMIZATION: Only load role relationship, use load_only for minimal columns
         from sqlalchemy.orm import load_only
+        from sqlalchemy import or_, cast, String
+        
         query = db.session.query(Employee).options(
             load_only(
                 Employee.id,
@@ -478,7 +482,35 @@ def get_employees_for_role_management():
             joinedload(Employee.role).load_only(Role.id, Role.role_name)
         )
         
-        # Get total count before pagination
+        # Apply filters
+        if search:
+            search_pattern = f"%{search}%"
+            query = query.filter(
+                or_(
+                    Employee.first_name.ilike(search_pattern),
+                    Employee.last_name.ilike(search_pattern),
+                    Employee.email.ilike(search_pattern),
+                    Employee.employee_id.ilike(search_pattern)
+                )
+            )
+            
+        if role_ids:
+            if 'no-role' in role_ids:
+                # Handle 'no-role' filter alongside specific roles
+                other_roles = [rid for rid in role_ids if rid != 'no-role']
+                if other_roles:
+                    query = query.filter(
+                        or_(
+                            Employee.user_role.is_(None),
+                            Employee.user_role.in_(other_roles)
+                        )
+                    )
+                else:
+                    query = query.filter(Employee.user_role.is_(None))
+            else:
+                query = query.filter(Employee.user_role.in_(role_ids))
+        
+        # Get total count after filtering but before pagination
         total_count = query.count()
         
         # Apply pagination and ordering

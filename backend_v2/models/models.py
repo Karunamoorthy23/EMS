@@ -2,8 +2,10 @@ from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.dialects.postgresql import ARRAY
 from datetime import datetime
 from werkzeug.security import generate_password_hash, check_password_hash
+from argon2 import PasswordHasher
 
 db = SQLAlchemy()
+ph = PasswordHasher()
 
 # Constants for foreign key references to avoid duplicated string literals
 EMPLOYEES_TABLE_ID = 'employees.id'
@@ -44,6 +46,36 @@ class User(db.Model):
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }
+
+class EmployeeLogin(db.Model):
+    __tablename__ = 'employee_login'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey(EMPLOYEES_TABLE_ID), nullable=False, unique=True)
+    password_hash = db.Column(db.String(255), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def set_password(self, password):
+        """Hash and set password using Argon2"""
+        self.password_hash = ph.hash(password)
+        
+    def check_password(self, password):
+        """Verify password using Argon2"""
+        try:
+            return ph.verify(self.password_hash, password)
+        except Exception:
+            return False
+
+class OTPRecord(db.Model):
+    __tablename__ = 'otp_records'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(120), nullable=False, index=True)
+    otp_code = db.Column(db.String(6), nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    is_used = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
 class Employee(db.Model):

@@ -11,21 +11,19 @@ def handle_preflight():
         # Get the origin from the request
         origin = request.headers.get('Origin')
         
-        # Define allowed origins
-        allowed_origins = [
-            'http://localhost:3000',
-            'http://localhost:5173',
-            'https://employee-app-475124303668.us-central1.run.app',
-            'https://employee-fe-prod-475124303668.us-central1.run.app',
-            'https://iapps.squareshift.co',
-            'https://t-iapps.squareshift.co'
-        ]
+        # Define allowed origins from config
+        from flask import current_app
+        allowed_origins = current_app.config.get('FRONTEND_ORIGINS', [])
+        if isinstance(allowed_origins, str):
+            allowed_origins = [o.strip() for o in allowed_origins.split(',')]
         
         # Set CORS headers
         if origin in allowed_origins:
             response.headers.add("Access-Control-Allow-Origin", origin)
+        elif allowed_origins:
+            response.headers.add("Access-Control-Allow-Origin", allowed_origins[0])
         else:
-            response.headers.add("Access-Control-Allow-Origin", "https://employee-app-475124303668.us-central1.run.app")
+            response.headers.add("Access-Control-Allow-Origin", "*")
             
         response.headers.add('Access-Control-Allow-Headers', "Authorization, Content-Type, Accept")
         response.headers.add('Access-Control-Allow-Methods', "GET, POST, PUT, DELETE, OPTIONS")

@@ -1,31 +1,9 @@
 import axios from 'axios'
 import { getCookie, setCookie } from '../utils/helpers.js'
-
-const getBaseURL = () => {
-  if (import.meta.env.VITE_BACKEND_BASE_URL) {
-    return import.meta.env.VITE_BACKEND_BASE_URL
-  }
-
-  if (import.meta.env.VITE_APP_ENV === 'production') {
-    return 'https://employee-app-475124303668.us-central1.run.app'
-  }
-
-  if (typeof window !== 'undefined') {
-    const hostname = window.location.hostname
-    const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0'
-
-    if (isLocalhost) {
-      return 'http://localhost:8080'
-    }
-
-    return 'https://employee-app-475124303668.us-central1.run.app'
-  }
-
-  return 'https://employee-app-475124303668.us-central1.run.app'
-}
+import { getApiBaseUrl } from '../constants/constants.js'
 
 export const apiClient = axios.create({
-  baseURL: getBaseURL(),
+  baseURL: getApiBaseUrl(),
   timeout: 30000,
   headers: {
     'Content-Type': 'application/json',

@@ -248,19 +248,17 @@ def log_response_info(response):
     
     # Add CORS headers to all responses
     origin = request.headers.get('Origin')
-    allowed_origins = [
-        'http://localhost:3000',
-        'http://localhost:5173',
-        'https://employee-app-475124303668.us-central1.run.app',
-        'https://employee-fe-prod-475124303668.us-central1.run.app',
-        'https://iapps.squareshift.co',
-        'https://t-iapps.squareshift.co'
-    ]
+    from flask import current_app
+    allowed_origins = current_app.config.get('FRONTEND_ORIGINS', [])
+    if isinstance(allowed_origins, str):
+        allowed_origins = [o.strip() for o in allowed_origins.split(',')]
     
     if origin in allowed_origins:
         response.headers['Access-Control-Allow-Origin'] = origin
+    elif allowed_origins:
+        response.headers['Access-Control-Allow-Origin'] = allowed_origins[0]
     else:
-        response.headers['Access-Control-Allow-Origin'] = 'https://employee-app-475124303668.us-central1.run.app'
+        response.headers['Access-Control-Allow-Origin'] = '*'
     
     response.headers['Access-Control-Allow-Credentials'] = 'true'
     response.headers['Access-Control-Allow-Headers'] = 'Authorization, Content-Type, Accept'

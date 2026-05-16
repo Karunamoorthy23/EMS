@@ -11,6 +11,7 @@ import LoadingSpinner from './components/common/LoadingSpinner';
 
 // Eager load critical pages
 import Login from './pages/Login.jsx';
+import ForgotPassword from './pages/ForgotPassword.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 
 // Lazy load non-critical pages for better performance
@@ -55,6 +56,7 @@ const App = () => {
                 <Routes>
                   {/* Public Routes - No Layout */}
                   <Route path="/login" element={<Login />} />
+                  <Route path="/forgot-password" element={<ForgotPassword />} />
                   <Route path="/admin/login" element={
                     <Suspense fallback={<PageLoader />}>
                       <AdminLogin />

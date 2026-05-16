@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { getApiBaseUrl } from '@constants/constants'
 import { useClickOutside } from '../hooks/useClickOutside.js'
 import { EmployeeRow, RoleFilterDropdown, RoleAssignmentModal } from './EmployeesTab/index.js'
@@ -39,6 +39,7 @@ const EmployeesTab = () => {
   const [employees, setEmployees] = useState([])
   const [roles, setRoles] = useState([])
   const [loading, setLoading] = useState(true)
+  const [hasInitialLoaded, setHasInitialLoaded] = useState(false)
   const [showModal, setShowModal] = useState(false)
   const [selectedEmployee, setSelectedEmployee] = useState(null)
   const [formData, setFormData] = useState({ role_ids: [] })
@@ -50,6 +51,20 @@ const EmployeesTab = () => {
   const [roleSearchTerm, setRoleSearchTerm] = useState('')
   const [selectedRoleFilter, setSelectedRoleFilter] = useState([])
   const [showRoleFilter, setShowRoleFilter] = useState(false)
+  
+  // Pagination state
+  const [pagination, setPagination] = useState({ offset: 0, limit: 20, hasMore: true })
+  const [loadingMore, setLoadingMore] = useState(false)
+  const loadMoreTriggerRef = useRef(null)
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('')
+
+  // Debounce search term
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchTerm(employeeSearchTerm)
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [employeeSearchTerm])
 
   // Custom hook for click outside - replaces manual event listener
   const roleFilterRef = useClickOutside(
@@ -57,56 +72,91 @@ const EmployeesTab = () => {
     showRoleFilter
   )
 
-  // Fetch data on mount
+  // Fetch data when filters change
   useEffect(() => {
-    fetchData()
-  }, [])
+    fetchData(0, false)
+  }, [debouncedSearchTerm, selectedRoleFilter])
 
   // Memoized API base URL
   const apiBaseUrl = useMemo(() => getApiBaseUrl(), [])
 
   // Fetch employees and roles data
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (currentOffset = 0, append = false) => {
     try {
       const token = localStorage.getItem('adminToken')
+      if (append) setLoadingMore(true); else setLoading(true)
       
-      const employeesResponse = await fetch(`${apiBaseUrl}/api/employees`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+      // Build query parameters
+      const params = new URLSearchParams({
+        offset: currentOffset,
+        limit: pagination.limit,
+        search: debouncedSearchTerm
+      })
+      
+      // Add role filters if any
+      selectedRoleFilter.forEach(roleId => {
+        params.append('role_ids', roleId)
       })
 
-      let rolesResponse = null
-      try {
-        rolesResponse = await fetch(`${apiBaseUrl}/admin/roles`, {
+      // Fetch employees and roles in parallel only on initial load
+      const requests = [
+        fetch(`${apiBaseUrl}/admin/employees/role-management?${params.toString()}`, {
           headers: { 'Authorization': `Bearer ${token}` }
         })
-      } catch (rolesErr) {
-        console.warn('Roles endpoint not available:', rolesErr)
-      }
+      ]
 
-      let hasError = false
+      // Only fetch roles once on initial load
+      const isInitialLoad = currentOffset === 0 && !append
+      if (isInitialLoad) {
+        requests.push(
+          fetch(`${apiBaseUrl}/admin/roles`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          }).catch(err => {
+            console.warn('Roles endpoint not available:', err)
+            return { ok: false }
+          })
+        )
+      }
+      
+      const responses = await Promise.all(requests)
+      const employeesResponse = responses[0]
+      const rolesResponse = isInitialLoad ? responses[1] : null
 
       if (employeesResponse.ok) {
         const data = await employeesResponse.json()
-        setEmployees(data.employees || [])
+        const newEmployees = data.employees || []
+        
+        if (append) {
+          setEmployees(prev => [...prev, ...newEmployees])
+        } else {
+          setEmployees(newEmployees)
+        }
+
+        const hasMore = data.pagination 
+          ? data.pagination.has_more 
+          : (data.has_more !== undefined ? data.has_more : newEmployees.length === pagination.limit)
+        
+        setPagination(prev => ({
+          ...prev,
+          offset: currentOffset + newEmployees.length,
+          hasMore
+        }))
+        
+        setHasInitialLoaded(true)
+        setError('')
+        setShowError(false)
       } else {
         console.error('Failed to fetch employees:', employeesResponse.status)
-        hasError = true
+        setError('Failed to fetch employee data')
+        setShowError(true)
       }
 
       if (rolesResponse && rolesResponse.ok) {
         const rolesData = await rolesResponse.json()
         setRoles(rolesData)
-      } else {
+      } else if (isInitialLoad) {
         console.warn('Roles not available, using empty array')
         setRoles([])
-      }
-
-      if (hasError) {
-        setError('Failed to fetch employee data')
-        setShowError(true)
-      } else {
-        setError('')
-        setShowError(false)
       }
 
     } catch (err) {
@@ -115,8 +165,33 @@ const EmployeesTab = () => {
       setShowError(true)
     } finally {
       setLoading(false)
+      setLoadingMore(false)
     }
-  }, [apiBaseUrl])
+  }, [apiBaseUrl, pagination.limit, debouncedSearchTerm, selectedRoleFilter])
+
+  // Fetch more employees for infinite scroll
+  const fetchMoreEmployees = useCallback(() => {
+    if (!loading && !loadingMore && pagination.hasMore) {
+      fetchData(pagination.offset, true)
+    }
+  }, [loading, loadingMore, pagination, fetchData])
+
+  // Set up intersection observer for infinite scroll
+  useEffect(() => {
+    if (!loadMoreTriggerRef.current || !pagination.hasMore || loading) return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && !loadingMore) {
+          fetchMoreEmployees()
+        }
+      },
+      { threshold: 0.1, rootMargin: '100px' }
+    )
+
+    observer.observe(loadMoreTriggerRef.current)
+    return () => observer.disconnect()
+  }, [pagination.hasMore, loading, loadingMore, fetchMoreEmployees])
 
   // Handle form submission for role assignment
   const handleSubmit = useCallback(async (e) => {
@@ -139,7 +214,7 @@ const EmployeesTab = () => {
         setShowModal(false)
         setSelectedEmployee(null)
         setFormData({ role_ids: [] })
-        fetchData()
+        fetchData(0, false)
       } else {
         const data = await response.json()
         setError(data.error || 'Failed to update employee roles')
@@ -178,7 +253,7 @@ const EmployeesTab = () => {
       })
 
       if (response.ok) {
-        fetchData()
+        fetchData(0, false)
       } else {
         const data = await response.json()
         setError(data.error || 'Failed to remove role')
@@ -231,34 +306,10 @@ const EmployeesTab = () => {
     setShowRoleFilter(prev => !prev)
   }, [])
 
-  // Memoized filtered employees - prevents recalculation on every render
+  // Memoized filtered employees - now just returns employees from backend
   const filteredEmployees = useMemo(() => {
-    return employees.filter(employee => {
-      // Text search filter
-      let matchesSearch = true
-      if (employeeSearchTerm) {
-        const searchLower = employeeSearchTerm.toLowerCase()
-        matchesSearch = (
-          employee.first_name?.toLowerCase().includes(searchLower) ||
-          employee.last_name?.toLowerCase().includes(searchLower) ||
-          employee.email?.toLowerCase().includes(searchLower) ||
-          employee.employee_id?.toLowerCase().includes(searchLower)
-        )
-      }
-
-      // Role filter
-      let matchesRole = true
-      if (selectedRoleFilter.length > 0) {
-        if (selectedRoleFilter.includes('no-role')) {
-          matchesRole = !employee.role
-        } else {
-          matchesRole = employee.role ? selectedRoleFilter.includes(employee.role.id) : false
-        }
-      }
-
-      return matchesSearch && matchesRole
-    })
-  }, [employees, employeeSearchTerm, selectedRoleFilter])
+    return employees
+  }, [employees])
 
   // Memoized filtered roles for modal - prevents recalculation on every render
   const filteredRoles = useMemo(() => {
@@ -271,10 +322,13 @@ const EmployeesTab = () => {
   }, [roles, roleSearchTerm])
 
 
-  if (loading) {
+  // Initial load state - only show full spinner on absolute first mount
+  const isInitialLoad = loading && !hasInitialLoaded && !loadingMore
+
+  if (isInitialLoad) {
     return (
       <div className="flex justify-center items-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-700"></div>
       </div>
     )
   }
@@ -374,7 +428,16 @@ const EmployeesTab = () => {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border-2 border-slate-200 shadow-sm">
+          <div className="overflow-x-auto rounded-xl border-2 border-slate-200 shadow-sm relative">
+            {/* Table Loading Overlay */}
+            {loading && !loadingMore && employees.length > 0 && (
+              <div className="absolute inset-0 bg-white/50 backdrop-blur-[1px] z-10 flex items-center justify-center">
+                <div className="flex flex-col items-center">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-700"></div>
+                  <span className="mt-2 text-sm font-medium text-slate-600">Updating results...</span>
+                </div>
+              </div>
+            )}
             <table className="w-full text-sm">
               <thead className="bg-gradient-to-r from-slate-50 to-slate-100">
                 <tr>
@@ -397,6 +460,22 @@ const EmployeesTab = () => {
                 ))}
               </tbody>
             </table>
+            
+            {/* Load more trigger */}
+            <div ref={loadMoreTriggerRef} className="h-4 w-full" />
+            
+            {loadingMore && (
+              <div className="flex justify-center items-center py-4 border-t border-slate-200 bg-slate-50">
+                <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-green-700 mr-2"></div>
+                <span className="text-sm text-slate-600">Loading more employees...</span>
+              </div>
+            )}
+            
+            {!pagination.hasMore && filteredEmployees.length > 0 && (
+              <div className="text-center py-4 text-slate-500 text-sm border-t border-slate-200 bg-slate-50">
+                All employees loaded
+              </div>
+            )}
           </div>
         )}
       </div>

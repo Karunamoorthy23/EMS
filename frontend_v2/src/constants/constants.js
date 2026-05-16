@@ -1,34 +1,27 @@
 // SSO and Authentication Constants
-export const COMPANY_CAPTION = "Digital | Cloud | Data | Cybersecurity";
-export const COMPANY_NAME = "SquareShift";
-export const IMAGE_URL = "https://static.wixstatic.com/media/bd5ec7_5eb8282503b74bbdbf0c66ab1256d752~mv2.png/v1/fill/w_272,h_84,al_c,q_85,usm_0.66_1.00_0.01,enc_auto/logo%20gray.png";
+export const COMPANY_CAPTION = "PEOPLE, PROJECTS AND POTENTIAL";
+export const COMPANY_NAME = "Proeduvate Pvt. Ltd.";
+export const IMAGE_URL = "./src/assets/title.png";
 export const TOKEN = "auth_token";
 
 // API Base URL
 export const getApiBaseUrl = () => {
-  // Check if we have the production environment variable set
+  // Priority: Environment Variable
   if (import.meta.env.VITE_BACKEND_BASE_URL) {
     return import.meta.env.VITE_BACKEND_BASE_URL;
   }
 
-  // Check if we're in production mode
-  if (import.meta.env.VITE_APP_ENV === 'production') {
-    return 'https://employee-app-475124303668.us-central1.run.app';
-  }
-
+  // Fallback for development (only if window is defined and we are on localhost)
   if (typeof window !== 'undefined') {
     const hostname = window.location.hostname;
     const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0';
-
     if (isLocalhost) {
-      return 'http://localhost:8080';  // local dev backend
+      return 'http://localhost:8080'; 
     }
-
-    // If not localhost, assume production
-    return 'https://employee-app-475124303668.us-central1.run.app';
   }
 
-  return 'https://employee-app-475124303668.us-central1.run.app'; // fallback for SSR
+  // Final fallback (can be empty string if you want to use relative paths)
+  return '';
 };
 
 // API Endpoints
@@ -42,7 +35,7 @@ export const API_ENDPOINTS = {
 
 // OAuth Configuration
 export const OAUTH_CONFIG = {
-  HOSTED_DOMAIN: "squareshift.co",
+  HOSTED_DOMAIN: import.meta.env.VITE_ALLOWED_DOMAIN || "proeduvate.com",
   SCOPES: ['openid', 'email', 'profile']
 };
 

@@ -1,35 +1,9 @@
 import axios from 'axios';
 import { parseJwt, getCookie, setCookie, handleApiError } from './helpers.js';
-import { ERROR_MESSAGES, TOKEN, API_ENDPOINTS } from '../constants/constants.js';
+import { ERROR_MESSAGES, TOKEN, API_ENDPOINTS, getApiBaseUrl } from '../constants/constants.js';
 
 // Create axios instance with default config
-const getBaseURL = () => {
-  // Check if we have the production environment variable set
-  if (import.meta.env.VITE_BACKEND_BASE_URL) {
-    return import.meta.env.VITE_BACKEND_BASE_URL;
-  }
-
-  // Check if we're in production mode
-  if (import.meta.env.VITE_APP_ENV === 'production') {
-    return 'https://employee-app-475124303668.us-central1.run.app';
-  }
-
-  if (typeof window !== 'undefined') {
-    const hostname = window.location.hostname;
-    const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0';
-
-    if (isLocalhost) {
-      return 'http://localhost:8080';  // local dev backend
-    }
-
-    // If not localhost, assume production
-    return 'https://employee-app-475124303668.us-central1.run.app';
-  }
-
-  return 'https://employee-app-475124303668.us-central1.run.app'; // fallback for SSR
-};
-
-const baseURL = getBaseURL();
+const baseURL = getApiBaseUrl();
 
 const apiClient = axios.create({
   baseURL: baseURL,
@@ -338,6 +312,53 @@ export class SSOAuthService {
         return payload.exp > now;
       }
       return true;
+    }
+  }
+
+  /**
+   * Initiate forgot password flow
+   * @param {string} email - User's email
+   * @returns {Promise<object>} - Result
+   */
+  static async forgotPassword(email) {
+    try {
+      const response = await apiClient.post('/auth/forgot-password', { email });
+      return response.data;
+    } catch (error) {
+      console.error('Forgot Password Error:', error);
+      throw new Error(error.response?.data?.error || 'Failed to initiate forgot password');
+    }
+  }
+
+  /**
+   * Verify OTP
+   * @param {string} email - User's email
+   * @param {string} otp - 6-digit OTP
+   * @returns {Promise<object>} - Result
+   */
+  static async verifyOTP(email, otp) {
+    try {
+      const response = await apiClient.post('/auth/verify-otp', { email, otp });
+      return response.data;
+    } catch (error) {
+      console.error('Verify OTP Error:', error);
+      throw new Error(error.response?.data?.error || 'Invalid or expired OTP');
+    }
+  }
+
+  /**
+   * Reset Password
+   * @param {string} email - User's email
+   * @param {string} password - New password
+   * @returns {Promise<object>} - Result
+   */
+  static async resetPassword(email, password) {
+    try {
+      const response = await apiClient.post('/auth/reset-password', { email, password });
+      return response.data;
+    } catch (error) {
+      console.error('Reset Password Error:', error);
+      throw new Error(error.response?.data?.error || 'Failed to reset password');
     }
   }
 }

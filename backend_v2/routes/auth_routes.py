@@ -10,6 +10,11 @@ from backend_v2.services.auth_service import (
     create_user_payload, 
     verify_google_token, 
     authenticate_user,
+    authenticate_employee,
+    generate_otp,
+    send_otp_email,
+    verify_otp_code,
+    update_employee_password,
     get_user_role_from_employee,
     get_user_permissions_from_role,
     ALLOWED_DOMAIN
@@ -122,41 +127,48 @@ def auth_login():
             log_route_error('POST', 'Login', error_message='Request body is required', error_code='MISSING_BODY')
             return jsonify({'error': 'Request body is required', 'code': 'MISSING_BODY'}), 400
         
-        email = data.get('email')
+        email = data.get('email') or data.get('username')
         password = data.get('password')
         
         if not email or not password:
-            log_route_error('POST', 'Login', error_message='Email and password are required', error_code='MISSING_CREDENTIALS')
+            log_route_error('POST', 'Login', error_message='Email/Username and password are required', error_code='MISSING_CREDENTIALS')
             return jsonify({
-                'error': 'Email and password are required',
+                'error': 'Email/Username and password are required',
                 'code': 'MISSING_CREDENTIALS'
             }), 400
         
-        # Validate email domain
-        if not validate_email_domain(email):
-            log_route_warning('POST', 'Login', warning_message=f'Unauthorized domain attempt: {email}', error_code='UNAUTHORIZED_DOMAIN')
-            return jsonify({
-                'error': f'Unauthorized domain. Only {ALLOWED_DOMAIN} emails are allowed.',
-                'code': 'UNAUTHORIZED_DOMAIN'
-            }), 403
-        
-        # Authenticate user
+        # 1. Try regular User table auth (for admin/demo/sso bypass)
+        # We also check if it matches the 'pass' test account in authenticate_user
         user = authenticate_user(email, password)
+        
+        # 2. If not found in users table, try EmployeeLogin table auth
+        employee = None
         if not user:
+            employee = authenticate_employee(email, password)
+            
+        if not user and not employee:
             log_route_warning('POST', 'Login', warning_message='Invalid credentials', error_code='INVALID_CREDENTIALS')
             return jsonify({
-                'error': 'Invalid email or password',
+                'error': 'Invalid email/username or password',
                 'code': 'INVALID_CREDENTIALS'
             }), 401
+            
+        # Get data from either user or employee
+        target_email = user['email'] if user else employee.email
+        target_name = user['name'] if user else f"{employee.first_name} {employee.last_name}"
         
         # Get user role and permissions from employee table
-        user_role = get_user_role_from_employee(user['email'])
-        user_permissions = get_user_permissions_from_role(user['email'])
+        user_role = get_user_role_from_employee(target_email)
+        user_permissions = get_user_permissions_from_role(target_email)
+        
+        # Fallback for admin/sso users if role not in employee table
+        if user and not user_role:
+            user_role = user.get('role')
         
         # Create user payload
         user_payload = create_user_payload(
-            email=user['email'],
-            name=user['name'],
+            email=target_email,
+            name=target_name,
             login_method='email_password',
             role=user_role,
             permissions=user_permissions
@@ -164,11 +176,11 @@ def auth_login():
         
         # Generate JWT token
         token = create_access_token(
-            identity=email,
+            identity=target_email,
             additional_claims=user_payload
         )
         
-        log_route_success('POST', 'Login', entity_id=email, login_method=user_payload['login_method'], role=user_payload.get('role'))
+        log_route_success('POST', 'Login', entity_id=target_email, login_method=user_payload['login_method'], role=user_payload.get('role'))
         return jsonify({
             'token': token,
             'user': {
@@ -266,4 +278,88 @@ def auth_logout():
         log_route_error('POST', 'Logout', error_message=str(e), exception=e)
         return jsonify({'error': 'Logout failed'}), 500
 
+@auth_bp.route('/forgot-password', methods=['POST'])
+def forgot_password():
+    """Initiate forgot password flow"""
+    try:
+        log_route_entry('POST', 'ForgotPassword')
+        data = request.get_json()
+        email = data.get('email')
+        
+        if not email:
+            return jsonify({'error': 'Email is required'}), 400
+            
+        from backend_v2.models.models import Employee
+        employee = Employee.query.filter_by(email=email.lower()).first()
+        
+        if not employee:
+            log_route_warning('POST', 'ForgotPassword', warning_message=f'Email not found: {email}', error_code='EMAIL_NOT_FOUND')
+            return jsonify({'error': 'Email not found in employee records'}), 404
+            
+        otp_code = generate_otp(email)
+        email_sent = send_otp_email(email, otp_code)
+        
+        if email_sent:
+            log_route_success('POST', 'ForgotPassword', entity_id=email, message='OTP sent')
+            return jsonify({'message': 'OTP sent successfully to your email'})
+        else:
+            # If email failed to send, we might still want to return success in dev with a debug message
+            if not os.getenv('BREVO_API_KEY'):
+                log_route_warning('POST', 'ForgotPassword', warning_message='Brevo API key missing, OTP logged instead')
+                return jsonify({
+                    'message': 'OTP generated (Debug mode)', 
+                    'otp_debug': otp_code if request.environ.get('FLASK_ENV') == 'development' else None
+                })
+            
+            log_route_error('POST', 'ForgotPassword', error_message='Failed to send email via Brevo')
+            return jsonify({'error': 'Failed to send OTP email. Please contact admin.'}), 500
+            
+    except Exception as e:
+        log_route_error('POST', 'ForgotPassword', error_message=str(e), exception=e)
+        return jsonify({'error': 'Internal server error during forgot password process'}), 500
 
+@auth_bp.route('/verify-otp', methods=['POST'])
+def verify_otp():
+    """Verify OTP code"""
+    try:
+        log_route_entry('POST', 'VerifyOTP')
+        data = request.get_json()
+        email = data.get('email')
+        otp_code = data.get('otp')
+        
+        if not email or not otp_code:
+            return jsonify({'error': 'Email and OTP are required'}), 400
+            
+        if verify_otp_code(email, otp_code):
+            log_route_success('POST', 'VerifyOTP', entity_id=email, message='OTP verified')
+            return jsonify({'message': 'OTP verified successfully', 'verified': True})
+        else:
+            log_route_warning('POST', 'VerifyOTP', warning_message=f'Invalid OTP for {email}', error_code='INVALID_OTP')
+            return jsonify({'error': 'Invalid or expired OTP', 'verified': False}), 400
+            
+    except Exception as e:
+        log_route_error('POST', 'VerifyOTP', error_message=str(e), exception=e)
+        return jsonify({'error': 'Internal server error during OTP verification'}), 500
+
+@auth_bp.route('/reset-password', methods=['POST'])
+def reset_password():
+    """Reset password"""
+    try:
+        log_route_entry('POST', 'ResetPassword')
+        data = request.get_json()
+        email = data.get('email')
+        new_password = data.get('password')
+        
+        if not email or not new_password:
+            return jsonify({'error': 'Email and new password are required'}), 400
+            
+        if update_employee_password(email, new_password):
+            log_route_success('POST', 'ResetPassword', entity_id=email, message='Password updated')
+            return jsonify({'message': 'Password reset successful'})
+        else:
+            log_route_error('POST', 'ResetPassword', error_message=f'Failed to update password for {email}')
+            return jsonify({'error': 'Failed to reset password'}), 500
+            
+    except Exception as e:
+        log_route_error('POST', 'ResetPassword', error_message=str(e), exception=e)
+        return jsonify({'error': 'Internal server error during password reset'}), 500
